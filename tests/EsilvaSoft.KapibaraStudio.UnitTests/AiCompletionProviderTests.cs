@@ -159,6 +159,33 @@ public sealed class AiCompletionProviderTests
         });
     }
 
+    [TestCase(false, true, false)]
+    [TestCase(true, false, false)]
+    [TestCase(true, true, true)]
+    public async Task InputJsonOnlyReachesTheModelWhenOptedInAndTheSourceIsEnabled(
+        bool consent, bool sourceEnabled, bool expected)
+    {
+        const string marker = "KapiInputCanary";
+        var service = new StreamingModelServiceFake();
+        service.Definition = service.Definition with
+        {
+            Metadata = new LocalModelMetadata { ContextContract = LocalModelContextContracts.EditorContextV2 }
+        };
+        var request = Request(Snapshot() with { Input = """{"filter":"KapiInputCanary"}""" });
+        await CollectAsync(Provider(service), request with
+        {
+            Settings = request.Settings with
+            {
+                IncludeInputJsonInLocalAiContext = consent,
+                UseInputPanelContext = sourceEnabled
+            }
+        });
+
+        var prompt = service.Requests.Single().Prefix;
+        Assert.That(prompt, Does.Contain("Customers"));
+        Assert.That(prompt.Contains(marker, StringComparison.Ordinal), Is.EqualTo(expected));
+    }
+
     /// <summary>
     /// O prompt vai tokenizado ao runtime (DEC-R42-PROMPTTOKENS) e o texto do editor continua disponível para a
     /// parada por sufixo.

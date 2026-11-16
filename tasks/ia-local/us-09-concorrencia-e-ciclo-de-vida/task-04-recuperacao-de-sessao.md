@@ -22,10 +22,10 @@ Validar a recuperação de conversas do agente local e o comportamento em falha 
 
 ## Execução
 
-- [ ] Reabrir o Studio e recuperar a conversa local sem reexecutar tools nem inferência.
+- [x] Recuperar a conversa local com tool concluída, sem replay, no host Headless reaberto (A6).
 - [x] Simular sessão ilegível e falha de gravação: preservar o arquivo e mostrar a falha.
-- [ ] Simular encerramento durante a geração e conferir o estado recuperado.
-- [ ] Atualizar os documentos oficiais afetados quando o comportamento mudar e registrar evidências e limitações pelo procedimento oficial, sem transportar contagens antigas como resultado do checkout.
+- [x] Simular encerramento durante a geração e conferir o estado recuperado (A6).
+- [x] Atualizar os documentos oficiais afetados quando o comportamento mudar e registrar evidências e limitações pelo procedimento oficial, sem transportar contagens antigas como resultado do checkout.
 
 ## Aceite e validação
 
@@ -47,5 +47,16 @@ Execução parcial registrada abaixo; itens não exercitados continuam abertos.
 | Resultado por critério | Parcial: sessão ilegível nunca é substituída por vazia, no repositório. |
 | Evidência oficial e artefatos sanitizados | Testes citados acima, em `tests/` e `tools/KapiLab.Tests`; nenhum artefato novo em `docs` |
 | Limitações e bloqueios | Não exercitados: reabrir o Studio e recuperar a conversa local pela interface, e encerramento durante a geração. Não foi verificado por teste que a recuperação não reexecuta tools nem inferência. |
+
+
+### A6 — 16/11/2026
+
+| Campo | Registro |
+| --- | --- |
+| Snapshot e alterações locais | `0daf48a` em `master`; checkpoint local no formato de conversa v3 e testes de reabertura, sem commit |
+| Data, responsável, ambiente e versões | 16/11/2026 · Codex · Windows x64 · .NET SDK 10.0.402 · Node.js 24.16.0 · sem pesos reais ou MongoDB real |
+| Cenários, comandos, esperado e observado | `dotnet test tests/EsilvaSoft.KapibaraStudio.IntegrationTests --no-build --no-restore -m:1 --filter` nas classes `LocalAgentComposedRuntimeTests` e `LiteDbAgentConversationTests`: 44 aprovados, incluindo reabertura depois de tool concluída, encerramento com geração suspensa, migração v1/v2, concorrência de revisões e armazenamento ilegível. Inspeção dos PNGs `agent-local-interrupted-Light.png` e `agent-local-interrupted-Dark.png` (painel Headless de 380 × 620): aviso completo, tool e mensagens anteriores visíveis, nenhum estado de geração. Conferidos também os PNGs do host de agente existentes na suíte: claro/escuro, 960 × 620, 1.366 × 768 e 1.920 × 1.080 a 100%, mais 150% e 200% em 1.366 × 768. Restore `--locked-mode -m:1` e build `--no-restore -p:UsedAvaloniaProducts= -m:1` passaram. `dotnet test EsilvaSoft.KapibaraStudio.slnx --no-build --no-restore -m:4` (filtro `TestCategory!=LocalModelIntegration`): Agents 403/403; Unit 3.811 aprovados e 20 ignorados; Integration 1.152 aprovados e 20 ignorados. `dotnet test tools/KapiLab.Tests -m:1`: 733 aprovados e 7 ignorados. `node scripts/check-docs-reader.cjs`: passou (151 arquivos, 1.474 links). |
+| Resultado por critério | Reabertura com o mesmo arquivo e um proprietário de cada vez; preservou mensagens e resumo da tool. Sem replay, criação de sessão, tool ou carga no segundo host. |
+| Limitações e bloqueios | Encerramento entrou pelo descarte do view model durante a geração falsa; não houve encerramento forçado de processo, modelo real ou desktop nativo. |
 
 Não armazenar credenciais, texto de raciocínio ou payloads sensíveis. Ao concluir, atualizar o estado de execução acima e os checklists com links para a evidência oficial; o estado dos requisitos continua no catálogo MVP.

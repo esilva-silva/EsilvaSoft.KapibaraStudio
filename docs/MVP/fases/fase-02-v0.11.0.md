@@ -22,7 +22,7 @@ Dependências: Base/contexto seguros da Fase 1; não exige GPU/NPU ou conclusão
 
 ## Evidências existentes e pendências
 
-Os [contratos de IA local](../contratos/ia-local.md) definem prompt, contexto, EOS, cache, cancelamento e avaliação. A [baseline](../09-baseline-de-validacao.md) registra paridade de bytes/tokens, fixture kapi-sim e provas CPU, com versões e limites. Faltam qualidade/ciclo completo com pacote CPU atual, TTFT/RAM, liberação, retenção e recuperação reais. Cache permanece desativado sem aceite do pacote.
+Os [contratos de IA local](../contratos/ia-local.md) definem prompt, contexto, EOS, cache, cancelamento e avaliação. A [baseline](../09-baseline-de-validacao.md) registra paridade de bytes/tokens, fixture kapi-sim e provas CPU, com versões e limites. A recuperação de turnos locais sem replay foi exercitada com runtime falso; o KapiLab dispõe de benchmark manual com aquecimento descartado. Faltam qualidade/ciclo completo com pacote CPU atual, TTFT/RAM, liberação, retenção e recuperação reais. Cache permanece desativado sem aceite do pacote.
 
 ## Critério de saída
 

@@ -24,6 +24,8 @@ Autocomplete normal usa ghost determinístico e lista Ctrl+Espaço. IA só é ch
 
 Agente: Ctrl+Shift+A abre/foca/recolhe conforme foco; Enter quebra linha e Ctrl+Enter envia no composer. Escape no composer não cancela turno. Cancelar execução é ação explícita. Atalhos do editor não executam consulta enquanto foco pertence ao agente. F6 permite sair do editor/retornar da superfície própria.
 
+Uma conversa local recuperada com turno pendente mostra um aviso no histórico no mesmo componente de avisos do painel; nenhum indicador de execução reaparece.
+
 ## Verificação visual
 
 Mudanças exigem PNGs reais gerados pelos testes, inspeção documentada de claro/escuro, quatro idiomas, textos longos, estados relevantes e escalas 100/150/200% em dimensões aplicáveis. Não alterar goldens para esconder regressão. Headless não substitui foco, teclado, IME, leitor de tela nem diálogos nativos.

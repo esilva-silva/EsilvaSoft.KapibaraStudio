@@ -18,7 +18,7 @@ Baseline documental em 06/11/2026, com os quinze requisitos, os aceites específ
 | MVP-010 | Importar JSON/NDJSON/CSV e pacotes lógicos de banco. | Implementado | Evidências históricas de recuperação; homologação final e limitações por ambiente pendentes; não é backup operacional. |
 | MVP-011 | Abas independentes, rascunhos recuperáveis, formatação, temas, atalhos e localização. | Implementado | Falha/concorrência/recuperação e experiência nativa devem ser consolidadas no estado final. |
 | MVP-012 | Autocomplete IA somente por Ctrl+;, com prévia descartável e cancelamento. | Parcial | Qualidade, desempenho e memória com pacote CPU real pendentes. |
-| MVP-013 | Agente local usa contratos/tools seguros e funciona com contexto autorizado. | Parcial | Ciclo completo com modelo real, retenção, falhas e recuperação pendentes. |
+| MVP-013 | Agente local usa contratos/tools seguros e funciona com contexto autorizado. | Parcial | Retenção e recuperação sem replay exercitadas com runtime falso; ciclo completo, falhas e recuperação com modelo real permanecem pendentes. |
 | MVP-014 | Copilot com runtime oficial, conversas, propostas e permissões existentes. | Parcial | Aceite funcional de tools existente; conta, sessões, falhas, runtime/ambientes e gates residuais pendentes. |
 | MVP-015 | Atualizar Windows/Linux preservando instalação e dados conforme modo. | Parcial | Seleção/integridade/download Windows e pacotes Linux têm evidências parciais; ciclo completo/recuperação pendentes. |
 

@@ -190,6 +190,13 @@ public sealed partial class AgentChatViewModel
                     return;
                 }
             }
+            else if (permissions.KeepHistory && string.Equals(providerId, LocalAgentProvider.Id, StringComparison.Ordinal))
+            {
+                // Persist the captured user message and pending marker before starting local inference. A normal
+                // terminal save clears the marker; after an interruption it reopens as a notice without replay.
+                await SaveConversationAsync(run.Conversation);
+                run.Cancellation.Token.ThrowIfCancellationRequested();
+            }
 
             await RunTurnAsync(run, providerId, modelId, workingDirectory, request, newCopilotReservation);
         }

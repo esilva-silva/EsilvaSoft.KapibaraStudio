@@ -3,6 +3,8 @@ using EsilvaSoft.KapibaraStudio.LocalAi.Core;
 using EsilvaSoft.KapibaraStudio.Application;
 using EsilvaSoft.KapibaraStudio.Core;
 using EsilvaSoft.KapibaraStudio.Infrastructure;
+using EsilvaSoft.KapibaraStudio.Desktop;
+using Microsoft.Extensions.DependencyInjection;
 
 namespace EsilvaSoft.KapibaraStudio.UnitTests;
 
@@ -66,6 +68,46 @@ public sealed class LocalAiModelServiceTests
     {
         using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(5));
         while (service.Status.State != LocalModelState.NotLoaded) await Task.Delay(1, timeout.Token);
+    }
+
+    [Test]
+    public async Task DesktopShutdownCancelsGenerationAndDisposesTheRuntimeOnlyAfterTheWorkerReturns()
+    {
+        using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(5));
+        var entered = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var cancelled = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var release = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var runtime = new CompletionRuntimeFake
+        {
+            Handler = async (_, token) =>
+            {
+                using var registration = token.Register(() => cancelled.TrySetResult());
+                entered.TrySetResult();
+                await release.Task.WaitAsync(timeout.Token);
+                token.ThrowIfCancellationRequested();
+                throw new InvalidOperationException("O encerramento não cancelou a geração.");
+            }
+        };
+        await using var services = new ServiceCollection()
+            .AddSingleton<ILocalAiModelService>(_ => new LocalAiModelService(new CompletionCatalogFake(), () => runtime))
+            .BuildServiceProvider();
+        var service = services.GetRequiredService<ILocalAiModelService>();
+        var generation = service.GenerateAsync(LocalModelRole.Autocomplete, new() { ModelPath = "model" },
+            Request, AiRequestPriority.Interactive);
+        await entered.Task.WaitAsync(timeout.Token);
+
+        var shutdown = App.DisposeDesktopServicesAsync(services);
+        try
+        {
+            await cancelled.Task.WaitAsync(timeout.Token);
+            Assert.That(shutdown.IsCompleted, Is.False);
+            Assert.That(runtime.Disposals, Is.Zero, "O runtime ainda está emprestado ao trabalhador.");
+        }
+        finally { release.TrySetResult(); }
+
+        Assert.CatchAsync<OperationCanceledException>(async () => await generation.WaitAsync(timeout.Token));
+        await shutdown.WaitAsync(timeout.Token);
+        Assert.That(runtime.Disposals, Is.EqualTo(1));
     }
 
     [TestCase(PrefixCacheMode.Reuse, 4)]

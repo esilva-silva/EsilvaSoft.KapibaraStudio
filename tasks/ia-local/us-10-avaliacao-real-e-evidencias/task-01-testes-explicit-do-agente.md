@@ -23,7 +23,8 @@ Criar os testes de integração com modelo real para o caminho de agente.
 ## Execução
 
 - [x] Criar testes `[Explicit]` com `Category("LocalModelIntegration")` para o caminho de agente, com variável de ambiente própria para o pacote e para o raciocínio.
-- [ ] Cobrir resposta sem tool, uma chamada, várias chamadas, recusa e cancelamento.
+- [x] Adicionar e descobrir os casos Explicit de duas tools de metadados e de recusa a consulta de documentos (A7).
+- [ ] Exercitar com modelo real os cenários previstos; as execuções anteriores permanecem registradas.
 - [x] Conferir que a guarda `RealModelHubAccessIsConfinedToExplicitLocalModelTests` continua passando e que o CI exclui a categoria.
 - [ ] Atualizar os documentos oficiais afetados quando o comportamento mudar e registrar evidências e limitações pelo procedimento oficial, sem transportar contagens antigas como resultado do checkout.
 
@@ -59,5 +60,16 @@ Pacote `KapiCoder-Mongo-Agent-Qwen3-4B-Thinking-ONNX-dml-fp16` (Qwen3-4B-Thinkin
 | `CancellingARealAgentTurnEndsItWithoutAnErrorAndTheSessionAnswersAgain` | **Sem resultado**: iniciado às 12:59:15, nunca reportou. Às 16:35 o `testhost.exe` continuava listado, com uma única thread, cerca de 200 MB e sem memória de GPU; o `dotnet test` pai já não existia, `taskkill` e `Stop-Process` não localizavam o processo e os binários de teste ficaram bloqueados. A rodada foi interrompida pelo usuário |
 
 Leitura provável, não comprovada: o processo travou ao encerrar, depois de um cancelamento com a geração DirectML em andamento. Não se sabe se o teste chegou às asserções nem em que ponto parou; não havia ferramenta de dump instalada. Próximo passo: repetir com `--blame-hang` e em CPU, para separar provider de driver, e comparar com a prova de cancelamento de processo do KapiLab.
+
+
+### A7 — 16/11/2026
+
+| Campo | Registro |
+| --- | --- |
+| Snapshot e alterações locais | `0daf48a` em `master`; dois cenários Explicit e filtro defensivo no CI, sem commit |
+| Data, responsável, ambiente e versões | 16/11/2026 · Codex · Windows x64 · .NET SDK 10.0.402 · Node.js 24.16.0 · sem pesos reais ou MongoDB real |
+| Cenários, comandos, esperado e observado | `dotnet test tests/EsilvaSoft.KapibaraStudio.IntegrationTests --no-build --no-restore -m:1 --filter Name=RealModelHubAccessIsConfinedToExplicitLocalModelTests`: 1 aprovado. `dotnet test` com `--list-tests --filter FullyQualifiedName~LocalAgentProviderModelIntegrationTests`: os dois novos casos foram descobertos. Conferidos `ci.yml` (UnitTests e Infrastructure.Agents.Tests no Windows/Linux, ambos excluem a categoria) e `release.yml` (reusa `ci.yml`). Restore `--locked-mode -m:1` e build `--no-restore -p:UsedAvaloniaProducts= -m:1` passaram; `dotnet test EsilvaSoft.KapibaraStudio.slnx --no-build --no-restore -m:4` (filtro `TestCategory!=LocalModelIntegration`): Agents 403/403; Unit 3.811 aprovados e 20 ignorados; Integration 1.152 aprovados e 20 ignorados. `dotnet test tools/KapiLab.Tests -m:1`: 733 aprovados e 7 ignorados. `node scripts/check-docs-reader.cjs`: passou (151 arquivos, 1.474 links). |
+| Resultado por critério | Compilação, descoberta, guarda e revisão do workflow aprovadas. Os corpos dos testes Explicit não foram executados. |
+| Limitações e bloqueios | Comportamento com pesos reais não foi observado. O diagnóstico de cancelamento (B1/B2) continua pendente. |
 
 Não armazenar credenciais, texto de raciocínio ou payloads sensíveis. Ao concluir, atualizar o estado de execução acima e os checklists com links para a evidência oficial; o estado dos requisitos continua no catálogo MVP.

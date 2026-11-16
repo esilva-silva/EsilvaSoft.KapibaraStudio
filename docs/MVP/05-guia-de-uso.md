@@ -33,11 +33,13 @@ Rascunhos antigos de Script/mongosh e Agregação abrem como Texto, com aviso de
 
 ## Sugestões e agentes
 
-Ctrl+Espaço abre autocomplete determinístico. Tab aceita ghost e Escape descarta. Ctrl+; solicita IA local explicitamente, se habilitada e com pacote compatível; revise antes de aceitar. Sem modelo, edição e autocomplete normal continuam disponíveis.
+Ctrl+Espaço abre autocomplete determinístico. Tab aceita ghost e Escape descarta. Ctrl+; solicita IA local explicitamente, se habilitada e com pacote compatível; revise antes de aceitar. Para incluir a entrada JSON no pedido de autocomplete, habilite a fonte do painel e marque a opção de incluir entrada JSON no contexto da IA local. Sem modelo, edição e autocomplete normal continuam disponíveis.
 
 Abra Agente IA por Ctrl+Shift+A. Selecione provider/modelo disponível, contexto e permissões; envie pelo botão ou Ctrl+Enter no composer. Revise propostas e destino antes de aplicar. Consentimento de resultados/diagnósticos se refere a execução humana capturada: agente não consulta documentos nem escreve no MongoDB.
 
 Com a IA local, as preferências de IA listam em cada papel só os pacotes que servem a ele: no autocomplete, pacotes com autocomplete; no agente, pacotes de agente com contrato conhecido ou pacotes FIM com chat. Uma escolha já salva continua visível mesmo fora da lista. No painel, Raciocínio e o orçamento de tokens seguem os limites do pacote; quando o modelo sempre raciocina, a opção fica marcada e bloqueada, com a explicação na dica, e só o orçamento muda. O raciocínio aparece no painel e não é guardado no histórico, salvo com a opção de retenção. Falhas do agente local trazem mensagem própria, por exemplo quando o pedido não cabe na janela de contexto ou o modelo pede uma ferramenta não permitida.
+
+Se o Studio fechar durante um turno local com histórico habilitado, reabrir a conversa recupera as mensagens já gravadas e mostra que o turno foi interrompido. O pedido não é reenviado automaticamente.
 
 Copilot exige instalação oficial compatível e conta elegível. Caminho explícito inválido gera diagnóstico sem fallback. Opt-out de histórico local não promete apagar dados remotos nem histórico anterior.
 

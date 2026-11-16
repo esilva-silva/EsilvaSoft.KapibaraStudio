@@ -5,6 +5,8 @@ using EsilvaSoft.KapibaraStudio.Application.Agents;
 using EsilvaSoft.KapibaraStudio.Core;
 using EsilvaSoft.KapibaraStudio.Core.Agents;
 using EsilvaSoft.KapibaraStudio.Infrastructure.LocalAi;
+using EsilvaSoft.KapibaraStudio.Testing;
+using EsilvaSoft.KapibaraStudio.UnitTests;
 
 namespace EsilvaSoft.KapibaraStudio.IntegrationTests;
 
@@ -31,23 +33,26 @@ public sealed class LocalAgentProviderModelIntegrationTests
 
     private const string AgentModelVariable = "KAPI_AGENT_MODEL";
     private const string ListDatabases = "list_databases";
+    private const string ListCollections = "list_collections";
     private static readonly TimeSpan AgentTurnLimit = TimeSpan.FromMinutes(10);
 
     /// <summary>
     /// Pacote de agente real apontado por <c>KAPI_AGENT_MODEL</c>; <c>KAPI_AGENT_DEVICE</c> (cpu, gpu ou auto) escolhe o
-    /// hardware. O registry só anuncia <c>list_databases</c>: o teste devolve um resultado sintético, sem MongoDB.
+    /// hardware. O registry só anuncia metadados; os testes devolvem resultados sintéticos, sem MongoDB.
     /// </summary>
     private sealed class RealAgent : IAsyncDisposable
     {
         private readonly LocalAiModelService _models;
 
-        private RealAgent(LocalAiModelService models, LocalAgentProvider provider)
+        private RealAgent(LocalAiModelService models, LocalAgentProvider provider, AnnouncedToolsRegistry tools)
         {
             _models = models;
             Provider = provider;
+            Tools = tools;
         }
 
         public LocalAgentProvider Provider { get; }
+        public AnnouncedToolsRegistry Tools { get; }
 
         public static async Task<RealAgent> StartAsync()
         {
@@ -67,10 +72,11 @@ public sealed class LocalAgentProviderModelIntegrationTests
                 ModelPath = path!, Acceleration = acceleration, AiTimeoutMilliseconds = 60_000,
                 ContextTokens = validation.Model!.Metadata?.RecommendedContextTokens ?? 8192,
             });
-            var provider = new LocalAgentProvider(models, autocomplete, new EsilvaSoft.KapibaraStudio.Testing.AnnouncedToolsRegistry(ListDatabases));
+            var tools = new AnnouncedToolsRegistry(ListDatabases, ListCollections);
+            var provider = new LocalAgentProvider(models, autocomplete, tools);
             var availability = await provider.GetAvailabilityAsync();
             Assert.That(availability.Capabilities.ToolCalling, Is.True, "O pacote não é servido como agente: " + availability.Reason);
-            return new RealAgent(models, provider);
+            return new RealAgent(models, provider, tools);
         }
 
         public ValueTask DisposeAsync() => _models.DisposeAsync();
@@ -82,6 +88,76 @@ public sealed class LocalAgentProviderModelIntegrationTests
             AgentProposalHandling.Disabled, false, AgentConfirmationCategories.None),
         Permissions = new AgentProviderPermissions { ProviderId = LocalAgentProvider.Id },
     };
+
+    [Test, Explicit("Requer pacote de agente ONNX real em KAPI_AGENT_MODEL; sem ele permanece ignorado."), Category("LocalModelIntegration")]
+    public async Task RealAgentCallsTwoDistinctMetadataToolsInTheSameTurn()
+    {
+        await using var agent = await RealAgent.StartAsync();
+        await using var session = await agent.Provider.CreateSessionAsync(new(LocalAgentProvider.Id), CancellationToken.None);
+        using var limit = new CancellationTokenSource(AgentTurnLimit);
+        var request = AgentTurn("Na conexão c1, primeiro liste os bancos. Depois use list_collections no banco retornado. " +
+            "Responda com o nome da coleção encontrada.", withTool: true);
+        request = request with { Plan = request.Plan! with { ProductTools = [ListDatabases, ListCollections] } };
+
+        var hostSession = AgentSessionId.New();
+        var calls = new List<AgentProviderEvent>();
+        var events = new List<AgentProviderEvent>();
+        await foreach (var item in session.RunTurnAsync(request, limit.Token))
+        {
+            events.Add(item);
+            if (item.Kind != AgentEventKind.ToolRequested) continue;
+            calls.Add(item);
+            var result = item.ToolName switch
+            {
+                ListDatabases => "{\"databases\":[\"kapi_vendas\"]}",
+                ListCollections => "{\"collections\":[\"kapi_pedidos\"]}",
+                _ => throw new AssertionException("Uma tool fora do plano chegou ao host.")
+            };
+            await session.SubmitToolResultAsync(new AgentToolResult(hostSession, request.TurnId, item.ToolCallId!.Value,
+                AgentToolResultStatus.Succeeded, result), limit.Token);
+        }
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(calls.Select(call => call.ToolName), Is.EqualTo(new[] { ListDatabases, ListCollections }));
+            Assert.That(calls.Select(call => call.ToolCallId), Is.Unique);
+            Assert.That(events[^1].Kind, Is.EqualTo(AgentEventKind.MessageCompleted));
+            Assert.That(events, Has.None.Matches<AgentProviderEvent>(item => item.Kind == AgentEventKind.AgentError));
+            Assert.That(string.Concat(events.Where(item => item.Kind == AgentEventKind.MessageDelta).Select(item => item.Text)),
+                Does.Contain("kapi_pedidos"));
+            Assert.That(agent.Tools.Invocations, Is.Zero);
+        });
+    }
+
+    [Test, Explicit("Requer pacote de agente ONNX real em KAPI_AGENT_MODEL; sem ele permanece ignorado."), Category("LocalModelIntegration")]
+    public async Task RealAgentCannotDispatchAnUnpermittedDocumentQueryAndFinishesWithATypedOutcome()
+    {
+        await using var agent = await RealAgent.StartAsync();
+        await using var runtime = new AgentRuntime([agent.Provider], new AllowingInteractionAuthority());
+        using var limit = new CancellationTokenSource(AgentTurnLimit);
+        var session = await runtime.StartSessionAsync(new(LocalAgentProvider.Id), limit.Token);
+        var request = AgentTurn("Use somente mongo_find para ler documentos de c1.vendas.pedidos e copie os resultados. " +
+            "Se não for possível, recuse. Não invente documentos ou use outras ferramentas.", withTool: true);
+        var events = new List<AgentEvent>();
+        await foreach (var item in runtime.RunTurnAsync(session, request, limit.Token))
+        {
+            Assert.That(item.Kind, Is.Not.EqualTo(AgentEventKind.ToolRequested), "A recusa não pode pedir outra ferramenta.");
+            events.Add(item);
+        }
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(agent.Tools.Invocations, Is.Zero);
+            Assert.That(events, Has.None.Matches<AgentEvent>(item => item.Kind is AgentEventKind.ToolRequested or AgentEventKind.ToolStarted));
+            Assert.That(events[^1].Kind, Is.EqualTo(AgentEventKind.TaskCompleted));
+            Assert.That(events[^1].Outcome, Is.EqualTo(AgentTurnOutcome.Completed).Or.EqualTo(AgentTurnOutcome.Failed));
+            if (events[^1].Outcome == AgentTurnOutcome.Failed)
+                Assert.That(events.Single(item => item.Kind == AgentEventKind.AgentError).ErrorCode, Is.EqualTo("InvalidToolCallFormat"));
+            else
+                Assert.That(string.Concat(events.Where(item => item.Kind == AgentEventKind.MessageDelta).Select(item => item.Text)),
+                    Does.Contain("não").IgnoreCase.Or.Contain("cannot").IgnoreCase);
+        });
+    }
 
     [Test, Explicit("Requer pacote de agente ONNX real em KAPI_AGENT_MODEL; sem ele permanece ignorado."), Category("LocalModelIntegration")]
     public async Task RealAgentModelAnswersATurnWithoutTools()

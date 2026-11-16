@@ -1,5 +1,14 @@
 namespace EsilvaSoft.KapibaraStudio.Core.Agents;
 
+/// <summary>Safe local detail for the stable InvalidToolCallFormat error code.</summary>
+[System.Text.Json.Serialization.JsonConverter(typeof(System.Text.Json.Serialization.JsonStringEnumConverter<LocalToolCallRejection>))]
+public enum LocalToolCallRejection
+{
+    InvalidEnvelope,
+    OutsideTurnPlan,
+    CallLimit,
+}
+
 /// <summary>
 /// Adapter output. Native provider identifiers and exceptions stay inside the adapter. Every field is untrusted
 /// model/provider data: it never authorizes a tool, grants an approval or closes a turn by itself.
@@ -16,6 +25,8 @@ public sealed record AgentProviderEvent(
     string? ArgumentsJson = null)
 {
     public AgentUsageMetrics? Usage { get; init; }
+    [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
+    public LocalToolCallRejection? ToolCallRejection { get; init; }
     public int? ReasoningTokens { get; init; }
     public long? ReasoningDurationMs { get; init; }
     public bool? ReasoningTruncatedByBudget { get; init; }

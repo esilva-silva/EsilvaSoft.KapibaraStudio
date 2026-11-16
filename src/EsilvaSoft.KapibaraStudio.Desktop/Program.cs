@@ -12,7 +12,17 @@ internal static class Program
     public static int Main(string[] args)
     {
         GitHubAppUpdateService.CleanupAfterStart();
-        var exitCode = BuildAvaloniaApp().StartWithClassicDesktopLifetime(args);
+        var builder = BuildAvaloniaApp();
+        int exitCode;
+        try
+        {
+            exitCode = builder.StartWithClassicDesktopLifetime(args);
+        }
+        finally
+        {
+            // The dispatcher has stopped; an async Exit handler could lose its continuation.
+            if (builder.Instance is App app) app.DisposeDesktopServicesAsync().GetAwaiter().GetResult();
+        }
         // The lifetime has ended and the service provider (LiteDB included) is disposed: files can be swapped now.
         GitHubAppUpdateService.ApplyPendingOnExit(RestartAfterExit);
         return exitCode;

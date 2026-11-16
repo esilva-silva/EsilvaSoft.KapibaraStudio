@@ -63,9 +63,13 @@ public sealed record AgentConversation(
     long Revision,
     IReadOnlyList<AgentConversationEntry> Entries)
 {
-    public const int CurrentFormatVersion = 2;
+    public const int CurrentFormatVersion = 3;
 
     public int FormatVersion { get; init; } = CurrentFormatVersion;
+
+    /// <summary>A durable local turn checkpoint. Readers display an interruption; the prompt is never replayed.</summary>
+    [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingDefault)]
+    public bool HasPendingLocalTurn { get; init; }
 
     /// <summary>Omits the title and entries (user content).</summary>
     public override string ToString() =>

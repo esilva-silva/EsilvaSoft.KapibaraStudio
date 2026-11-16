@@ -255,6 +255,10 @@ public sealed class AiGenerationPipeline
         ArgumentNullException.ThrowIfNull(request);
         cancellationToken.ThrowIfCancellationRequested();
 
+        if (request.Snapshot.Input.Length > 0 &&
+            (!request.Settings.IncludeInputJsonInLocalAiContext || !request.Settings.UseInputPanelContext))
+            request = request with { Snapshot = request.Snapshot with { Input = "" } };
+
         // Filtro de privacidade antes da geração: sem nenhum contato com o serviço de modelo.
         if (CompletionOutputProcessor.ContainsReservedOrSensitiveText(request.PrivacyProbe))
         {

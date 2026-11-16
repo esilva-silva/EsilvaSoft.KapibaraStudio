@@ -342,6 +342,55 @@ public sealed class AiCompletionUiTests
         });
     }
 
+    [TestCase(nameof(WorkspaceTabViewModel.Profile))]
+    [TestCase(nameof(WorkspaceTabViewModel.Database))]
+    [TestCase(nameof(WorkspaceTabViewModel.Collection))]
+    public async Task ChangingTheTargetCancelsAndDiscardsAnInFlightCompletion(string target)
+    {
+        var models = new AiUiModelServiceFake { UseGate = true, HonourCancellation = false, Chunks = ["obsoleto: 1"] };
+        await RunAsync(models, async harness =>
+        {
+            harness.PressAi();
+            try
+            {
+                await PumpAsync(() => models.StreamStarted);
+                Assert.That(models.StreamStarted, Is.True);
+                harness.ShowIndicator();
+                Assert.That(harness.AiIndicator.IsVisible, Is.True);
+                Assert.That(harness.Editor.IsKeyboardFocusWithin, Is.True);
+                switch (target)
+                {
+                    case nameof(WorkspaceTabViewModel.Profile):
+                        harness.Tab.Profile = new(Guid.NewGuid(), "Outra conexão", "mongodb://localhost");
+                        break;
+                    case nameof(WorkspaceTabViewModel.Database):
+                        harness.Tab.Database = "otherDb";
+                        break;
+                    case nameof(WorkspaceTabViewModel.Collection):
+                        harness.Tab.Collection = "otherCollection";
+                        break;
+                    default:
+                        throw new ArgumentOutOfRangeException(nameof(target));
+                }
+                Dispatcher.UIThread.RunJobs();
+                Assert.That(harness.Editor.IsKeyboardFocusWithin, Is.True);
+                Assert.That(models.Cancelled, Is.True);
+                Assert.That(harness.AiPanel.IsVisible, Is.False);
+            }
+            finally { models.Gate.TrySetResult(); }
+
+            await PumpAsync(() => models.StreamFinished);
+            Assert.Multiple(() =>
+            {
+                Assert.That(models.StreamFinished, Is.True);
+                Assert.That(harness.AiPanel.IsVisible, Is.False);
+                Assert.That(harness.AiPreview.Text ?? "", Does.Not.Contain("obsoleto"));
+                Assert.That(harness.Editor.Text, Is.EqualTo(Document));
+                Assert.That(harness.Tab.Text, Is.EqualTo(Document));
+            });
+        });
+    }
+
     /// <summary>
     /// Prévia progressiva multilinha e aceite por <c>Tab</c> como <strong>uma</strong> operação de desfazer: um único
     /// <c>Ctrl+Z</c> devolve o documento exatamente ao texto anterior.

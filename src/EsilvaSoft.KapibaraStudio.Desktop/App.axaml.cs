@@ -64,15 +64,26 @@ public partial class App : Avalonia.Application
             {
                 DataContext = _serviceProvider.GetRequiredService<WorkspaceViewModel>()
             };
-            desktop.Exit += async (_, _) =>
-            {
-                var serviceProvider = _serviceProvider!;
-                await serviceProvider.GetRequiredService<AgentProviderAvailabilityService>().StopAsync();
-                serviceProvider.Dispose();
-            };
         }
 
         base.OnFrameworkInitializationCompleted();
+    }
+
+    internal Task DisposeDesktopServicesAsync() =>
+        DisposeDesktopServicesAsync(Interlocked.Exchange(ref _serviceProvider, null));
+
+    internal static async Task DisposeDesktopServicesAsync(ServiceProvider? services)
+    {
+        if (services is null) return;
+        try
+        {
+            if (services.GetService<AgentProviderAvailabilityService>() is { } availability)
+                await availability.StopAsync().ConfigureAwait(false);
+        }
+        finally
+        {
+            await services.DisposeAsync().ConfigureAwait(false);
+        }
     }
 
     /// <summary>

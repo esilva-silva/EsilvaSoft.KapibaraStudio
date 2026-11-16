@@ -24,13 +24,17 @@ internal sealed class ScriptedAgentRuntime : ILocalModelRuntime
     /// <summary>Por pedido: havia sessão de geração e ela ainda estava viva quando o passo começou.</summary>
     public List<bool> SessionOpenAtStart { get; } = [];
     public TaskCompletionSource Held { get; } = new(TaskCreationOptions.RunContinuationsAsynchronously);
+    public int Initializations { get; private set; }
     public LocalModelRuntimeInfo? RuntimeInfo => null;
 
     public ScriptedAgentRuntime Then(params GeneratedChunk[] chunks) { _steps.Enqueue(new ScriptedAgentStep(chunks)); return this; }
     public ScriptedAgentRuntime Then(ScriptedAgentStep step) { _steps.Enqueue(step); return this; }
 
-    public Task InitializeAsync(LocalModelDefinition model, AutocompleteSettings settings, CancellationToken cancellationToken = default) =>
-        Task.CompletedTask;
+    public Task InitializeAsync(LocalModelDefinition model, AutocompleteSettings settings, CancellationToken cancellationToken = default)
+    {
+        Initializations++;
+        return Task.CompletedTask;
+    }
 
     public Task<ModelGenerationResult> GenerateAsync(ModelGenerationRequest request, CancellationToken cancellationToken = default) =>
         throw new NotSupportedException("O agente local usa streaming.");
@@ -98,6 +102,7 @@ internal static class LocalAgentScript
 internal sealed class AnnouncedToolsRegistry(params string[] names) : IAgentToolRegistry
 {
     private const string Schema = "{\"$schema\":\"https://json-schema.org/draft/2020-12/schema\",\"type\":\"object\",\"properties\":{\"connectionId\":{\"type\":\"string\"}}}";
+    private const string CollectionSchema = """{"type":"object","properties":{"connectionId":{"type":"string"},"database":{"type":"string"}},"required":["connectionId","database"]}""";
     private readonly AgentToolDescriptor[] _tools =
         [.. names.Select(static name => new AgentToolDescriptor(name, 1, AgentToolRisk.ReadOnly, [AgentPermission.ReadMetadata]))];
 
@@ -106,7 +111,8 @@ internal sealed class AnnouncedToolsRegistry(params string[] names) : IAgentTool
     public IReadOnlyList<AgentToolDescriptor> GetInProcessDescriptors(string providerId) =>
         providerId == LocalAgentProvider.Id ? _tools : [];
     public AgentToolDescriptor? FindDescriptor(string? name) => _tools.FirstOrDefault(tool => tool.Name == name);
-    public string? GetInputSchemaJson(string? name) => FindDescriptor(name) is null ? null : Schema;
+    public string? GetInputSchemaJson(string? name) => FindDescriptor(name) is null ? null :
+        name == AgentProductToolNames.ListCollections ? CollectionSchema : Schema;
     public string? GetInProcessInputSchemaJson(string providerId, string? name) => GetInputSchemaJson(name);
     public string? GetOutputSchemaJson(string? name) => null;
     public Task<AgentToolInvocationResult> InvokeAsync(AgentPrincipal? principal, AgentInvocationContext? invocationContext,

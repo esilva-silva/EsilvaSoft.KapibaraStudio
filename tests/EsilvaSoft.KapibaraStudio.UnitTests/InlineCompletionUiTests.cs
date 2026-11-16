@@ -1,8 +1,10 @@
+using Avalonia;
 using Avalonia.Controls;
 using Avalonia.Headless;
 using Avalonia.Input;
 using Avalonia.Threading;
 using Avalonia.VisualTree;
+using EsilvaSoft.KapibaraStudio.Application;
 using EsilvaSoft.KapibaraStudio.Autocomplete.Core.Completion;
 using EsilvaSoft.KapibaraStudio.Core;
 using EsilvaSoft.KapibaraStudio.Desktop;
@@ -157,6 +159,82 @@ public sealed class InlineCompletionUiTests
 
             typeof(MainWindow).GetField("_allowClose", System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Instance)!.SetValue(window, true);
             window.Close(); return true;
+        }, CancellationToken.None);
+    }
+
+    [TestCase(true, TestName = "PastingMultipleLinesNeverLoadsOrCallsTheModel")]
+    [TestCase(false, TestName = "NavigatingTheEditorNeverLoadsOrCallsTheModel")]
+    public async Task PassiveEditorActionsNeverLoadOrCallTheModel(bool paste)
+    {
+        var session = HeadlessUnitTestSession.GetOrStartForAssembly(typeof(UiTestApp).Assembly);
+        await session.Dispatch(async () =>
+        {
+            using var context = new WorkspaceTestContext();
+            var runtime = new CompletionRuntimeFake
+            {
+                Handler = (_, _) => throw new InvalidOperationException("Inferência automática inesperada."),
+                OnInitialize = _ => throw new InvalidOperationException("Carga automática inesperada.")
+            };
+            await using var models = new LocalAiModelService(new CompletionCatalogFake(), () => runtime);
+            var autocomplete = new AutocompleteService(models);
+            var ai = new AiCompletionProvider(new AiGenerationPipeline(models, _ => new CompletionTokenizerFake(), new QwenFimPromptBuilder()));
+            using var workspace = new WorkspaceViewModel(context.Workspace, context.Repository, autocomplete, aiCompletion: ai);
+            var window = new MainWindow { DataContext = workspace };
+            window.Show();
+            try
+            {
+                await window.InitializationTask;
+                await autocomplete.ConfigureAsync(autocomplete.Settings with
+                {
+                    AiCompletionEnabled = true, InlineUseAi = true, DelayMilliseconds = 50, ModelPath = "models"
+                });
+                var tab = workspace.ActiveTab!;
+                window.UpdateLayout();
+                Dispatcher.UIThread.RunJobs();
+                var view = window.GetVisualDescendants().OfType<WorkspaceTabView>().Single(v => v.DataContext == tab);
+                var editor = view.FindControl<MongoTextEditor>("CodeEditor")!;
+                const string text = "db.orders.find({});\ndb.customers.find({});";
+                editor.Text = text;
+                editor.Focus();
+                editor.CaretIndex = editor.SelectionStart = editor.SelectionEnd = 2;
+                if (paste)
+                {
+                    const string block = "const limit = 10;\n";
+                    editor.Document.Insert(0, block);
+                    Assert.That(editor.Text, Is.EqualTo(block + text));
+                }
+                else
+                {
+                    void Press(Key key, PhysicalKey physical) => window.KeyPress(key, RawInputModifiers.None, physical, null);
+                    Press(Key.Home, PhysicalKey.Home);
+                    Assert.That(editor.CaretIndex, Is.Zero);
+                    Press(Key.End, PhysicalKey.End);
+                    Assert.That(editor.CaretIndex, Is.EqualTo(text.IndexOf('\n')));
+                    Press(Key.Left, PhysicalKey.ArrowLeft);
+                    Assert.That(editor.CaretIndex, Is.EqualTo(text.IndexOf('\n') - 1));
+                    Press(Key.Down, PhysicalKey.ArrowDown);
+                    Assert.That(editor.CaretIndex, Is.GreaterThan(text.IndexOf('\n')));
+                    var textView = editor.TextArea.TextView;
+                    var point = textView.TranslatePoint(new Point(2, 8), window)!.Value;
+                    window.MouseDown(point, MouseButton.Left);
+                    window.MouseUp(point, MouseButton.Left);
+                    Assert.That(editor.CaretIndex, Is.LessThan(text.IndexOf('\n')));
+                    Assert.That(editor.Text, Is.EqualTo(text));
+                }
+                Dispatcher.UIThread.RunJobs();
+                await view.InlineCompletionTask.WaitAsync(TimeSpan.FromSeconds(5));
+                Dispatcher.UIThread.RunJobs();
+                Assert.That(runtime.Initializations, Is.Zero);
+                Assert.That(runtime.Generations, Is.Zero);
+                Assert.That(view.FindControl<Border>("AiCompletionPanel")!.IsVisible, Is.False);
+            }
+            finally
+            {
+                typeof(MainWindow).GetField("_allowClose", System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Instance)!
+                    .SetValue(window, true);
+                window.Close();
+            }
+            return true;
         }, CancellationToken.None);
     }
 

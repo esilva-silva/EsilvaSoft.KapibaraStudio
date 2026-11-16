@@ -80,8 +80,16 @@ internal static class KapiLabCommandLine
         replay.SetAction(parseResult => ExecuteAsync("agent.replay", () => AgentReplayCommand.RunAsync(
             parseResult.GetValue(input) ?? "", parseResult.GetValue(output), parseResult.GetValue(workspace))));
         agent.Subcommands.Add(replay);
+        agent.Subcommands.Add(BuildAgentModelCommand(workspace, benchmark: false));
+        agent.Subcommands.Add(BuildAgentModelCommand(workspace, benchmark: true));
+        return agent;
+    }
 
-        var run = new Command("run", "Executa tarefas kapilab-agent-task-v1 com um agente Qwen3 LOCAL real sobre o fixture KapiSim.");
+    private static Command BuildAgentModelCommand(Option<string?> workspace, bool benchmark)
+    {
+        var run = benchmark
+            ? new Command("bench", "Mede repetições locais do agente Qwen3 com aquecimento descartado.")
+            : new Command("run", "Executa tarefas kapilab-agent-task-v1 com um agente Qwen3 LOCAL real sobre o fixture KapiSim.");
         var runPackage = new Option<string>("--package") { Description = "Pacote ONNX de agente (local-agent-qwen3-v1).", Required = true };
         var runInput = new Option<string>("--in") { Description = "Arquivo kapilab-agent-task-v1 no workspace.", Required = true };
         var runOutput = new Option<string?>("--out") { Description = "Relatório em data/lab, reports/lab ou tmp; padrão stdout." };
@@ -97,14 +105,40 @@ internal static class KapiLabCommandLine
         foreach (var option in new Option[] { runPackage, runInput, runOutput, runDevice, runViaQueue, runStandaloneGpu, runContextTokens, runTaskTimeout, runSessionMode,
                      runSeeds, runThinking, runThinkBudget })
             run.Options.Add(option);
-        run.SetAction(parseResult => ExecuteAsync("agent.run", () => AgentModelRunCommand.RunAsync(
+        Task<int> ExecuteRun(ParseResult parseResult, AgentBenchCommand.Options? options = null, CancellationToken token = default) =>
+            AgentModelRunCommand.RunAsync(
             parseResult.GetValue(runPackage) ?? "", parseResult.GetValue(runInput) ?? "", parseResult.GetValue(runOutput),
             parseResult.GetValue(workspace), parseResult.GetValue(runDevice) ?? "auto", parseResult.GetValue(runViaQueue),
             parseResult.GetValue(runStandaloneGpu), parseResult.GetValue(runContextTokens), parseResult.GetValue(runTaskTimeout),
             parseResult.GetValue(runSessionMode), parseResult.GetValue(runSeeds), parseResult.GetValue(runThinking),
-            parseResult.GetValue(runThinkBudget))));
-        agent.Subcommands.Add(run);
-        return agent;
+            parseResult.GetValue(runThinkBudget), options, token);
+
+        if (!benchmark)
+        {
+            run.SetAction(parseResult => ExecuteAsync("agent.run", () => ExecuteRun(parseResult)));
+            return run;
+        }
+
+        var allow = new Option<bool>("--allow-benchmark") { Description = "Opt-in manual para executar o benchmark fora do CI." };
+        var warmup = new Option<int>("--warmup") { Description = "Repetições descartadas (0 a 10).", DefaultValueFactory = _ => 1 };
+        var iterations = new Option<int>("--iterations") { Description = "Repetições medidas (1 a 20).", DefaultValueFactory = _ => 3 };
+        foreach (var option in new Option[] { allow, warmup, iterations }) run.Options.Add(option);
+        run.SetAction(parseResult => ExecuteAsync("agent.bench", async () =>
+        {
+            if (!AgentBenchCommand.TryOptions(parseResult.GetValue(allow), AgentBenchCommand.IsContinuousIntegration(),
+                    parseResult.GetValue(warmup), parseResult.GetValue(iterations), out var options, out var error))
+            {
+                Console.Error.WriteLine("error " + error);
+                return (int)ExitCode.Usage;
+            }
+            using var cancellation = new CancellationTokenSource();
+            ConsoleCancelEventHandler handler = (_, args) => { args.Cancel = true; cancellation.Cancel(); };
+            Console.CancelKeyPress += handler;
+            try { return await ExecuteRun(parseResult, options, cancellation.Token).ConfigureAwait(false); }
+            catch (OperationCanceledException) when (cancellation.IsCancellationRequested) { return (int)ExitCode.Cancelled; }
+            finally { Console.CancelKeyPress -= handler; }
+        }));
+        return run;
     }
 
     private static Command BuildParityCommand(Option<string?> workspace)

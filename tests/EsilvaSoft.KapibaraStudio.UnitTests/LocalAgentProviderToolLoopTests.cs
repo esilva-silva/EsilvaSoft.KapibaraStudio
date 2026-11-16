@@ -145,7 +145,8 @@ public sealed class LocalAgentProviderToolLoopTests
         {
             Assert.That(events.Where(item => item.Kind == AgentEventKind.ToolRequested).Select(item => item.ToolName),
                 Is.EqualTo(new[] { ListDatabases, GetIndexes }));
-            Assert.That(events[^1], Is.EqualTo(new AgentProviderEvent(AgentEventKind.AgentError, "InvalidToolCallFormat")));
+            Assert.That(events[^1], Is.EqualTo(new AgentProviderEvent(AgentEventKind.AgentError, "InvalidToolCallFormat")
+            { ToolCallRejection = LocalToolCallRejection.CallLimit }));
             Assert.That(runtime.Requests, Has.Count.EqualTo(3));
         });
     }
@@ -167,7 +168,8 @@ public sealed class LocalAgentProviderToolLoopTests
         var replay = Messages(runtime.Requests[2]);
         Assert.Multiple(() =>
         {
-            Assert.That(first[^1], Is.EqualTo(new AgentProviderEvent(AgentEventKind.AgentError, "InvalidToolCallFormat")),
+            Assert.That(first[^1], Is.EqualTo(new AgentProviderEvent(AgentEventKind.AgentError, "InvalidToolCallFormat")
+                { ToolCallRejection = LocalToolCallRejection.OutsideTurnPlan }),
                 "O segundo passo pede uma tool fora do plano e o turno falha depois de já ter histórico.");
             Assert.That(second[^1].Kind, Is.EqualTo(AgentEventKind.MessageCompleted));
             Assert.That(replay.Select(message => message.Role), Is.EqualTo(FreshTurnRoles));
@@ -287,7 +289,8 @@ public sealed class LocalAgentProviderToolLoopTests
             var events = await RunAsync(session, Turn());
             Assert.Multiple(() =>
             {
-                Assert.That(events[^1], Is.EqualTo(new AgentProviderEvent(AgentEventKind.AgentError, "InvalidToolCallFormat")));
+                Assert.That(events[^1], Is.EqualTo(new AgentProviderEvent(AgentEventKind.AgentError, "InvalidToolCallFormat")
+                { ToolCallRejection = LocalToolCallRejection.InvalidEnvelope }));
                 Assert.That(broken.Requests, Has.Count.EqualTo(2), "Um único retry.");
             });
         }
@@ -307,8 +310,28 @@ public sealed class LocalAgentProviderToolLoopTests
         Assert.Multiple(() =>
         {
             Assert.That(events, Has.None.Matches<AgentProviderEvent>(item => item.Kind == AgentEventKind.ToolRequested));
-            Assert.That(events[^1], Is.EqualTo(new AgentProviderEvent(AgentEventKind.AgentError, "InvalidToolCallFormat")));
+            Assert.That(events[^1], Is.EqualTo(new AgentProviderEvent(AgentEventKind.AgentError, "InvalidToolCallFormat")
+            { ToolCallRejection = LocalToolCallRejection.OutsideTurnPlan }));
             Assert.That(runtime.Requests, Has.Count.EqualTo(1));
+        });
+    }
+
+    [Test]
+    public async Task UsageOptInReportsOneOutputCountPerStepWithoutContent()
+    {
+        var runtime = new ScriptedRuntime().Then(Text(Call(ListDatabases))).Then(Text("Há "), Text("dois bancos."));
+        await using var harness = new Harness(runtime);
+        await using var session = await harness.StartAsync();
+        var request = Turn() with { ReportLocalGenerationUsage = true };
+
+        var events = await RunAsync(session, request, call => Result(request, call, "synthetic"));
+        var usage = events.Where(item => item.Kind == AgentEventKind.UsageUpdated).ToArray();
+        Assert.Multiple(() =>
+        {
+            Assert.That(usage.Select(item => item.Usage!.OutputTokens), Is.EqualTo(new long?[] { 1, 2 }));
+            Assert.That(usage.Select(item => item.Usage!.ObservationId), Is.Unique);
+            Assert.That(usage.Select(item => item.Usage!.Scope), Has.All.EqualTo(AgentUsageScope.CallTotal));
+            Assert.That(usage.Select(item => item.Text), Has.All.Null);
         });
     }
 

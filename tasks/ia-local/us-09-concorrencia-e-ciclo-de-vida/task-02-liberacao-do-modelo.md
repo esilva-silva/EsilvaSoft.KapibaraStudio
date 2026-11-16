@@ -24,6 +24,7 @@ Comprovar que o runtime libera o modelo nas condições previstas.
 
 - [x] Validar liberação por inatividade, ao fechar a aba ou o aplicativo e ao trocar modelo, provider ou configuração.
 - [x] Validar que trabalhador em uso libera ao retornar, sem dispose concorrente.
+- [x] Exercitar o descarte assíncrono da DI do Desktop com geração em andamento (A4).
 - [ ] Medir a memória antes e depois com modelo real e comparar ao limite de KS-US01.
 - [ ] Atualizar os documentos oficiais afetados quando o comportamento mudar e registrar evidências e limitações pelo procedimento oficial, sem transportar contagens antigas como resultado do checkout.
 
@@ -47,5 +48,16 @@ Execução parcial registrada abaixo; itens não exercitados continuam abertos.
 | Resultado por critério | Parcial: liberação aprovada com runtime falso. |
 | Evidência oficial e artefatos sanitizados | Testes citados acima, em `tests/` e `tools/KapiLab.Tests`; nenhum artefato novo em `docs` |
 | Limitações e bloqueios | Não feito: medir memória antes e depois com modelo real e comparar a um limite; os limites de KS-US01-T01 ainda não foram fixados. Fechamento do aplicativo não foi exercitado. |
+
+
+### A4 — 15/11/2026
+
+| Campo | Registro |
+| --- | --- |
+| Snapshot e alterações locais | `0daf48a` em `master`; encerramento do Desktop e teste em `LocalAiModelServiceTests`, sem commit |
+| Data, responsável, ambiente e versões | 15/11/2026 · Codex · Windows x64 · .NET SDK 10.0.402 · Node.js 24.16.0 · sem pesos reais ou MongoDB real |
+| Cenários, comandos, esperado e observado | `dotnet test tests/EsilvaSoft.KapibaraStudio.UnitTests --no-build --no-restore -m:1 --filter` nos testes do serviço de modelo e no caso `StopCancelsSharedCheckBeforeProvidersAreDisposed`: 25 aprovados. O helper de encerramento usado por `Program.Main` cancelou a geração e aguardou a saída do trabalhador; o runtime foi descartado uma vez. A tentativa concorrente com A3 encontrou DLLs bloqueadas; na rodada sequencial, restore `--locked-mode -m:1` e build `--no-restore -p:UsedAvaloniaProducts= -m:1` passaram. `dotnet test EsilvaSoft.KapibaraStudio.slnx --no-build --no-restore -m:4` (filtro `TestCategory!=LocalModelIntegration`): Agents 403/403; Unit 3.811 aprovados e 20 ignorados; Integration 1.148 aprovados e 20 ignorados. `dotnet test tools/KapiLab.Tests -m:1`: 733 aprovados e 7 ignorados. `node scripts/check-docs-reader.cjs`: passou (151 arquivos, 1.474 links). |
+| Resultado por critério | Caminho DI exercitado com runtime falso; sem descarte concorrente. |
+| Limitações e bloqueios | Sem fechamento de janela nativa e sem medição de RAM com pacote real (B6/B7). |
 
 Não armazenar credenciais, texto de raciocínio ou payloads sensíveis. Ao concluir, atualizar o estado de execução acima e os checklists com links para a evidência oficial; o estado dos requisitos continua no catálogo MVP.

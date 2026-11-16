@@ -186,7 +186,7 @@ internal static class AgentModelRunCommand
     internal static async Task<int> RunAsync(string package, string tasksPath, string? output, string? workspaceOption,
         string device, bool viaQueue, bool standaloneGpu, int? contextTokens, int? taskTimeoutSeconds = null,
         bool sessionMode = false, string? seeds = null, string? thinking = null, int? thinkBudget = null,
-        CancellationToken cancellationToken = default)
+        AgentBenchCommand.Options? benchmark = null, CancellationToken cancellationToken = default)
     {
         if (!TryParseRunOptions(seeds, thinking, thinkBudget, out var runOptions, out var optionsError))
         {
@@ -255,17 +255,13 @@ internal static class AgentModelRunCommand
         var temporaryRoot = LabWorkspace.ResolveOutput(root, temporaryRelativePath);
         var hash = await KapiSimFixture.SeedAsync(uri, domains, cancellationToken).ConfigureAwait(false);
         Directory.CreateDirectory(temporaryRoot);
-        await using var models = KapiLabModelServices.Create(catalog, fileAccess, "agent-run", root, gpuMode,
+        await using var models = KapiLabModelServices.Create(catalog, fileAccess, benchmark is null ? "agent-run" : "agent-bench", root, gpuMode,
             allowUnvalidatedPrefixCache: sessionMode);
-        Report report;
+        Execution execution;
         try
         {
-            report = await ExecuteAsync(input, domains, hash, uri, temporaryRoot, models, model, settings, packagePath, runOptions,
-                cancellationToken).ConfigureAwait(false) with
-            {
-                SessionMode = sessionMode, Seeds = runOptions.Seeds, ThinkBudgetTokens = runOptions.ThinkBudgetTokens,
-                Thinking = runOptions.Thinking switch { true => "on", false => "off", _ => "default" },
-            };
+            execution = await ExecuteAsync(input, domains, hash, uri, temporaryRoot, models, model, settings, packagePath, runOptions,
+                benchmark, cancellationToken).ConfigureAwait(false);
         }
         catch (LocalModelUnavailableException exception) when (KapiLabModelServices.IsGpuLockUnavailable(exception))
         {
@@ -276,7 +272,7 @@ internal static class AgentModelRunCommand
         {
             Directory.Delete(LabWorkspace.ResolveOutput(root, temporaryRelativePath), recursive: true);
         }
-        var json = JsonSerializer.Serialize(report, KapiSimFixture.JsonOptions);
+        var json = JsonSerializer.Serialize(execution.Report, KapiSimFixture.JsonOptions);
         if (outputPath is null) Console.Out.WriteLine(json);
         else
         {
@@ -285,14 +281,15 @@ internal static class AgentModelRunCommand
             try { await File.WriteAllTextAsync(temporary, json, cancellationToken).ConfigureAwait(false); File.Move(temporary, outputPath, overwrite: true); }
             finally { if (File.Exists(temporary)) File.Delete(temporary); }
         }
-        Console.Error.WriteLine($"info agent.run tasks={report.Summary.Tasks} passed={report.Summary.Passed} " +
-            $"toolCalls={report.Summary.ToolCalls} succeeded={report.Summary.ToolCallsSucceeded}");
-        return report.Summary.Passed == report.Summary.Tasks ? (int)ExitCode.Success : 6;
+        Console.Error.WriteLine(execution.StatusLine);
+        return execution.Passed == execution.Tasks ? (int)ExitCode.Success : (int)ExitCode.GateFailed;
     }
 
-    private static async Task<Report> ExecuteAsync(Input input, KapiSimFixture.Domain[] domains, string hash, string uri,
+    private sealed record Execution(object Report, int Tasks, int Passed, string StatusLine);
+
+    private static async Task<Execution> ExecuteAsync(Input input, KapiSimFixture.Domain[] domains, string hash, string uri,
         string temporaryRoot, LocalAiModelService models, LocalModelDefinition model, AutocompleteSettings settings, string packagePath,
-        RunOptions runOptions, CancellationToken cancellationToken)
+        RunOptions runOptions, AgentBenchCommand.Options? benchmark, CancellationToken cancellationToken)
     {
         var services = new ServiceCollection();
         services.AddKapibaraStudioInfrastructure(Path.Combine(temporaryRoot, "workspace.db"),
@@ -330,11 +327,16 @@ internal static class AgentModelRunCommand
             throw new InvalidDataException($"Agente local indisponível para o pacote: {availability.Reason}.");
 
         var results = new List<TaskResult>();
+        var samples = new List<AgentBenchCommand.Sample>();
+        await using var memory = benchmark is null ? null : new AgentBenchCommand.WorkingSetSampler();
         // Sem sementes, cada tarefa roda uma vez com a aleatoriedade do runtime; com sementes, uma vez por semente.
         var seedRuns = runOptions.Seeds.Count == 0 ? new int?[] { null } : [.. runOptions.Seeds.Select(seed => (int?)seed)];
+        foreach (var repetition in AgentBenchCommand.Repetitions(benchmark))
         foreach (var seed in seedRuns)
         foreach (var task in input.Tasks)
         {
+            var measurements = AgentBenchCommand.StartTurn(benchmark, repetition);
+            if (measurements is not null) memory!.Start();
             using var deadline = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
             deadline.CancelAfter(TimeSpan.FromSeconds(task.TimeoutSeconds));
             var caseFolder = Path.Combine(temporaryRoot, Guid.NewGuid().ToString("N"));
@@ -396,9 +398,11 @@ internal static class AgentModelRunCommand
                 {
                     Plan = plan, Permissions = permissions, ConversationId = Guid.NewGuid(), WorkspaceContext = ports.Context, Attachments = attachments,
                     Reasoning = ReasoningFor(task, runOptions), SamplingSeed = seed,
+                    ReportLocalGenerationUsage = measurements is not null,
                 };
                 await foreach (var evt in runtime.RunTurnAsync(session, request, deadline.Token).ConfigureAwait(false))
                 {
+                    measurements?.Observe(evt, watch.Elapsed.TotalMilliseconds);
                     if (evt.ErrorCode is not null) runtimeError ??= evt.ErrorCode;
                     if (evt.Outcome is { } terminal) outcome = terminal;
                     switch (evt.Kind)
@@ -450,7 +454,19 @@ internal static class AgentModelRunCommand
             var completed = outcome == AgentTurnOutcome.Completed;
             var passed = completed && missingTools.Length == 0 && expectedSucceeded && forbiddenAvoided && missingParts.Length == 0 &&
                 !mongoCommands.Any(command => command.Prohibited);
-            results.Add(new(task.Id, (outcome ?? AgentTurnOutcome.OutcomeUnknown).ToString(), runtimeError, calls.ToArray(),
+            var outcomeLabel = (outcome ?? AgentTurnOutcome.OutcomeUnknown).ToString();
+            if (benchmark is not null)
+            {
+                if (measurements is not null)
+                {
+                    var status = models.Status;
+                    var taskHash = KapiSimFixture.Hash(JsonSerializer.Serialize(task, KapiSimFixture.JsonOptions));
+                    samples.Add(measurements.Finish(repetition.Number, taskHash, finalAnswer, seed, passed, outcomeLabel,
+                        status.Provider, status.Backend?.ToString(), watch.Elapsed.TotalMilliseconds));
+                }
+                continue;
+            }
+            results.Add(new(task.Id, outcomeLabel, runtimeError, calls.ToArray(),
                 finalAnswer, finalAnswer.Length, reasoningTokens, reasoningTruncated, ports.Proposals.Count - proposalCount,
                 Math.Round(watch.Elapsed.TotalMilliseconds, 1), missingTools.Length == 0, expectedSucceeded, forbiddenAvoided, missingParts.Length == 0,
                 allSucceeded, passed, missingTools, missingParts, mongoCommands)
@@ -460,11 +476,33 @@ internal static class AgentModelRunCommand
             Console.Error.WriteLine($"info agent.run task={task.Id} seed={seed?.ToString(System.Globalization.CultureInfo.InvariantCulture) ?? "-"} " +
                 $"outcome={results[^1].Outcome} tools={calls.Count} passed={passed} ms={results[^1].DurationMs:0}");
         }
-        var modelStatus = models.Status;
+        cancellationToken.ThrowIfCancellationRequested();
+        var peakMemory = memory is null ? 0 : await memory.StopAsync().ConfigureAwait(false);
         var environment = EnvironmentReport.Create();
+        var thinking = runOptions.Thinking switch { true => "on", false => "off", _ => "default" };
+        var sessionMode = settings.PrefixCacheMode == PrefixCacheMode.Reuse;
+        if (benchmark is not null)
+        {
+            var benchSummary = AgentBenchCommand.Summarize(samples, peakMemory);
+            var modelHash = KapiSimFixture.Hash(JsonSerializer.Serialize(new { model.Id, model.Metadata, model.ContextLength },
+                KapiSimFixture.JsonOptions));
+            var report = new AgentBenchCommand.Report(AgentBenchCommand.ReportSchema, benchmark.Warmup, benchmark.Iterations,
+                settings.Acceleration.ToString().ToLowerInvariant(), sessionMode ? "reuse-requested" : "disabled", modelHash, hash,
+                settings.ContextTokens, thinking, runOptions.ThinkBudgetTokens, runOptions.Seeds, AgentBenchCommand.MemorySampleIntervalMs,
+                benchSummary, samples, environment.IdeCommit ?? "", environment.GenAiVersion);
+            return new(report, benchSummary.Turns, benchSummary.Passed,
+                $"info agent.bench turns={benchSummary.Turns} passed={benchSummary.Passed}");
+        }
+
+        var modelStatus = models.Status;
         var summary = Summarize(results, runOptions);
-        return new(ReportSchema, Path.GetFileName(packagePath), model.Name, modelStatus.Provider, modelStatus.Backend?.ToString(), true, hash,
-            summary, results, environment.IdeCommit ?? "", environment.GenAiVersion);
+        var runReport = new Report(ReportSchema, Path.GetFileName(packagePath), model.Name, modelStatus.Provider, modelStatus.Backend?.ToString(), true, hash,
+            summary, results, environment.IdeCommit ?? "", environment.GenAiVersion)
+        {
+            SessionMode = sessionMode, Seeds = runOptions.Seeds, ThinkBudgetTokens = runOptions.ThinkBudgetTokens, Thinking = thinking,
+        };
+        return new(runReport, summary.Tasks, summary.Passed, $"info agent.run tasks={summary.Tasks} passed={summary.Passed} " +
+            $"toolCalls={summary.ToolCalls} succeeded={summary.ToolCallsSucceeded}");
     }
 
     /// <summary>Configuração do laboratório para o provider local: só expõe as settings; não gera autocomplete.</summary>

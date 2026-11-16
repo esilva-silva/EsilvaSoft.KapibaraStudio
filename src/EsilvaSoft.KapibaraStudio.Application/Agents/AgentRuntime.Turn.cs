@@ -316,7 +316,10 @@ public sealed partial class AgentRuntime
                 var (outcome, errorCode) = ResolveOutcome(turn, drained, naturalEnd);
                 if (errorCode is not null)
                 {
-                    terminals.Add(sequence => turn.Create(sequence, AgentEventKind.AgentError, errorCode: errorCode));
+                    terminals.Add(sequence => turn.Create(sequence, AgentEventKind.AgentError, errorCode: errorCode) with
+                    {
+                        ToolCallRejection = errorCode == "InvalidToolCallFormat" ? turn.ToolCallRejection : null,
+                    });
                 }
 
                 terminals.Add(sequence => turn.Create(sequence, AgentEventKind.TaskCompleted, outcome: outcome));
@@ -482,7 +485,10 @@ public sealed partial class AgentRuntime
                 return true;
             case AgentEventKind.AgentError:
                 // A typed code declared by the adapter guides the user; free text never passes.
-                turn.Fail(item.Text is { } code && session.ProviderErrorCodes.Contains(code) ? code : "ProviderError");
+                var code = item.Text is { } declared && session.ProviderErrorCodes.Contains(declared) ? declared : "ProviderError";
+                var detail = session.ProviderId == LocalAgentProvider.Id && code == "InvalidToolCallFormat" &&
+                    item.ToolCallRejection is { } rejection && Enum.IsDefined(rejection) ? rejection : (LocalToolCallRejection?)null;
+                turn.Fail(code, detail);
                 return false;
             default:
                 // Approval grants/denials never come from the model; change proposals are disabled in this baseline.

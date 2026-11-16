@@ -238,7 +238,8 @@ public sealed partial class AgentRuntime
         private CancellationTokenRegistration _lifetimeRegistration;
         private Task? _cancelTask;
         private int _reason;
-        private string? _failureCode;
+        private sealed record Failure(string Code, LocalToolCallRejection? ToolCallRejection);
+        private Failure? _failure;
 
         public TurnState(AgentSessionId sessionId, SessionState session, AgentTurnRequest request, AgentRuntimeOptions options)
         {
@@ -308,7 +309,8 @@ public sealed partial class AgentRuntime
 
         public TurnCancelReason Reason => (TurnCancelReason)Volatile.Read(ref _reason);
 
-        public string? FailureCode => Volatile.Read(ref _failureCode);
+        public string? FailureCode => Volatile.Read(ref _failure)?.Code;
+        public LocalToolCallRejection? ToolCallRejection => Volatile.Read(ref _failure)?.ToolCallRejection;
 
         public AgentEvent Create(
             long sequence, AgentEventKind kind, string? text = null, AgentTurnOutcome? outcome = null,
@@ -348,11 +350,12 @@ public sealed partial class AgentRuntime
             }
         }
 
-        public void SetFailure(string code) => Interlocked.CompareExchange(ref _failureCode, code, null);
+        public void SetFailure(string code, LocalToolCallRejection? toolCallRejection = null) =>
+            Interlocked.CompareExchange(ref _failure, new Failure(code, toolCallRejection), null);
 
-        public void Fail(string code)
+        public void Fail(string code, LocalToolCallRejection? toolCallRejection = null)
         {
-            SetFailure(code);
+            SetFailure(code, toolCallRejection);
             RequestCancel(TurnCancelReason.Failed);
         }
 

@@ -26,6 +26,7 @@ Demonstrar o fluxo completo do autocomplete explícito com o pacote de referênc
 - [x] Validar `Ctrl+;` → prévia → Tab com Undo, e Escape sem inserir ponto e vírgula.
 - [x] Validar a rejeição de resposta obsoleta ao mudar texto, aba, conexão, banco ou coleção, com a origem capturada antes do await.
 - [x] Validar cancelamento durante a geração e nova solicitação em seguida.
+- [x] Cobrir isoladamente a troca de conexão, banco e coleção, mantendo foco no editor e confirmando cancelamento e descarte da resposta tardia (A1).
 - [ ] Corrigir defeitos comprovados e cobrir com teste.
 - [ ] Atualizar os documentos oficiais afetados quando o comportamento mudar e registrar evidências e limitações pelo procedimento oficial, sem transportar contagens antigas como resultado do checkout.
 
@@ -49,5 +50,16 @@ Execução parcial registrada abaixo; itens não exercitados continuam abertos.
 | Resultado por critério | Parcial: comportamento aprovado com runtime falso em Headless. |
 | Evidência oficial e artefatos sanitizados | Testes citados acima, em `tests/` e `tools/KapiLab.Tests`; nenhum artefato novo em `docs` |
 | Limitações e bloqueios | Não exercitado: o mesmo fluxo com o pacote v4 real e em desktop nativo. A troca de conexão, banco ou coleção como causa de resposta obsoleta não tem teste próprio identificado; a cobertura vista é por edição de texto e por aba. Nenhum defeito foi encontrado, então não houve correção. |
+
+
+### A1 — 15/11/2026
+
+| Campo | Registro |
+| --- | --- |
+| Snapshot e alterações locais | `0daf48a` em `master`; teste novo em `AiCompletionUiTests`, sem commit |
+| Data, responsável, ambiente e versões | 15/11/2026 · Codex · Windows x64 · .NET SDK 10.0.402 · Node.js 24.16.0 · sem pesos reais ou MongoDB real |
+| Cenários, comandos, esperado e observado | `dotnet test tests/EsilvaSoft.KapibaraStudio.IntegrationTests --no-build --no-restore -m:1 --filter FullyQualifiedName~ChangingTheTargetCancelsAndDiscardsAnInFlightCompletion`: 3 aprovados. O fake recebeu cancelamento nas trocas de conexão, banco e coleção; devolveu a resposta tardia com o editor em foco sem inserir texto nem abrir prévia. Restore bloqueado inicial por `NU1900`; restore `--locked-mode -m:1` e build `--no-restore -p:UsedAvaloniaProducts= -m:1` passaram fora do isolamento. `dotnet test EsilvaSoft.KapibaraStudio.slnx --no-build --no-restore -m:1` (filtro `TestCategory!=LocalModelIntegration`): Agents 403/403; Integration 1.148 aprovados, 20 ignorados; Unit 3.807 aprovados, 20 ignorados (runner usou também os dois casos de A2). `dotnet test tools/KapiLab.Tests -m:1`: 733 aprovados, 7 ignorados. `node scripts/check-docs-reader.cjs`: passou (151 arquivos, 1.474 links). |
+| Resultado por critério | Os três casos Headless de A1 passaram. |
+| Limitações e bloqueios | Pacote real (B3) e jornada nativa (B7) permanecem pendentes. |
 
 Não armazenar credenciais, texto de raciocínio ou payloads sensíveis. Ao concluir, atualizar o estado de execução acima e os checklists com links para a evidência oficial; o estado dos requisitos continua no catálogo MVP.

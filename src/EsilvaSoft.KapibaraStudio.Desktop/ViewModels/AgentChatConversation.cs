@@ -14,6 +14,7 @@ namespace EsilvaSoft.KapibaraStudio.Desktop.ViewModels;
 public sealed partial class AgentChatConversation : ObservableObject
 {
     public const int MaximumTitleChars = 60;
+    internal const string InterruptedLocalTurnNoticeKey = "agentLocalTurnInterrupted";
 
     private static LocalizationViewModel Text => LocalizationViewModel.Current;
 
@@ -179,7 +180,10 @@ public sealed partial class AgentChatConversation : ObservableObject
         }
 
         return new AgentConversation(Id, ProviderId, string.IsNullOrWhiteSpace(Title) ? Text.Resolve("agentConversationUntitled") : Title,
-            ModelId, Mode, ProviderSessionId, CreatedAt, now, Revision, entries);
+            ModelId, Mode, ProviderSessionId, CreatedAt, now, Revision, entries)
+        {
+            HasPendingLocalTurn = Turn is { } && string.Equals(ProviderId, LocalAgentProvider.Id, StringComparison.Ordinal),
+        };
     }
 
     /// <summary>Rebuilds a stored conversation (no session: a new one resumes by <see cref="ProviderSessionId"/>).</summary>
@@ -205,6 +209,8 @@ public sealed partial class AgentChatConversation : ObservableObject
                 AgentConversationEntryKind.ToolCall => AgentToolCallItem.Restored(entry.ToolName, entry.ToolOutcome),
                 AgentConversationEntryKind.Notice when entry.ToolName == AgentChatNoticeItem.ReasoningNotSavedKey =>
                     new AgentChatNoticeItem(entry.Text, isWarning: true, persistenceKey: AgentChatNoticeItem.ReasoningNotSavedKey),
+                AgentConversationEntryKind.Notice when entry.ToolName == InterruptedLocalTurnNoticeKey =>
+                    InterruptedLocalTurnNotice(),
                 AgentConversationEntryKind.Notice => new AgentChatNoticeItem(entry.Text, isWarning: true),
                 AgentConversationEntryKind.EditProposal when entry.ProposalId is { } id => RestoreProposal(id, entry.Text, proposals(id)),
                 AgentConversationEntryKind.ReasoningText when entry.ExpiresAtUtc is { } expiresAt && expiresAt > instant =>
@@ -230,8 +236,18 @@ public sealed partial class AgentChatConversation : ObservableObject
             conversation.Items.Add(notice);
         }
 
+        if (record.HasPendingLocalTurn)
+        {
+            var notice = InterruptedLocalTurnNotice();
+            notice.Timestamp = record.UpdatedAt;
+            conversation.Items.Add(notice);
+        }
+
         return conversation;
     }
+
+    private static AgentChatNoticeItem InterruptedLocalTurnNotice() =>
+        new(Text.Resolve(InterruptedLocalTurnNoticeKey), isWarning: true, persistenceKey: InterruptedLocalTurnNoticeKey);
 
     private static AgentConversationEntry ReasoningNotSavedNotice(DateTimeOffset timestamp) =>
         new(AgentConversationEntryKind.Notice, Text.Resolve("agentReasoningNotSaved"), timestamp)

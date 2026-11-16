@@ -23,7 +23,7 @@ Manter por teste a garantia de que digitação não carrega modelo nem gera infe
 
 ## Execução
 
-- [x] Verificar por teste que digitar, colar e navegar não chamam o runtime nem carregam modelo.
+- [x] Verificar por teste que digitar, colar e navegar não chamam o runtime nem carregam modelo (A2: colagem e navegação exercitadas separadamente).
 - [x] Verificar que `Ctrl+Espaço` continua determinístico e sem IA.
 - [ ] Verificar o orçamento da busca de nomes por tecla como medição manual, sem promovê-la ao CI.
 - [ ] Atualizar os documentos oficiais afetados quando o comportamento mudar e registrar evidências e limitações pelo procedimento oficial, sem transportar contagens antigas como resultado do checkout.
@@ -48,5 +48,16 @@ Execução parcial registrada abaixo; itens não exercitados continuam abertos.
 | Resultado por critério | Parcial: guarda aprovada para digitação e pedido automático. |
 | Evidência oficial e artefatos sanitizados | Testes citados acima, em `tests/` e `tools/KapiLab.Tests`; nenhum artefato novo em `docs` |
 | Limitações e bloqueios | Colar e navegar não têm caso próprio identificado. A medição manual do orçamento da busca de nomes por tecla não foi feita. |
+
+
+### A2 — 15/11/2026
+
+| Campo | Registro |
+| --- | --- |
+| Snapshot e alterações locais | `0daf48a` em `master`; dois casos em `InlineCompletionUiTests`, sem commit |
+| Data, responsável, ambiente e versões | 15/11/2026 · Codex · Windows x64 · .NET SDK 10.0.402 · Node.js 24.16.0 · sem pesos reais ou MongoDB real |
+| Cenários, comandos, esperado e observado | `dotnet test tests/EsilvaSoft.KapibaraStudio.UnitTests --no-build --no-restore -m:1 --filter` com `Name~NeverLoadsOrCallsTheModel` e `Name~TypingNeverReachesTheAi`: 3 aprovados. Colagem multilinha e setas/Home/End/clique foram exercitados; inicializações e gerações ficaram em zero. Restore `--locked-mode -m:1` e build `--no-restore -p:UsedAvaloniaProducts= -m:1` passaram. `dotnet test EsilvaSoft.KapibaraStudio.slnx --no-build --no-restore -m:1` (filtro `TestCategory!=LocalModelIntegration`): Agents 403/403; Integration 1.148 aprovados e 20 ignorados; Unit 3.807 aprovados e 20 ignorados. `dotnet test tools/KapiLab.Tests -m:1`: 733 aprovados e 7 ignorados. `node scripts/check-docs-reader.cjs`: passou (151 arquivos, 1.474 links). |
+| Resultado por critério | Dois casos novos e a regressão existente de digitação aprovados em Headless. |
+| Limitações e bloqueios | A colagem usa a edição multilinha do documento; clipboard nativo e orçamento por tecla (B5) não foram medidos. |
 
 Não armazenar credenciais, texto de raciocínio ou payloads sensíveis. Ao concluir, atualizar o estado de execução acima e os checklists com links para a evidência oficial; o estado dos requisitos continua no catálogo MVP.

@@ -1,6 +1,6 @@
 # KS-US10-T02 — Estender o `kapilab agent run`
 
-**Estado de execução:** em andamento; sementes, modo de raciocínio e métricas concluídos em 13/11/2026, sem comando de benchmark. **Versão-alvo:** v0.11.0.
+**Estado de execução:** comando de benchmark implementado e validado com provider falso em 16/11/2026; execução com pesos reais ainda pendente. **Versão-alvo:** v0.11.0.
 
 **User story:** [KS-US10 — Avaliar com modelo real e consolidar as evidências](README.md). **Requisitos relacionados:** MVP-008, MVP-011..013. **Entregas oficiais:** F02-E05.
 
@@ -23,10 +23,10 @@ Dar ao KapiLab o que falta para medir o agente de forma repetível.
 ## Execução
 
 - [x] Adicionar execução com várias sementes e alternância e orçamento de raciocínio.
-- [ ] Adicionar o benchmark do agente com tempo até a primeira resposta, tokens de raciocínio, estouro de orçamento e tool inventada.
+- [x] Adicionar o benchmark com tempo até a primeira resposta, tokens de raciocínio, orçamento excedido, rejeições tipadas, taxa de saída e pico de RAM amostrado (A8).
 - [x] Manter o relatório versionado e apenas com hashes de conteúdo.
 - [x] Cobrir com testes do KapiLab; benchmark exige opt-in local e não roda em CI.
-- [ ] Atualizar os documentos oficiais afetados quando o comportamento mudar e registrar evidências e limitações pelo procedimento oficial, sem transportar contagens antigas como resultado do checkout.
+- [x] Atualizar os documentos oficiais afetados quando o comportamento mudar e registrar evidências e limitações pelo procedimento oficial, sem transportar contagens antigas como resultado do checkout.
 
 ## Aceite e validação
 
@@ -48,5 +48,16 @@ Execução parcial registrada abaixo; itens não exercitados continuam abertos.
 | Resultado por critério | Parcial: opções e resumo aprovados por teste; README do KapiLab atualizado. |
 | Evidência oficial e artefatos sanitizados | Testes citados acima, em `tests/` e `tools/KapiLab.Tests`; nenhum artefato novo em `docs` |
 | Limitações e bloqueios | Não feito: comando `agent bench` separado, tokens por segundo e pico de RAM; as métricas novas saem do próprio `agent run`, sem descarte de aquecimento. Nenhuma rodada com pacote real usou as opções novas. `invalidToolCallTurns` agrupa envelope inválido, tool fora do plano e limite de chamadas, que o provider reporta com o mesmo código. |
+
+
+### A8 — 16/11/2026
+
+| Campo | Registro |
+| --- | --- |
+| Snapshot e alterações locais | `0daf48a` em `master`; subcomando `agent bench`, detalhe tipado no provider e testes sintéticos, sem commit |
+| Data, responsável, ambiente e versões | 16/11/2026 · Codex · Windows x64 · .NET SDK 10.0.402 · Node.js 24.16.0 · sem pesos reais ou MongoDB real |
+| Cenários, comandos, esperado e observado | `dotnet test tests/EsilvaSoft.KapibaraStudio.UnitTests --no-build --no-restore -m:1 --filter FullyQualifiedName~LocalAgentProviderToolLoopTests`: 28 aprovados. `dotnet test tools/KapiLab.Tests -m:1 --filter` em `AgentBenchCommandTests` e `AgentModelRunOptionsTests`: 22 aprovados. Provider falso verificou descarte do aquecimento, média/p95, tokens/taxa, retenção só de hashes e as três rejeições. Restore `--locked-mode -m:1` e build `--no-restore -p:UsedAvaloniaProducts= -m:1` passaram. Primeiras compilações do KapiLab apontaram CA1068 e CA1861; itens corrigidos e reexecutados. `dotnet test EsilvaSoft.KapibaraStudio.slnx --no-build --no-restore -m:4` (filtro `TestCategory!=LocalModelIntegration`): Agents 403/403; Unit 3.812 aprovados e 20 ignorados; Integration 1.152 aprovados e 20 ignorados. `dotnet test tools/KapiLab.Tests -m:1`: 741 aprovados e 7 ignorados. `node scripts/check-docs-reader.cjs`: passou (151 arquivos, 1.474 links). |
+| Resultado por critério | Comando, opt-in, relatório v1 e métricas implementados e exercitados com provider falso. |
+| Limitações e bloqueios | Nenhum benchmark com pesos foi executado. Pico de RAM é amostrado no processo; a taxa é de ponta a ponta. Medições de aceite e pacote CPU de agente continuam pendentes. |
 
 Não armazenar credenciais, texto de raciocínio ou payloads sensíveis. Ao concluir, atualizar o estado de execução acima e os checklists com links para a evidência oficial; o estado dos requisitos continua no catálogo MVP.

@@ -48,4 +48,8 @@ public sealed record AgentTurnRequest(
     /// provider's own randomness; providers without local sampling ignore it.
     /// </summary>
     public int? SamplingSeed { get; init; }
+
+    /// <summary>Opt-in laboratory observation of local output and cache token counts, without content.</summary>
+    [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingDefault)]
+    public bool ReportLocalGenerationUsage { get; init; }
 }

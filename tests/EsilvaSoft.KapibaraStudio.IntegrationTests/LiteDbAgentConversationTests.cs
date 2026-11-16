@@ -544,19 +544,21 @@ public sealed class LiteDbAgentConversationTests
         });
     }
 
-    [Test]
-    public async Task VersionOneConversationReadsAndMigratesAdditivelyOnNextWrite()
+    [TestCase(1)]
+    [TestCase(2)]
+    public async Task OldConversationsReadAndMigrateAdditivelyOnNextWrite(int version)
     {
         using var fixture = new Workspace();
-        var conversation = (Conversation(Provider, "V1") with { Revision = 1, FormatVersion = 1 });
+        var conversation = Conversation(Provider, "Histórico anterior") with { Revision = 1, FormatVersion = version };
         var jsonNode = JsonNode.Parse(System.Text.Json.JsonSerializer.Serialize(conversation, AgentPersistenceJson.Conversation))!.AsObject();
-        foreach (var entry in jsonNode["Entries"]!.AsArray())
-            entry!.AsObject().Remove("ExpiresAtUtc");
+        if (version == 1)
+            foreach (var entry in jsonNode["Entries"]!.AsArray())
+                entry!.AsObject().Remove("ExpiresAtUtc");
         var json = jsonNode.ToJsonString(AgentPersistenceJson.Conversation);
         using (var raw = fixture.OpenOffline())
         {
             var document = StoredDocument(conversation.Id, conversation.ProviderId, json);
-            document["formatVersion"] = 1;
+            document["formatVersion"] = version;
             document["revision"] = 1L;
             document["updatedAtUtc"] = conversation.UpdatedAt.UtcDateTime;
             document["title"] = conversation.Title;
@@ -572,8 +574,10 @@ public sealed class LiteDbAgentConversationTests
         {
             Assert.That(loaded.Succeeded, Is.True);
             Assert.That(loaded.Value!.FormatVersion, Is.EqualTo(AgentConversation.CurrentFormatVersion));
+            Assert.That(loaded.Value.HasPendingLocalTurn, Is.False);
             Assert.That(migrated.Succeeded, Is.True);
             Assert.That(migrated.Value!.Revision, Is.EqualTo(2));
+            Assert.That(migrated.Value.Entries, Has.Count.EqualTo(conversation.Entries.Count));
         });
     }
 

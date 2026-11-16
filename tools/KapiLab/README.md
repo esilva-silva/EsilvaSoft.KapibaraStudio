@@ -50,6 +50,7 @@ kapilab catalog invoke (--in <legacy.json> | --fixture <fixture.json>) [--out <r
 kapilab fixture seed --fixture <fixture.json>
 kapilab agent replay --in <replay-cases.json> [--out <report.json>]
 kapilab agent run --package <pacote-agente> --in <agent-tasks.json> [--out <report.json>] [--device auto|cpu|gpu|npu] [--standalone-gpu|--via-queue] [--context-tokens <n>] [--task-timeout <s>] [--session-mode] [--seeds <a,b,c>] [--thinking default|on|off] [--think-budget <n>]
+kapilab agent bench --allow-benchmark --package <pacote-agente> --in <agent-tasks.json> [--warmup <n>] [--iterations <n>] [mesmas opções de agent run]
 kapilab matrix run --in <process-matrix.json> [--out <report.json>]
 kapilab report evaluate --gates <gates.json> --evidence <run-evidence.json> --out reports/lab/report.json
 kapilab report merge <report.json> <report.json> [...] --out reports/lab/merged.json
@@ -205,6 +206,20 @@ no repositório de modelos). Ele declara raciocínio sempre ligado (`toggle: non
   - 9 das 10 tarefas passaram, e 16 das 17 chamadas de tool tiveram sucesso; média de 125 s por tarefa.
   - A falha (`databases`) é do modelo: depois de esgotar o raciocínio, ele degenerou em texto repetido.
   - Com 1024 tokens de raciocínio por passo o modelo não chegava a chamar a tool, e com 180 s por tarefa 7 de 10 estouravam o tempo.
+
+## Benchmark manual do agente (`agent bench`)
+
+`agent bench` usa o mesmo executor de tarefas, o mesmo pacote local e o mesmo fixture KapiSim de `agent run`. Rode somente com ambiente descartável, em máquina local e com autorização para usar o pacote, o dispositivo e o MongoDB sintético. O comando exige `--allow-benchmark`, é recusado no CI e não faz parte do CI ou da release.
+
+```powershell
+dotnet tools/KapiLab/bin/Debug/net10.0/EsilvaSoft.KapibaraStudio.KapiLab.dll --workspace . agent bench `
+  --allow-benchmark --package <pacote-agente> --in <agent-tasks.json> --device cpu `
+  --warmup 1 --iterations 5 --seeds 7,11 --out reports/lab/agent-bench.json
+```
+
+Cada repetição percorre todas as tarefas e sementes com sessão nova por turno. O padrão é descartar 1 repetição de aquecimento e medir 3; `--warmup` aceita 0 a 10 e `--iterations`, 1 a 20. O modelo pode permanecer carregado entre as repetições. Use `--session-mode` só para comparar a condição experimental de cache por turno em CPU; o relatório informa a condição solicitada, o provider/backend observado e os tokens de prefixo reutilizados quando o runtime os informou.
+
+O relatório `kapilab-agent-bench-report-v1` inclui média e p95 por posto mais próximo do tempo até a primeira resposta visível, contagem de tokens de raciocínio, turnos truncados pelo orçamento e contagens separadas para envelope inválido, ferramenta fora do plano e limite de chamadas. A taxa de tokens por segundo usa a contagem de saída observada em todos os passos e o tempo de parede do turno, que inclui espera por tools; fica ausente se não houve contagem observável. O pico de RAM é o maior working set do processo amostrado a cada 25 ms nas repetições medidas, sem incluir aquecimento ou medir VRAM. O relatório identifica tarefa, resposta, definição do modelo e fixture por SHA-256, sem exportar prompts, respostas brutas, argumentos ou raciocínio. O hash da definição não atesta os bytes de todos os pesos. Uma rodada sintética não aprova os gates de aceite do modelo.
 
 ## Contrato de agente local Qwen3
 

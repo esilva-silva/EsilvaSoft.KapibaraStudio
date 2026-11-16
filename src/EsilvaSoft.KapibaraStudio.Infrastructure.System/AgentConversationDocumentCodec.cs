@@ -159,7 +159,7 @@ internal static class AgentConversationDocumentCodec
 
         if (id == Guid.Empty || providerId is null || title is null || updatedAt is null || revision < 1 ||
             document.Count != DocumentFields.Length || !document.Keys.ToHashSet(StringComparer.Ordinal).SetEquals(DocumentFields) ||
-            versionValue is not { IsInt32: true } || versionValue.AsInt32 is not (1 or AgentConversation.CurrentFormatVersion) ||
+            versionValue is not { IsInt32: true } || versionValue.AsInt32 is not (1 or 2 or AgentConversation.CurrentFormatVersion) ||
             !document["json"].IsString)
             return Classified(AgentStoredDocumentState.Unreadable);
 
@@ -178,12 +178,14 @@ internal static class AgentConversationDocumentCodec
             !string.Equals(conversation.Title, title, StringComparison.Ordinal) || conversation.Revision != revision)
             return Classified(AgentStoredDocumentState.Unreadable);
 
-        // Version 2 adds expiring reasoning entries. Existing version 1 entries are unchanged and are normalized
-        // in memory; the next successful revisioned write performs the additive migration.
+        // Version 2 adds expiring reasoning entries; version 3 adds the local turn checkpoint. Older documents are
+        // normalized in memory; the next successful revisioned write performs the additive migration.
         if (versionValue.AsInt32 == 1 && conversation.Entries.Any(entry =>
                 entry.Kind == AgentConversationEntryKind.ReasoningText || entry.ExpiresAtUtc is not null))
             return Classified(AgentStoredDocumentState.Unreadable);
-        if (versionValue.AsInt32 == 1)
+        if (versionValue.AsInt32 < AgentConversation.CurrentFormatVersion && conversation.HasPendingLocalTurn)
+            return Classified(AgentStoredDocumentState.Unreadable);
+        if (versionValue.AsInt32 < AgentConversation.CurrentFormatVersion)
             conversation = conversation with { FormatVersion = AgentConversation.CurrentFormatVersion };
         if (Validate(conversation) is not null)
             return Classified(AgentStoredDocumentState.Unreadable);
@@ -204,6 +206,10 @@ internal static class AgentConversationDocumentCodec
              !AgentPersistenceJson.IsSafeShortText(conversation.ProviderSessionId, MaximumProviderSessionIdChars)))
             return "ConversationInvalid";
         if (conversation.Entries.Count > MaximumEntries) return "ConversationTooManyEntries";
+        if (conversation.HasPendingLocalTurn &&
+            (!string.Equals(conversation.ProviderId, LocalAgentProvider.Id, StringComparison.Ordinal) ||
+             !conversation.Entries.Any(entry => entry?.Kind == AgentConversationEntryKind.UserMessage)))
+            return "ConversationInvalid";
         var hasCapturedDocumentTool = conversation.Entries.Any(entry => entry.Kind == AgentConversationEntryKind.ToolCall &&
             entry.ToolName is AgentProductToolNames.GetQueryResults or AgentProductToolNames.GetQueryDiagnostics);
         if (hasCapturedDocumentTool && conversation.Entries.Any(entry => entry.Kind == AgentConversationEntryKind.ReasoningText))

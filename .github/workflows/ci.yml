@@ -41,7 +41,7 @@ jobs:
       - name: Run unit tests
         run: dotnet test tests/EsilvaSoft.KapibaraStudio.UnitTests/EsilvaSoft.KapibaraStudio.UnitTests.csproj --no-build --no-restore -c Release --filter "TestCategory!=LocalModelIntegration" --logger trx --results-directory TestResults
       - name: Run offline agent unit tests
-        run: dotnet test tests/EsilvaSoft.KapibaraStudio.Infrastructure.Agents.Tests/EsilvaSoft.KapibaraStudio.Infrastructure.Agents.Tests.csproj --no-build --no-restore -c Release --logger trx --results-directory TestResults
+        run: dotnet test tests/EsilvaSoft.KapibaraStudio.Infrastructure.Agents.Tests/EsilvaSoft.KapibaraStudio.Infrastructure.Agents.Tests.csproj --no-build --no-restore -c Release --filter "TestCategory!=LocalModelIntegration" --logger trx --results-directory TestResults
       - if: always()
         uses: actions/upload-artifact@v4
         with:

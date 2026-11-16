@@ -61,6 +61,10 @@ public sealed record AgentEvent(
 {
     public AgentUsageMetrics? Usage { get; init; }
 
+    /// <summary>Local tool rejection detail; carries neither the tool name nor the model output.</summary>
+    [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
+    public LocalToolCallRejection? ToolCallRejection { get; init; }
+
     /// <summary>Only for ReasoningCompleted; missing values are not zero.</summary>
     public int? ReasoningTokens { get; init; }
     public long? ReasoningDurationMs { get; init; }

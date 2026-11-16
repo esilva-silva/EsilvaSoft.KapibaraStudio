@@ -17,6 +17,7 @@ namespace EsilvaSoft.KapibaraStudio.Application.Agents;
 /// </summary>
 public sealed class LocalAgentProvider : IAgentProvider
 {
+    public const string GenerationUsageSource = "kapibara.local-generation";
     public const string Id = "local";
     private const int DefaultTokens = 256;
     private const int MaximumContextChars = 65_536;
@@ -304,6 +305,8 @@ public sealed class LocalAgentProvider : IAgentProvider
                     }
                     var failure = false;
                     var cancelled = false;
+                    int? generatedTokens = null;
+                    int? reusedTokens = null;
                     string? generationFailure = null;
                     var stream = models.StreamAsync(LocalModelRole.Chat, settings,
                         activeModel => SamePackage(activeModel, model) ? generation
@@ -327,6 +330,11 @@ public sealed class LocalAgentProvider : IAgentProvider
 
                         if (!moved) break;
                         var chunk = enumerator.Current;
+                        if (request.ReportLocalGenerationUsage)
+                        {
+                            generatedTokens = Math.Max(generatedTokens ?? 0, chunk.GeneratedTokens);
+                            if (chunk.IsFinal) reusedTokens = chunk.PrefixCacheReusedTokens;
+                        }
                         var reasoning = metadata?.Reasoning;
                         if (reasoning?.StartTokenId is { } startId && chunk.TokenId == startId)
                         {
@@ -398,6 +406,13 @@ public sealed class LocalAgentProvider : IAgentProvider
                         }
                     }
 
+                    if (generatedTokens is { } outputTokens && !cancelled)
+                        yield return new(AgentEventKind.UsageUpdated)
+                        {
+                            Usage = new(FormattableString.Invariant($"step:{step}"), AgentUsageScope.CallTotal, 0, GenerationUsageSource,
+                                OutputTokens: outputTokens, CacheReadTokens: reusedTokens, IsPartial: reusedTokens is null),
+                        };
+
                     if (cancelled || generationFailure is not null)
                     {
                         // Um raciocínio aberto é encerrado explicitamente: o painel não fica com um bloco "pensando" órfão.
@@ -433,7 +448,7 @@ public sealed class LocalAgentProvider : IAgentProvider
                             _history.Add(new ModelChatMessage("tool", LocalAgentPromptBuilder.InvalidToolCallResponse));
                             continue;
                         }
-                        yield return new(AgentEventKind.AgentError, "InvalidToolCallFormat");
+                        yield return ToolCallFailed(LocalToolCallRejection.InvalidEnvelope);
                         yield break;
                     }
 
@@ -445,10 +460,15 @@ public sealed class LocalAgentProvider : IAgentProvider
                     yield return new(AgentEventKind.MessageCompleted, MessageId: messageId);
                     if (parser.ToolName is { } requestedName)
                     {
-                        if (toolCalls >= maxToolCalls || !request.Plan.ProductTools.Contains(requestedName, StringComparer.Ordinal) ||
+                        if (!request.Plan.ProductTools.Contains(requestedName, StringComparer.Ordinal) ||
                             !allowedTools.Any(tool => string.Equals(tool.Name, requestedName, StringComparison.Ordinal)))
                         {
-                            yield return new(AgentEventKind.AgentError, "InvalidToolCallFormat");
+                            yield return ToolCallFailed(LocalToolCallRejection.OutsideTurnPlan);
+                            yield break;
+                        }
+                        if (toolCalls >= maxToolCalls)
+                        {
+                            yield return ToolCallFailed(LocalToolCallRejection.CallLimit);
                             yield break;
                         }
 
@@ -475,7 +495,7 @@ public sealed class LocalAgentProvider : IAgentProvider
                 }
 
                 if (!completed && !cts.IsCancellationRequested)
-                    yield return new(AgentEventKind.AgentError, "InvalidToolCallFormat");
+                    yield return ToolCallFailed(LocalToolCallRejection.CallLimit);
                 turnCompleted = completed;
             }
             finally
@@ -493,6 +513,9 @@ public sealed class LocalAgentProvider : IAgentProvider
                 if (gateAcquired) _conversationGate.Release();
             }
         }
+
+        private static AgentProviderEvent ToolCallFailed(LocalToolCallRejection rejection) =>
+            new(AgentEventKind.AgentError, "InvalidToolCallFormat") { ToolCallRejection = rejection };
 
         public Task SubmitToolResultAsync(AgentToolResult result, CancellationToken cancellationToken)
         {
