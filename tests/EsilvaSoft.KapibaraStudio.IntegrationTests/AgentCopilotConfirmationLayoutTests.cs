@@ -1,3 +1,4 @@
+using System.Text.Json;
 using Avalonia;
 using Avalonia.Controls;
 using Avalonia.Controls.Primitives;
@@ -19,6 +20,8 @@ namespace EsilvaSoft.KapibaraStudio.IntegrationTests;
 [TestFixture, NonParallelizable, Category("Ui"), Category("Integration")]
 public sealed class AgentCopilotConfirmationLayoutTests
 {
+    private static readonly JsonSerializerOptions IndentedJson = new() { WriteIndented = true };
+
     [TestCase(320, 2, "Light")]
     [TestCase(320, 2, "Dark")]
     [TestCase(560, 1, "Light")]
@@ -54,11 +57,11 @@ public sealed class AgentCopilotConfirmationLayoutTests
             window.SetRenderScaling(scale);
             try
             {
-                var arguments = "{\n  \"filter\": {\n" + string.Join(",\n",
-                    Enumerable.Range(0, 50).Select(index => $"    \"field{index}\": \"{new string('x', 90)}\""))
-                    + "\n  },\n  \"limit\": 1\n}";
+                var content = string.Join('\n',
+                    Enumerable.Range(0, 50).Select(index => $"const field{index} = '{new string('x', 90)}';"));
+                var arguments = JsonSerializer.Serialize(new { path = "notes.js", content }, IndentedJson);
                 var decision = prompt.ConfirmAsync(new AgentToolConfirmationRequest(chat.ActiveConversation.Id,
-                    copilot, AgentToolRegistry.MongoFindToolName, AgentConfirmationCategories.MongoDocumentRead,
+                    copilot, AgentToolRegistry.CreateWorkspaceFileToolName, AgentConfirmationCategories.NativeFileWrite,
                     arguments, null), deadline.Token);
                 await PumpAsync(() => chat.Items.OfType<AgentToolConfirmationCardItem>().Any());
                 var card = chat.Items.OfType<AgentToolConfirmationCardItem>().Single();

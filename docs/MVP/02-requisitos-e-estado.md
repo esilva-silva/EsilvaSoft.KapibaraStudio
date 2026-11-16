@@ -19,7 +19,7 @@ Baseline documental em 06/11/2026, com os quinze requisitos, os aceites específ
 | MVP-011 | Abas independentes, rascunhos recuperáveis, formatação, temas, atalhos e localização. | Implementado | Falha/concorrência/recuperação e experiência nativa devem ser consolidadas no estado final. |
 | MVP-012 | Autocomplete IA somente por Ctrl+;, com prévia descartável e cancelamento. | Parcial | Qualidade, desempenho e memória com pacote CPU real pendentes. |
 | MVP-013 | Agente local usa contratos/tools seguros e funciona com contexto autorizado. | Parcial | Retenção e recuperação sem replay exercitadas com runtime falso; ciclo completo, falhas e recuperação com modelo real permanecem pendentes. |
-| MVP-014 | Copilot com runtime oficial, conversas, propostas e permissões existentes. | Parcial | Aceite funcional de tools existente; conta, sessões, falhas, runtime/ambientes e gates residuais pendentes. |
+| MVP-014 | Copilot com runtime oficial, conversas, propostas e permissões existentes. | Implementado | Fase 03 aceita pelo responsável em 16/11/2026. [Registro da fase](fases/fase-03-v0.12.0.md#rodada-de-implementação). |
 | MVP-015 | Atualizar Windows/Linux preservando instalação e dados conforme modo. | Parcial | Seleção/integridade/download Windows e pacotes Linux têm evidências parciais; ciclo completo/recuperação pendentes. |
 
 ## Fontes de evidência e limites

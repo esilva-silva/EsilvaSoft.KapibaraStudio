@@ -1,6 +1,6 @@
 # Fase 3 — v0.12.0: Conclusão do GitHub Copilot
 
-**Situação:** planejada no novo plano; nenhuma execução ou release declarada por este documento. **Requisitos:** MVP-011, MVP-014.
+**Situação:** concluída. O responsável confirmou a validação da Fase 03 e autorizou o registro do aceite em 16/11/2026. **Requisitos:** MVP-011, MVP-014.
 
 ## Execução por tarefas
 
@@ -12,13 +12,25 @@ Concluir lacunas de conta, conversa, contexto, sessões, tools e experiência co
 
 Dependências: IA CPU da Fase 2; reutilizar registry, sessões, permissões e adapters existentes.
 
+A preparação começou com [pendências de aceite da Fase 02](fase-02-v0.11.0.md) registradas. O responsável confirmou o aceite da Fase 03 com essas pendências ainda registradas na Fase 02.
+
 ## Entregas TODO
 
-- [ ] F03-E01 — Consolidar baseline GH/tool vigente e diagnosticar intermitência LiteDB sem mascarar falha por reexecução isolada.
-- [ ] F03-E02 — Validar CLI oficial ausente/inválida/incompatível, override sem fallback, login/logout/expiração, modelos e políticas aplicáveis.
-- [ ] F03-E03 — Demonstrar streaming/falha sem replay, duas conversas, snapshot de origem, cancelamento isolado e restart/retomada.
-- [ ] F03-E04 — Demonstrar persistência/opt-out, exclusão com retry, revogação/expiração/auditoria e propostas com conflito/Undo nas lacunas existentes.
-- [ ] F03-E05 — Inspecionar PNGs e registrar jornadas oficiais/nativas, termos/licenças e lacunas de ambiente sem ampliar tools.
+- [x] F03-E01 — Baseline GH/tool consolidada e bloqueios investigados com captura e regressões em [F03-T01](../../../tasks/fase-03-v0.12.0/task-01-baseline-e-litedb.md#captura-em-tempo-real-e-correção-do-teardown).
+- [x] F03-E02 — Conta e runtime oficial, incluindo descoberta, override e catálogo. [F03-T02](../../../tasks/fase-03-v0.12.0/task-02-conta-e-runtime.md#validação-manual-do-responsável)
+- [x] F03-E03 — Streaming, isolamento, falha sem replay e cancelamento. [F03-T03](../../../tasks/fase-03-v0.12.0/task-03-conversas-e-streaming.md#validação-manual-do-responsável)
+- [x] F03-E04 — Reserva durável, opt-out, exclusão com retry, auditoria e conflitos de proposta. [F03-T04](../../../tasks/fase-03-v0.12.0/task-04-sessoes-e-recuperacao.md#validação-manual-do-responsável) · [F03-T05](../../../tasks/fase-03-v0.12.0/task-05-tools-e-propostas.md#validação-manual-do-responsável)
+- [x] F03-E05 — Experiência e distribuição, com proteção de publicação single-file verificada em staging Windows x64. [F03-T06](../../../tasks/fase-03-v0.12.0/task-06-experiencia-e-distribuicao.md#validação-manual-do-responsável)
+
+## Rodada de implementação
+
+Em 16/11/2026, no Windows x64 build 26300 com SDK .NET 10.0.402, snapshot `441d3e3` com alterações locais da fase, executaram-se `dotnet restore EsilvaSoft.KapibaraStudio.slnx --locked-mode`, `dotnet build EsilvaSoft.KapibaraStudio.slnx --no-restore -p:UsedAvaloniaProducts= -m:1` e `dotnet test EsilvaSoft.KapibaraStudio.slnx --no-build --no-restore`. A suíte aprovou 403 testes de agentes, 3.830 unitários e 1.157 de integração, com 40 ignorados e zero falhas.
+
+Em staging limpo `win-x64`, o publish self-contained com WinML e single-file passou. Uma repetição injetou um arquivo inerte chamado `copilot-runtime.exe` nos itens do bundle, em subpasta. `VerifyCopilotCliNotBundled` rejeitou a entrada antes da geração do executável. Nenhum artefato foi publicado.
+
+Na rodada focal posterior, 11 testes de layout e da guarda de modelos reais passaram. A fixture de confirmação foi atualizada para `create_workspace_file`. Foram inspecionados PNGs pt-BR em claro e escuro de confirmação de argumentos longos e de proposta aplicada/revertida.
+
+Após a rodada de implementação, o responsável declarou a Fase 03 validada. O aceite manual foi registrado para a fase como um todo em 16/11/2026. A declaração veio sem logs, configurações ou resultados individuais dos cenários manuais. As evidências técnicas abaixo e nas tarefas preservam o alcance das respectivas rodadas.
 
 ## Evidências existentes e pendências
 

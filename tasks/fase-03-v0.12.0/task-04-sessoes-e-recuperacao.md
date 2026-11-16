@@ -1,6 +1,6 @@
 # F03-T04 — Validar sessões, persistência e recuperação
 
-**Estado de execução:** aberta; criação do arquivo não executa nem homologa a entrega. **Versão-alvo:** v0.12.0.
+**Estado de execução:** aceita na validação da Fase 03 declarada pelo responsável em 16/11/2026. **Versão-alvo:** v0.12.0.
 
 **Requisitos relacionados:** MVP-011, MVP-014. **Entregas oficiais:** F03-E04.
 
@@ -46,15 +46,14 @@ Falhas de persistência e exclusão têm recuperação demonstrada; privacidade 
 
 ## Registro de execução
 
-Preencher ao executar; nenhum resultado novo é declarado neste arquivo.
+`AgentChatCopilotDurableReservationTests` usa LiteDB real para provar reserva antes de create/send, falha por cota e retomada sem replay. `CopilotPersistentSessionFsStoreTests` cobre reconstrução, quotas, lock entre processos e falha de exclusão com retry. `CopilotSessionDeletionCancellationTests` testa cancelamento e retry idempotente. `CopilotVolatileSessionFsTests` cobre o armazenamento volátil.
 
-| Campo | Registro |
-| --- | --- |
-| Snapshot e alterações locais | A registrar |
-| Data, responsável, ambiente e versões | A registrar |
-| Cenários, comandos, esperado e observado | A registrar |
-| Resultado por critério | Pendente |
-| Evidência oficial e artefatos sanitizados | A vincular em docs |
-| Limitações e bloqueios | A registrar com impacto, recurso faltante e próximo passo |
+Rodada de 16/11/2026 no Windows x64, snapshot `441d3e3` com alterações locais da fase. Comandos e totais no [registro da rodada](../../docs/MVP/fases/fase-03-v0.12.0.md#rodada-de-implementação).
 
-Não armazenar credenciais ou payloads sensíveis. Ao concluir, atualizar o estado de execução acima e os checklists com links para a evidência oficial; o estado dos requisitos continua no catálogo MVP.
+### Validação manual do responsável
+
+O [aceite de 16/11/2026](../../docs/MVP/fases/fase-03-v0.12.0.md#rodada-de-implementação) abrange a fase. Os passos abaixo compõem o roteiro de reprodução. Os registros técnicos mantêm os resultados observados nas rodadas documentadas.
+
+Com histórico ligado, crie uma conversa sintética, feche e reabra o Studio e retome a conversa sem reenvio automático. Em perfil descartável, teste sessão ausente ou ilegível, lock ocupado, gravação e exclusão falhas e retry. Confira aviso visível e preservação da referência. Repita com histórico desligado e confira a retenção local e a ausência de promessa de exclusão remota. Sondas explícitas `OfficialRuntimePersistsResumesAndErasesSessionFsConversationWithoutTools` e `OfficialProductionAdapterStreamsReservedPersistentSessionWithSyntheticContext`.
+
+Registrar ambiente, versões, esperado e observado, resultado por cenário e evidência sanitizada.

@@ -321,7 +321,7 @@ public sealed class LegacyConnectionCredentialMigrationTests
             });
         }
 
-        public async ValueTask DisposeAsync()
+        public ValueTask DisposeAsync()
         {
             var target = System.IO.Path.GetFullPath(_directory);
             var parent = System.IO.Path.GetFullPath(System.IO.Path.Combine(System.IO.Path.GetTempPath(), "KapibaraStudio.Tests"));
@@ -329,19 +329,8 @@ public sealed class LegacyConnectionCredentialMigrationTests
                     OperatingSystem.IsWindows() ? StringComparison.OrdinalIgnoreCase : StringComparison.Ordinal))
                 throw new InvalidOperationException("A limpeza deve ficar na pasta sintética do teste.");
 
-            var started = System.Diagnostics.Stopwatch.GetTimestamp();
-            var failureObserved = false;
-            while (Directory.Exists(target))
-            {
-                try { LiteDbTeardownDiagnostics.DeleteDirectory(target, ref failureObserved); return; }
-                // Only transient Windows sharing/lock violations during artifact cleanup may be retried.
-                // Owners are already disposed; permission errors and persistent locks must still fail the test.
-                catch (IOException ex) when (OperatingSystem.IsWindows() && (ex.HResult & 0xffff) is 32 or 33
-                    && System.Diagnostics.Stopwatch.GetElapsedTime(started) < TimeSpan.FromSeconds(5))
-                {
-                    await Task.Delay(25);
-                }
-            }
+            if (Directory.Exists(target)) LiteDbTeardownDiagnostics.DeleteDirectory(target);
+            return ValueTask.CompletedTask;
         }
     }
 }

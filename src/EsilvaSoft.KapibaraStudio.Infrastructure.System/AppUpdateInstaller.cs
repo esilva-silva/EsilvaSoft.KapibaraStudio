@@ -127,8 +127,22 @@ internal static class AppUpdateInstaller
     {
         Directory.CreateDirectory(updatesDirectory);
         var path = Path.Combine(updatesDirectory, PendingFileName);
-        File.WriteAllText(path + ".tmp", JsonSerializer.Serialize(pending, PendingJson));
-        File.Move(path + ".tmp", path, overwrite: true);
+        var temporary = $"{path}.{Guid.NewGuid():N}.tmp";
+        var created = false;
+        try
+        {
+            using (var stream = new FileStream(temporary, FileMode.CreateNew, FileAccess.Write, FileShare.None))
+            {
+                created = true;
+                JsonSerializer.Serialize(stream, pending, PendingJson);
+            }
+            File.Move(temporary, path, overwrite: true);
+        }
+        catch
+        {
+            if (created) TryDelete(temporary);
+            throw;
+        }
     }
 
     internal static FileStream AcquireStagingLease(string updatesDirectory)

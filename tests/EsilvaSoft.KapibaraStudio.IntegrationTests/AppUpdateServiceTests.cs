@@ -486,6 +486,52 @@ public sealed class AppUpdateServiceTests
         Assert.That(adapter.GetStagedUpdate(fixture.Options()), Is.Null);
     }
 
+    [Test, Platform("Win")]
+    public async Task LockedLegacyPendingTemporaryDoesNotBlockStagingANewUpdate()
+    {
+        using var fixture = new UpdateFixture();
+        fixture.PublishRelease("v0.6.0", "win-x64", Zip((WindowsExecutable, "new executable")), kapibara: true);
+        using var service = fixture.Service(fixture.Options());
+        var release = (await service.CheckAsync(CancellationToken.None))!;
+        Directory.CreateDirectory(fixture.Updates);
+        var legacyTemporary = Path.Combine(fixture.Updates, "pending.json.tmp");
+        using var held = new FileStream(legacyTemporary, FileMode.CreateNew, FileAccess.ReadWrite, FileShare.Read);
+        held.WriteByte(42);
+        held.Flush();
+        Assert.That(() => File.Delete(legacyTemporary), Throws.TypeOf<IOException>());
+
+        using (var operation = new ApplicationOperationService().Begin("Baixando"))
+            await service.DownloadAsync(release, operation);
+
+        Assert.That(service.GetStagedUpdate()?.Version, Is.EqualTo(release.Version));
+        held.Position = 0;
+        Assert.That(held.ReadByte(), Is.EqualTo(42));
+        Assert.That(held.ReadByte(), Is.EqualTo(-1));
+        Assert.That(Directory.EnumerateFiles(fixture.Updates, "pending.json.*.tmp"), Is.Empty);
+    }
+
+    [Test, Platform("Win")]
+    public void FailedPendingPublicationPreservesThePreviousManifestAndAllowsRetry()
+    {
+        using var fixture = new UpdateFixture();
+        var previous = new PendingAppUpdate("0.5.1", Path.Combine(fixture.Updates, "previous"), fixture.Target, WindowsExecutable);
+        var next = previous with { Version = "0.6.0" };
+        AppUpdateInstaller.WritePending(fixture.Updates, previous);
+        var path = Path.Combine(fixture.Updates, "pending.json");
+        var original = File.ReadAllBytes(path);
+
+        using (File.Open(path, FileMode.Open, FileAccess.Read, FileShare.Read))
+        {
+            Assert.That(() => AppUpdateInstaller.WritePending(fixture.Updates, next),
+                Throws.InstanceOf<IOException>().Or.InstanceOf<UnauthorizedAccessException>());
+            Assert.That(File.ReadAllBytes(path), Is.EqualTo(original));
+            Assert.That(Directory.EnumerateFiles(fixture.Updates, "pending.json*.tmp"), Is.Empty);
+        }
+
+        AppUpdateInstaller.WritePending(fixture.Updates, next);
+        Assert.That(File.ReadAllText(path), Does.Contain(next.Version));
+    }
+
     private static AppUpdateRelease StorageRelease() => new(AppVersion.Parse("0.6.0"), "v0.6.0", "package.zip",
         new Uri("https://download.test/package.zip"), 0, null, new Uri("https://github.test/release"), null);
 

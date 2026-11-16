@@ -1,6 +1,6 @@
 # F03-T03 — Validar conversas e streaming
 
-**Estado de execução:** aberta; criação do arquivo não executa nem homologa a entrega. **Versão-alvo:** v0.12.0.
+**Estado de execução:** aceita na validação da Fase 03 declarada pelo responsável em 16/11/2026. **Versão-alvo:** v0.12.0.
 
 **Requisitos relacionados:** MVP-011, MVP-014. **Entregas oficiais:** F03-E03.
 
@@ -46,15 +46,14 @@ Conversas isolam contexto/destino/cancelamento e falhas não duplicam envio nem 
 
 ## Registro de execução
 
-Preencher ao executar; nenhum resultado novo é declarado neste arquivo.
+`CopilotFakeStdioRuntimeTests` exercita create/resume, duas conversas ativas, cancelamento isolado e restrições reaplicadas antes do envio em stdio controlado. `CopilotSessionErrorTests` cobre falha de runtime, `CopilotEventReplayTests` cobre replay e eventos tardios, e `AgentChatTurnSnapshotTests` cobre mudanças de aba, arquivo e permissões enquanto operações estão em espera.
 
-| Campo | Registro |
-| --- | --- |
-| Snapshot e alterações locais | A registrar |
-| Data, responsável, ambiente e versões | A registrar |
-| Cenários, comandos, esperado e observado | A registrar |
-| Resultado por critério | Pendente |
-| Evidência oficial e artefatos sanitizados | A vincular em docs |
-| Limitações e bloqueios | A registrar com impacto, recurso faltante e próximo passo |
+Rodada de 16/11/2026 no Windows x64, snapshot `441d3e3` com alterações locais da fase. Comandos e totais no [registro da rodada](../../docs/MVP/fases/fase-03-v0.12.0.md#rodada-de-implementação).
 
-Não armazenar credenciais ou payloads sensíveis. Ao concluir, atualizar o estado de execução acima e os checklists com links para a evidência oficial; o estado dos requisitos continua no catálogo MVP.
+### Validação manual do responsável
+
+O [aceite de 16/11/2026](../../docs/MVP/fases/fase-03-v0.12.0.md#rodada-de-implementação) abrange a fase. Os passos abaixo compõem o roteiro de reprodução. Os registros técnicos mantêm os resultados observados nas rodadas documentadas.
+
+Abra duas conversas Copilot com abas sintéticas distintas. Envie nas duas, troque de aba durante o streaming e cancele só uma. Confira origem e destino dos deltas, ausência de replay e preservação da outra conversa. Encerre o runtime durante uma resposta e confirme erro terminal sem reenvio automático. Reabra uma sessão com permissões alteradas e confirme a revalidação antes de enviar contexto. Sondas explícitas disponíveis em `CopilotOfficialRuntimeManualTests`, incluindo `OfficialRuntimeCreatesStreamsAndDeletesVolatileSession` e `OfficialAdapterCancelsLiveTurnAndReportsPossibleEffect`.
+
+Registrar ambiente, versões, esperado e observado, resultado por cenário e evidência sanitizada.

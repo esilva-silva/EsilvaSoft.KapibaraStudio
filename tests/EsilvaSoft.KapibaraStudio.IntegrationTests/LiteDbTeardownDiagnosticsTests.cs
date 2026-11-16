@@ -102,4 +102,55 @@ public sealed class LiteDbTeardownDiagnosticsTests
         Assert.That(caught, Is.SameAs(error), "Diagnostic errors cannot replace the original cleanup failure.");
         Assert.That(observed, Is.True);
     }
+
+    [TestCase("workspace-log.db"), TestCase(LiteDbTeardownDiagnostics.LogFileName), Platform("Win")]
+    public void CleanupStillFailsWhenAFileRemainsLocked(string fileName)
+    {
+        var directory = Path.Combine(Path.GetTempPath(), "KapibaraStudio.Tests", "teardown-" + Guid.NewGuid().ToString("N"));
+        Directory.CreateDirectory(directory);
+        var path = Path.Combine(directory, fileName);
+        try
+        {
+            using var held = new FileStream(path, FileMode.CreateNew, FileAccess.ReadWrite, FileShare.Read);
+            var error = Assert.Throws<IOException>(() => LiteDbTeardownDiagnostics.DeleteDirectory(directory));
+            Assert.That(error!.HResult & 0xffff, Is.EqualTo(32));
+            Assert.That(File.Exists(path), Is.True);
+        }
+        finally
+        {
+            File.Delete(path);
+            Directory.Delete(directory, recursive: false);
+        }
+    }
+
+    [Test, Platform("Win")]
+    public void TransientScannerFileMayDisappearAfterTheFirstSharingViolation()
+    {
+        var directory = Path.Combine(Path.GetTempPath(), "KapibaraStudio.Tests", "teardown-" + Guid.NewGuid().ToString("N"));
+        Directory.CreateDirectory(directory);
+        var path = Path.Combine(directory, LiteDbTeardownDiagnostics.LogFileName);
+        try
+        {
+            using var held = new FileStream(path, FileMode.CreateNew, FileAccess.ReadWrite, FileShare.Read);
+            var failureObserved = false;
+            LiteDbTeardownDiagnostics.Snapshot? first = null;
+            LiteDbTeardownDiagnostics.DeleteDirectory(directory, ref failureObserved, observe: true, sink: snapshot =>
+            {
+                first = snapshot;
+                held.Dispose();
+                File.Delete(path);
+            });
+
+            Assert.That(first?.HResult & 0xffff, Is.EqualTo(32));
+            Assert.That(Directory.Exists(directory), Is.False);
+        }
+        finally
+        {
+            if (Directory.Exists(directory))
+            {
+                File.Delete(path);
+                Directory.Delete(directory, recursive: false);
+            }
+        }
+    }
 }

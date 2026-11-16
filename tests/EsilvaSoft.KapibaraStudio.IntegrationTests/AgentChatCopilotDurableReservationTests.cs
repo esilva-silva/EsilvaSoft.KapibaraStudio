@@ -27,7 +27,7 @@ public sealed class AgentChatCopilotDurableReservationTests
     [Test]
     public async Task RealHistoryQuotaBlocksProviderBeforeCreateAndExplicitRetryKeepsReservedId()
     {
-        var directory = Path.Combine(Path.GetTempPath(), "kapibara-copilot-reservation-quota-" + Guid.NewGuid().ToString("N"));
+        var directory = Path.Combine(Path.GetTempPath(), "KapibaraStudio.Tests", "copilot-reservation-quota-" + Guid.NewGuid().ToString("N"));
         Directory.CreateDirectory(directory);
         try
         {
@@ -100,14 +100,14 @@ public sealed class AgentChatCopilotDurableReservationTests
         }
         finally
         {
-            if (Directory.Exists(directory)) Directory.Delete(directory, recursive: true);
+            if (Directory.Exists(directory)) LiteDbTeardownDiagnostics.DeleteDirectory(directory);
         }
     }
 
     [Test]
     public async Task ReservedIdIsDurableBeforeCreateAndSendAndRestoredWithoutAutomaticReplay()
     {
-        var directory = Path.Combine(Path.GetTempPath(), "kapibara-copilot-reservation-" + Guid.NewGuid().ToString("N"));
+        var directory = Path.Combine(Path.GetTempPath(), "KapibaraStudio.Tests", "copilot-reservation-" + Guid.NewGuid().ToString("N"));
         Directory.CreateDirectory(directory);
         var path = Path.Combine(directory, "workspace.db");
         try
@@ -221,7 +221,7 @@ public sealed class AgentChatCopilotDurableReservationTests
         }
         finally
         {
-            if (Directory.Exists(directory)) Directory.Delete(directory, recursive: true);
+            if (Directory.Exists(directory)) LiteDbTeardownDiagnostics.DeleteDirectory(directory);
         }
     }
 

@@ -1,6 +1,6 @@
 # F03-T06 — Validar experiência e requisitos de distribuição
 
-**Estado de execução:** aberta; criação do arquivo não executa nem homologa a entrega. **Versão-alvo:** v0.12.0.
+**Estado de execução:** aceita na validação da Fase 03 declarada pelo responsável em 16/11/2026. **Versão-alvo:** v0.12.0.
 
 **Requisitos relacionados:** MVP-011, MVP-014. **Entregas oficiais:** F03-E05.
 
@@ -46,15 +46,16 @@ Aceites automatizados e oficiais/nativos estão separados; matriz residual intei
 
 ## Registro de execução
 
-Preencher ao executar; nenhum resultado novo é declarado neste arquivo.
+`CopilotSessionEventContractTests` e `CopilotEventReplayTests` cobrem zero explícito, contagens ausentes, parcialidade e rejeição de métricas tardias. `AgentCopilotConfirmationLayoutTests` e `AgentProposalReviewLayoutTests` geram PNGs Headless. O pipeline de publicação já gera SBOM por RID e verifica avisos e arquivos soltos. A guarda `VerifyCopilotCliNotBundled` verifica os itens do single-file antes de gerar o executável.
 
-| Campo | Registro |
-| --- | --- |
-| Snapshot e alterações locais | A registrar |
-| Data, responsável, ambiente e versões | A registrar |
-| Cenários, comandos, esperado e observado | A registrar |
-| Resultado por critério | Pendente |
-| Evidência oficial e artefatos sanitizados | A vincular em docs |
-| Limitações e bloqueios | A registrar com impacto, recurso faltante e próximo passo |
+Para reproduzir a prova negativa da guarda, usar os parâmetros `win-x64` do [workflow de release](../../.github/workflows/release.yml) em uma pasta descartável. Por um arquivo `.targets` temporário, adicionar um `ResolvedFileToPublish` chamado `fixture/copilot-runtime.exe` imediatamente antes de `_ComputeFilesToBundle`. No ensaio, esse arquivo era texto inerte e o publish falhou com o diagnóstico da nova guarda. A mesma publicação sem injeção passou.
 
-Não armazenar credenciais ou payloads sensíveis. Ao concluir, atualizar o estado de execução acima e os checklists com links para a evidência oficial; o estado dos requisitos continua no catálogo MVP.
+Rodada de 16/11/2026 no Windows x64, snapshot `441d3e3` com alterações locais da fase. Comandos e totais no [registro da rodada](../../docs/MVP/fases/fase-03-v0.12.0.md#rodada-de-implementação).
+
+### Validação manual do responsável
+
+O [aceite de 16/11/2026](../../docs/MVP/fases/fase-03-v0.12.0.md#rodada-de-implementação) abrange a fase. Os passos abaixo compõem o roteiro de reprodução. Os registros técnicos mantêm os resultados observados nas rodadas documentadas.
+
+Em Windows e Linux nativos, revisar telas de conta, modelo, permissões, contexto, proposta, criação, erro e recuperação em temas, idiomas e dimensões do design system. Conferir foco, teclado/IME, rolagem e leitor de tela. Auditar os quatro pacotes em staging limpo, incluindo o conteúdo do single-file, SBOM, hashes, MIT/notices, transitivas e nativos. Registrar o responsável e a decisão de termos conforme a [distribuição](../../docs/MVP/07-distribuicao-e-suporte.md).
+
+Registrar ambiente, versões, esperado e observado, resultado por cenário e evidência sanitizada.

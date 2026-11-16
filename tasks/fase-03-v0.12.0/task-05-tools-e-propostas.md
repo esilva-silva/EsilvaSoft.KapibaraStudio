@@ -1,6 +1,6 @@
 # F03-T05 — Completar tools, permissões, propostas e arquivos
 
-**Estado de execução:** aberta; criação do arquivo não executa nem homologa a entrega. **Versão-alvo:** v0.12.0.
+**Estado de execução:** aceita na validação da Fase 03 declarada pelo responsável em 16/11/2026. **Versão-alvo:** v0.12.0.
 
 **Requisitos relacionados:** MVP-011, MVP-014. **Entregas oficiais:** F03-E04, F03-E05.
 
@@ -46,15 +46,14 @@ Matriz por cenário/tool está completa com evidência individual ou bloqueio ex
 
 ## Registro de execução
 
-Preencher ao executar; nenhum resultado novo é declarado neste arquivo.
+`CopilotRegistryRoundtripTests` verifica o registry real com adaptador stdio controlado e correlação das respostas. `CopilotProductToolRuntimeTests`, `CopilotConfirmationAuditBoundaryTests` e `AgentPermissionEvaluatorTests` exercitam permissões, limites e auditoria. `AgentEditProposalEditorUndoTests`, `AgentEditProposalMutationConcurrencyTests` e `AgentWorkspaceFileCreationIntegrationTests` exercitam revisão, conflito, Undo e criação protegida em arquivos locais.
 
-| Campo | Registro |
-| --- | --- |
-| Snapshot e alterações locais | A registrar |
-| Data, responsável, ambiente e versões | A registrar |
-| Cenários, comandos, esperado e observado | A registrar |
-| Resultado por critério | Pendente |
-| Evidência oficial e artefatos sanitizados | A vincular em docs |
-| Limitações e bloqueios | A registrar com impacto, recurso faltante e próximo passo |
+Rodada de 16/11/2026 no Windows x64, snapshot `441d3e3` com alterações locais da fase. Comandos e totais no [registro da rodada](../../docs/MVP/fases/fase-03-v0.12.0.md#rodada-de-implementação).
 
-Não armazenar credenciais ou payloads sensíveis. Ao concluir, atualizar o estado de execução acima e os checklists com links para a evidência oficial; o estado dos requisitos continua no catálogo MVP.
+### Validação manual do responsável
+
+O [aceite de 16/11/2026](../../docs/MVP/fases/fase-03-v0.12.0.md#rodada-de-implementação) abrange a fase. Os passos abaixo compõem o roteiro de reprodução. Os registros técnicos mantêm os resultados observados nas rodadas documentadas.
+
+Use o catálogo de 11 tools no [contrato](../../docs/MVP/contratos/tools-agentes.md). Registre por tool sucesso, desmarcada, consentimento/grant ausente, revogação durante operação ou auditoria, confirmação negada/expirada quando aplicável, falha de ponte/auditoria, limites, cancelamento e evento tardio. Use MongoDB descartável para metadados e Atlas para sucesso de `get_search_indexes`. Para resultados e diagnósticos, execute a consulta manualmente e confira que a tool só usa a captura em memória. Em pasta descartável, revise, aplique e desfaça uma proposta e provoque conflito no buffer. Para arquivo novo, teste opt-in, destino exato, links, corrida, arquivo existente e falha após possível efeito. `CopilotProductToolManualTests` oferece sondas explícitas de contexto, metadados e proposta.
+
+Registrar ambiente, versões, esperado e observado, resultado por cenário e evidência sanitizada.

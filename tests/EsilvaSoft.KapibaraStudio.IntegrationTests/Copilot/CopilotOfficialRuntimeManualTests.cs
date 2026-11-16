@@ -25,6 +25,8 @@ internal sealed class CopilotOfficialRuntimeManualTests
 
         await using var accountClient = new CopilotClient(CopilotRuntimeSettings.AccountClientOptions());
         await accountClient.StartAsync(CancellationToken.None);
+        var protocol = (await accountClient.PingAsync(cancellationToken: CancellationToken.None)).ProtocolVersion;
+        TestContext.Progress.WriteLine($"Protocolo JSON-RPC reportado pela CLI oficial: {protocol}.");
         var accountAuth = await accountClient.GetAuthStatusAsync(CancellationToken.None);
         var emptyModeOptions = CopilotRuntimeSettings.AccountClientOptions();
         emptyModeOptions.Mode = CopilotClientMode.Empty;

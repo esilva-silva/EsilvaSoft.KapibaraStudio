@@ -54,6 +54,8 @@ Os pacotes reaproveitam o tarball intacto, instalam em `/usr/lib/kapibarastudio/
 
 Em PackageManaged, consultar versão não autoriza baixar/aplicar staging: não criar `updates/pending.json`, aplicar no encerramento ou limpar instalação gerenciada. A UI oferece copiar comando, abrir release e fechar. `SLOPSTUDIO_DISABLE_UPDATES=1` desativa atualização. O tarball portátil conserva seu caminho de atualização separado.
 
+No staging portátil, o manifesto `updates/pending.json` é publicado por renomeação de um temporário exclusivo da tentativa no mesmo diretório. Se a publicação falhar, o erro é devolvido ao chamador e o manifesto anterior permanece disponível.
+
 | Gerenciador | Instalar/atualizar arquivo já baixado | Downgrade | Remover |
 | --- | --- | --- | --- |
 | apt | `sudo apt install ./kapibarastudio_<semver>_amd64.deb` | `sudo apt install --allow-downgrades ./<antigo>.deb` | `sudo apt remove kapibarastudio` |
@@ -68,7 +70,7 @@ Dados em `$XDG_DATA_HOME/EsilvaSoft/KapibaraStudio` (`workspace.db`, `workspace-
 
 ## Integridade, licenças e publicação
 
-Auditar o arquivo final por RID, inclusive entradas do single-file: LICENSE MIT do produto, THIRD-PARTY-NOTICES, atribuições/fontes e avisos nativos. SDK Copilot MIT não autoriza redistribuir CLI/runtime. `CopilotSkipCliDownload=true` e guardas de build não substituem inspecionar staging limpo e payload final.
+Auditar o arquivo final por RID, inclusive entradas do single-file: LICENSE MIT do produto, THIRD-PARTY-NOTICES, atribuições/fontes e avisos nativos. SDK Copilot MIT não autoriza redistribuir CLI/runtime. A guarda `VerifyCopilotCliNotBundled` rejeita os binários conhecidos da CLI/runtime na lista de entrada do single-file. `CopilotSkipCliDownload=true` e as guardas de build complementam a inspeção de staging limpo e payload final.
 
 Windows ML 2.1.1 (`DirectML.dll`, `Microsoft.Windows.AI.MachineLearning.dll`, `onnxruntime.dll` desse pacote) tem Microsoft Software License Terms próprios; não presumir MIT por ser ONNX. Inter incorporada tem OFL-1.1 apesar do wrapper MIT. .NET, Skia/HarfBuzz, ONNX e transitivas exigem seus avisos. Pesos/tokenizers externos não fazem parte da publicação; MIT do Studio não os relicencia. O inventário de dependências e cópias de licenças disponíveis estão em [THIRD-PARTY-NOTICES](../../THIRD-PARTY-NOTICES.md).
 

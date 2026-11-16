@@ -2,6 +2,7 @@ using System.Diagnostics;
 using EsilvaSoft.KapibaraStudio.Application;
 using EsilvaSoft.KapibaraStudio.Core;
 using EsilvaSoft.KapibaraStudio.Infrastructure;
+using Microsoft.Extensions.DependencyInjection;
 
 namespace EsilvaSoft.KapibaraStudio.IntegrationTests;
 
@@ -34,6 +35,10 @@ public sealed class LiteDbImportCheckpointCrashIntegrationTests
 
             Assert.That(File.Exists(readyPath), Is.True, "O worker não persistiu o receipt antes do deadline.");
             Assert.That(await File.ReadAllTextAsync(readyPath), Is.EqualTo(checkpointId.ToString("N")));
+            var wal = Path.Combine(root, "workspace-log.db");
+            Assert.That(File.Exists(wal), Is.True, "O worker ainda possui o WAL no momento da interrupção.");
+            if (OperatingSystem.IsWindows())
+                Assert.Throws<IOException>(() => File.Open(wal, FileMode.Open, FileAccess.ReadWrite, FileShare.None).Dispose());
 
             if (!process.HasExited)
                 process.Kill(entireProcessTree: true);
@@ -41,8 +46,8 @@ public sealed class LiteDbImportCheckpointCrashIntegrationTests
             processExited = true;
             Assert.That(process.ExitCode, Is.Not.EqualTo(0), "A terminação forçada deve interromper o worker abruptamente.");
 
-            using var reopenedOwner = new LiteDbConnectionProfileRepository(workspacePath);
-            var pending = await ((IImportCheckpointRepository)reopenedOwner).GetPendingAsync();
+            using var reopened = OpenWorkspace(workspacePath);
+            var pending = await reopened.GetRequiredService<IImportCheckpointRepository>().GetPendingAsync();
             Assert.That(pending, Has.Count.EqualTo(1));
             Assert.Multiple(() =>
             {
@@ -81,11 +86,19 @@ public sealed class LiteDbImportCheckpointCrashIntegrationTests
         var checkpointId = Guid.ParseExact(checkpointIdText, "N");
         var checkpoint = CreateCheckpoint(checkpointId);
 
-        using (var owner = new LiteDbConnectionProfileRepository(workspacePath))
-            await ((IImportCheckpointRepository)owner).CreateAsync(checkpoint);
+        using var services = OpenWorkspace(workspacePath);
+        await services.GetRequiredService<IImportCheckpointRepository>().CreateAsync(checkpoint);
 
         await File.WriteAllTextAsync(readyPath, checkpoint.Id.ToString("N"));
         await Task.Delay(Timeout.InfiniteTimeSpan);
+    }
+
+    private static ServiceProvider OpenWorkspace(string path)
+    {
+        var services = new ServiceCollection();
+        services.AddKapibaraStudioInfrastructure(path);
+        services.AddSingleton<ISecretStore>(new RecordingSecretStore());
+        return services.BuildServiceProvider();
     }
 
     private static Process StartWorker(string workspacePath, string readyPath, Guid checkpointId)

@@ -38,4 +38,20 @@ Build Linux: SDK 10.0.400, UnitTests 3.845 aprovados/20 ignorados, Agents 403/40
 
 ## Próximas validações
 
-Fase 2: pacote/corpus/hardware CPU e qualidade/latência/memória previamente fixados; ciclo do agente, cancelamento e retenção reais. Fase 3: conta/runtime oficiais, duas conversas, streaming sem replay, revogação/expiração e diagnóstico causal LiteDB. Fase 4: atualizar/reabrir/recuperar por modo. Fase 5: matriz gráfica/acessibilidade/MongoDB. Fase 6: artefatos finais auditados e decisão de termos. Usar o [procedimento de evidências](06-validacao-e-evidencias.md); nenhum desses gates é encerrado pela consolidação documental.
+A [abertura da Fase 03](../../tasks/fase-03-v0.12.0/task-01-baseline-e-litedb.md) registrou uma rodada focal Copilot/LiteDB em 16/11/2026. O coletor de teardown passou a cobrir a fixture de reserva durável. A identificação do PID em uma falha induzida comprovou a coleta nesse cenário. A intermitência histórica continua sem causa atribuída.
+
+O [registro de reprodução da F03-T01](../../tasks/fase-03-v0.12.0/task-01-baseline-e-litedb.md#reprodução-e-correção-no-windows) documenta dois teardowns espontâneos de `WORKSPACE-LOG.DB.tmp` cujo arquivo já havia desaparecido antes da consulta de processo. Também registra a correção do conflito reproduzível na publicação do manifesto do updater e a recuperação pelo proprietário DI após crash com o WAL real aberto.
+
+A [captura em tempo real da F03-T01](../../tasks/fase-03-v0.12.0/task-01-baseline-e-litedb.md#captura-em-tempo-real-e-correção-do-teardown) registrou criação exclusiva de `WORKSPACE-LOG.DB.tmp` pelo serviço Kaspersky nos diretórios descartáveis da suíte. A limpeza dos testes passou a aguardar apenas o resíduo transitório comprovado, com provas de que bloqueios persistentes do WAL e do próprio temporário continuam falhando.
+
+### F03-T02 — Conta e runtime Copilot
+
+Em 16/11/2026, no Windows x64 build 26300, o SDK `GitHub.Copilot.SDK` 1.0.14 abriu a CLI oficial WinGet 1.0.99-2 por stdio e recebeu protocolo JSON-RPC 3. Os três testes oficiais passaram. O provider classificou a conta como `Subscription`, e os clientes de conta e sessão confirmaram `user` e o mesmo catálogo elegível com um ID, `auto`. Dois testes oficiais repetidos com variáveis de autenticação e BYOK sintéticas no processo pai preservaram a conta e o catálogo. As provas consultaram status e modelos sem executar inferência.
+
+A rodada focal reportou 99 aprovações e zero falhas. Os testes cobriram CLI ausente ou inválida, override sem fallback, protocolo incompatível e concorrência de ações de conta. Login, logout, cancelamento e expiração/revogação reais, política de conta organizacional e Linux nativo ficaram para validação manual nessa rodada. [Matriz, comandos e limites da F03-T02](../../tasks/fase-03-v0.12.0/task-02-conta-e-runtime.md#registro-de-execução).
+
+Uma segunda rodada no Windows comparou a conta usual com a CLI oficial iniciada em diretório vazio. As duas sondas passaram. O provider reportou `NotLoggedIn`, `CopilotLoginRequired`, zero modelos e chat indisponível no perfil isolado. [Provas de conta da F03-T02](../../tasks/fase-03-v0.12.0/task-02-conta-e-runtime.md#reprodução).
+
+A [rodada de implementação da Fase 03](fases/fase-03-v0.12.0.md#rodada-de-implementação) registrou a suíte automatizada de 16/11/2026 e a rejeição de um binário Copilot simulado na entrada do single-file. O responsável, que assumiu as validações manuais, confirmou o aceite da fase em 16/11/2026.
+
+Fase 2: pacote/corpus/hardware CPU e qualidade/latência/memória previamente fixados; ciclo do agente, cancelamento e retenção reais. Fase 4: atualizar/reabrir/recuperar por modo. Fase 5: matriz gráfica/acessibilidade/MongoDB. Fase 6: artefatos finais auditados e decisão de termos. Usar o [procedimento de evidências](06-validacao-e-evidencias.md).

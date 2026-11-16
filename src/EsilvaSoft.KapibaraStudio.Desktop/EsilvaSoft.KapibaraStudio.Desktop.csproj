@@ -105,6 +105,15 @@
     </ItemGroup>
     <Error Condition="'@(BundledAiModel)' != ''" Text="Modelos de IA devem ser instalados externamente; remova os pesos da publicação." />
   </Target>
+  <Target Name="VerifyCopilotCliNotBundled" AfterTargets="PrepareForBundle" Condition="'$(RuntimeIdentifier)' != ''">
+    <ItemGroup>
+      <BundledCopilotCli Include="@(FilesToBundle)"
+                         Condition="$([System.Text.RegularExpressions.Regex]::IsMatch('%(FilesToBundle.Filename)%(FilesToBundle.Extension)', '(?i)^(?:copilot(?:-runtime)?(?:\.exe)?|runtime\.node|libcopilot_runtime\.so|copilot_runtime\.dll|copilot-cli)$'))" />
+    </ItemGroup>
+    <Error Condition="'@(BundledCopilotCli)' != ''"
+           Text="O executável single-file não deve incluir a CLI/runtime Copilot: @(BundledCopilotCli->'%(Filename)%(Extension)', ', ')." />
+  </Target>
+
   <Target Name="VerifyCopilotCliNotRedistributed" AfterTargets="Publish" Condition="'$(RuntimeIdentifier)' != ''">
     <Error Condition="Exists('$(PublishDir)runtimes/$(RuntimeIdentifier)/native/copilot.exe') Or Exists('$(PublishDir)runtimes/$(RuntimeIdentifier)/native/copilot') Or Exists('$(PublishDir)runtimes/$(RuntimeIdentifier)/native/copilot-runtime.exe') Or Exists('$(PublishDir)runtimes/$(RuntimeIdentifier)/native/copilot-runtime') Or Exists('$(PublishDir)runtimes/$(RuntimeIdentifier)/native/runtime.node') Or Exists('$(PublishDir)runtimes/$(RuntimeIdentifier)/native/libcopilot_runtime.so') Or Exists('$(PublishDir)runtimes/$(RuntimeIdentifier)/native/copilot_runtime.dll') Or Exists('$(PublishDir)runtimes/$(RuntimeIdentifier)/copilot-cli')"
            Text="O release não deve redistribuir a CLI/runtime Copilot; autenticação e sessões usam a instalação do usuário." />

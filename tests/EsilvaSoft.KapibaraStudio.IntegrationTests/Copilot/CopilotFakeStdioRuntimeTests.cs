@@ -137,6 +137,43 @@ public sealed class CopilotFakeStdioRuntimeTests
         }
     }
 
+    [Test, Category("OfficialCli"), Explicit("Verifica a CLI oficial sem login em diretório de teste, sem alterar a conta instalada.")]
+    public async Task OfficialRuntimeWithoutLoginDisablesChatAndModels()
+    {
+        var isolatedHome = Directory.CreateTempSubdirectory("KapibaraCopilotSignedOut-");
+        try
+        {
+            var cli = new LocalCopilotCliConfiguration().ResolveExecutablePath();
+            Assert.That(cli, Is.Not.Null, "A CLI oficial precisa estar instalada para verificar o estado sem login.");
+            var options = CopilotRuntimeSettings.AccountClientOptions(cli);
+            options.BaseDirectory = isolatedHome.FullName;
+            options.WorkingDirectory = isolatedHome.FullName;
+            options.Environment = new Dictionary<string, string>(options.Environment!)
+            {
+                ["COPILOT_HOME"] = isolatedHome.FullName,
+                ["PATH"] = isolatedHome.FullName,
+            };
+            using var provider = new CopilotSubscriptionAgentProvider(new NoToolsRegistry(),
+                _ => new CopilotClient(options), static () => true, Path.Combine(isolatedHome.FullName, "sessions"));
+
+            var account = await provider.CheckAccountAndModelsAsync(TestContext.CurrentContext.CancellationToken);
+            var status = await provider.GetStatusAsync(TestContext.CurrentContext.CancellationToken);
+            TestContext.Progress.WriteLine($"CLI oficial em diretório isolado: conta={account.State}; motivo={status.UnavailableCode}; modelos={status.Models.Count}.");
+            Assert.Multiple(() =>
+            {
+                Assert.That(account.State, Is.EqualTo(CopilotAccountState.NotLoggedIn));
+                Assert.That(status.UnavailableCode, Is.EqualTo("CopilotLoginRequired"));
+                Assert.That(status.IsAvailable, Is.False);
+                Assert.That(status.Capabilities.Chat, Is.False);
+                Assert.That(status.Models, Is.Empty);
+            });
+        }
+        finally
+        {
+            isolatedHome.Delete(recursive: true);
+        }
+    }
+
     [Test]
     public async Task ProviderDeletesNativeSessionThroughOfficialSdkRuntime()
     {
