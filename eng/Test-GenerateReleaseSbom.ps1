@@ -48,6 +48,7 @@ if ($action -eq 'generate') {
     if ($state.mode -eq 'wrongVersion') { $version = '9.9.9-wrong' }
     if ($state.mode -eq 'wrongRootName') { $name = 'wrong-root' }
     $packages = @(@{ name = $name; versionInfo = $version })
+    if ($state.mode -ne 'rootOnly') { $packages += @{ name = 'Fixture.Dependency'; versionInfo = '1.0.0' } }
     if ($state.mode -eq 'duplicateRoot') { $packages += @{ name = $name; versionInfo = $version } }
     @{ spdxVersion = 'SPDX-2.2'; packages = $packages } | ConvertTo-Json -Depth 5 |
         Set-Content -LiteralPath (Join-Path $manifestDirectory 'manifest.spdx.json')
@@ -76,7 +77,7 @@ else { throw "Unexpected fake tool action: $action" }
     New-Item -ItemType Directory -Path $components | Out-Null
     foreach ($rid in @('win-x64', 'win-arm64', 'linux-x64', 'linux-arm64')) {
         $package = "EsilvaSoft.KapibaraStudio-0.0.0-fixture-$rid"
-        foreach ($mode in @('strictGenerate', 'strictValidate', 'valid', 'wrongVersion', 'wrongRootName', 'duplicateRoot', 'generateFailure', 'validateFailure')) {
+        foreach ($mode in @('strictGenerate', 'strictValidate', 'valid', 'wrongVersion', 'wrongRootName', 'duplicateRoot', 'rootOnly', 'generateFailure', 'validateFailure')) {
             $drop = Join-Path $fixtureRoot "$rid-$mode"
             $log = Join-Path $fixtureRoot "$rid-$mode.jsonl"
             New-Item -ItemType Directory -Path $drop | Out-Null

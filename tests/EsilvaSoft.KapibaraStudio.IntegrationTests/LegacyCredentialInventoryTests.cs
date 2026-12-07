@@ -154,8 +154,11 @@ public sealed class LegacyCredentialInventoryTests
 
     private sealed class Workspace : IDisposable
     {
-        private readonly DirectoryInfo _directory = Directory.CreateTempSubdirectory("slop-credential-inventory-");
-        public string Path => System.IO.Path.Combine(_directory.FullName, "workspace.db");
+        private readonly string _directory = System.IO.Path.Combine(System.IO.Path.GetTempPath(), "KapibaraStudio.Tests",
+            "credential-inventory-" + Guid.NewGuid().ToString("N"));
+
+        public Workspace() => Directory.CreateDirectory(_directory);
+        public string Path => System.IO.Path.Combine(_directory, "workspace.db");
         public LiteDatabase OpenOffline() => new(Path);
         public void SeedLegacy(ConnectionProfile profile)
         {
@@ -166,6 +169,9 @@ public sealed class LegacyCredentialInventoryTests
                 ["ConnectionString"] = profile.ConnectionString
             });
         }
-        public void Dispose() => _directory.Delete(recursive: true);
+        public void Dispose()
+        {
+            if (Directory.Exists(_directory)) LiteDbTeardownDiagnostics.DeleteDirectory(_directory);
+        }
     }
 }

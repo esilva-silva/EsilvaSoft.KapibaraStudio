@@ -145,6 +145,7 @@ public sealed partial class AgentChatViewModel : ObservableObject, IAsyncDisposa
         nameof(HasModels), nameof(IsStatusError), nameof(ProviderSummary), nameof(ModeText), nameof(HasModeText), nameof(ReadScopeText),
         nameof(HasReadScope), nameof(ReadScopeSummary), nameof(IsReadScopeCritical), nameof(SupportsTurnPlan), nameof(AreChipsEnabled),
         nameof(ShowChipsDisabledNotice), nameof(IsCopilotSubscriptionSelected), nameof(SupportsReasoning), nameof(IsReasoningOptionVisible), nameof(ReasoningBudgets),
+        nameof(ReasoningBudgetChoice),
         nameof(IsReasoningAlwaysOn), nameof(CanToggleReasoning), nameof(ReasoningToggleHint))]
     private AgentProviderOption? _selectedProvider;
 
@@ -243,7 +244,18 @@ public sealed partial class AgentChatViewModel : ObservableObject, IAsyncDisposa
     private int _reasoningRetentionDays = 7;
 
     [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(ReasoningBudgetChoice))]
     private int _selectedReasoningBudget;
+
+    public int? ReasoningBudgetChoice
+    {
+        get => SupportsReasoning ? SelectedReasoningBudget : null;
+        set
+        {
+            // The selector clears its value when the provider's choices are replaced.
+            if (value is { } budget && ReasoningBudgets.Contains(budget)) SelectedReasoningBudget = budget;
+        }
+    }
 
     /// <summary>The visible conversation runs a turn.</summary>
     public bool IsBusy => ActiveConversation.IsBusy;

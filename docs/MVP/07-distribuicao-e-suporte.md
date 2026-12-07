@@ -6,6 +6,8 @@ O MVP mantém desktop Windows/Linux e licença MIT, sem dependência comercial a
 
 Windows e Linux portátil usam mecanismos de atualização aplicáveis à instalação, com origem do projeto, seleção por plataforma/arquitetura, verificação de integridade, falha visível e recuperação. Seleção/download aprovados isoladamente não comprovam atualização completa.
 
+O instalador verifica o cabeçalho do executável descompactado antes de publicar o staging e novamente antes da troca de arquivos. A validação usa PE no Windows e ELF64 no Linux portátil. Um pacote com nome e SHA-256 corretos é recusado se o executável interno não corresponder à arquitetura da instalação.
+
 Linux gerenciado usa apt/dnf/pacman conforme pacote. O marcador válido de package-manager tem precedência sobre escrita, inclusive para root; o aplicativo não sobrescreve instalação gerenciada. Marcador inválido/ilegível leva a atualização manual. Tarball portátil continua separado.
 
 Pacotes deb/rpm/AUR têm implementação e evidências de WSL/contêiner/CI; isso não significa publicação em repositório ou homologação em desktop nativo. Não orientar instalação via helper AUR enquanto o pacote do projeto não estiver publicado/verificado.
@@ -66,9 +68,24 @@ Substituir nomes/arquitetura pelo asset realmente disponível. Não há reposit�
 
 Dependências incluem libc/C++, ICU, OpenSSL, zlib, fontes/fontconfig, ícones e X11. Pelo menos uma fonte é obrigatória; o aplicativo pode abortar sem ela. A matriz usa X11/XWayland; Wayland nativo não está homologado. Geradores e verificações são [LinuxDistroPackaging.ps1](../../eng/LinuxDistroPackaging.ps1), [nfpm.yaml](../../packaging/linux/nfpm.yaml) e [Test-LinuxDistroPackages.sh](../../eng/Test-LinuxDistroPackages.sh).
 
-Dados em `$XDG_DATA_HOME/EsilvaSoft/KapibaraStudio` (`workspace.db`, `workspace-log.db`) não são removidos por instalação, upgrade, downgrade ou purge. Downgrade do pacote não garante compatibilidade de dados: testar migração/leitura sem apagar sessão ilegível. Validar hash dos dados antes/depois do ciclo e `dpkg --verify`, `rpm -V` ou `pacman -Qkk`; sob Xvfb, processo vivo não prova interação nativa. Arquivos de extração `~/.net` podem permanecer após remoção.
+Arquivos de extração `~/.net` podem permanecer após a remoção. Para verificar um ciclo em ambiente de teste, compare os hashes da pasta de dados antes e depois e confira a instalação com `dpkg --verify`, `rpm -V` ou `pacman -Qkk`. [Ensaios com o candidato da Fase 05](../../tasks/fase-05-v0.14.0/task-05-correcoes-e-consolidacao.md#atualização-linux-gerenciada)
+
+## Dados locais e recuperação
+
+| Plataforma | Pasta dos dados |
+| --- | --- |
+| Windows | `%LOCALAPPDATA%\EsilvaSoft\KapibaraStudio` do perfil Windows em execução |
+| Linux | `$XDG_DATA_HOME/EsilvaSoft/KapibaraStudio` ou `~/.local/share/EsilvaSoft/KapibaraStudio` se `XDG_DATA_HOME` estiver vazio |
+
+A pasta de dados fica fora da instalação. Preserve `workspace.db` e `workspace-log.db`, quando presente, na mesma cópia da pasta. Feche todas as instâncias antes de copiar ou restaurar. Os arquivos de trabalho referenciados pelas abas podem estar em outros diretórios e precisam de cópia própria.
+
+Se uma atualização portátil falhar, trate o erro apresentado e repita a instalação pelo Studio. A versão efetiva e a recuperação dos dados são confirmadas após reabrir. Para downgrade de pacote, valide a leitura com uma cópia descartável antes de usar a versão anterior no perfil de trabalho. Se a sessão estiver ilegível, preserve a pasta original para diagnóstico e mantenha os arquivos juntos ao restaurar uma cópia íntegra. [Evidências e limites do candidato](fases/fase-04-v0.13.0.md#evidências-existentes-e-pendências)
 
 ## Integridade, licenças e publicação
+
+O script local `build-release.ps1` gera e valida o SBOM oficial antes de empacotar. O `sbom-tool` 4.1.5 usa o runtime .NET 8 x64 no host Windows da auditoria. A geração rejeita um inventário que contenha somente o pacote raiz.
+
+No publish Release por RID, os arquivos de licença e avisos na raiz dos pacotes resolvidos acompanham o payload em `licenses/<pacote>/<versão>/`. As cópias ficam acessíveis fora do executável single-file. A fonte Inter incorporada acompanha sua licença OFL em `licenses/Inter-OFL-1.1.txt`.
 
 Auditar o arquivo final por RID, inclusive entradas do single-file: LICENSE MIT do produto, THIRD-PARTY-NOTICES, atribuições/fontes e avisos nativos. SDK Copilot MIT não autoriza redistribuir CLI/runtime. A guarda `VerifyCopilotCliNotBundled` rejeita os binários conhecidos da CLI/runtime na lista de entrada do single-file. `CopilotSkipCliDownload=true` e as guardas de build complementam a inspeção de staging limpo e payload final.
 
@@ -77,3 +94,5 @@ Windows ML 2.1.1 (`DirectML.dll`, `Microsoft.Windows.AI.MachineLearning.dll`, `o
 A revisão local de 03/10/2026 encontrou dois ZIPs Windows antigos v0.11.0 com runtime Copilot 1.0.85, proxy MCP e ausência de LICENSE/notices completos. Isso não descreve o pacote atual: reconstruir/auditar antes de distribuir. A revisão não concede aprovação jurídica, autorização de termos proprietários ou elegibilidade SignPath. Hash SHA-256 detecta corrupção, não comprometimento da conta/pipeline; não assumir assinatura GPG ou repositório assinado.
 
 `workflow_dispatch` gera artefatos de teste sem publicar; tag/release e publicação AUR são ações separadas. Pacotes de upgrade de teste não são assets de produto. Registrar hashes, SBOM, RID, commit e decisão de termos para a distribuição real. Falha de download/integridade interrompe aplicação; recuperação não sobrescreve dados do usuário nem promete rollback MongoDB.
+
+Um pacote **gerado** tem arquivo e hash produzidos pelo empacotamento. Um pacote **publicado** está disponível como asset da release indicada ou no repositório indicado. A **homologação** exige evidência do ciclo de uso na plataforma, arquitetura e modo de instalação declarados. Verifique os assets da release antes de escolher um formato. [Releases do projeto](https://github.com/esilva-silva/EsilvaSoft.KapibaraStudio/releases)

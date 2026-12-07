@@ -86,12 +86,9 @@ internal static class MongoDatabaseAdministrator
         var command = new BsonDocument
         {
             ["collMod"] = request.View,
+            ["viewOn"] = viewOn,
             ["pipeline"] = new BsonArray(context.ParsePipeline(request.PipelineJson))
         };
-        if (request.SourceCollection is not null)
-        {
-            command["viewOn"] = request.SourceCollection;
-        }
 
         await database.RunCommandAsync<BsonDocument>(command, cancellationToken: cancellationToken).ConfigureAwait(false);
     }

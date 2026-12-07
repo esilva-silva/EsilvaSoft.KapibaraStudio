@@ -485,7 +485,7 @@ public sealed class AiGenerationPipeline
         var message = timedOut ? TimeoutMessage : RejectedMessage;
         if (request.RequireComplete && !complete) return AiCompletionUpdate.Failed(failure, message);
         if (CompletionOutputProcessor.CleanStructured(text, prepared.Prompt.Suffix, CloseInnerContext(request, prepared),
-                out var truncated) is not { } candidate)
+                repairSplitIdentifier: request.Snapshot.Language == "Mongo Console JavaScript", out var truncated) is not { } candidate)
         {
             _diagnostics?.Record(timedOut ? "ai.completion.timeout" : "ai.completion.rejected");
             return AiCompletionUpdate.Failed(failure, message);

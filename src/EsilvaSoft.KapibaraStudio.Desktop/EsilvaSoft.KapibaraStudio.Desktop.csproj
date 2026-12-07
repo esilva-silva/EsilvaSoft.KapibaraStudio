@@ -42,6 +42,8 @@
              CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="Always" />
     <Content Include="../../THIRD-PARTY-NOTICES.md" Link="THIRD-PARTY-NOTICES.md"
              CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="Always" />
+    <Content Include="../../packaging/licenses/Inter-OFL-1.1.txt" Link="licenses/Inter-OFL-1.1.txt"
+             ExcludeFromSingleFile="true" CopyToPublishDirectory="Always" />
   </ItemGroup>
   <ItemGroup>
     <PackageReference Include="Avalonia" />
@@ -118,4 +120,5 @@
     <Error Condition="Exists('$(PublishDir)runtimes/$(RuntimeIdentifier)/native/copilot.exe') Or Exists('$(PublishDir)runtimes/$(RuntimeIdentifier)/native/copilot') Or Exists('$(PublishDir)runtimes/$(RuntimeIdentifier)/native/copilot-runtime.exe') Or Exists('$(PublishDir)runtimes/$(RuntimeIdentifier)/native/copilot-runtime') Or Exists('$(PublishDir)runtimes/$(RuntimeIdentifier)/native/runtime.node') Or Exists('$(PublishDir)runtimes/$(RuntimeIdentifier)/native/libcopilot_runtime.so') Or Exists('$(PublishDir)runtimes/$(RuntimeIdentifier)/native/copilot_runtime.dll') Or Exists('$(PublishDir)runtimes/$(RuntimeIdentifier)/copilot-cli')"
            Text="O release não deve redistribuir a CLI/runtime Copilot; autenticação e sessões usam a instalação do usuário." />
   </Target>
+  <Import Project="../../eng/ReleaseNotices.targets" />
 </Project>

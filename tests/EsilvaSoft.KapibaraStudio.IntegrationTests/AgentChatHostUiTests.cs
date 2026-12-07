@@ -1,8 +1,10 @@
 using System.Globalization;
 using Avalonia;
 using Avalonia.Controls;
+using Avalonia.Controls.Primitives;
 using Avalonia.Headless;
 using Avalonia.Input;
+using Avalonia.Layout;
 using Avalonia.Styling;
 using Avalonia.Threading;
 using Avalonia.VisualTree;
@@ -29,6 +31,9 @@ public sealed class AgentChatHostUiTests
     private static readonly Size[] Sizes = [new(960, 620), new(1366, 768), new(1920, 1080)];
     private static readonly string[] HostStates = ["unavailable", "not-checked", "conversation"];
     private static readonly double[] Scales = [1.5, 2];
+    private static readonly Size[] AvailabilitySizes = [new(960, 620), new(1366, 620)];
+    private static readonly double[] AvailabilityScales = [1, 1.5, 2];
+    private static readonly string[] AvailabilityLanguages = ["pt-BR", "en", "es", "zh-CN"];
 
     private static Task<bool> RunOnUiAsync(Func<Task> body)
     {
@@ -159,6 +164,67 @@ public sealed class AgentChatHostUiTests
 
                     host.Window.SetRenderScaling(1);
                 }
+            }
+        });
+    }
+
+    [Test]
+    public async Task AvailabilityScrollbarKeepsItsOwnSpaceBesideTheStatusText()
+    {
+        await RunOnUiAsync(async () =>
+        {
+            await using var host = await BuildAsync(NotCheckedServices);
+            host.Model.IsAgentPanelOpen = true;
+            await PumpAsync(() => host.Model.ActiveAgentChat is not null);
+            var panel = host.Window.GetVisualDescendants().OfType<AgentChatPanel>().Single();
+            var scroll = panel.FindControl<ScrollViewer>("StatusScroll")!;
+            var status = panel.FindControl<TextBlock>("StatusLine")!;
+            try
+            {
+                foreach (var language in AvailabilityLanguages)
+                foreach (var theme in Themes)
+                foreach (var size in AvailabilitySizes)
+                foreach (var scale in AvailabilityScales)
+                {
+                    LocalizationViewModel.Current.Language = language;
+                    Avalonia.Application.Current!.RequestedThemeVariant = theme;
+                    Resize(host.Window, size, scale);
+                    var height = scroll.MaxHeight;
+                    try
+                    {
+                        // Force the same overflowing status region with the short and long translations.
+                        scroll.MaxHeight = 40;
+                        host.Window.UpdateLayout();
+                        Dispatcher.UIThread.RunJobs();
+                        var bar = scroll.GetVisualDescendants().OfType<ScrollBar>()
+                            .First(x => x.Orientation == Orientation.Vertical);
+                        var messageRight = status.TranslatePoint(new Point(status.Bounds.Width, 0), scroll)!.Value.X;
+                        var scrollbarLeft = bar.TranslatePoint(new Point(), scroll)!.Value.X;
+
+                        Assert.Multiple(() =>
+                        {
+                            Assert.That(status.IsVisible, Is.True);
+                            Assert.That(scroll.Extent.Height, Is.GreaterThan(scroll.Viewport.Height));
+                            Assert.That(bar.IsVisible, Is.True);
+                            // The template and text can round their edges independently at fractional scales.
+                            var onePhysicalPixel = 1 / scale;
+                            Assert.That(messageRight, Is.LessThanOrEqualTo(scrollbarLeft + onePhysicalPixel + 0.001),
+                                $"The scrollbar covers the message at {language}, {theme}, {size}, scale {scale}.");
+                        });
+                        if (language == "pt-BR" && size.Width == 1366 && scale == 1)
+                            Save(host.Window, $"agent-availability-overflow-{theme}.png");
+                    }
+                    finally
+                    {
+                        scroll.MaxHeight = height;
+                    }
+                    Save(host.Window, $"agent-availability-{language}-{theme}-{size.Width}x{size.Height}-{scale.ToString(CultureInfo.InvariantCulture)}.png");
+                }
+            }
+            finally
+            {
+                LocalizationViewModel.Current.Language = "pt-BR";
+                host.Window.SetRenderScaling(1);
             }
         });
     }

@@ -1,3 +1,5 @@
+using System.Buffers.Binary;
+using System.Reflection.PortableExecutable;
 using System.Runtime.InteropServices;
 using System.Text.Json;
 using EsilvaSoft.KapibaraStudio.Application;
@@ -42,7 +44,11 @@ internal static class AppUpdateInstaller
             valid = pending is not null && IsValid(pending, options);
             if (valid && pending is not null)
             {
-                try { ReplaceFiles(pending.PayloadDirectory, options.TargetDirectory, pending.ExecutableName); }
+                try
+                {
+                    ValidateUpdateExecutable(Path.Combine(pending.PayloadDirectory, pending.ExecutableName), options.Rid);
+                    ReplaceFiles(pending.PayloadDirectory, options.TargetDirectory, pending.ExecutableName);
+                }
                 catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or InvalidDataException)
                 {
                     stream.SetLength(0);
@@ -201,6 +207,7 @@ internal static class AppUpdateInstaller
             throw new InvalidDataException("O executável desta instalação não é compatível com a atualização.");
         var incoming = names.FirstOrDefault(name => File.Exists(Path.Combine(payloadDirectory, name)))
             ?? throw new InvalidDataException("O pacote não contém o executável esperado.");
+        ValidateUpdateExecutable(Path.Combine(payloadDirectory, incoming), options.Rid);
         // Keep existing shortcuts and the restart path valid across either direction of the rename.
         // Refresh other installed aliases too, so they cannot launch a stale version after a later update.
         foreach (var name in names)
@@ -209,6 +216,50 @@ internal static class AppUpdateInstaller
                     || File.Exists(Path.Combine(options.TargetDirectory, name))
                     || File.Exists(Path.Combine(payloadDirectory, name))))
                 File.Copy(Path.Combine(payloadDirectory, incoming), Path.Combine(payloadDirectory, name), overwrite: true);
+    }
+
+    private static void ValidateUpdateExecutable(string path, string rid)
+    {
+        using var stream = File.OpenRead(path);
+        var valid = rid switch
+        {
+            "win-x64" => IsWindowsExecutable(stream, Machine.Amd64),
+            "win-arm64" => IsWindowsExecutable(stream, Machine.Arm64),
+            "linux-x64" => IsLinuxExecutable(stream, 62),
+            "linux-arm64" => IsLinuxExecutable(stream, 183),
+            _ => false,
+        };
+        if (!valid)
+            throw new InvalidDataException($"O pacote não contém um executável compatível com {rid}.");
+    }
+
+    private static bool IsWindowsExecutable(Stream stream, Machine machine)
+    {
+        try
+        {
+            using var reader = new PEReader(stream);
+            var headers = reader.PEHeaders;
+            const Characteristics imageFlags = Characteristics.ExecutableImage | Characteristics.Dll;
+            return headers.PEHeader?.Magic == PEMagic.PE32Plus && headers.CoffHeader.Machine == machine &&
+                (headers.CoffHeader.Characteristics & imageFlags) == Characteristics.ExecutableImage &&
+                headers.CorHeader is null;
+        }
+        catch (BadImageFormatException)
+        {
+            return false;
+        }
+    }
+
+    private static bool IsLinuxExecutable(Stream stream, ushort machine)
+    {
+        Span<byte> header = stackalloc byte[64];
+        return stream.ReadAtLeast(header, header.Length, throwOnEndOfStream: false) == header.Length &&
+            header[..4].SequenceEqual("\u007fELF"u8) &&
+            header[4] == 2 && header[5] == 1 && header[6] == 1 && // ELF64, little-endian, current version.
+            BinaryPrimitives.ReadUInt16LittleEndian(header[16..]) is 2 or 3 &&
+            BinaryPrimitives.ReadUInt16LittleEndian(header[18..]) == machine &&
+            BinaryPrimitives.ReadUInt32LittleEndian(header[20..]) == 1 &&
+            BinaryPrimitives.ReadUInt16LittleEndian(header[52..]) == header.Length;
     }
 
     internal static string? CurrentRid()

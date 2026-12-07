@@ -8,6 +8,8 @@
 
 **Dependência de entrada:** Entregas funcionais e atualização das fases anteriores verificadas nos critérios aplicáveis.
 
+Em 16/11/2026, o responsável autorizou iniciar pela F05-T01 com as [validações nativas da Fase 04 pendentes para execução manual](../../docs/MVP/fases/fase-04-v0.13.0.md#pendências-manuais-do-responsável).
+
 ## Sequência e rastreabilidade
 
 As tarefas abaixo começam abertas; consulte cada arquivo para checklist, dependências e evidências. O número determina a ordem padrão; dependências explícitas determinam os gates. Preparação não equivale a aceite da fase.

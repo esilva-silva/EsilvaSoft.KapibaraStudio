@@ -8,6 +8,32 @@ namespace EsilvaSoft.KapibaraStudio.UnitTests;
 [TestFixture]
 public sealed class MongoDatabaseDefinitionImportPreviewTests
 {
+    [TestCase("""{"_id":1}""", "{}", DatabaseDefinitionPlannedStatus.Omitted)]
+    [TestCase("""{"_id":{"$numberInt":"1"}}""", """{"unique":true}""", DatabaseDefinitionPlannedStatus.Omitted)]
+    [TestCase("""{"_id":{"$numberInt":"-1"}}""", "{}", DatabaseDefinitionPlannedStatus.Blocked)]
+    [TestCase("""{"_id":{"$numberInt":"1"}}""", """{"sparse":true}""", DatabaseDefinitionPlannedStatus.Blocked)]
+    public async Task DistinguishesMandatoryIdIndexFromConflictingDefinition(
+        string keys, string options, DatabaseDefinitionPlannedStatus expected)
+    {
+        var manifest = JsonSerializer.Serialize(new
+        {
+            FormatVersion = 3,
+            Collections = new[] { new { Name = "orders" } },
+            Views = Array.Empty<object>(),
+            Definitions = new DatabaseDefinitionManifest(1,
+                [new CollectionDefinitionSnapshot("orders", "{}", null,
+                    [new IndexDefinitionSnapshot("_id_", keys, options)])], [])
+        });
+
+        var plan = await MongoDatabaseDefinitionImportPreview.CreateAsync(new MemoryManifestFiles(manifest),
+            "package", _ => Task.FromResult<IReadOnlyList<string>>([]), CancellationToken.None);
+
+        var index = plan.Items.Single(item => item.Name == "_id_");
+        Assert.That(index.Status, Is.EqualTo(expected));
+        Assert.That(index.Collision, Is.EqualTo(expected == DatabaseDefinitionPlannedStatus.Omitted
+            ? DatabaseDefinitionCollision.Identical : DatabaseDefinitionCollision.Conflicting));
+    }
+
     [Test]
     public async Task BuildsPerItemPlanAndBlocksTransitiveViewDependencies()
     {

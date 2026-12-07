@@ -97,6 +97,29 @@ public sealed class WorkspaceBehaviorTests
     }
 
     [Test]
+    public async Task OpeningAfterConnectionTestKeepsTheExplorerAndTabConnected()
+    {
+        using var context = new WorkspaceTestContext();
+        var profile = ConnectionProfile.Create("Local", "mongodb://localhost", "loja");
+        await context.Repository.SaveAsync(profile);
+        using var workspace = new WorkspaceViewModel(context.Workspace, context.Repository);
+        await workspace.InitializeAsync();
+        var connected = workspace.Profiles.Single().MarkConnected();
+        await context.Repository.SaveAsync(connected);
+
+        await workspace.OpenConnectionAsync(connected);
+        var root = workspace.Roots.Single();
+        await workspace.ReloadProfilesAsync();
+
+        Assert.That(workspace.Roots.Single(), Is.SameAs(root));
+        Assert.That(root.IsConnected, Is.True);
+        Assert.That(workspace.SelectedNode, Is.SameAs(root));
+        Assert.That(root.Children.Select(node => node.Name), Does.Contain("loja"));
+        Assert.That(workspace.ActiveTab!.IsConnected, Is.True);
+        Assert.That(workspace.ActiveTab.Profile!.LastConnectedAt, Is.Not.Null);
+    }
+
+    [Test]
     public async Task EditingProfileDisconnectsOldExplorerAndUpdatesReadOnlyPolicy()
     {
         using var context = new WorkspaceTestContext();

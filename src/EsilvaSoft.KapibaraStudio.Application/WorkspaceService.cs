@@ -38,21 +38,21 @@ public sealed class WorkspaceService(IConnectionProfileRepository profiles, IQue
 
     private async Task<T> TrackAsync<T>(string description, Func<CancellationToken, Task<T>> action, ApplicationOperationPriority priority = ApplicationOperationPriority.Normal, CancellationToken token = default)
     {
-        var localizedDescription = OperationLocalizer?.Invoke(description) ?? description;
-        using var operation = Operations.Begin(localizedDescription, priority, cancellationToken: token);
+        using var operation = Operations.Begin(Localize(description), description, priority, cancellationToken: token);
+        void Complete(ApplicationOperationStatus status, string suffix) =>
+            operation.Complete(status, Localize(description) + Localize(suffix), suffix);
         try
         {
             var result = await action(operation.Token).ConfigureAwait(false);
-            operation.Complete(result is ConnectionTestResult { IsSuccess: false } ? ApplicationOperationStatus.Error : ApplicationOperationStatus.Success,
-                localizedDescription + (result is ConnectionTestResult { IsSuccess: false }
-                    ? Localize(" — falha; consulte o diagnóstico da conexão")
-                    : Localize(" — concluído")));
+            if (result is ConnectionTestResult { IsSuccess: false })
+                Complete(ApplicationOperationStatus.Error, " — falha; consulte o diagnóstico da conexão");
+            else Complete(ApplicationOperationStatus.Success, " — concluído");
             return result;
         }
         catch (OperationCanceledException) when (operation.Token.IsCancellationRequested)
-        { operation.Complete(ApplicationOperationStatus.Cancelled, localizedDescription + Localize(" — cancelado")); throw; }
+        { Complete(ApplicationOperationStatus.Cancelled, " — cancelado"); throw; }
         catch
-        { operation.Complete(ApplicationOperationStatus.Error, localizedDescription + Localize(" — falha; consulte os detalhes da operação")); throw; }
+        { Complete(ApplicationOperationStatus.Error, " — falha; consulte os detalhes da operação"); throw; }
     }
 
     private string Localize(string text) => OperationLocalizer?.Invoke(text) ?? text;
@@ -371,6 +371,9 @@ public sealed class WorkspaceService(IConnectionProfileRepository profiles, IQue
     public Task<DocumentMutationResult> ReplaceAsync(ConnectionProfile profile, string database, string collection, string filterJson, string documentJson, CancellationToken cancellationToken = default) =>
         TrackAsync("Salvando documento", operationToken => mongo.ReplaceAsync(profile, database, collection, filterJson, documentJson, operationToken), priority: ApplicationOperationPriority.High, token: cancellationToken);
 
+    public Task<DocumentMutationResult> ReplaceAsync(ConnectionProfile profile, string database, string collection, string filterJson, string documentJson, bool useSimpleCollation, CancellationToken cancellationToken = default) =>
+        TrackAsync("Salvando documento", operationToken => mongo.ReplaceAsync(profile, database, collection, filterJson, documentJson, useSimpleCollation, operationToken), priority: ApplicationOperationPriority.High, token: cancellationToken);
+
     public Task<DocumentMutationResult> UpdateAsync(ConnectionProfile profile, DocumentUpdateRequest request, CancellationToken cancellationToken = default) =>
         TrackAsync("Atualizando documentos", operationToken => mongo.UpdateAsync(profile, request, operationToken), priority: ApplicationOperationPriority.High, token: cancellationToken);
 
@@ -379,6 +382,9 @@ public sealed class WorkspaceService(IConnectionProfileRepository profiles, IQue
 
     public Task<DocumentMutationResult> DeleteAsync(ConnectionProfile profile, string database, string collection, string filterJson, CancellationToken cancellationToken = default) =>
         TrackAsync("Excluindo documento", operationToken => mongo.DeleteAsync(profile, database, collection, filterJson, operationToken), priority: ApplicationOperationPriority.High, token: cancellationToken);
+
+    public Task<DocumentMutationResult> DeleteAsync(ConnectionProfile profile, string database, string collection, string filterJson, bool useSimpleCollation, CancellationToken cancellationToken = default) =>
+        TrackAsync("Excluindo documento", operationToken => mongo.DeleteAsync(profile, database, collection, filterJson, useSimpleCollation, operationToken), priority: ApplicationOperationPriority.High, token: cancellationToken);
 
     public Task<DocumentMutationResult> DeleteManyAsync(ConnectionProfile profile, string database, string collection, string filterJson, CancellationToken cancellationToken = default) =>
         TrackAsync("Excluindo documentos", operationToken => mongo.DeleteManyAsync(profile, database, collection, filterJson, operationToken), priority: ApplicationOperationPriority.High, token: cancellationToken);

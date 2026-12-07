@@ -16,7 +16,7 @@ public sealed partial class WorkspaceTabViewModel
     public IReadOnlyList<ResultTextSegment> ResultSegments { get; private set; } = [];
     [ObservableProperty] private ResultViewMode _resultView = ResultViewMode.Json;
     [ObservableProperty] private ResultNodeViewModel? _selectedResultNode;
-    [ObservableProperty] private string _resultTreeStatus = NotExecutedText;
+    [ObservableProperty] private string _resultTreeStatus = "";
     private StructuredResultSet[] _resultSets = [];
     private readonly Dictionary<StructuredResultSet, IReadOnlyList<ResultDocumentViewModel>> _documentViews = [];
     private readonly Dictionary<ConsoleResultSet, StructuredResultSet> _consoleSets = new(ReferenceEqualityComparer.Instance);
@@ -31,7 +31,7 @@ public sealed partial class WorkspaceTabViewModel
     private Guid? _resultSourceGenerationId;
     private bool _resultIsConsole;
     private bool _resultRenderable;
-    private string? _resultEmptyText;
+    private string? _resultEmptyKey;
     private string _resultMetrics = "";
 
     public IReadOnlyList<StructuredResultSet> ResultSets => _resultSets;
@@ -223,7 +223,7 @@ public sealed partial class WorkspaceTabViewModel
         foreach (var set in sets) schemaLearning.NotifyResultDelivered(set, executionId, set.Number, 0, observedGenerationId: _resultSourceGenerationId);
     }
 
-    private void ClearResults(string state)
+    private void ClearResults(string stateKey)
     {
         _presentationCancellation?.Cancel();
         _resultSets = [];
@@ -246,14 +246,16 @@ public sealed partial class WorkspaceTabViewModel
         finally { _syncingSelection = previous; }
         ResultSegments = [];
         Documents = [];
-        SetResultState(state);
+        SetResultState(stateKey);
         OnPropertyChanged(nameof(HasResultTree));
     }
 
-    private void SetResultState(string text)
+    private void SetResultState(string key)
     {
+        var text = T(key);
         Results = text;
         ResultTreeStatus = text;
+        _resultStateKey = key;
     }
 
     private sealed record ResultPresentation(Dictionary<StructuredResultSet, IReadOnlyList<ResultDocumentViewModel>> Views,
@@ -330,7 +332,7 @@ public sealed partial class WorkspaceTabViewModel
         _documentViews.Clear();
         foreach (var pair in presentation.Views) _documentViews.Add(pair.Key, pair.Value);
         ResultSegments = presentation.Segments;
-        Results = _resultEmptyText ?? presentation.Text;
+        Results = _resultEmptyKey is { } emptyKey ? T(emptyKey) : presentation.Text;
         Metrics = _resultMetrics + " · IDs " + IdentifierRepresentationService.DisplayName(_resultPolicy.Mode) + " · UUID " + UuidCodec.DisplayName(presentation.Primary)
             + (presentation.Unknown == 0 ? "" : LocalizationViewModel.Current.Format("legacyUuidSuffix", presentation.Unknown));
         BuildResultTree();
@@ -372,7 +374,7 @@ public sealed partial class WorkspaceTabViewModel
             var documents = (_resultIsConsole ? first?.Children ?? [] : ResultTree).Where(node => node.IsDocument).ToArray();
             if (documents.Length == 1) documents[0].IsExpanded = true;
         }
-        ResultTreeStatus = ResultTree.Count == 0 ? _resultEmptyText ?? LocalizationViewModel.Current.Resolve("noResults") : "";
+        ResultTreeStatus = ResultTree.Count == 0 ? T(_resultEmptyKey ?? "noResults") : "";
         OnPropertyChanged(nameof(HasResultTree));
     }
 

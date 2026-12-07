@@ -12,6 +12,8 @@ CancellationTokenSource pertence à operação/aba, sem compartilhamento entre a
 
 Preservar BSON/Extended JSON, ordem aplicável e representações UUID. Edição deve preservar destino, proteção contra conflito, somente leitura, confirmações e auditoria. Exportar página não significa exportar o banco; transferência lógica não é backup operacional.
 
+Quando a edição ou exclusão usa uma cópia de um documento, a condição atômica da escrita compara o snapshot e os tipos BSON que o MongoDB pode tratar como equivalentes na comparação de valores. Isso inclui mudanças de tipo numérico em documentos e arrays aninhados. A releitura por identidade e a escrita protegida usam collation binária para detectar também diferenças de maiúsculas e minúsculas. As operações explícitas com filtro manual seguem a collation da coleção.
+
 LiteDB tem proprietário único registrado em DI. Migrações são aditivas/versionadas; nunca abrir segunda conexão ao mesmo arquivo local para contornar ownership. Persistência ilegível permanece preservada com falha visível e recuperação explícita; não sobrescrever com sessão vazia.
 
 Rascunhos respeitam opt-out geral/por conexão. Entrada JSON exige opt-in. Não persistir resultados nem credenciais em snapshots de sessão. Mudanças de contexto, sessão e retenção exigem falha, concorrência e recuperação verificadas.

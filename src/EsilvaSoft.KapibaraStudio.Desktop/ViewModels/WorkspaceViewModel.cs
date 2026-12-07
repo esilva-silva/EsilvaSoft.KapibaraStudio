@@ -68,7 +68,8 @@ public sealed partial class WorkspaceViewModel : ObservableObject, IDisposable
     public EditorCommandDispatcher Commands { get; private set; } = new(EditorKeyBindings.Resolve(null));
     public ExplorerDetailsViewModel Details { get; }
     public LocalizationViewModel Localization => _localization;
-    public IReadOnlyList<string> Themes { get; } = ["Sistema", "Claro", "Escuro"];
+    public IReadOnlyList<WorkspaceThemeOption> ThemeOptions { get; } =
+        [new("Sistema", "themeSystem"), new("Claro", "themeLight"), new("Escuro", "themeDark")];
     public IReadOnlyList<ApplicationLanguage> Languages { get; } = ApplicationLanguages.All;
     [ObservableProperty] private string _theme = "Sistema";
     [ObservableProperty] private string _language = ApplicationLanguages.DefaultCode;
@@ -78,6 +79,7 @@ public sealed partial class WorkspaceViewModel : ObservableObject, IDisposable
     [ObservableProperty] private bool _recoverDrafts = true;
     [ObservableProperty] private bool _recoverActiveProfile = true;
     [ObservableProperty] private string _sessionStatus = "";
+    private (string Key, string? Detail)? _localizedSessionStatus;
     public event EventHandler? ThemeChanged;
     public event EventHandler? LanguageChanged;
     public event EventHandler? LayoutChanged;
@@ -168,7 +170,7 @@ public sealed partial class WorkspaceViewModel : ObservableObject, IDisposable
             // Startup only reads preferences; the model is validated and loaded on the first AI request.
             await AutocompleteService.ConfigureAsync(_autocompleteSettings);
             AutocompletePreferences.Load(_autocompleteSettings);
-            Theme = Themes.Contains(session.Preferences.Theme) ? session.Preferences.Theme : "Sistema";
+            Theme = ThemeOptions.Any(option => option.Code == session.Preferences.Theme) ? session.Preferences.Theme : "Sistema";
             CodeFontSize = Math.Clamp(session.Preferences.CodeFontSize, 12, 20);
             ExplorerWidth = Math.Clamp(session.Preferences.ExplorerWidth, 200, 420);
             EditorRatio = Math.Clamp(session.Preferences.EditorRatio, .25, .75);
@@ -184,7 +186,7 @@ public sealed partial class WorkspaceViewModel : ObservableObject, IDisposable
             if (!string.IsNullOrWhiteSpace(WorkspaceRootPath) && WorkspaceFileService is not null)
             {
                 try { await SetWorkspaceFolderAsync(WorkspaceRootPath); }
-                catch (Exception ex) { WorkspaceStatus = ex.Message; WorkspaceRootPath = session.WorkspaceRootPath; }
+                catch (Exception ex) { SetWorkspaceStatus(null, ex.Message); WorkspaceRootPath = session.WorkspaceRootPath; }
             }
             UuidPreferences.Load(UuidRepresentation);
             IdentifierPreferences.Load(IdentifierMode);
@@ -199,19 +201,29 @@ public sealed partial class WorkspaceViewModel : ObservableObject, IDisposable
             InitializeAgentPanel(session.Preferences);
             _initialized = true;
             if (Tabs.Count == 0) NewTab();
-            SessionStatus = session.Tabs.Length > 0 ? LocalizationViewModel.Current.Resolve("draftsRecovered") : string.Empty;
+            if (session.Tabs.Length > 0) SetSessionStatus("draftsRecovered");
+            else SessionStatus = string.Empty;
             LayoutChanged?.Invoke(this, EventArgs.Empty);
             StartModelProvisioning();
         }
         catch (Exception ex)
         {
             // Keep the unreadable snapshot intact; never silently overwrite it with an empty session.
-            SessionStatus = LocalizationViewModel.Current.Format("sessionRestoreFailed", ex.Message);
+            SetSessionStatus("sessionRestoreFailed", ex.Message);
             if (Tabs.Count == 0) NewTab();
         }
     }
 
     partial void OnThemeChanged(string value) { ThemeChanged?.Invoke(this, EventArgs.Empty); ScheduleSave(); }
+
+    partial void OnSessionStatusChanging(string value) => _localizedSessionStatus = null;
+
+    internal void SetSessionStatus(string key, string? detail = null)
+    {
+        SessionStatus = detail is null ? T(key) : F(key, detail);
+        _localizedSessionStatus = (key, detail);
+    }
+
     partial void OnLanguageChanged(string value)
     {
         var normalized = ApplicationLanguages.Normalize(value);
@@ -221,6 +233,9 @@ public sealed partial class WorkspaceViewModel : ObservableObject, IDisposable
             return;
         }
         Localization.Language = normalized;
+        foreach (var option in ThemeOptions) option.RefreshLanguage();
+        if (_localizedSessionStatus is { } status) SetSessionStatus(status.Key, status.Detail);
+        Operations.RefreshLanguage();
         Details.RefreshLanguage();
         foreach (var tab in Tabs) tab.RefreshLanguage();
         foreach (var tab in Tabs)
@@ -229,6 +244,8 @@ public sealed partial class WorkspaceViewModel : ObservableObject, IDisposable
             foreach (var item in tab.LocalizedConsoleResults) item.RefreshLanguage();
         }
         AutocompletePreferences.RefreshLanguage();
+        OnPropertyChanged(nameof(OpenWorkspaceLabel));
+        OnPropertyChanged(nameof(WorkspaceStatus));
         if (SelectedNode is null) ExplorerStatus = Roots.Count == 0 ? T("explorerOpenConnection") : T("expandDatabaseCollections");
         LanguageChanged?.Invoke(this, EventArgs.Empty);
         ScheduleSave();
@@ -250,7 +267,7 @@ public sealed partial class WorkspaceViewModel : ObservableObject, IDisposable
     {
         try { await Task.Delay(TimeSpan.FromMilliseconds(750), _timeProvider, cancellationToken); await SaveSessionAsync(); }
         catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested) { }
-        catch (Exception ex) { SessionStatus = LocalizationViewModel.Current.Format("draftNotSaved", ex.Message); }
+        catch (Exception ex) { SetSessionStatus("draftNotSaved", ex.Message); }
     }
 
     public async Task SaveSessionAsync()
@@ -272,9 +289,9 @@ public sealed partial class WorkspaceViewModel : ObservableObject, IDisposable
                 Tabs = Tabs.Select(t => t.Snapshot()).ToArray()
             };
             await _sessions.SaveSessionAsync(WorkspaceSessionPersistencePolicy.Prepare(session));
-            SessionStatus = RecoverDrafts ? LocalizationViewModel.Current.Resolve("draftsUpdated") : LocalizationViewModel.Current.Resolve("draftRecoveryDisabled");
+            SetSessionStatus(RecoverDrafts ? "draftsUpdated" : "draftRecoveryDisabled");
         }
-        catch (Exception ex) { SessionStatus = LocalizationViewModel.Current.Format("draftNotSaved", ex.Message); throw; }
+        catch (Exception ex) { SetSessionStatus("draftNotSaved", ex.Message); throw; }
         finally { _saveGate.Release(); }
     }
 

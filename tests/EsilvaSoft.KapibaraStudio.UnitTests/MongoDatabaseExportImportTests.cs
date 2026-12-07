@@ -540,15 +540,21 @@ public sealed class MongoDatabaseExportImportTests
         var collectionFile = Path.Combine(export.OutputDirectory, manifest.RootElement.GetProperty("Collections")[0].GetProperty("File").GetString()!);
         files.Text[collectionFile] = files.Text[collectionFile].Replace("Movie", "Other", StringComparison.Ordinal);
         driver.ClientRequests = 0;
+        var progress = new RecordingProgress<DatabaseImportProgress>();
 
         var failure = Assert.ThrowsAsync<ArgumentException>(() => service.ImportDatabaseAsync(
             profile,
-            new DatabaseImportRequest(export.OutputDirectory, "target")));
+            new DatabaseImportRequest(export.OutputDirectory, "target") { Progress = progress }));
 
         Assert.That(failure!.Message, Does.Contain("SHA-256"));
         Assert.That(driver.ClientRequests, Is.Zero);
         Assert.That(driver.Databases.Values.SelectMany(database => database.Operations), Is.Empty);
         Assert.That(files.CollectionStreamOpenCount, Is.EqualTo(1), "Package preflight uses the streaming port.");
+        var terminal = progress.Values[^1];
+        Assert.That(terminal.Stage, Is.EqualTo(DatabaseImportStage.SourceValidationFailed));
+        Assert.That(terminal.OutcomeMayBePartial, Is.False);
+        Assert.That(terminal.InsertedDocuments, Is.Zero);
+        Assert.That(terminal.ProcessedDocuments, Is.EqualTo(progress.Values[^2].ProcessedDocuments));
     }
 
     [Test]

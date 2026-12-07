@@ -12,12 +12,13 @@ public sealed class ApplicationOperationScope : IDisposable
     public ApplicationOperation Snapshot { get { lock (_gate) return _snapshot; } }
     public CancellationToken Token { get; }
 
-    internal ApplicationOperationScope(ApplicationOperationService owner, string description, ApplicationOperationPriority priority, bool canCancel, CancellationToken token)
+    internal ApplicationOperationScope(ApplicationOperationService owner, string description, string? descriptionSource, ApplicationOperationPriority priority, bool canCancel, CancellationToken token)
     {
         _owner = owner;
         _cancellation = CancellationTokenSource.CreateLinkedTokenSource(token);
         Token = _cancellation.Token;
-        _snapshot = new(Guid.NewGuid(), description, null, canCancel, ApplicationOperationStatus.Running, priority, DateTimeOffset.UtcNow);
+        _snapshot = new(Guid.NewGuid(), description, null, canCancel, ApplicationOperationStatus.Running, priority, DateTimeOffset.UtcNow)
+            { DescriptionSource = descriptionSource };
     }
 
     public void Report(long completed, long total, string? description = null)
@@ -27,19 +28,28 @@ public sealed class ApplicationOperationScope : IDisposable
             if (_completed || Environment.TickCount64 - _lastProgress < 100 && !(total > 0 && completed >= total && _snapshot.Progress != 100)) return;
             _lastProgress = Environment.TickCount64;
             _snapshot = _snapshot with { Description = description ?? _snapshot.Description,
+                DescriptionSource = description is null ? _snapshot.DescriptionSource : null,
                 Progress = total > 0 ? Math.Clamp(100d * completed / total, 0, 100) : null };
         }
         _owner.Update(this, false);
     }
 
-    public void Complete(ApplicationOperationStatus status = ApplicationOperationStatus.Success, string? description = null)
+    public void Complete(ApplicationOperationStatus status = ApplicationOperationStatus.Success, string? description = null) =>
+        Complete(status, description, null);
+
+    internal void Complete(ApplicationOperationStatus status, string? description, string? descriptionSuffixSource)
     {
         if (status is ApplicationOperationStatus.Idle or ApplicationOperationStatus.Running) throw new ArgumentOutOfRangeException(nameof(status));
         lock (_gate)
         {
             if (_completed) return;
             _completed = true;
-            _snapshot = _snapshot with { Status = status, Description = description ?? _snapshot.Description, CanCancel = false };
+            _snapshot = _snapshot with
+            {
+                Status = status, Description = description ?? _snapshot.Description, CanCancel = false,
+                DescriptionSource = description is null || descriptionSuffixSource is not null ? _snapshot.DescriptionSource : null,
+                DescriptionSuffixSource = descriptionSuffixSource
+            };
         }
         _owner.Update(this, true);
     }

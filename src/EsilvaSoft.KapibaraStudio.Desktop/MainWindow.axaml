@@ -42,12 +42,18 @@
             <TextBlock Classes="command-label" Text="{local:Loc Key=agentPanelToggle}" VerticalAlignment="Center" />
           </StackPanel>
         </Button>
-        <ComboBox Grid.Column="7" ItemsSource="{Binding Languages}" SelectedValue="{Binding Language}" SelectedValueBinding="{Binding Code}" Width="132" AutomationProperties.Name="{Binding Localization.LanguageLabel}" ToolTip.Tip="{Binding Localization.InterfaceLanguage}" />
-        <ComboBox Grid.Column="8" ItemsSource="{Binding Themes}" SelectedItem="{Binding Theme}" Width="100" AutomationProperties.Name="{Binding Localization.ThemeLabel}" />
+        <ComboBox Grid.Column="7" ItemsSource="{Binding Languages}" SelectedValue="{Binding Language}" SelectedValueBinding="{Binding Code}" MinWidth="132" AutomationProperties.Name="{Binding Localization.LanguageLabel}" ToolTip.Tip="{Binding Localization.InterfaceLanguage}" />
+        <ComboBox Grid.Column="8" x:Name="ThemePicker" ItemsSource="{Binding ThemeOptions}" SelectedValue="{Binding Theme}" SelectedValueBinding="{Binding Code}" Width="100" AutomationProperties.Name="{Binding Localization.ThemeLabel}">
+          <ComboBox.ItemTemplate>
+            <DataTemplate DataType="vm:WorkspaceThemeOption">
+              <TextBlock Text="{Binding Label}" />
+            </DataTemplate>
+          </ComboBox.ItemTemplate>
+        </ComboBox>
         <Button Grid.Column="9" x:Name="MoreActionsButton" Content="···" ToolTip.Tip="{Binding Localization.MoreActions}" AutomationProperties.Name="{Binding Localization.MoreActions}">
           <Button.Flyout>
             <MenuFlyout>
-              <MenuItem Header="Abrir pasta como workspace" Click="OpenFolder" />
+              <MenuItem Header="{local:Loc Key=openFolderAsWorkspace}" Click="OpenFolder" />
               <MenuItem Header="{Binding Localization.SaveAs}" Click="SaveAs" />
               <MenuItem x:Name="DatabaseToolsMenuItem" Header="{local:Loc Key=toolsTitle}" Click="OpenTools" IsEnabled="{Binding ActiveTab.IsConnected}" />
               <MenuItem Header="{Binding Localization.Preferences}" Click="OpenPreferences" />
@@ -69,8 +75,8 @@
       </Grid.ColumnDefinitions>
       <Border Grid.Column="0" Background="{DynamicResource SecondaryBackground}" BorderBrush="{DynamicResource DividerBrush}" BorderThickness="0,0,1,0">
         <StackPanel Spacing="4" Margin="4,8">
-          <RadioButton GroupName="Sidebar" Classes="segment" IsChecked="{Binding IsConnectionsSidebar, Mode=OneWay}" Click="ShowConnectionsPanel" ToolTip.Tip="Conexões" AutomationProperties.Name="Conexões" Padding="5" MinWidth="28"><Path Classes="command-icon" Data="{StaticResource DatabaseIcon}" /></RadioButton>
-          <RadioButton GroupName="Sidebar" Classes="segment" IsChecked="{Binding IsFilesSidebar, Mode=OneWay}" Click="ShowFilesPanel" ToolTip.Tip="Arquivos" AutomationProperties.Name="Arquivos" Padding="5" MinWidth="28"><Path Classes="command-icon" Data="{StaticResource OpenIcon}" /></RadioButton>
+          <RadioButton GroupName="Sidebar" Classes="segment" IsChecked="{Binding IsConnectionsSidebar, Mode=OneWay}" Click="ShowConnectionsPanel" ToolTip.Tip="{Binding Localization.Connections}" AutomationProperties.Name="{Binding Localization.Connections}" Padding="5" MinWidth="28"><Path Classes="command-icon" Data="{StaticResource DatabaseIcon}" /></RadioButton>
+          <RadioButton GroupName="Sidebar" Classes="segment" IsChecked="{Binding IsFilesSidebar, Mode=OneWay}" Click="ShowFilesPanel" ToolTip.Tip="{local:Loc Key=files}" AutomationProperties.Name="{local:Loc Key=files}" Padding="5" MinWidth="28"><Path Classes="command-icon" Data="{StaticResource OpenIcon}" /></RadioButton>
         </StackPanel>
       </Border>
       <Border x:Name="ConnectionsPanel" Grid.Column="1" Background="{DynamicResource SecondaryBackground}" IsVisible="{Binding IsConnectionsSidebar}">
@@ -81,13 +87,14 @@
               <Path Classes="command-icon" Data="{StaticResource RefreshIcon}" />
             </Button>
           </Grid>
-          <TextBox Grid.Row="1" Text="{Binding Search}" PlaceholderText="{Binding Localization.SearchLoadedItems}" AutomationProperties.Name="{Binding Localization.SearchLoadedItems}" />
+          <TextBox x:Name="ExplorerSearch" Grid.Row="1" Text="{Binding Search}" PlaceholderText="{Binding Localization.SearchLoadedItems}" AutomationProperties.Name="{Binding Localization.SearchLoadedItems}" />
           <Grid Grid.Row="2">
             <TreeView x:Name="Explorer" ItemsSource="{Binding Roots}" SelectedItem="{Binding SelectedNode}">
               <TreeView.Styles>
                 <Style Selector="TreeViewItem" x:DataType="vm:ExplorerNodeViewModel">
                   <Setter Property="IsExpanded" Value="{Binding IsExpanded, Mode=TwoWay}" />
                   <Setter Property="IsVisible" Value="{Binding IsVisible}" />
+                  <Setter Property="AutomationProperties.Name" Value="{Binding Label}" />
                 </Style>
               </TreeView.Styles>
               <TreeView.ItemTemplate>
@@ -145,16 +152,16 @@
       <Border x:Name="FilesPanel" Grid.Column="1" Background="{DynamicResource SecondaryBackground}" IsVisible="{Binding IsFilesSidebar}">
         <Grid RowDefinitions="Auto,Auto,*,Auto" Margin="8" RowSpacing="8">
           <Grid ColumnDefinitions="*,Auto,Auto,Auto">
-            <TextBlock Text="Arquivos" FontWeight="SemiBold" VerticalAlignment="Center" />
-            <Button Grid.Column="1" Content="+" Click="NewWorkspaceFile" ToolTip.Tip="Novo arquivo" AutomationProperties.Name="Novo arquivo" IsEnabled="{Binding HasWorkspace}" Padding="5" />
-            <Button Grid.Column="2" Click="NewWorkspaceFolder" ToolTip.Tip="Nova pasta" AutomationProperties.Name="Nova pasta" IsEnabled="{Binding HasWorkspace}" Padding="5"><Path Classes="command-icon" Data="{StaticResource OpenIcon}" /></Button>
-            <Button Grid.Column="3" Content="↻" Click="RefreshWorkspace" ToolTip.Tip="Atualizar" AutomationProperties.Name="Atualizar arquivos" IsEnabled="{Binding HasWorkspace}" Padding="5" />
+            <TextBlock Text="{local:Loc Key=files}" FontWeight="SemiBold" VerticalAlignment="Center" />
+            <Button Grid.Column="1" Content="+" Click="NewWorkspaceFile" ToolTip.Tip="{local:Loc Key=workspaceNewFile}" AutomationProperties.Name="{local:Loc Key=workspaceNewFile}" IsEnabled="{Binding HasWorkspace}" Padding="5" />
+            <Button Grid.Column="2" Click="NewWorkspaceFolder" ToolTip.Tip="{local:Loc Key=workspaceNewFolder}" AutomationProperties.Name="{local:Loc Key=workspaceNewFolder}" IsEnabled="{Binding HasWorkspace}" Padding="5"><Path Classes="command-icon" Data="{StaticResource OpenIcon}" /></Button>
+            <Button Grid.Column="3" Content="↻" Click="RefreshWorkspace" ToolTip.Tip="{local:Loc Key=workspaceRefreshFiles}" AutomationProperties.Name="{local:Loc Key=workspaceRefreshFiles}" IsEnabled="{Binding HasWorkspace}" Padding="5" />
           </Grid>
           <StackPanel Grid.Row="1" Orientation="Horizontal" Spacing="4">
-            <Button Content="{Binding OpenWorkspaceLabel}" Click="OpenFolder" Padding="6,4" />
-            <Button Content="Fechar" Click="CloseFolder" Classes="quiet" IsEnabled="{Binding HasWorkspace}" Padding="6,4" />
+            <Button x:Name="OpenWorkspaceFolderButton" Content="{Binding OpenWorkspaceLabel}" Click="OpenFolder" Padding="6,4" />
+            <Button Content="{local:Loc Key=close}" Click="CloseFolder" Classes="quiet" IsEnabled="{Binding HasWorkspace}" Padding="6,4" />
           </StackPanel>
-          <TreeView x:Name="WorkspaceTree" Grid.Row="2" ItemsSource="{Binding WorkspaceFiles}" SelectedItem="{Binding SelectedWorkspaceFile}" DoubleTapped="OpenWorkspaceFile" KeyDown="WorkspaceFileKeyDown" AutomationProperties.Name="Arquivos do workspace">
+          <TreeView x:Name="WorkspaceTree" Grid.Row="2" ItemsSource="{Binding WorkspaceFiles}" SelectedItem="{Binding SelectedWorkspaceFile}" DoubleTapped="OpenWorkspaceFile" KeyDown="WorkspaceFileKeyDown" AutomationProperties.Name="{local:Loc Key=workspaceFiles}">
             <TreeView.Styles>
               <Style Selector="TreeViewItem" x:DataType="vm:WorkspaceFileNodeViewModel">
                 <Setter Property="IsExpanded" Value="{Binding IsExpanded, Mode=TwoWay}" />
@@ -168,11 +175,11 @@
                   <TextBlock Grid.Column="1" Text="{Binding Name}" TextTrimming="CharacterEllipsis" ToolTip.Tip="{Binding Status}" />
                   <Grid.ContextMenu>
                     <ContextMenu>
-                      <MenuItem Header="Novo arquivo" Click="NewWorkspaceFile" />
-                      <MenuItem Header="Nova pasta" Click="NewWorkspaceFolder" />
-                      <MenuItem Header="Atualizar" Click="RefreshWorkspace" />
-                      <MenuItem Header="Renomear" Click="RenameWorkspaceFile" IsEnabled="{Binding CanModify}" />
-                      <MenuItem Header="Excluir" Click="DeleteWorkspaceFile" IsEnabled="{Binding CanModify}" />
+                      <MenuItem Header="{local:Loc Key=workspaceNewFile}" Click="NewWorkspaceFile" />
+                      <MenuItem Header="{local:Loc Key=workspaceNewFolder}" Click="NewWorkspaceFolder" />
+                      <MenuItem Header="{local:Loc Key=refresh}" Click="RefreshWorkspace" />
+                      <MenuItem Header="{local:Loc Key=workspaceRenameEntry}" Click="RenameWorkspaceFile" IsEnabled="{Binding CanModify}" />
+                      <MenuItem Header="{local:Loc Key=workspaceDeleteEntry}" Click="DeleteWorkspaceFile" IsEnabled="{Binding CanModify}" />
                     </ContextMenu>
                   </Grid.ContextMenu>
                 </Grid>
@@ -184,7 +191,13 @@
       </Border>
       <GridSplitter Grid.Column="2" HorizontalAlignment="Stretch" VerticalAlignment="Stretch" DragCompleted="ExplorerResized" />
       <Grid x:Name="TabsArea" Grid.Column="3">
-        <TabControl ItemsSource="{Binding Tabs}" SelectedItem="{Binding ActiveTab}" Background="{DynamicResource PanelBackground}" IsVisible="{Binding HasActiveTab}">
+        <TabControl x:Name="WorkspaceTabs" ItemsSource="{Binding Tabs}" SelectedItem="{Binding ActiveTab}" Background="{DynamicResource PanelBackground}" IsVisible="{Binding HasActiveTab}">
+          <TabControl.ItemContainerTheme>
+            <ControlTheme TargetType="TabItem" BasedOn="{StaticResource {x:Type TabItem}}" x:DataType="vm:WorkspaceTabViewModel">
+              <Setter Property="AutomationProperties.Name" Value="{Binding Title}" />
+              <Setter Property="AutomationProperties.HelpText" Value="{Binding Context}" />
+            </ControlTheme>
+          </TabControl.ItemContainerTheme>
           <TabControl.ItemTemplate>
             <DataTemplate x:DataType="vm:WorkspaceTabViewModel">
               <StackPanel Orientation="Horizontal" Spacing="8">

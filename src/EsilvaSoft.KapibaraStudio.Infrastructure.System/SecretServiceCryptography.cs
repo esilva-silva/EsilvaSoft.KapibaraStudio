@@ -83,8 +83,9 @@ internal sealed class SecretServiceCryptography : IDisposable
     public byte[] Decrypt(string session, SecretServiceSecret secret)
     {
         ObjectDisposedException.ThrowIf(_disposed, this);
+        // GNOME Keyring returns bare text/plain. The store decodes the decrypted bytes as strict UTF-8.
         if (secret.Session != session || secret.Parameters.Length != 16 || secret.Value.Length is 0 or > MaximumSecretBytes + 16 ||
-            secret.Value.Length % 16 != 0 || secret.ContentType != ContentType)
+            secret.Value.Length % 16 != 0 || secret.ContentType is not (ContentType or "text/plain"))
         {
             throw new SecretServiceException(SecretStoreFailureCode.Corrupt);
         }

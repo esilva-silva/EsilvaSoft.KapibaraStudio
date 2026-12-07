@@ -61,6 +61,7 @@ public sealed class ResultDocumentEditingTests
         });
 
         MongoQuery? reread = null; string? filter = null, replacement = null;
+        var useSimpleCollation = false;
         context.Mongo.Handler = (method, args) =>
         {
             calls.Add(method);
@@ -74,12 +75,19 @@ public sealed class ResultDocumentEditingTests
                     _ => Page(false, "{\n  \"_id\" : 1,\n  \"nome\" : \"Ana\",\n  \"2024\" : true,\n  \"id\" : {\"$binary\" : {\"base64\" : \"MyIRAFVEd2aImaq7zN3u/w==\", \"subType\" : \"03\"}}\n}")
                 };
             }
-            if (method == "ReplaceAsync") { filter = (string)args[3]!; replacement = (string)args[4]!; return Task.FromResult(new DocumentMutationResult(1, 1)); }
+            if (method == "ReplaceAsync")
+            {
+                filter = (string)args[3]!;
+                replacement = (string)args[4]!;
+                useSimpleCollation = (bool)args[5]!;
+                return Task.FromResult(new DocumentMutationResult(1, 1));
+            }
             throw new InvalidOperationException(method);
         };
         editor.Text = editor.Text.Replace("\"Ana\"", "\"Ana Maria\"", StringComparison.Ordinal);
         await editor.ExecuteConfirmedAsync();
         Assert.That((reread!.Database, reread.Collection, reread.FilterJson, reread.Limit), Is.EqualTo(("loja", "clientes", "{\"_id\":1}", 1)));
+        Assert.That(reread.CollationJson, Is.EqualTo("""{"locale":"simple"}"""));
         switch (scenario)
         {
             case "unchanged":
@@ -87,7 +95,9 @@ public sealed class ResultDocumentEditingTests
                 {
                     Assert.That(calls, Is.EqualTo(RereadThenReplace));
                     Assert.That((editor.Succeeded, editor.Conflict), Is.EqualTo((true, DocumentWriteConflict.None)));
-                    Assert.That(BsonDocument.Parse(filter!)["$and"][1]["$expr"]["$eq"][1]["$literal"], Is.EqualTo(BsonDocument.Parse(stored)));
+                    Assert.That(useSimpleCollation, Is.True);
+                    var valueMatch = BsonDocument.Parse(filter!)["$and"][1]["$expr"]["$cond"][0];
+                    Assert.That(valueMatch["$eq"][1]["$literal"], Is.EqualTo(BsonDocument.Parse(stored)));
                     Assert.That(BsonDocument.Parse(UuidCodec.RewriteConstructors(replacement!)), Is.EqualTo(BsonDocument.Parse(stored.Replace("\"Ana\"", "\"Ana Maria\"", StringComparison.Ordinal))));
                 });
                 break;

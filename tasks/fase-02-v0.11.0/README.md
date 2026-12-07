@@ -22,6 +22,8 @@ As tarefas abaixo começam abertas; consulte cada arquivo para checklist, depend
 
 ## Saída e evidências
 
+A [rodada CPU de 16/11/2026](../../docs/MVP/fases/fase-02-evidencias-cpu-2026-11-16.md) registra as medições de RAM com quatro sessões, a qualidade observada em 16 casos e a jornada nativa Windows do autocomplete. Os casos divergentes e a validação Linux ainda condicionam o aceite. A entrega externa do pacote de agente CPU condiciona F02-T03 e o aceite das jornadas de agente em F02-T04 e F02-T05.
+
 Concluir somente quando cada critério obrigatório aplicável da [fase oficial](../../docs/MVP/fases/fase-02-v0.11.0.md) tiver evidência proporcional. Falha, ignorado ou ambiente ausente mantém o critério aberto. Reutilizar evidências históricas apenas no seu alcance; registrar nova execução com snapshot e ambiente próprios.
 
 Seguir as [regras comuns](../README.md#regras-comuns-de-validação) e o [procedimento oficial](../../docs/MVP/06-validacao-e-evidencias.md). Atualizar entregas da fase a partir das evidências das tarefas; não manter cópia do estado dos requisitos neste índice.

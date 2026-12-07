@@ -2,6 +2,10 @@
 
 IA local é opcional. Digitação não carrega modelo nem gera inferência; `Ctrl+;` solicita autocomplete explicitamente. O agente usa envio humano e o [catálogo seguro](tools-agentes.md). Sem modelo, editor, consultas e sugestões determinísticas continuam funcionando.
 
+No Console JavaScript com `editor-context-v2` e contexto do editor habilitado, o pós-processamento de `Ctrl+;` pode reparar uma lacuna dentro de um identificador do catálogo. O lexer verifica a posição e a inserção conserva tanto o prefixo quanto o sufixo do documento. Se vários nomes do catálogo se encaixam, o trecho gerado deve identificar um deles pelo eco da parte direita. A regra opera sobre a prévia em memória.
+
+Para uma lacuna de direção em uma ordenação MongoDB de campo único, um comentário de linha imediatamente anterior à instrução pode explicitar a direção. O pós-processamento reconhece diretivas de ordenação crescente ou decrescente em português, inglês e espanhol. Se a diretiva nomeia um campo, o nome deve corresponder ao campo em edição, ignorando a caixa no comentário. A regra só corrige uma sugestão literal `1` ou `-1` e usa o lexer, o resolvedor de namespace e a forma `SortDirection` do catálogo. Comentários soltos, negações, instruções ambíguas e expressões fora desse recorte seguem o fluxo normal da sugestão.
+
 ## Prompt `local-agent-qwen3-v1`
 
 `LocalAgentPromptBuilder` é puro; não concede permissões nem executa tools. O adapter aplica o template do pacote; o fallback de renderização é espelho para comparação offline, nunca substituição silenciosa em produção.

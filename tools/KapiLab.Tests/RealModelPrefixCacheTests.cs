@@ -10,7 +10,7 @@ namespace EsilvaSoft.KapibaraStudio.KapiLab.Tests;
 [TestFixture]
 public sealed class RealModelPrefixCacheTests
 {
-    [Test]
+    [Test, Explicit("Requer pesos ONNX reais e uma referência de geração."), Category("LocalModelIntegration")]
     public async Task TextStopAtTheOutputLimitIsACompleteGeneration()
     {
         var package = Environment.GetEnvironmentVariable("KAPILAB_REAL_CPU_MODEL");
@@ -40,6 +40,7 @@ public sealed class RealModelPrefixCacheTests
 
     [TestCase(false)]
     [TestCase(true)]
+    [Explicit("Requer pesos ONNX reais e uma referência de geração."), Category("LocalModelIntegration")]
     public async Task PythonGenerationIdsMatchTheIdeIncludingEosAndCachedRepeats(bool useCache)
     {
         var package = Environment.GetEnvironmentVariable("KAPILAB_REAL_CPU_MODEL");

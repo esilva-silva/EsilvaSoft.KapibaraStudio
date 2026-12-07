@@ -1,6 +1,8 @@
+using System.Buffers.Binary;
 using System.Formats.Tar;
 using System.IO.Compression;
 using System.Net;
+using System.Reflection.PortableExecutable;
 using System.Security.Cryptography;
 using System.Text;
 using System.Text.Json;
@@ -16,6 +18,8 @@ public sealed class AppUpdateServiceTests
 {
     private const string WindowsExecutable = "EsilvaSoft.SlopStudio.Desktop.exe";
     private const string LinuxExecutable = "EsilvaSoft.SlopStudio.Desktop";
+    private const int FixturePeSize = 64 + 24 + 240;
+    private const int FixtureElfSize = 64;
 
     [TestCase("win-x64")]
     [TestCase("win-arm64")]
@@ -145,6 +149,7 @@ public sealed class AppUpdateServiceTests
     [TestCase("win-x64", true)]
     [TestCase("linux-x64", false)]
     [TestCase("linux-x64", true)]
+    [TestCase("linux-arm64", false)]
     public async Task CrossBrandPackagePreservesInstalledLaunchNameAndIncomingExecutable(string rid, bool installedKapibara)
     {
         using var fixture = new UpdateFixture();
@@ -153,7 +158,9 @@ public sealed class AppUpdateServiceTests
         var installed = installedKapibara ? modern : legacy;
         var incoming = installedKapibara ? legacy : modern;
         File.WriteAllText(Path.Combine(fixture.Target, installed), "old");
-        var package = rid.StartsWith("win-", StringComparison.Ordinal) ? Zip((incoming, "new")) : TarGz(incoming, "new");
+        var package = rid.StartsWith("win-", StringComparison.Ordinal)
+            ? Zip((incoming, "new"))
+            : TarGz(incoming, "new", rid == "linux-arm64" ? (ushort)183 : (ushort)62);
         fixture.PublishRelease("v0.6.0", rid, package, kapibara: !installedKapibara);
         var options = fixture.Options(rid) with { ExecutableName = installed };
         using var service = fixture.Service(options);
@@ -162,8 +169,8 @@ public sealed class AppUpdateServiceTests
             await service.DownloadAsync(release, operation);
         Assert.That(File.ReadAllText(Path.Combine(fixture.Target, installed)), Is.EqualTo("old"));
         Assert.That(AppUpdateInstaller.ApplyPending(options), Is.True);
-        Assert.That(File.ReadAllText(Path.Combine(fixture.Target, installed)), Is.EqualTo("new"));
-        Assert.That(File.ReadAllText(Path.Combine(fixture.Target, incoming)), Is.EqualTo("new"));
+        Assert.That(ReadUpdatedFixture(Path.Combine(fixture.Target, installed), rid), Is.EqualTo("new"));
+        Assert.That(ReadUpdatedFixture(Path.Combine(fixture.Target, incoming), rid), Is.EqualTo("new"));
         if (!OperatingSystem.IsWindows() && rid.StartsWith("linux-", StringComparison.Ordinal))
             Assert.That(File.GetUnixFileMode(Path.Combine(fixture.Target, installed)).HasFlag(UnixFileMode.UserExecute), Is.True);
     }
@@ -178,6 +185,66 @@ public sealed class AppUpdateServiceTests
         using var operation = new ApplicationOperationService().Begin("Baixando");
         Assert.ThrowsAsync<InvalidDataException>(() => service.DownloadAsync(release, operation));
         Assert.That(service.GetStagedUpdate(), Is.Null);
+    }
+
+    [TestCase("win-x64", Machine.Arm64)]
+    [TestCase("win-arm64", Machine.Amd64)]
+    [TestCase("win-x64", Machine.Unknown)]
+    public async Task MatchingChecksumCannotStageAnInvalidWindowsImage(string rid, Machine machine)
+    {
+        using var fixture = new UpdateFixture();
+        var executable = Path.Combine(fixture.Target, WindowsExecutable);
+        File.WriteAllText(executable, "installed");
+        fixture.PublishRelease("v0.6.0", rid, ZipWithMachine(machine, (WindowsExecutable, "wrong")));
+        using var service = fixture.Service(fixture.Options(rid));
+        var release = (await service.CheckAsync(CancellationToken.None))!;
+        using var operation = new ApplicationOperationService().Begin("Baixando");
+        var error = Assert.ThrowsAsync<InvalidDataException>(async () => await service.DownloadAsync(release, operation));
+        Assert.That(error!.Message, Does.Contain(rid));
+        Assert.That(File.ReadAllText(executable), Is.EqualTo("installed"));
+        Assert.That(service.GetStagedUpdate(), Is.Null);
+        Assert.That(Directory.GetDirectories(fixture.Updates), Is.Empty);
+    }
+
+    [TestCase("linux-x64", 183)]
+    [TestCase("linux-arm64", 62)]
+    [TestCase("linux-x64", 0)]
+    public async Task MatchingChecksumCannotStageAnInvalidLinuxImage(string rid, int machine)
+    {
+        using var fixture = new UpdateFixture();
+        var executable = Path.Combine(fixture.Target, LinuxExecutable);
+        File.WriteAllText(executable, "installed");
+        fixture.PublishRelease("v0.6.0", rid, TarGz(LinuxExecutable, "wrong", checked((ushort)machine)));
+        using var service = fixture.Service(fixture.Options(rid));
+        var release = (await service.CheckAsync(CancellationToken.None))!;
+        using var operation = new ApplicationOperationService().Begin("Baixando");
+        var error = Assert.ThrowsAsync<InvalidDataException>(async () => await service.DownloadAsync(release, operation));
+        Assert.That(error!.Message, Does.Contain(rid));
+        Assert.That(File.ReadAllText(executable), Is.EqualTo("installed"));
+        Assert.That(service.GetStagedUpdate(), Is.Null);
+        Assert.That(Directory.GetDirectories(fixture.Updates), Is.Empty);
+    }
+
+    [TestCase("win-x64")]
+    [TestCase("linux-x64")]
+    public void PreviouslyStagedWrongArchitectureIsRefusedBeforeApplying(string rid)
+    {
+        using var fixture = new UpdateFixture();
+        var options = fixture.Options(rid);
+        var executable = Path.Combine(fixture.Target, options.ExecutableName);
+        File.WriteAllText(executable, "installed");
+        var payload = Path.Combine(fixture.Updates, "0.6.0", "payload");
+        Directory.CreateDirectory(payload);
+        using (var staged = File.Create(Path.Combine(payload, options.ExecutableName)))
+        {
+            if (rid == "win-x64") WriteFixturePe(staged, Machine.Arm64);
+            else WriteFixtureElf(staged, 183);
+        }
+        AppUpdateInstaller.WritePending(fixture.Updates, new PendingAppUpdate("0.6.0", payload, fixture.Target, options.ExecutableName));
+
+        Assert.That(AppUpdateInstaller.ApplyPending(options), Is.False);
+        Assert.That(File.ReadAllText(executable), Is.EqualTo("installed"));
+        Assert.That(AppUpdateInstaller.ReadValidPending(options)?.LastError, Does.Contain(rid));
     }
 
     [Test]
@@ -211,7 +278,7 @@ public sealed class AppUpdateServiceTests
         // A running image is opened with delete sharing: it can be renamed but not overwritten.
         using (new FileStream(executable, FileMode.Open, FileAccess.Read, FileShare.Read | FileShare.Delete))
             Assert.That(AppUpdateInstaller.ApplyPending(options), Is.True);
-        Assert.That(File.ReadAllText(executable), Is.EqualTo("new"));
+        Assert.That(ReadUpdatedFixture(executable, "win-x64"), Is.EqualTo("new"));
         Assert.That(File.ReadAllText(executable + ".old"), Is.EqualTo("old"));
         Assert.That(service.GetStagedUpdate(), Is.Null);
         Assert.That(Directory.GetDirectories(fixture.Updates), Is.Empty);
@@ -233,7 +300,7 @@ public sealed class AppUpdateServiceTests
         using (var operation = new ApplicationOperationService().Begin("Baixando"))
             await service.DownloadAsync(release, operation);
         Assert.That(AppUpdateInstaller.ApplyPending(options), Is.True);
-        Assert.That(File.ReadAllText(executable), Is.EqualTo("new"));
+        Assert.That(ReadUpdatedFixture(executable, "linux-x64"), Is.EqualTo("new"));
         if (!OperatingSystem.IsWindows())
             Assert.That(File.GetUnixFileMode(executable).HasFlag(UnixFileMode.UserExecute), Is.True);
     }
@@ -264,7 +331,8 @@ public sealed class AppUpdateServiceTests
         var data = Path.Combine(fixture.Target, "a.dat");
         File.WriteAllText(executable, "old");
         File.WriteAllText(data, "old-data");
-        fixture.PublishRelease("v0.6.0", "win-x64", Zip((crossBrand ? WindowsExecutable.Replace("KapibaraStudio", "KapibaraStudio", StringComparison.Ordinal) : WindowsExecutable, "new"), ("a.dat", "new-data")));
+        var incoming = crossBrand ? WindowsExecutable.Replace("SlopStudio", "KapibaraStudio", StringComparison.Ordinal) : WindowsExecutable;
+        fixture.PublishRelease("v0.6.0", "win-x64", Zip((incoming, "new"), ("a.dat", "new-data")));
         var options = fixture.Options();
         using var service = fixture.Service(options);
         var release = (await service.CheckAsync(CancellationToken.None))!;
@@ -280,7 +348,7 @@ public sealed class AppUpdateServiceTests
 
         Directory.Delete(executable + ".new");
         Assert.That(AppUpdateInstaller.ApplyPending(options), Is.True, "The kept update is retried on the next exit.");
-        Assert.That(File.ReadAllText(executable), Is.EqualTo("new"));
+        Assert.That(ReadUpdatedFixture(executable, "win-x64"), Is.EqualTo("new"));
         Assert.That(File.ReadAllText(data), Is.EqualTo("new-data"));
     }
 
@@ -426,8 +494,8 @@ public sealed class AppUpdateServiceTests
         using (var operation = new ApplicationOperationService().Begin("Baixando"))
             await service.DownloadAsync(release, operation);
         Assert.That(AppUpdateInstaller.ApplyPending(fixture.Options()), Is.True);
-        Assert.That(File.ReadAllText(Path.Combine(fixture.Target, WindowsExecutable)), Is.EqualTo("modern-content"));
-        Assert.That(File.ReadAllText(Path.Combine(fixture.Target, modern)), Is.EqualTo("modern-content"));
+        Assert.That(ReadUpdatedFixture(Path.Combine(fixture.Target, WindowsExecutable), "win-x64"), Is.EqualTo("modern-content"));
+        Assert.That(ReadUpdatedFixture(Path.Combine(fixture.Target, modern), "win-x64"), Is.EqualTo("modern-content"));
     }
 
     [Test]
@@ -545,7 +613,7 @@ public sealed class AppUpdateServiceTests
         using (var operation = new ApplicationOperationService().Begin("Baixando"))
             await service.DownloadAsync(release, operation);
         Assert.That(AppUpdateInstaller.ApplyPending(fixture.Options()), Is.True);
-        Assert.That(File.ReadAllText(Path.Combine(fixture.Target, WindowsExecutable)), Is.EqualTo("app"));
+        Assert.That(ReadUpdatedFixture(Path.Combine(fixture.Target, WindowsExecutable), "win-x64"), Is.EqualTo("app"));
     }
 
     [Test]
@@ -568,25 +636,67 @@ public sealed class AppUpdateServiceTests
         Assert.That(File.GetUnixFileMode(Path.Combine(fixture.Target, child)), Is.EqualTo(mode));
     }
 
-    private static byte[] Zip(params (string Name, string Content)[] entries)
+    private static string ReadUpdatedFixture(string path, string rid)
+    {
+        using var stream = File.OpenRead(path);
+        stream.Position = rid.StartsWith("win-", StringComparison.Ordinal) ? FixturePeSize : FixtureElfSize;
+        using var reader = new StreamReader(stream);
+        return reader.ReadToEnd();
+    }
+
+    private static void WriteFixturePe(Stream stream, Machine machine)
+    {
+        Span<byte> header = stackalloc byte[FixturePeSize];
+        header.Clear();
+        "MZ"u8.CopyTo(header);
+        BinaryPrimitives.WriteInt32LittleEndian(header[0x3c..], 64);
+        "PE\0\0"u8.CopyTo(header[64..]);
+        BinaryPrimitives.WriteUInt16LittleEndian(header[68..], (ushort)machine);
+        BinaryPrimitives.WriteUInt16LittleEndian(header[84..], 240);
+        BinaryPrimitives.WriteUInt16LittleEndian(header[86..], (ushort)Characteristics.ExecutableImage);
+        BinaryPrimitives.WriteUInt16LittleEndian(header[88..], (ushort)PEMagic.PE32Plus);
+        stream.Write(header);
+    }
+
+    private static byte[] Zip(params (string Name, string Content)[] entries) => ZipWithMachine(Machine.Amd64, entries);
+
+    private static byte[] ZipWithMachine(Machine machine, params (string Name, string Content)[] entries)
     {
         using var memory = new MemoryStream();
         using (var archive = new ZipArchive(memory, ZipArchiveMode.Create, leaveOpen: true))
             foreach (var (name, content) in entries)
             {
-                using var writer = new StreamWriter(archive.CreateEntry(name).Open());
+                using var entry = archive.CreateEntry(name).Open();
+                if (machine != Machine.Unknown && name.EndsWith(".exe", StringComparison.OrdinalIgnoreCase))
+                    WriteFixturePe(entry, machine);
+                using var writer = new StreamWriter(entry);
                 writer.Write(content);
             }
         return memory.ToArray();
     }
 
-    private static byte[] TarGz(string name, string content)
+    private static void WriteFixtureElf(Stream stream, ushort machine)
+    {
+        Span<byte> header = stackalloc byte[FixtureElfSize];
+        header.Clear();
+        "\u007fELF\x02\x01\x01"u8.CopyTo(header);
+        BinaryPrimitives.WriteUInt16LittleEndian(header[16..], 3);
+        BinaryPrimitives.WriteUInt16LittleEndian(header[18..], machine);
+        BinaryPrimitives.WriteUInt32LittleEndian(header[20..], 1);
+        BinaryPrimitives.WriteUInt16LittleEndian(header[52..], FixtureElfSize);
+        stream.Write(header);
+    }
+
+    private static byte[] TarGz(string name, string content, ushort machine = 62)
     {
         using var memory = new MemoryStream();
         using (var gzip = new GZipStream(memory, CompressionLevel.Fastest, leaveOpen: true))
         using (var writer = new TarWriter(gzip, TarEntryFormat.Pax, leaveOpen: true))
         {
-            using var data = new MemoryStream(Encoding.UTF8.GetBytes(content));
+            using var data = new MemoryStream();
+            if (machine != 0) WriteFixtureElf(data, machine);
+            data.Write(Encoding.UTF8.GetBytes(content));
+            data.Position = 0;
             writer.WriteEntry(new PaxTarEntry(TarEntryType.RegularFile, name)
             {
                 DataStream = data,

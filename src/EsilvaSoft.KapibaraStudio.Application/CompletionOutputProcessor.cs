@@ -80,13 +80,28 @@ public static class CompletionOutputProcessor
     /// <param name="closeInner">Documento ao redor do cursor; <see langword="null"/> mantém o comportamento v1.</param>
     /// <param name="truncated">Verdadeiro quando a parada estrutural encurtou o candidato.</param>
     public static string? CleanStructured(string text, string suffix, InnerCloserContext? closeInner, out bool truncated)
+        => CleanStructured(text, suffix, closeInner, repairSplitIdentifier: false, out truncated);
+
+    internal static string? CleanStructured(string text, string suffix, InnerCloserContext? closeInner,
+        bool repairSplitIdentifier, out bool truncated)
     {
         truncated = false;
-        if (Clean(text, suffix) is not { } cleaned) return null;
+        var repairContext = repairSplitIdentifier ? closeInner : null;
+        if (CleanFim(text, suffix, repairContext) is not { } cleaned) return null;
         if (closeInner is { } document) cleaned = CloseInnerDelimiters(document.Prefix, cleaned, document.Suffix);
         var stopped = StructuralStopDetector.Truncate(cleaned);
         truncated = stopped.Length != cleaned.Length;
         return string.IsNullOrWhiteSpace(stopped) ? null : stopped;
+    }
+
+    internal static string? CleanFim(string text, string suffix, InnerCloserContext? document)
+    {
+        if (document is null) return Clean(text, suffix);
+        // Check the whole generation before discarding an overrun or repairing the identifier.
+        if (Clean(text, "") is null || Clean(text, suffix) is not { } cleaned) return null;
+        return SplitMongoIdentifier.FindInsertion(document.Value, cleaned)
+            ?? ExplicitSortDirection.Correct(document.Value, cleaned)
+            ?? cleaned;
     }
 
     /// <summary>Teto de fechamentos internos acrescentados por <see cref="CloseInnerDelimiters"/>.</summary>

@@ -8,23 +8,47 @@ Janela inicial 1440×900, mínima 960×620; Explorer inicial 260, ajustável 200
 
 Painel Agente IA fica à direita, largura inicial 380, mínima 320 e máxima 560; preserva pelo menos 690 para a área de abas. Sem espaço, ocupa superfície própria com retorno explícito ao editor. Não restaurar assistente por aba nem criar chat separado de workflow. Opção de provider que o pacote não permite alterar permanece visível, no estado efetivo e bloqueada, com o motivo em dica exibida também com o controle desabilitado; é o caso de Raciocínio em modelo local que sempre raciocina. Código de erro ou de indisponibilidade do agente local sempre tem mensagem legível nos quatro idiomas; o código cru só aparece como complemento.
 
+Quando a mensagem de disponibilidade do agente precisa de rolagem vertical, a barra ocupa uma coluna própria e o texto quebra linhas dentro da área restante.
+
 ## Hierarquia, tema e localização
 
 Usar recursos semânticos dinâmicos, temas claro/escuro e estados distinguíveis por texto/ícone, além de cor. Tipografia do painel: Inter 13, metadados 12, título 16 e código 14, respeitando fallback CJK. Código, ghost text, seleção e diagnóstico preservam contraste e a geometria do texto; referência mínima de contraste textual 4,5:1.
 
-pt-BR inicial, en fallback e suporte existente es/zh-CN. Trocar idioma atualiza rótulos/estados/acessibilidade sem alterar scripts, resultados, identificadores BSON ou credenciais. Textos longos quebram; rolagem é local; ações de confirmação/aplicar/cancelar permanecem alcançáveis.
+pt-BR inicial, en fallback e suporte existente es/zh-CN. Trocar o idioma atualiza rótulos, estados e nomes acessíveis sem alterar scripts, resultados, identificadores BSON ou credenciais. O seletor de idioma acomoda o nome da opção selecionada. Os rótulos e os estados da pasta no painel Arquivos acompanham o idioma da interface. Textos longos quebram, a rolagem é local e as ações de confirmação, aplicação e cancelamento permanecem alcançáveis.
+
+O nome visível e acessível de cada tema acompanha o idioma da interface. A preferência de sessão mantém o identificador existente do tema. Estados de apresentação dos resultados e mensagens de sessão e de operações acompanhadas mudam de idioma mesmo após terem sido exibidos. A tradução preserva o conteúdo dos resultados e os detalhes recebidos dos serviços.
 
 ## Interação
 
 Destino aparece no cabeçalho; execução/carregamento, ausência de modelo, erro, resultado vazio, rascunho pendente e falha de persistência são explícitos. Confirmação não confunde negação, expiração e indisponibilidade. Propostas mostram diff, conflito e Undo, sem salvar/consultar automaticamente.
 
+Cada aba do workspace expõe seu título visível como nome acessível e o destino como descrição complementar.
+
+Na janela Conexões, cada item da lista expõe o nome visível do perfil como nome acessível.
+
+Ao recarregar a lista de perfis após **Testar conexão**, uma mudança apenas no horário da conexão mantém o Explorer conectado e preserva o destino da aba.
+
+O editor expõe nome, foco e valor de texto à automação de acessibilidade, com proteção de somente leitura nas áreas de resultados. `F6` alterna entre o editor e o painel lateral. Ao sair do editor, o foco vai ao item selecionado da árvore ou ao primeiro item disponível. As linhas da árvore de conexões expõem o rótulo exibido, incluindo o estado quando presente. Com o painel vazio, o foco vai à busca de conexões ou ao botão de abrir pasta.
+
 Rascunhos dos modos retirados abrem em Texto com aviso localizado de origem e execução desativada. Opções mantém entrada JSON recuperada, controle de persistência e ação explícita de adaptação ao Console sem execução. Esses controles devem caber na janela mínima; o editor mantém sua rolagem local e o rótulo de persistência permanece inteiro.
 
 Autocomplete normal usa ghost determinístico e lista Ctrl+Espaço. IA só é chamada por `Ctrl+;`; Tab aceita prévia, Escape descarta. Descartar prévia/lista tem precedência sobre cancelar consulta. Ctrl+. não é padrão. Ctrl+Espaço pode conflitar com IME: existe override persistido, sem prometer tela de edição de atalhos.
 
+O editor encaminha ao IME do sistema as mudanças de posição do cursor e de seleção. A lista nativa de candidatos acompanha o ponto de inserção conforme os recursos do IME ativo. O texto em composição aparece sublinhado junto ao cursor. A composição fecha as sugestões do Studio e só altera o documento quando o IME confirma a entrada.
+
 Agente: Ctrl+Shift+A abre/foca/recolhe conforme foco; Enter quebra linha e Ctrl+Enter envia no composer. Escape no composer não cancela turno. Cancelar execução é ação explícita. Atalhos do editor não executam consulta enquanto foco pertence ao agente. F6 permite sair do editor/retornar da superfície própria.
 
+O orçamento de raciocínio exibe a seleção do provedor ativo. Quando a lista de opções é substituída, uma seleção vazia temporária preserva a preferência salva para o provedor. O orçamento e o prazo de retenção têm linhas próprias, com rótulos que quebram texto e seletores dentro do painel de 320 a 560 unidades. O trecho do compositor que contém essas preferências usa rolagem vertical local quando necessário.
+
 Uma conversa local recuperada com turno pendente mostra um aviso no histórico no mesmo componente de avisos do painel; nenhum indicador de execução reaparece.
+
+Em **Ferramentas → Transferir**, o resultado do pacote lógico vem antes da importação avulsa e da revisão de importação interrompida. Cada seção ocupa sua própria linha na área rolável.
+
+O campo somente leitura do pacote lógico expõe o nome acessível localizado **Resultado da importação do pacote** e mantém o texto do resultado disponível ao leitor de tela.
+
+Se a validação da origem falhar durante a importação de um pacote lógico, o painel de resultado mostra **Falha na validação da origem** com os últimos contadores disponíveis. A barra de status exibe o diagnóstico da operação.
+
+Após um reinício concluído, **Revisar importação interrompida** retira o recibo concluído da lista e preserva os demais. Se o recibo concluído estava selecionado, o formulário volta à ação normal de importação. Uma nova importação exige nova confirmação.
 
 ## Verificação visual
 

@@ -13,11 +13,18 @@ public sealed partial class WorkspaceViewModel
     [ObservableProperty] private string? _workspaceRootPath;
     [ObservableProperty] private WorkspaceFileNodeViewModel? _selectedWorkspaceFile;
     [ObservableProperty] private string _selectedSidebar = "Connections";
-    [ObservableProperty] private string _workspaceStatus = "Abra uma pasta para começar.";
+    private (string? Key, string? Detail) _workspaceStatus = ("workspaceChooseFolder", null);
     public bool HasWorkspace => !string.IsNullOrWhiteSpace(WorkspaceRootPath);
     public bool IsFilesSidebar => SelectedSidebar == "Files";
     public bool IsConnectionsSidebar => !IsFilesSidebar;
-    public string OpenWorkspaceLabel => HasWorkspace ? "Trocar pasta" : "Abrir pasta";
+    public string OpenWorkspaceLabel => T(HasWorkspace ? "changeWorkspaceFolder" : "openFolder");
+    public string WorkspaceStatus => _workspaceStatus.Key is { } key ? F(key, _workspaceStatus.Detail) : _workspaceStatus.Detail ?? string.Empty;
+
+    private void SetWorkspaceStatus(string? key, string? detail = null)
+    {
+        _workspaceStatus = (key, detail);
+        OnPropertyChanged(nameof(WorkspaceStatus));
+    }
     partial void OnWorkspaceRootPathChanged(string? value)
     {
         OnPropertyChanged(nameof(HasWorkspace)); OnPropertyChanged(nameof(OpenWorkspaceLabel));
@@ -62,21 +69,23 @@ public sealed partial class WorkspaceViewModel
         if (WorkspaceFileService is null || node.IsPlaceholder || !node.IsDirectory || !string.Equals(node.WorkspaceRoot, WorkspaceRootPath, FilePathComparison)) return;
         var token = _workspaceEnumeration.Token;
         var request = ++node.LoadVersion;
-        node.IsLoading = true; node.Status = "Carregando…"; WorkspaceStatus = "Carregando " + node.Name + "…";
+        node.IsLoading = true; node.Status = T("loading"); SetWorkspaceStatus("workspaceLoadingFolder", node.Name);
         try
         {
             var relative = Path.GetRelativePath(node.WorkspaceRoot, node.FullPath);
             var entries = await WorkspaceFileService.ListAsync(node.WorkspaceRoot, relative == "." ? null : relative, token);
             if (token.IsCancellationRequested || request != node.LoadVersion || _disposed) return;
             node.ReplaceChildren(entries.Select(e => CreateWorkspaceNode(e.FullPath, node.WorkspaceRoot, e.IsDirectory)));
-            node.Status = entries.Count == 0 ? "Pasta vazia." : "";
-            WorkspaceStatus = entries.Count == 0 ? "Pasta vazia: " + node.FullPath : node.FullPath;
+            node.Status = entries.Count == 0 ? T("workspaceEmptyFolder") : "";
+            SetWorkspaceStatus(entries.Count == 0 ? "workspaceEmptyFolderPath" : null, node.FullPath);
         }
         catch (OperationCanceledException) when (token.IsCancellationRequested) { }
         catch (Exception ex)
         {
             if (token.IsCancellationRequested || request != node.LoadVersion || _disposed) return;
-            node.Status = "Não foi possível carregar. Use Atualizar. " + DesktopOperationErrorMessages.Describe(ex); WorkspaceStatus = node.Status;
+            var detail = DesktopOperationErrorMessages.Describe(ex);
+            node.Status = F("workspaceFolderLoadFailed", detail);
+            SetWorkspaceStatus("workspaceFolderLoadFailed", detail);
         }
         finally { if (request == node.LoadVersion) node.IsLoading = false; }
     }
@@ -84,7 +93,7 @@ public sealed partial class WorkspaceViewModel
     public void CloseWorkspaceFolder()
     {
         CancelWorkspaceEnumeration(); WorkspaceRootPath = null; WorkspaceFiles.Clear(); SelectedWorkspaceFile = null;
-        WorkspaceStatus = "Nenhuma pasta aberta."; ScheduleSave();
+        SetWorkspaceStatus("workspaceNoFolder"); ScheduleSave();
     }
     public async Task<WorkspaceTabViewModel> OpenTextFileAsync(string path)
     {

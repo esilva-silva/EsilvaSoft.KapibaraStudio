@@ -595,4 +595,30 @@ public sealed class AgentCliAccountViewModelTests
             return Task.CompletedTask;
         });
     }
+
+    [TestCase("pt-BR", "Entre pela CLI oficial do GitHub Copilot para habilitar o envio.")]
+    [TestCase("en", "Sign in through the official GitHub Copilot CLI to enable sending.")]
+    [TestCase("es", "Inicie sesión mediante la CLI oficial de GitHub Copilot para habilitar el envío.")]
+    [TestCase("zh-CN", "请通过官方 GitHub Copilot CLI 登录以启用发送。")]
+    public async Task CopilotSignedOutShowsTheOfficialSignInInstruction(string language, string expected)
+    {
+        await RunOnUiAsync(() =>
+        {
+            var text = LocalizationViewModel.Current;
+            var previousLanguage = text.Language;
+            try
+            {
+                text.Language = language;
+                var presentation = new AgentProviderPresentation(AgentProviderIds.GitHubCopilotSubscription, "GitHub Copilot",
+                    AgentDataDestinationKind.External, false, [], [AgentAuthenticationMethod.OfficialCliDelegated],
+                    AgentProviderAuthState.Unknown, UnavailableReason: "CopilotLoginRequired");
+                Assert.That(new AgentProviderOption(presentation).UnavailableSentence, Is.EqualTo(expected));
+            }
+            finally
+            {
+                text.Language = previousLanguage;
+            }
+            return Task.CompletedTask;
+        });
+    }
 }

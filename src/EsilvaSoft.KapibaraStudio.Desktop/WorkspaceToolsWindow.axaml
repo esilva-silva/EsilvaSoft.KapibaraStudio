@@ -65,7 +65,7 @@
         <TabItem Header="{local:Loc Key=toolsOperationsData}">
           <TabControl>
             <TabItem Header="{local:Loc Key=toolsTransfer}">
-              <Grid Margin="8" RowDefinitions="Auto,Auto,Auto,Auto,130,Auto,Auto,Auto,Auto,110,Auto" RowSpacing="8">
+              <Grid Margin="8" RowDefinitions="Auto,Auto,Auto,Auto,130,Auto,Auto,Auto,Auto,110,Auto,Auto" RowSpacing="8">
                 <TextBlock Text="{local:Loc Key=exportNote}" TextWrapping="Wrap" Opacity="0.8"/>
                 <StackPanel Grid.Row="1" Orientation="Horizontal" Spacing="8">
                   <TextBlock Text="{local:Loc Key=perCollectionLimit}" VerticalAlignment="Center"/>
@@ -98,7 +98,8 @@
                   <Button Content="{local:Loc Key=importSelectedDatabase}" Command="{Binding ImportDatabaseCommand}" IsEnabled="{Binding CanImportDatabase}" IsVisible="{Binding ShowNormalPackageImportAction}"/>
                   <Button Content="{local:Loc Key=importRestartFromBeginning}" Command="{Binding ImportDatabaseCommand}" IsEnabled="{Binding CanImportDatabase}" IsVisible="{Binding ShowPackageRestartAction}"/>
                 </WrapPanel>
-                <TextBox Grid.Row="9" Text="{Binding ImportResults}" IsReadOnly="True" AcceptsReturn="True" TextWrapping="Wrap" ScrollViewer.VerticalScrollBarVisibility="Auto" FontFamily="{DynamicResource CodeFont}"/>
+                <TextBox Grid.Row="9" Text="{Binding ImportResults}" IsReadOnly="True" AcceptsReturn="True" TextWrapping="Wrap" ScrollViewer.VerticalScrollBarVisibility="Auto" FontFamily="{DynamicResource CodeFont}"
+                         AutomationProperties.Name="{local:Loc Key=packageImportResult}"/>
                 <Expander Grid.Row="10" Header="{local:Loc Key=standaloneImportTitle}">
                   <StackPanel Margin="8" Spacing="8">
                     <TextBlock Text="{local:Loc Key=standaloneImportNote}" TextWrapping="Wrap" Opacity="0.8"/>
@@ -124,7 +125,7 @@
                     <TextBox Text="{Binding StandaloneImportResults}" IsReadOnly="True" AcceptsReturn="True" TextWrapping="Wrap" Height="90" FontFamily="{DynamicResource CodeFont}" ScrollViewer.VerticalScrollBarVisibility="Auto"/>
                   </StackPanel>
                 </Expander>
-                <Expander Grid.Row="9" Header="{local:Loc Key=importRecoveryTitle}">
+                <Expander Grid.Row="11" Header="{local:Loc Key=importRecoveryTitle}">
                   <StackPanel Margin="8" Spacing="8">
                     <TextBlock Text="{local:Loc Key=importRecoveryNote}" TextWrapping="Wrap" Opacity="0.8"/>
                     <WrapPanel>

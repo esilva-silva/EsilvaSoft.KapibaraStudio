@@ -1,4 +1,7 @@
 using Avalonia;
+using Avalonia.Automation;
+using Avalonia.Automation.Peers;
+using Avalonia.Automation.Provider;
 using Avalonia.Controls;
 using Avalonia.Headless;
 using Avalonia.Input;
@@ -16,6 +19,60 @@ namespace EsilvaSoft.KapibaraStudio.IntegrationTests;
 public sealed class WorkspaceRenderingTests
 {
     private static readonly double[] Scales = [1, 1.5, 2];
+
+    [Test]
+    public async Task ScriptEditorExposesItsBoundValueAndProtectsReadOnlyText()
+    {
+        var session = HeadlessUnitTestSession.GetOrStartForAssembly(typeof(IntegrationUiTestApp).Assembly);
+        await session.Dispatch(async () =>
+        {
+            using var context = new WorkspaceTestContext();
+            using var workspace = new WorkspaceViewModel(context.Workspace, context.Repository);
+            var window = new MainWindow { DataContext = workspace };
+            window.Show();
+            try
+            {
+                await window.InitializationTask;
+                window.UpdateLayout();
+                Dispatcher.UIThread.RunJobs();
+                var editor = window.GetVisualDescendants().OfType<MongoTextEditor>().Single(control => control.Name == "CodeEditor");
+                var peer = ControlAutomationPeer.CreatePeerForElement(editor);
+                Assert.That(peer.GetAutomationControlType(), Is.EqualTo(AutomationControlType.Edit));
+                Assert.That(peer.GetName(), Is.EqualTo(LocalizationViewModel.Current.Resolve("scriptEditor")));
+                var value = peer.GetProvider<IValueProvider>()!;
+                var tab = workspace.ActiveTab!;
+                tab.Text = "// script sintético";
+                Assert.That(value.Value, Is.EqualTo(tab.Text));
+
+                value.SetValue("// edição acessível");
+                Assert.That(tab.Text, Is.EqualTo("// edição acessível"));
+                tab.Text = "// alteração posterior da aba";
+                Assert.That(value.Value, Is.EqualTo(tab.Text));
+
+                editor.IsReadOnly = true;
+                Assert.That(value.IsReadOnly, Is.True);
+                Assert.That(() => value.SetValue("não alterar"), Throws.InvalidOperationException);
+                Assert.That(tab.Text, Is.EqualTo("// alteração posterior da aba"));
+
+                peer.SetFocus();
+                Assert.That(window.FocusManager!.GetFocusedElement(), Is.SameAs(editor.TextArea));
+                window.KeyPress(Key.F6, RawInputModifiers.None, PhysicalKey.F6, null);
+                Assert.That(window.FocusManager.GetFocusedElement(), Is.SameAs(window.FindControl<TextBox>("ExplorerSearch")));
+
+                workspace.SelectedSidebar = "Files";
+                Dispatcher.UIThread.RunJobs();
+                peer.SetFocus();
+                window.KeyPress(Key.F6, RawInputModifiers.None, PhysicalKey.F6, null);
+                Assert.That(window.FocusManager.GetFocusedElement(), Is.SameAs(window.FindControl<Button>("OpenWorkspaceFolderButton")));
+            }
+            finally
+            {
+                window.Close();
+            }
+            return true;
+        }, CancellationToken.None);
+    }
+
     [Test]
     public async Task RenderThemesSizesAndScalingAndCheckEditorResultGeometry()
     {
@@ -33,6 +90,11 @@ public sealed class WorkspaceRenderingTests
             var bank = vm.Roots[0].Children[0]; await bank.LoadAsync(); bank.IsExpanded = true;
             vm.OpenCollection(bank.Children[0]);
             vm.ActiveTab!.Text = "{\n  \"ativo\": true,\n  \"endereco.cidade\": \"São Paulo\"\n}";
+            window.UpdateLayout(); Dispatcher.UIThread.RunJobs();
+            var tabs = window.FindControl<TabControl>("WorkspaceTabs")!;
+            var tabContainer = (TabItem)tabs.ContainerFromItem(vm.ActiveTab)!;
+            Assert.That(AutomationProperties.GetName(tabContainer), Is.EqualTo(vm.ActiveTab.Title));
+            Assert.That(AutomationProperties.GetHelpText(tabContainer), Is.EqualTo(vm.ActiveTab.Context));
             vm.ActiveTab.Results = "{\n  \"_id\": { \"$oid\": \"64b000000000000000000001\" },\n  \"nome\": \"Ana Silva\",\n  \"ativo\": true,\n  \"endereco\": { \"cidade\": \"São Paulo\" }\n}\n\n{\n  \"nome\": \"Bruno Costa\",\n  \"ativo\": true\n}";
             vm.ActiveTab.Metrics = "2 documentos · limite 100 · 12 ms";
             var directory = UiEvidenceDirectory.Current(); Directory.CreateDirectory(directory);
@@ -130,6 +192,14 @@ public sealed class WorkspaceRenderingTests
             Assert.That(vm.ActiveTab, Is.Not.SameAs(active));
             window.KeyPress(Key.F6, RawInputModifiers.None, PhysicalKey.F6, null);
             Assert.That(window.FocusManager.GetFocusedElement(), Is.TypeOf<AvaloniaEdit.Editing.TextArea>());
+            var explorer = window.FindControl<TreeView>("Explorer")!;
+            var selectedNode = vm.SelectedNode!;
+            var selectedContainer = explorer.TreeContainerFromItem(selectedNode);
+            Assert.That(selectedContainer, Is.Not.Null);
+            window.KeyPress(Key.F6, RawInputModifiers.None, PhysicalKey.F6, null);
+            Assert.That(window.FocusManager.GetFocusedElement(), Is.SameAs(selectedContainer));
+            Assert.That(vm.SelectedNode, Is.SameAs(selectedNode));
+            Assert.That(ControlAutomationPeer.CreatePeerForElement(selectedContainer!).GetName(), Is.EqualTo(selectedNode.Label));
             vm.ActiveTab!.CodeFontSize = 20;
             window.Width = 960; window.Height = 620; window.UpdateLayout(); Dispatcher.UIThread.RunJobs();
             using (var frame = window.CaptureRenderedFrame()) frame!.Save(Path.Combine(directory, "workspace-font20.png"), new Avalonia.Media.Imaging.PngBitmapEncoderOptions());

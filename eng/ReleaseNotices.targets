@@ -1,0 +1,63 @@
+<Project>
+  <UsingTask TaskName="CollectReleasePackageNotices" TaskFactory="RoslynCodeTaskFactory"
+             AssemblyFile="$(MSBuildToolsPath)/Microsoft.Build.Tasks.Core.dll">
+    <ParameterGroup>
+      <PublishFiles ParameterType="Microsoft.Build.Framework.ITaskItem[]" Required="true" />
+      <RuntimePacks ParameterType="Microsoft.Build.Framework.ITaskItem[]" />
+      <Notices ParameterType="Microsoft.Build.Framework.ITaskItem[]" Output="true" />
+    </ParameterGroup>
+    <Task>
+      <Using Namespace="System" />
+      <Using Namespace="System.Collections.Generic" />
+      <Using Namespace="System.IO" />
+      <Using Namespace="System.Text.RegularExpressions" />
+      <Code Type="Fragment" Language="cs"><![CDATA[
+        var comparer = StringComparer.OrdinalIgnoreCase;
+        var runtimeRoots = new Dictionary<string, string>(comparer);
+        foreach (var pack in RuntimePacks ?? Array.Empty<ITaskItem>())
+            runtimeRoots[pack.GetMetadata("NuGetPackageId")] = pack.GetMetadata("PackageDirectory");
+
+        var packages = new HashSet<string>(comparer);
+        var notices = new List<ITaskItem>();
+        foreach (var asset in PublishFiles)
+        {
+            var id = asset.GetMetadata("NuGetPackageId");
+            var version = asset.GetMetadata("NuGetPackageVersion");
+            if (id.Length == 0 || version.Length == 0 || packages.Contains(id + "/" + version))
+                continue;
+
+            var assetPath = asset.GetMetadata("FullPath");
+            var inPackage = asset.GetMetadata("PathInPackage").Replace('/', Path.DirectorySeparatorChar);
+            string root;
+            if (inPackage.Length != 0 && assetPath.EndsWith(Path.DirectorySeparatorChar + inPackage, StringComparison.OrdinalIgnoreCase))
+                root = assetPath.Substring(0, assetPath.Length - inPackage.Length - 1);
+            else if (!runtimeRoots.TryGetValue(id, out root))
+                continue;
+
+            packages.Add(id + "/" + version);
+            foreach (var path in Directory.EnumerateFiles(root))
+            {
+                var name = Path.GetFileName(path);
+                if (!Regex.IsMatch(name, @"^(?:licen[cs]e|third[-_ ]?party[-_ ]?notices?|notices?|copying|ofl)(?:[._ -].*)?$",
+                                   RegexOptions.IgnoreCase | RegexOptions.CultureInvariant))
+                    continue;
+
+                var notice = new TaskItem(path);
+                notice.SetMetadata("RelativePath", "licenses/" + id + "/" + version + "/" + name);
+                notice.SetMetadata("CopyToPublishDirectory", "Always");
+                notice.SetMetadata("ExcludeFromSingleFile", "true");
+                notices.Add(notice);
+            }
+        }
+        Notices = notices.ToArray();
+      ]]></Code>
+    </Task>
+  </UsingTask>
+
+  <Target Name="IncludeReleasePackageNotices" AfterTargets="ComputeResolvedFilesToPublishList"
+          Condition="'$(Configuration)' == 'Release' and '$(RuntimeIdentifier)' != ''">
+    <CollectReleasePackageNotices PublishFiles="@(ResolvedFileToPublish)" RuntimePacks="@(ResolvedRuntimePack)">
+      <Output TaskParameter="Notices" ItemName="ResolvedFileToPublish" />
+    </CollectReleasePackageNotices>
+  </Target>
+</Project>

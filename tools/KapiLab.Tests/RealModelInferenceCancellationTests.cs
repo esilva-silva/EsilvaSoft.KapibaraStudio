@@ -10,7 +10,7 @@ namespace EsilvaSoft.KapibaraStudio.KapiLab.Tests;
 [TestFixture]
 public sealed class RealModelInferenceCancellationTests
 {
-    [Test]
+    [Test, Explicit("Requer pesos ONNX reais em KAPILAB_REAL_CPU_MODEL."), Category("LocalModelIntegration")]
     public async Task CancellingAfterARealTokenStopsNativeGenerationWithoutFinalChunk()
     {
         if (!OperatingSystem.IsWindows()) Assert.Ignore("A validação manual Linux permanece fora da meta executável deste chat.");

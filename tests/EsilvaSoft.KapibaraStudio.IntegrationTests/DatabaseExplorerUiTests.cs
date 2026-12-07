@@ -1,4 +1,5 @@
 using Avalonia;
+using Avalonia.Automation;
 using Avalonia.Controls;
 using Avalonia.Headless;
 using Avalonia.Input;
@@ -165,6 +166,7 @@ public sealed class DatabaseExplorerUiTests
                 + "Índice: orders / customer_1 — planejado — sem colisão conhecida — depende de orders\n"
                 + "View: recent — bloqueado — conflito — depende de orders";
             toolsModel.ImportConfirmation = "loja";
+            toolsModel.ImportResults = "2 coleção(ões), 1 documento(s) importado(s).";
             toolsModel.StandaloneSourceFile = Path.Combine(Path.GetTempPath(), "sample-items.csv");
             toolsModel.StandaloneTargetCollection = "items_preview";
             toolsModel.StandaloneUseCsv = true;
@@ -223,6 +225,8 @@ public sealed class DatabaseExplorerUiTests
                     toolsWindow.UpdateLayout(); Dispatcher.UIThread.RunJobs();
                     outerScroll.Offset = new Avalonia.Vector(0, 0);
                     toolsWindow.UpdateLayout(); Dispatcher.UIThread.RunJobs();
+                    if (section == "Transferir")
+                        AssertTransferSectionsDoNotOverlap(toolsWindow, toolsModel.ImportResults);
                     using var frame = toolsWindow.CaptureRenderedFrame();
                     Assert.That(frame, Is.Not.Null, $"{section}/{theme}: frame");
                     frame!.Save(Path.Combine(toolsEvidence, $"{artifact}-{theme}.png"), new Avalonia.Media.Imaging.PngBitmapEncoderOptions());
@@ -267,5 +271,24 @@ public sealed class DatabaseExplorerUiTests
             typeof(MainWindow).GetField("_allowClose", System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Instance)!.SetValue(window, true);
             window.Close(); return true;
         }, CancellationToken.None);
+    }
+
+    private static void AssertTransferSectionsDoNotOverlap(Window window, string importResults)
+    {
+        var controls = window.GetVisualDescendants().OfType<Control>().Where(control => control.IsEffectivelyVisible);
+        var results = controls.OfType<TextBox>().Single(box => box.Text == importResults);
+        Assert.That(AutomationProperties.GetName(results), Is.EqualTo("Resultado da importação do pacote"));
+        Assert.That(results.IsReadOnly, Is.True);
+        var standalone = controls.OfType<Expander>().Single(expander =>
+            Equals(expander.Header, LocalizationViewModel.Current.Resolve("standaloneImportTitle")));
+        var recovery = controls.OfType<Expander>().Single(expander =>
+            Equals(expander.Header, LocalizationViewModel.Current.Resolve("importRecoveryTitle")));
+
+        Assert.That(standalone.TranslatePoint(default, window)!.Value.Y,
+            Is.GreaterThanOrEqualTo(results.TranslatePoint(new Point(0, results.Bounds.Height), window)!.Value.Y),
+            "Standalone import must begin below the package import results.");
+        Assert.That(recovery.TranslatePoint(default, window)!.Value.Y,
+            Is.GreaterThanOrEqualTo(standalone.TranslatePoint(new Point(0, standalone.Bounds.Height), window)!.Value.Y),
+            "Recovery must begin below standalone import.");
     }
 }

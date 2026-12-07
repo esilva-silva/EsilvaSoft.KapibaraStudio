@@ -35,7 +35,9 @@ public sealed partial class WorkspaceViewModel
         Profiles.Clear(); foreach (var profile in profiles) Profiles.Add(profile);
         foreach (var root in Roots.ToArray())
         {
-            if (profiles.FirstOrDefault(p => p.Id == root.Profile.Id) != (root.Profile with { TargetHost = null }))
+            var reloaded = profiles.FirstOrDefault(profile => profile.Id == root.Profile.Id);
+            // Testar conexão grava apenas o horário. O destino e as permissões continuam sujeitos à comparação.
+            if (reloaded != (root.Profile with { TargetHost = null, LastConnectedAt = reloaded?.LastConnectedAt }))
             {
                 root.Invalidate(); Roots.Remove(root);
                 if (SelectedNode?.Profile.Id == root.Profile.Id) SelectedNode = null;

@@ -118,6 +118,9 @@ public sealed class LocalMongoDesktopImportRecoveryIntegrationTests
                 Assert.That(viewModel.ShowStandaloneRestartAction, Is.True);
                 await viewModel.ImportStandaloneCommand.ExecuteAsync(null);
                 Assert.That(viewModel.CanImportStandalone, Is.False, "Verification is consumed by dispatch.");
+                Assert.That(viewModel.SelectedImportCheckpoint, Is.Null);
+                Assert.That(viewModel.PendingImportCheckpoints, Is.Empty);
+                Assert.That(viewModel.ShowStandaloneRestartAction, Is.False);
                 var imported = await mongoClient.GetDatabase(targetDatabase).GetCollection<BsonDocument>(targetCollection)
                     .Find(FilterDefinition<BsonDocument>.Empty).ToListAsync();
                 Assert.Multiple(() =>

@@ -9,7 +9,7 @@ namespace EsilvaSoft.KapibaraStudio.KapiLab.Tests;
 [TestFixture]
 public sealed class RealModelCliCancellationTests
 {
-    [Test]
+    [Test, Explicit("Requer pesos ONNX reais em KAPILAB_REAL_CPU_MODEL."), Category("LocalModelIntegration")]
     public async Task CtrlCWhileModelRunAutocompleteIsGeneratingReturnsCancelledWithoutPublishingRecord()
     {
         if (!OperatingSystem.IsWindows()) Assert.Ignore("Este teste exercita CTRL_C_EVENT real de console Windows; Linux permanece manual.");

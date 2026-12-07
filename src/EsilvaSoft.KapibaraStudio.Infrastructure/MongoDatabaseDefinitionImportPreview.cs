@@ -2,6 +2,7 @@ using System.Text.Json;
 using System.Text;
 using EsilvaSoft.KapibaraStudio.Application;
 using EsilvaSoft.KapibaraStudio.Core;
+using MongoDB.Bson;
 
 namespace EsilvaSoft.KapibaraStudio.Infrastructure;
 
@@ -130,14 +131,15 @@ internal static class MongoDatabaseDefinitionImportPreview
     private static bool IsDefaultIdIndex(IndexDefinitionSnapshot index)
     {
         if (!string.Equals(index.Name, "_id_", StringComparison.Ordinal)) return false;
-        using var keys = JsonDocument.Parse(index.KeysJson);
-        using var options = JsonDocument.Parse(index.OptionsJson);
-        var fields = keys.RootElement.EnumerateObject().ToArray();
-        var properties = options.RootElement.EnumerateObject().ToArray();
-        return fields.Length == 1 && fields[0].Name == "_id" && fields[0].Value.ValueKind == JsonValueKind.Number
-            && fields[0].Value.TryGetInt32(out var direction) && direction == 1
-            && (properties.Length == 0 || properties.Length == 1 && properties[0].Name == "unique"
-                && properties[0].Value.ValueKind == JsonValueKind.True);
+        try
+        {
+            return MongoDatabaseExportImportService.IsDefaultIdIndex(index,
+                BsonDocument.Parse(index.KeysJson), BsonDocument.Parse(index.OptionsJson));
+        }
+        catch (FormatException)
+        {
+            return false;
+        }
     }
 
     private sealed record PreviewManifest(int FormatVersion,

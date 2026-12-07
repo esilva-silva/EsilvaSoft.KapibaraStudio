@@ -71,7 +71,17 @@ public sealed partial class WorkspaceTabViewModel : ObservableObject, IDisposabl
 
     private static string T(string key) => LocalizationViewModel.Current.Resolve(key);
     private static string F(string key, params object?[] arguments) => LocalizationViewModel.Current.Format(key, arguments);
-    private static string NotExecutedText => T("notExecuted");
+    private string? _statusKey = "statusReady";
+    private string? _resultStateKey = "notExecuted";
+
+    partial void OnStatusChanging(string value) => _statusKey = null;
+    partial void OnResultsChanging(string value) => _resultStateKey = null;
+
+    private void SetStatus(string key)
+    {
+        Status = T(key);
+        _statusKey = key;
+    }
 
     public string Title => (string.IsNullOrEmpty(FilePath) ? string.IsNullOrEmpty(Collection) ? Mode : Collection : Path.GetFileName(FilePath)) + (IsDirty ? " •" : "");
     public string Context => $"{Profile?.Name ?? T("noConnection")} › {(string.IsNullOrWhiteSpace(Database) ? T("chooseDatabase") : Database)}{(IsConsole || string.IsNullOrWhiteSpace(Collection) ? "" : " › " + Collection)}";
@@ -98,7 +108,7 @@ public sealed partial class WorkspaceTabViewModel : ObservableObject, IDisposabl
         if (IsRunning) return;
         LastAgentQueryExecution = null;
         _resultRenderable = false;
-        ClearResults(NotExecutedText);
+        ClearResults("notExecuted");
         Metrics = ""; Messages = ""; Errors = "";
         OnPropertyChanged(nameof(CanExport));
     }
@@ -106,8 +116,8 @@ public sealed partial class WorkspaceTabViewModel : ObservableObject, IDisposabl
     public WorkspaceTabViewModel(WorkspaceService workspace)
     {
         _workspace = workspace;
-        Results = NotExecutedText;
-        Status = T("statusReady");
+        SetResultState("notExecuted");
+        SetStatus("statusReady");
         PropertyChanged += (_, e) =>
         {
             if (e.PropertyName is nameof(Text) or nameof(InputJson) or nameof(PersistInput) or nameof(Database) or nameof(Collection) or nameof(Mode) or nameof(Profile) or nameof(FilePath) or nameof(Projection) or nameof(Sort) or nameof(Limit) or nameof(Skip) or nameof(Hint) or nameof(Comment) or nameof(Collation) or nameof(BatchSize) or nameof(MaxTimeMs) or nameof(HistoryEnabled) or nameof(ScriptHistoryEnabled))
@@ -147,7 +157,9 @@ public sealed partial class WorkspaceTabViewModel : ObservableObject, IDisposabl
         OnPropertyChanged(nameof(IsTreeResultView));
         OnPropertyChanged(nameof(HasSelectedDocument));
         OnPropertyChanged(nameof(HasResultTree));
+        if (_statusKey is { } status) SetStatus(status);
         if (_resultRenderable) RenderResults();
+        else if (_resultStateKey is { } state) SetResultState(state);
     }
 
     [RelayCommand(CanExecute = nameof(CanExecute))]
@@ -181,9 +193,9 @@ public sealed partial class WorkspaceTabViewModel : ObservableObject, IDisposabl
         Errors = "";
         Messages = "";
         Metrics = "";
-        _resultRenderable = false; _resultPolicy = uuidPolicy; _resultProfileId = profile.Id; _resultSourceGenerationId = profile.SourceGenerationId; _resultIsConsole = mode == "Console"; _resultEmptyText = null;
-        ClearResults(T("executing"));
-        Status = T("executing");
+        _resultRenderable = false; _resultPolicy = uuidPolicy; _resultProfileId = profile.Id; _resultSourceGenerationId = profile.SourceGenerationId; _resultIsConsole = mode == "Console"; _resultEmptyKey = null;
+        ClearResults("executing");
+        SetStatus("executing");
         try
         {
             if (mode == "Console")
@@ -192,11 +204,11 @@ public sealed partial class WorkspaceTabViewModel : ObservableObject, IDisposabl
                 executionErrorCode = result.ErrorCode;
                 foreach (var connectionId in result.ConnectionsUsed.Where(id => id != profile.Id))
                     executionOrigins.Add(new(connectionId, result.ConnectionGenerations.GetValueOrDefault(connectionId), null, null));
-                _resultEmptyText = result.Results.Count == 0 ? T("consoleNoResult") : null;
+                _resultEmptyKey = result.Results.Count == 0 ? "consoleNoResult" : null;
                 _resultMetrics = F("consoleMetrics", result.Results.Count, result.Duration.TotalMilliseconds.ToString("F0", System.Globalization.CultureInfo.InvariantCulture), result.Environment, Math.Clamp(limit, 1, 1000));
                 await SetResultsAsync(() => result.Results.Select(item => StructuredResultSet.FromConsoleLocalized(item, LocalizationViewModel.Current.Resolve)).ToArray(), result.Results, cancellation.Token);
                 Messages = result.Messages; Errors = result.Error ?? "";
-                Status = result.IsCanceled ? T("statusCancelled") : result.IsTimedOut ? T("timedOut") : result.Error is null ? T("statusSuccess") : T("statusError");
+                SetStatus(result.IsCanceled ? "statusCancelled" : result.IsTimedOut ? "timedOut" : result.Error is null ? "statusSuccess" : "statusError");
                 ResultTabIndex = result.Error is null ? 0 : 2;
             }
 
@@ -204,11 +216,11 @@ public sealed partial class WorkspaceTabViewModel : ObservableObject, IDisposabl
             {
                 var result = await _workspace.QueryAsync(profile, query, cancellation.Token);
                 var completeness = query.ProjectionJson is null || ExtendedJsonComparer.AreEquivalent(query.ProjectionJson, "{}") ? ResultCompleteness.Complete : ResultCompleteness.PartialProjection;
-                _resultEmptyText = result.Documents.Count == 0 ? T("noDocumentsFound") : null;
+                _resultEmptyKey = result.Documents.Count == 0 ? "noDocumentsFound" : null;
                 _resultMetrics = F("documentsMetrics", result.Documents.Count, query.Limit, result.Duration.TotalMilliseconds.ToString("F0", System.Globalization.CultureInfo.InvariantCulture)) + (result.IsTruncated ? T("resultLimited") : "");
                 await SetResultsAsync(() => [StructuredResultSet.FromDocuments(1, new ResultOrigin(T("resultQuery"), profile.Id, profile, database, collection),
                     result.Documents, result.IsTruncated, completeness, "find")], null, cancellation.Token);
-                Status = T("statusSuccess");
+                SetStatus("statusSuccess");
                 ResultTabIndex = 0;
                 if (historyEnabled && mode == "Consulta JSON")
                 {
@@ -226,22 +238,22 @@ public sealed partial class WorkspaceTabViewModel : ObservableObject, IDisposabl
         catch (OperationCanceledException) when (cancellation.IsCancellationRequested)
         {
             executionErrorCode = "Cancelled";
-            Status = T("statusCancelled");
-            if (!_resultRenderable) SetResultState(T("queryInterrupted"));
+            SetStatus("statusCancelled");
+            if (!_resultRenderable) SetResultState("queryInterrupted");
             Messages = T("writeEffectsNotReverted");
             ResultTabIndex = 1;
         }
         catch (Exception ex)
         {
             executionErrorCode = ex.GetType().Name;
-            Status = T("executionFailed");
+            SetStatus("executionFailed");
             Errors = DesktopOperationErrorMessages.Describe(ex);
-            if (!_resultRenderable) SetResultState(T("executionIncomplete"));
+            if (!_resultRenderable) SetResultState("executionIncomplete");
             ResultTabIndex = 2;
         }
         finally
         {
-            operation.Complete(Status == T("statusCancelled") ? ApplicationOperationStatus.Cancelled : Errors.Length > 0 || Status == T("executionFailed") ? ApplicationOperationStatus.Error : ApplicationOperationStatus.Success,
+            operation.Complete(_statusKey == "statusCancelled" ? ApplicationOperationStatus.Cancelled : Errors.Length > 0 || _statusKey == "executionFailed" ? ApplicationOperationStatus.Error : ApplicationOperationStatus.Success,
                 $"{Status} — {profile.Name} › {database}");
             _cancellation = null; IsRunning = false; ApplyPendingUuidPolicy();
             LastAgentQueryExecution = CaptureQueryExecution(executionId, executedAt, executionOrigins,
@@ -272,7 +284,7 @@ public sealed partial class WorkspaceTabViewModel : ObservableObject, IDisposabl
             FileRevision = revision;
             _savedText = text;
             IsDirty = Text != _savedText;
-            Status = T("savedFile");
+            SetStatus("savedFile");
             DraftChanged?.Invoke(this, EventArgs.Empty);
         }
         finally { _fileOperationGate.Release(); }

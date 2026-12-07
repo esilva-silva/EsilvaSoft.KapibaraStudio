@@ -23,6 +23,8 @@ O contrato é um subconjunto de JavaScript/MongoDB, não toda API mongosh. Curso
 
 Inserção, edição e exclusão exigem destino correto e proteções aplicáveis. Cópia projetada não substitui documento integral para editar. Cancelar interrompe a operação daquela aba quando possível, sem desfazer comandos já enviados.
 
+Na edição ou exclusão a partir de um documento recuperado, mudanças concorrentes de caixa no texto ou de tipo BSON numérico podem causar conflito. Se o Studio sinalizar conflito, recarregue o documento para conferir a versão atual antes de repetir a operação.
+
 ## Arquivos, histórico e sessão
 
 Ctrl+T cria aba; Ctrl+O abre; Ctrl+S salva; Ctrl+Shift+S salva como; Ctrl+Shift+O abre/troca a pasta da workspace. Ctrl+Tab/Ctrl+Shift+Tab alternam abas; Ctrl+W fecha respeitando alterações e execução. Histórico e consultas salvas permitem retomar texto, sem executar automaticamente.
@@ -34,6 +36,10 @@ Rascunhos antigos de Script/mongosh e Agregação abrem como Texto, com aviso de
 ## Sugestões e agentes
 
 Ctrl+Espaço abre autocomplete determinístico. Tab aceita ghost e Escape descarta. Ctrl+; solicita IA local explicitamente, se habilitada e com pacote compatível; revise antes de aceitar. Para incluir a entrada JSON no pedido de autocomplete, habilite a fonte do painel e marque a opção de incluir entrada JSON no contexto da IA local. Sem modelo, edição e autocomplete normal continuam disponíveis.
+
+Quando o cursor está no meio de um operador ou método reconhecido no Console, a prévia de IA pode conter só a parte que falta entre os caracteres existentes. Tab insere a prévia no cursor.
+
+Em uma ordenação por um só campo, você pode indicar a direção em um comentário na linha anterior, como `// Ordenar por nome em ordem crescente`. O autocomplete explícito usa essa instrução quando a sugestão é uma direção numérica. Revise a prévia antes de aceitar.
 
 Abra Agente IA por Ctrl+Shift+A. Selecione provider/modelo disponível, contexto e permissões; envie pelo botão ou Ctrl+Enter no composer. Revise propostas e destino antes de aplicar. Consentimento de resultados/diagnósticos se refere a execução humana capturada: agente não consulta documentos nem escreve no MongoDB.
 
@@ -47,7 +53,17 @@ Copilot exige instalação oficial compatível e conta elegível. Caminho explí
 
 Use jornadas disponíveis para bancos/coleções, índices, views e validadores, respeitando permissões e confirmações. Importação JSON/NDJSON/CSV e pacotes lógicos têm políticas de colisão e recuperação explícitas. Revise destino e relatório; pacote lógico não substitui backup operacional.
 
-Atualização depende do modo instalado, conforme [distribuição](07-distribuicao-e-suporte.md). Limitações de modelo, provider, plataforma e homologação estão no [estado](02-requisitos-e-estado.md).
+Se a importação de um pacote lógico mostrar **Falha na validação da origem**, confira o diagnóstico na barra de status. Em caso de divergência de SHA-256, selecione uma cópia íntegra do pacote e refaça a prévia antes de confirmar.
+
+Ao editar somente o pipeline de uma view, deixe a origem em branco. O Studio consulta a definição atual e envia essa origem com o novo pipeline. A alteração requer as permissões de `collMod` no servidor. [MongoDB 8.0](https://www.mongodb.com/docs/v8.0/reference/command/collmod/)
+
+## Atualizar e recuperar a sessão
+
+- No Windows portátil e no Linux portátil, salve o trabalho e use **Atualizar** quando o Studio oferecer uma versão. Se a troca falhar, leia o erro, libere o acesso ao diretório de instalação e use **Tentar instalar**. Após reabrir, confira a versão e os rascunhos esperados.
+- No Linux gerenciado, abra a página do release pelo diálogo e baixe o pacote já publicado para a sua arquitetura. Confira o SHA-256 e execute o comando exibido para o seu gerenciador. [Formatos e comandos](07-distribuicao-e-suporte.md#linux-gerenciado-layout-e-comandos)
+- Antes de um downgrade ou ao encontrar uma sessão ilegível, feche todas as instâncias e preserve uma cópia da pasta de dados. Confirme se a versão escolhida abre uma cópia dos dados antes de substituir a instalação. Para recuperar uma sessão ilegível, preserve os arquivos originais e restaure uma cópia íntegra com o Studio fechado. [Locais dos dados e recuperação](07-distribuicao-e-suporte.md#dados-locais-e-recuperação)
+
+As limitações de modelo, provider, plataforma e homologação estão no [estado](02-requisitos-e-estado.md).
 
 ## BSON e UUID sem perda de tipo
 
@@ -80,6 +96,6 @@ Exemplo Extended JSON preserva inteiro longo:
 4. Para pacote, selecione a pasta do manifesto e o banco de destino, revise validação de arquivos/hashes/contagens e colisões. Reject é padrão e exige destino vazio. Upsert precisa confirmação explícita e só reutiliza coleções do pacote, sem views/namespaces extras.
 5. Para arquivo avulso, use **Importar documentos**, selecione JSON array/NDJSON/CSV, database e coleção; revise prévia e mapeie colunas CSV para os tipos desejados.
 6. Upsert substitui integralmente o documento com mesmo _id, removendo campos ausentes. Pode deixar escrita parcial; não há rollback. Import em destino populado não oferece checkpoint/reinício nem restauração de definições.
-7. Se aparecer **Revisar importação interrompida**, carregue origem/opções novamente. Reinício elegível revalida fonte/plano e recomeça do documento zero somente com destino vazio; lote incerto não é pulado. Divergência ou destino não vazio exige revisão manual.
+7. Se aparecer **Revisar importação interrompida**, carregue origem/opções novamente. O reinício elegível revalida fonte e plano e recomeça do documento zero quando o destino está vazio, incluindo lotes de resultado incerto. Divergência ou destino ocupado exige revisão manual. Após a conclusão, o recibo sai da lista de pendências e uma nova importação exige nova confirmação.
 
 Profiler com novas capturas, killOp, validate/compact, parâmetros runtime e gestão de usuários/papéis foram retirados. Diagnóstico necessário às operações cotidianas permanece. Tickets antigos do profiler continuam acessíveis nas ferramentas: selecione o registro e a conexão de origem, confirme o banco e solicite a restauração explicitamente. Abrir a tela não altera o servidor; falhas e conflitos conservam o ticket. Operações humanas suportadas de schema são distintas das tools de agentes, que não amostram documentos.

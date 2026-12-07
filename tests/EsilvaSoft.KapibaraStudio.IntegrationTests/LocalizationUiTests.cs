@@ -1,3 +1,4 @@
+using Avalonia.Automation.Peers;
 using Avalonia.Controls;
 using Avalonia.Headless;
 using Avalonia.LogicalTree;
@@ -14,6 +15,36 @@ namespace EsilvaSoft.KapibaraStudio.IntegrationTests;
 [TestFixture, NonParallelizable, Category("Integration")]
 public sealed class LocalizationUiTests
 {
+    [Test]
+    public async Task ConnectionChoiceExposesItsDisplayNameToAutomation()
+    {
+        var session = HeadlessUnitTestSession.GetOrStartForAssembly(typeof(IntegrationUiTestApp).Assembly);
+        await session.Dispatch<bool>(async () =>
+        {
+            using var context = new WorkspaceTestContext();
+            var profile = ConnectionProfile.Create("Leitura de estoque", "mongodb://fixture:27017/stock", "stock");
+            await context.Workspace.SaveProfileAsync(profile);
+            var model = new ConnectionsViewModel(context.Workspace);
+            await model.Editor.LoadProfilesCommand.ExecutionTask!;
+            var window = new ConnectionsWindow { DataContext = model };
+            try
+            {
+                window.Show();
+                window.UpdateLayout();
+                Dispatcher.UIThread.RunJobs();
+                var item = window.GetVisualDescendants().OfType<ListBoxItem>().Single(control =>
+                    control.Content is ConnectionChoice choice && choice.Profile.Id == profile.Id);
+                var peer = ControlAutomationPeer.CreatePeerForElement(item);
+                Assert.That(peer?.GetName(), Is.EqualTo(profile.Name));
+            }
+            finally
+            {
+                window.Close();
+            }
+            return true;
+        }, CancellationToken.None);
+    }
+
     [Test]
     public async Task ConnectionsWindowReactsToGlobalLanguageChanges()
     {

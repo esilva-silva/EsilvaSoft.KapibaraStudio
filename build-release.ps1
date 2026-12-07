@@ -22,8 +22,10 @@ $ErrorActionPreference = 'Stop'
 Set-StrictMode -Version Latest
 
 $Solution = 'EsilvaSoft.KapibaraStudio.slnx'
-$DesktopProject = 'src/EsilvaSoft.KapibaraStudio.Desktop/EsilvaSoft.KapibaraStudio.Desktop.csproj'
+$DesktopDirectory = 'src/EsilvaSoft.KapibaraStudio.Desktop'
+$DesktopProject = "$DesktopDirectory/EsilvaSoft.KapibaraStudio.Desktop.csproj"
 $ExecutableName = 'EsilvaSoft.KapibaraStudio.Desktop'
+$SbomToolVersion = '4.1.5'
 
 function Invoke-Step([string]$Title, [scriptblock]$Command) {
     Write-Host "`n==> $Title" -ForegroundColor Cyan
@@ -46,6 +48,9 @@ try {
     $artifacts = Join-Path $PSScriptRoot 'artifacts'
     $publishRoot = Join-Path $artifacts 'publish'
     $distDir = Join-Path $artifacts "release/$Version"
+    $sbomToolDirectory = Join-Path $artifacts ".tools/sbom/$SbomToolVersion"
+    $sbomToolPath = Join-Path $sbomToolDirectory 'sbom-tool'
+    $sbomExecutable = if ($IsWindows) { "$sbomToolPath.exe" } else { $sbomToolPath }
 
     function Remove-ReleaseDirectory([string]$Path) {
         $resolved = [IO.Path]::GetFullPath($Path)
@@ -60,6 +65,11 @@ try {
 
     Remove-ReleaseDirectory $distDir
     New-Item -ItemType Directory -Force $distDir | Out-Null
+    if (-not (Test-Path -LiteralPath $sbomExecutable -PathType Leaf)) {
+        Invoke-Step "instalar sbom-tool $SbomToolVersion" {
+            dotnet tool install Microsoft.Sbom.DotNetTool --tool-path $sbomToolDirectory --version $SbomToolVersion
+        }
+    }
 
     Invoke-Step 'restore' { dotnet restore $Solution --locked-mode }
     Invoke-Step 'build' { dotnet build $Solution --no-restore -c Release "-p:Version=$Version" }
@@ -105,13 +115,15 @@ try {
 
         Remove-Item (Join-Path $publishDir '*.pdb'), (Join-Path $publishDir '*.xml'), (Join-Path $publishDir '*.lib') -ErrorAction Ignore
 
-        & (Join-Path $PSScriptRoot 'eng/Test-ReleasePackage.ps1') -PublishDirectory $publishDir -Rid $rid
+        & (Join-Path $PSScriptRoot 'eng/Generate-ReleaseSbom.ps1') -PublishDirectory $publishDir `
+            -ComponentDirectory 'src' -Rid $rid -PackageName $packageName -PackageVersion $Version -ToolPath $sbomToolPath
 
         Write-Host "==> package $rid" -ForegroundColor Cyan
         if ($rid.StartsWith('win-')) {
-            Compress-Archive -Path (Join-Path $publishDir '*') -DestinationPath (Join-Path $distDir "$packageName.zip") -Force
+            New-KapibaraWindowsPackage $publishDir (Join-Path $distDir "$packageName.zip") $rid
         }
         else {
+            & (Join-Path $PSScriptRoot 'eng/Test-ReleasePackage.ps1') -PublishDirectory $publishDir -Rid $rid
             if (-not (Test-Path (Join-Path $publishDir $ExecutableName))) {
                 throw "Executável '$ExecutableName' não encontrado em $publishDir"
             }

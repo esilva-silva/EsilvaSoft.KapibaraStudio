@@ -382,6 +382,65 @@ public sealed class MainWindowViewModelDatabaseImportTests
     }
 
     [Test]
+    public async Task CompletedRestartRemovesOnlyItsReceiptAndIgnoresAnEarlierReload()
+    {
+        using var context = new WorkspaceTestContext();
+        var profile = ConnectionProfile.Create("Local", "mongodb://localhost:27017");
+        var completed = Checkpoint(profile);
+        var other = Checkpoint(profile);
+        IReadOnlyList<ImportCheckpoint> receipts = [completed, other];
+        var importStarted = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var importResult = new TaskCompletionSource<DatabaseImportResult>(TaskCreationOptions.RunContinuationsAsynchronously);
+        var listResult = new TaskCompletionSource<IReadOnlyList<ImportCheckpoint>>(TaskCreationOptions.RunContinuationsAsynchronously);
+        var reload = false;
+        context.Mongo.Handler = (method, arguments) => method switch
+        {
+            "PreviewDatabaseImportAsync" => Task.FromResult(EmptyPreview((DatabaseImportRequest)arguments[1]!)),
+            "GetPendingImportCheckpointsAsync" => reload ? listResult.Task : Task.FromResult(receipts),
+            "InspectDatabaseImportRestartAsync" => Task.FromResult(new ImportRestartDecision(true, "restart-from-beginning")),
+            "ImportDatabaseAsync" => Import((DatabaseImportRequest)arguments[1]!),
+            "GetCollectionsAsync" => Task.FromResult<IReadOnlyList<string>>(["records"]),
+            _ => throw new InvalidOperationException(method)
+        };
+        Task<DatabaseImportResult> Import(DatabaseImportRequest request)
+        {
+            Assert.That(request.RestartCheckpointId, Is.EqualTo(completed.Id));
+            importStarted.SetResult();
+            return importResult.Task;
+        }
+
+        var viewModel = new MainWindowViewModel(context.Workspace, autoLoadCollections: false)
+        {
+            SelectedProfile = profile,
+            SelectedDatabase = "target",
+            ImportSourceDirectory = @"C:\exports\package"
+        };
+        await viewModel.PreviewImportDatabaseCommand.ExecuteAsync(null);
+        viewModel.ImportConfirmation = "target";
+        await viewModel.LoadImportCheckpointsCommand.ExecuteAsync(null);
+        viewModel.SelectedImportCheckpoint = viewModel.PendingImportCheckpoints.Single(item => item.Checkpoint.Id == completed.Id);
+        await viewModel.VerifyImportRecoveryCommand.ExecuteAsync(null);
+        Assert.That(viewModel.CanImportDatabase, Is.True);
+
+        var importing = viewModel.ImportDatabaseCommand.ExecuteAsync(null);
+        await importStarted.Task.WaitAsync(TimeSpan.FromSeconds(5));
+        reload = true;
+        var loading = viewModel.LoadImportCheckpointsCommand.ExecuteAsync(null);
+        importResult.SetResult(new DatabaseImportResult(@"C:\exports\package", "target", 1, 2));
+        await importing;
+        listResult.SetResult(receipts);
+        await loading;
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(viewModel.PendingImportCheckpoints.Select(item => item.Checkpoint.Id), Is.EqualTo(new[] { other.Id }));
+            Assert.That(viewModel.SelectedImportCheckpoint, Is.Null);
+            Assert.That(viewModel.ShowPackageRestartAction, Is.False);
+            Assert.That(viewModel.CanImportDatabase, Is.False);
+        });
+    }
+
+    [Test]
     public async Task LateRecoveryVerificationCannotEnableChangedSource()
     {
         using var context = new WorkspaceTestContext();

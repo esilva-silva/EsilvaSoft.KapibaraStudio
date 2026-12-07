@@ -37,12 +37,13 @@ internal static class MongoDocumentMutator
         return documents.LongLength;
     }
 
-    public static async Task<DocumentMutationResult> ReplaceAsync(MongoOperationContext context, string database, string collection, string filterJson, string documentJson, CancellationToken cancellationToken)
+    public static async Task<DocumentMutationResult> ReplaceAsync(MongoOperationContext context, string database, string collection, string filterJson, string documentJson, bool useSimpleCollation, CancellationToken cancellationToken)
     {
         var filter = context.ParseNonEmptyFilter(filterJson);
         var document = context.ParseDocument(documentJson, "documento");
+        var options = useSimpleCollation ? new ReplaceOptions { Collation = Collation.Simple } : null;
         var result = await context.GetCollection(database, collection)
-            .ReplaceOneAsync(filter, document, cancellationToken: cancellationToken)
+            .ReplaceOneAsync(filter, document, options, cancellationToken)
             .ConfigureAwait(false);
         return new DocumentMutationResult(result.MatchedCount, result.ModifiedCount);
     }
@@ -108,11 +109,12 @@ internal static class MongoDocumentMutator
         return new FindAndModifyResult(document?.ToJson(MongoJson.CanonicalSettings));
     }
 
-    public static async Task<DocumentMutationResult> DeleteAsync(MongoOperationContext context, string database, string collection, string filterJson, CancellationToken cancellationToken)
+    public static async Task<DocumentMutationResult> DeleteAsync(MongoOperationContext context, string database, string collection, string filterJson, bool useSimpleCollation, CancellationToken cancellationToken)
     {
         var filter = context.ParseNonEmptyFilter(filterJson);
+        var options = useSimpleCollation ? new DeleteOptions { Collation = Collation.Simple } : null;
         var result = await context.GetCollection(database, collection)
-            .DeleteOneAsync(filter, cancellationToken)
+            .DeleteOneAsync(filter, options, cancellationToken)
             .ConfigureAwait(false);
         return new DocumentMutationResult(result.DeletedCount, result.DeletedCount);
     }

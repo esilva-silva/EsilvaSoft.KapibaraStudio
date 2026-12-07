@@ -171,6 +171,14 @@ public sealed partial class MainWindowViewModel
         if (!await RunAsync(async cancellationToken =>
             {
                 var result = await _workspace.ImportStandaloneAsync(snapshot.Profile, request, cancellationToken);
+                if (request.RestartCheckpointId is { } completedCheckpoint
+                    && ReferenceEquals(snapshot.Profile, SelectedProfile)
+                    && snapshot.GenerationId == SelectedProfile?.SourceGenerationId
+                    && string.Equals(snapshot.Database, SelectedDatabase, StringComparison.Ordinal))
+                {
+                    if (ReferenceEquals(snapshot, _standaloneSnapshot)) StandaloneConfirmation = string.Empty;
+                    RemoveCompletedImportCheckpoint(completedCheckpoint);
+                }
                 if (!IsStandaloneSnapshotCurrent(snapshot)) return;
                 StandaloneImportResults = F("standaloneImportDone", result.DocumentCount, result.TargetCollection);
                 StatusMessage = F("databaseImported", result.DocumentCount);

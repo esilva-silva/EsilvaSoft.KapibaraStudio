@@ -57,7 +57,9 @@ public sealed partial class DocumentMutationViewModel(WorkspaceService workspace
             if (rereadBeforeWrite && original is not null && operation != "Inserir")
             {
                 Status = T("mutationRereading");
-                var page = await workspace.QueryAsync(profile, new MongoQuery(database, collection, original.IdentityFilter!, Limit: 1), cancellation.Token);
+                var page = await workspace.QueryAsync(profile,
+                    new MongoQuery(database, collection, original.IdentityFilter!, Limit: 1, CollationJson: """{"locale":"simple"}"""),
+                    cancellation.Token);
                 if (page.Documents.Count == 0)
                 {
                     Conflict = DocumentWriteConflict.Removed;
@@ -72,12 +74,12 @@ public sealed partial class DocumentMutationViewModel(WorkspaceService workspace
                 }
                 snapshot = page.Documents[0];
             }
-            var filter = original is null ? "{}" : "{\"$and\":[" + original.IdentityFilter + ",{\"$expr\":{\"$eq\":[\"$$ROOT\",{\"$literal\":" + snapshot + "}]}}]}";
+            var filter = original is null ? "{}" : DocumentSnapshotFilter.Create(original.IdentityFilter!, snapshot!);
             var result = operation switch
             {
                 "Inserir" => await workspace.InsertAsync(profile, database, collection, text, cancellation.Token),
-                "Editar" => await workspace.ReplaceAsync(profile, database, collection, filter, text, cancellation.Token),
-                "Excluir" => await workspace.DeleteAsync(profile, database, collection, filter, cancellation.Token),
+                "Editar" => await workspace.ReplaceAsync(profile, database, collection, filter, text, useSimpleCollation: true, cancellation.Token),
+                "Excluir" => await workspace.DeleteAsync(profile, database, collection, filter, useSimpleCollation: true, cancellation.Token),
                 _ => throw new InvalidOperationException(T("unknownDocumentOperation"))
             };
             Succeeded = result.MatchedCount > 0; Status = Succeeded ? T("mutationCompletedRefresh") : T("mutationConflict");

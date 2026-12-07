@@ -37,8 +37,12 @@ $manifest = Join-Path $publishRoot '_manifest/spdx_2.2/manifest.spdx.json'
 if (-not (Test-Path -LiteralPath $manifest -PathType Leaf) -or (Get-Item -LiteralPath $manifest).Length -eq 0) {
     throw "SBOM SPDX 2.2 ausente ou vazio para $Rid."
 }
-Assert-KapibaraReleaseSbomContent -Json (Get-Content -LiteralPath $manifest -Raw) `
+$manifestJson = Get-Content -LiteralPath $manifest -Raw
+Assert-KapibaraReleaseSbomContent -Json $manifestJson `
     -PackageName $PackageName -PackageVersion $PackageVersion
+if (($manifestJson | ConvertFrom-Json -AsHashtable)['packages'].Count -lt 2) {
+    throw "SBOM do $Rid contém apenas o pacote raiz. Verifique a detecção de componentes do sbom-tool e execute-o com o runtime .NET requerido."
+}
 
 # Keep the validation report outside the hashed build drop so validation cannot change its inventory.
 $validationDirectory = Join-Path (Split-Path -Parent $publishRoot) '.cache/sbom-validation'

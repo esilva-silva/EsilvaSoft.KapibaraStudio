@@ -39,6 +39,8 @@ Pesos e tokenizers Qwen não fazem parte do repositório nem da publicação. A 
 
 Nenhum dos pacotes acima traz binário nativo, segundo os inventários dos spikes correspondentes (mesmas versões exatas incorporadas). **Pendências de SBOM formal, ainda não fechadas por este aviso:** consulta de vulnerabilidades conectada (o spike MCP e o spike Anthropic reportaram "nenhum pacote vulnerável" em consultas datadas, não substituindo auditoria contínua; o spike OpenAI não concluiu auditoria por falha de TLS/credenciais do feed), SBOM por RID Windows/Linux, e cópia formal dos avisos Apache-2.0/MIT no instalador de distribuição. A licença do **EsilvaSoft.KapibaraStudio permanece MIT**.
 
+As fontes Inter empacotadas pelo Avalonia.Fonts.Inter 12.1.2 identificam o build 3.019 (`0a5106e0b`). O payload inclui a [licença OFL 1.1 dessa revisão](packaging/licenses/Inter-OFL-1.1.txt) em `licenses/Inter-OFL-1.1.txt`.
+
 ### GitHub Copilot SDK 1.0.14 — MIT
 
 Este SDK permanece incorporado ao aplicativo mesmo quando a CLI/runtime é instalada pelo usuário. Copyright notice e permissão MIT acompanham o release neste arquivo.

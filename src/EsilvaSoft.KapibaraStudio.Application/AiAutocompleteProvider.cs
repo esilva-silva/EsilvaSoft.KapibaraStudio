@@ -58,7 +58,10 @@ public sealed class AiAutocompleteProvider : IAsyncDisposable, IDisposable
         }
         catch (LocalModelUnavailableException) { return null; }
         if (request.RequireComplete && !generation.Result.IsComplete && !allowIncompleteCapture) return null;
-        return CleanGeneratedText(generation.Result.Text, request.Suffix) is { } text
+        var document = settings.UseEditorContext && request.Language == "Mongo Console JavaScript"
+            && generation.Model.Metadata?.ContextContract == LocalModelContextContracts.EditorContextV2
+                ? new InnerCloserContext(request.Prefix, request.Suffix) : (InnerCloserContext?)null;
+        return CompletionOutputProcessor.CleanFim(generation.Result.Text, request.Suffix, document) is { } text
             ? new(generation.Result.Text, new(text, true, "IA local · Tab aceita · Esc descarta"), generation.Result.IsComplete)
                 { PrefixCacheReusedTokens = generation.Result.PrefixCacheReusedTokens }
             : null;

@@ -158,7 +158,7 @@
       </StackPanel>
       </ScrollViewer>
       <Border Grid.Row="1" Padding="4,0" VerticalAlignment="Top" IsVisible="{Binding ShowStatusArea}">
-        <ScrollViewer x:Name="StatusScroll" HorizontalScrollBarVisibility="Disabled">
+        <ScrollViewer x:Name="StatusScroll" HorizontalScrollBarVisibility="Disabled" AllowAutoHide="False">
         <StackPanel Spacing="4">
           <TextBlock x:Name="PersistenceNotice" Text="{Binding ActivePersistenceText}" IsVisible="{Binding HasActivePersistenceText}" Classes="metadata" Classes.error="{Binding ActivePersistenceIsError}" TextWrapping="Wrap" AutomationProperties.LiveSetting="Polite" />
           <TextBlock x:Name="HistoryFailureNotice" Text="{Binding HistoryStatus}" IsVisible="{Binding HistoryStatusIsError}" Classes="metadata error" TextWrapping="Wrap" AutomationProperties.LiveSetting="Polite" />
@@ -358,22 +358,29 @@
             </Border></Flyout></Button.Flyout>
           </Button>
         </Grid>
-        <Grid ColumnDefinitions="Auto,*,Auto" ColumnSpacing="8" IsVisible="{Binding IsReasoningOptionVisible}">
-          <CheckBox x:Name="ReasoningToggle" Content="{local:Loc Key=agentReasoningToggle}" IsChecked="{Binding ReasoningEnabled}"
+        <Grid RowDefinitions="Auto,Auto" ColumnDefinitions="*,Auto" RowSpacing="4" ColumnSpacing="8"
+              IsVisible="{Binding IsReasoningOptionVisible}">
+          <CheckBox Grid.ColumnSpan="2" x:Name="ReasoningToggle" Content="{local:Loc Key=agentReasoningToggle}" IsChecked="{Binding ReasoningEnabled}"
                     IsEnabled="{Binding CanToggleReasoning}" AutomationProperties.Name="{local:Loc Key=agentReasoningToggle}"
-                    ToolTip.ShowOnDisabled="True" ToolTip.Tip="{Binding ReasoningToggleHint}" />
-          <TextBlock Grid.Column="1" Text="{local:Loc Key=agentReasoningBudget}" Classes="metadata" VerticalAlignment="Center" />
-          <ComboBox Grid.Column="2" ItemsSource="{Binding ReasoningBudgets}" SelectedItem="{Binding SelectedReasoningBudget}"
-                    IsEnabled="{Binding IsIdle}" AutomationProperties.Name="{local:Loc Key=agentReasoningBudget}" MinWidth="92" />
+                    ToolTip.ShowOnDisabled="True" ToolTip.Tip="{Binding ReasoningToggleHint}" VerticalAlignment="Center" />
+          <TextBlock Grid.Row="1" Text="{local:Loc Key=agentReasoningBudget}" Classes="metadata"
+                     TextWrapping="Wrap" VerticalAlignment="Center" />
+          <ComboBox Grid.Row="1" Grid.Column="1" x:Name="ReasoningBudgetSelector" ItemsSource="{Binding ReasoningBudgets}" SelectedItem="{Binding ReasoningBudgetChoice}"
+                    IsEnabled="{Binding IsIdle}" AutomationProperties.Name="{local:Loc Key=agentReasoningBudget}" MinWidth="92" VerticalAlignment="Center" />
         </Grid>
-        <StackPanel Orientation="Horizontal" Spacing="8" IsVisible="{Binding IsReasoningRetentionVisible}">
-          <CheckBox x:Name="RetainReasoningToggle" Content="{local:Loc Key=agentReasoningRetainToggle}"
+        <StackPanel Spacing="4" IsVisible="{Binding IsReasoningRetentionVisible}">
+          <CheckBox x:Name="RetainReasoningToggle"
                     IsChecked="{Binding PersistReasoning}" IsEnabled="{Binding IsIdle}"
-                    AutomationProperties.Name="{local:Loc Key=agentReasoningRetainToggle}" />
-          <TextBlock Text="{local:Loc Key=agentReasoningRetentionDays}" Classes="metadata" VerticalAlignment="Center" />
-          <ComboBox x:Name="ReasoningRetentionSelector" ItemsSource="{Binding ReasoningRetentionOptions}"
-                    SelectedItem="{Binding ReasoningRetentionDays}" IsEnabled="{Binding IsIdle}"
-                    AutomationProperties.Name="{local:Loc Key=agentReasoningRetentionDays}" MinWidth="72" />
+                    AutomationProperties.Name="{local:Loc Key=agentReasoningRetainToggle}">
+            <TextBlock Text="{local:Loc Key=agentReasoningRetainToggle}" TextWrapping="Wrap" />
+          </CheckBox>
+          <Grid ColumnDefinitions="*,Auto" ColumnSpacing="8">
+            <TextBlock Text="{local:Loc Key=agentReasoningRetentionDays}" Classes="metadata"
+                       TextWrapping="Wrap" VerticalAlignment="Center" />
+            <ComboBox Grid.Column="1" x:Name="ReasoningRetentionSelector" ItemsSource="{Binding ReasoningRetentionOptions}"
+                      SelectedItem="{Binding ReasoningRetentionDays}" IsEnabled="{Binding IsIdle}"
+                      AutomationProperties.Name="{local:Loc Key=agentReasoningRetentionDays}" MinWidth="72" VerticalAlignment="Center" />
+          </Grid>
         </StackPanel>
         <TextBox x:Name="Composer" Text="{Binding ComposerText}" IsEnabled="{Binding IsComposerEnabled}" AcceptsReturn="True" AcceptsTab="False" TextWrapping="Wrap" MinHeight="72" MaxHeight="160" PlaceholderText="{local:Loc Key=agentComposerPlaceholder}" AutomationProperties.Name="{local:Loc Key=agentComposer}" ToolTip.Tip="{local:Loc Key=agentComposerShortcut}" ScrollViewer.VerticalScrollBarVisibility="Auto" />
         </StackPanel>

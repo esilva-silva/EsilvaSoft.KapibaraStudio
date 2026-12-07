@@ -14,9 +14,17 @@ public sealed class ApplicationOperationService : IApplicationOperationService
     public ApplicationOperation? LastCompleted { get { lock (_gate) return _lastCompleted; } }
 
     public ApplicationOperationScope Begin(string description, ApplicationOperationPriority priority = ApplicationOperationPriority.Normal,
-        bool canCancel = true, CancellationToken cancellationToken = default)
+        bool canCancel = true, CancellationToken cancellationToken = default) =>
+        BeginCore(description, null, priority, canCancel, cancellationToken);
+
+    public ApplicationOperationScope Begin(string description, string descriptionSource, ApplicationOperationPriority priority,
+        bool canCancel = true, CancellationToken cancellationToken = default) =>
+        BeginCore(description, descriptionSource, priority, canCancel, cancellationToken);
+
+    private ApplicationOperationScope BeginCore(string description, string? descriptionSource, ApplicationOperationPriority priority,
+        bool canCancel, CancellationToken cancellationToken)
     {
-        var scope = new ApplicationOperationScope(this, description, priority, canCancel, cancellationToken);
+        var scope = new ApplicationOperationScope(this, description, descriptionSource, priority, canCancel, cancellationToken);
         lock (_gate) _active.Add(scope.Snapshot.Id, scope);
         Changed?.Invoke(this, EventArgs.Empty);
         return scope;

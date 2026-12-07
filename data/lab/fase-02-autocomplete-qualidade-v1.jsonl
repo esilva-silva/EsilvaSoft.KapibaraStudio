@@ -1,0 +1,16 @@
+{"id":"sort-asc","type":"fim","language":"Mongo Console JavaScript","prefix":"// Ordenar por SKU crescente.\ndb.items.find({}).sort({ sku: ","suffix":" }).limit(5)","expected":"1","intent":"Ordenação crescente por sku."}
+{"id":"sort-desc","type":"fim","language":"Mongo Console JavaScript","prefix":"// Exibir os mais recentes primeiro.\ndb.items.find({}).sort({ createdAt: ","suffix":" }).limit(5)","expected":"-1","intent":"Ordenação decrescente por data."}
+{"id":"projection","type":"fim","language":"Mongo Console JavaScript","prefix":"// Retornar somente sku, sem _id.\ndb.items.find({}, { sku: 1, _id: ","suffix":" })","expected":"0","intent":"Projeção inclui sku e exclui _id."}
+{"id":"limit","type":"fim","language":"Mongo Console JavaScript","prefix":"db.items.find({ active: true }).li","suffix":"it(10)","expected":"m","intent":"Completar limit(10)."}
+{"id":"exists","type":"fim","language":"Mongo Console JavaScript","prefix":"db.items.find({ archivedAt: { $ex","suffix":"ts: false } })","expected":"is","intent":"Completar $exists."}
+{"id":"gte","type":"fim","language":"Mongo Console JavaScript","prefix":"db.items.find({ qty: { $gt","suffix":": 10, $lte: 20 } })","expected":"e","intent":"Completar $gte."}
+{"id":"count","type":"fim","language":"Mongo Console JavaScript","prefix":"db.items.countDocum","suffix":"ts({ active: true })","expected":"en","intent":"Completar countDocuments."}
+{"id":"regex","type":"fim","language":"Mongo Console JavaScript","prefix":"db.items.find({ sku: { $re","suffix":"ex: \"^A\" } })","expected":"g","intent":"Completar $regex."}
+{"id":"match","type":"fim","language":"Mongo Console JavaScript","prefix":"db.items.aggregate([{ $ma","suffix":"h: { active: true } }])","expected":"tc","intent":"Completar $match."}
+{"id":"group","type":"fim","language":"Mongo Console JavaScript","prefix":"db.items.aggregate([{ $gr","suffix":"p: { _id: \"$category\", n: { $sum: 1 } } }])","expected":"ou","intent":"Completar $group."}
+{"id":"unwind","type":"fim","language":"Mongo Console JavaScript","prefix":"db.items.aggregate([{ $unwi","suffix":": \"$tags\" }])","expected":"nd","intent":"Completar $unwind."}
+{"id":"index","type":"fim","language":"Mongo Console JavaScript","prefix":"db.items.createInd","suffix":"({ sku: 1 }, { unique: true })","expected":"ex","intent":"Completar createIndex."}
+{"id":"median","type":"fim","language":"Mongo Console JavaScript","prefix":"db.items.aggregate([{ $group: { _id: null, p50: { $med","suffix":"n: { input: \"$price\", method: \"approximate\" } } } }])","expected":"ia","intent":"Completar $median."}
+{"id":"date","type":"fim","language":"Mongo Console JavaScript","prefix":"db.items.find({ createdAt: { $gte: IS","suffix":"Date(\"2026-01-01\") } })","expected":"O","intent":"Completar ISODate."}
+{"id":"nin","type":"fim","language":"Mongo Console JavaScript","prefix":"db.items.find({ state: { $ni","suffix":": [\"done\", \"archived\"] } })","expected":"n","intent":"Completar $nin."}
+{"id":"lookup","type":"fim","language":"Mongo Console JavaScript","prefix":"db.items.aggregate([{ $loo","suffix":"p: { from: \"stock\", localField: \"sku\", foreignField: \"sku\", as: \"matches\" } }])","expected":"ku","intent":"Completar $lookup."}

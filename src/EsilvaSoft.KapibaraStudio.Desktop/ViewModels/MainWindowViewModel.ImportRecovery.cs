@@ -19,6 +19,7 @@ public sealed partial class MainWindowViewModel
     private sealed record ImportRecoveryVerification(ConnectionProfile Profile, Guid? GenerationId,
         Guid CheckpointId, string Signature, ImportRestartDecision Decision);
     private ImportRecoveryVerification? _importRecoveryVerification;
+    private long _importRecoveryListRevision;
 
     public bool CanLoadImportCheckpoints => SelectedProfile is not null;
     public bool CanVerifyImportRecovery => SelectedProfile is { IsReadOnly: false } profile
@@ -85,6 +86,7 @@ public sealed partial class MainWindowViewModel
 
     private void ClearImportRecoveryForTargetChange()
     {
+        _importRecoveryListRevision++;
         PendingImportCheckpoints.Clear();
         SelectedImportCheckpoint = null;
         InvalidateImportRecoveryVerification();
@@ -93,12 +95,26 @@ public sealed partial class MainWindowViewModel
         LoadImportCheckpointsCommand.NotifyCanExecuteChanged();
     }
 
+    private void RemoveCompletedImportCheckpoint(Guid checkpointId)
+    {
+        _importRecoveryListRevision++;
+        var completed = PendingImportCheckpoints.FirstOrDefault(item => item.Checkpoint.Id == checkpointId);
+        if (SelectedImportCheckpoint?.Checkpoint.Id == checkpointId)
+            SelectedImportCheckpoint = null;
+        if (completed is not null)
+            PendingImportCheckpoints.Remove(completed);
+        if (SelectedImportCheckpoint is null || ImportRecoveryStatus == T("importRecoveryLoading"))
+            ImportRecoveryStatus = PendingImportCheckpoints.Count == 0
+                ? T("importRecoveryNone") : T("importRecoverySelect");
+    }
+
     [RelayCommand(CanExecute = nameof(CanLoadImportCheckpoints))]
     private async Task LoadImportCheckpointsAsync()
     {
         var profile = SelectedProfile;
         if (profile is null) return;
         var generation = profile.SourceGenerationId;
+        var revision = ++_importRecoveryListRevision;
         ImportRecoveryStatus = T("importRecoveryLoading");
         await RunAsync(async cancellationToken =>
         {
@@ -106,10 +122,12 @@ public sealed partial class MainWindowViewModel
             try { pending = await _workspace.GetPendingImportCheckpointsAsync(cancellationToken); }
             catch
             {
-                if (ReferenceEquals(profile, SelectedProfile)) ImportRecoveryStatus = T("importRecoveryUnavailable");
+                if (revision == _importRecoveryListRevision && ReferenceEquals(profile, SelectedProfile))
+                    ImportRecoveryStatus = T("importRecoveryUnavailable");
                 throw;
             }
-            if (!ReferenceEquals(profile, SelectedProfile) || generation != SelectedProfile?.SourceGenerationId) return;
+            if (revision != _importRecoveryListRevision || !ReferenceEquals(profile, SelectedProfile)
+                || generation != SelectedProfile?.SourceGenerationId) return;
             PendingImportCheckpoints.Clear();
             SelectedImportCheckpoint = null;
             foreach (var item in pending.Where(item => item.ProfileId == profile.Id

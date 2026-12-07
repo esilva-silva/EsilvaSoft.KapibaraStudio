@@ -1,5 +1,6 @@
 using System.ComponentModel;
 using Avalonia;
+using Avalonia.Automation.Peers;
 using Avalonia.Controls;
 using Avalonia.Controls.Primitives;
 using Avalonia.Data;
@@ -33,6 +34,7 @@ public sealed class MongoTextEditor : TextEditor
     private bool _initialized, _updatingText, _updatingSelection, _attached;
     private CancellationTokenSource? _pending;
     private INotifyPropertyChanged? _viewModel;
+    private readonly ImePreeditLayer _preeditLayer;
     public new string Text { get => GetValue(TextProperty); set => SetValue(TextProperty, value ?? ""); }
     public int CaretIndex { get => GetValue(CaretIndexProperty); set => SetValue(CaretIndexProperty, Math.Clamp(value, 0, Document.TextLength)); }
     public new int SelectionStart { get => GetValue(SelectionStartProperty); set => SetValue(SelectionStartProperty, Math.Clamp(value, 0, Document.TextLength)); }
@@ -48,6 +50,7 @@ public sealed class MongoTextEditor : TextEditor
     public event EventHandler<bool>? ImeCompositionChanged;
     private TrackingTextInputMethodClient? _imeClient;
     protected override Type StyleKeyOverride => typeof(TextEditor);
+    protected override AutomationPeer OnCreateAutomationPeer() => new MongoTextEditorAutomationPeer(this);
 
     public MongoTextEditor()
     {
@@ -59,6 +62,9 @@ public sealed class MongoTextEditor : TextEditor
         Options.EnableEmailHyperlinks = false;
         TextArea.TextView.LineTransformers.Add(new MongoColorizer(this));
         TextArea.TextView.LineTransformers.Add(new LongLineElementGenerator(this));
+        _preeditLayer = new ImePreeditLayer(this);
+        TextArea.TextView.InsertLayer(_preeditLayer, KnownLayer.Text, LayerInsertionPosition.Above);
+        LostFocus += (_, _) => _preeditLayer.SetText(null, null);
         TextArea.Caret.PositionChanged += (_, _) =>
         {
             _updatingSelection = true;
@@ -86,6 +92,7 @@ public sealed class MongoTextEditor : TextEditor
             _attached = false; _pending?.Cancel(); _pending?.Dispose(); _pending = null;
             if (_viewModel is not null) _viewModel.PropertyChanged -= ContextChanged;
             _viewModel = null; Snapshot = null;
+            _preeditLayer.SetText(null, null);
         };
         AddHandler(KeyDownEvent, (_, e) =>
         {
@@ -101,13 +108,16 @@ public sealed class MongoTextEditor : TextEditor
                 }
             }
         }, RoutingStrategies.Tunnel);
-        // AvaloniaEdit provides the platform text-input client. Wrap only its preedit calls so the editor can publish
-        // composition state without changing how text, selection, or candidate-window geometry are handled.
+        // Preserve AvaloniaEdit's text-input contract while observing preedit for autocomplete.
         AddHandler(InputElement.TextInputMethodClientRequestedEvent, (_, e) =>
         {
-            if (e.Client is null) return;
+            if (e.Client is null || ReferenceEquals(_imeClient, e.Client)) return;
             if (_imeClient is null || !ReferenceEquals(_imeClient.Inner, e.Client))
-                _imeClient = new TrackingTextInputMethodClient(e.Client, composing => ImeCompositionChanged?.Invoke(this, composing));
+            {
+                _imeClient?.Detach();
+                var preeditLayer = ReferenceEquals(e.Source, TextArea) ? _preeditLayer : null;
+                _imeClient = new TrackingTextInputMethodClient(e.Client, preeditLayer, composing => ImeCompositionChanged?.Invoke(this, composing));
+            }
             e.Client = _imeClient;
         }, RoutingStrategies.Bubble, handledEventsToo: true);
     }
@@ -179,11 +189,50 @@ public sealed class MongoTextEditor : TextEditor
         if (e.PropertyName is "Profile" or "Database" or "Collection" or "Mode" or "SyntaxContext") RefreshHighlighting();
     }
 
-    private sealed class TrackingTextInputMethodClient(TextInputMethodClient inner, Action<bool> compositionChanged) : TextInputMethodClient
+    private sealed class TrackingTextInputMethodClient : TextInputMethodClient
     {
-        public TextInputMethodClient Inner { get; } = inner;
+        private readonly Action<bool> _compositionChanged;
+        private readonly ImePreeditLayer? _preeditLayer;
+
+        public TrackingTextInputMethodClient(TextInputMethodClient inner, ImePreeditLayer? preeditLayer, Action<bool> compositionChanged)
+        {
+            Inner = inner;
+            _preeditLayer = inner.SupportsPreedit ? null : preeditLayer;
+            _compositionChanged = compositionChanged;
+            Inner.TextViewVisualChanged += OnTextViewVisualChanged;
+            Inner.CursorRectangleChanged += OnCursorRectangleChanged;
+            Inner.SurroundingTextChanged += OnSurroundingTextChanged;
+            Inner.SelectionChanged += OnSelectionChanged;
+            Inner.ResetRequested += OnResetRequested;
+            Inner.InputPaneActivationRequested += OnInputPaneActivationRequested;
+        }
+
+        public void Detach()
+        {
+            _preeditLayer?.SetText(null, null);
+            Inner.TextViewVisualChanged -= OnTextViewVisualChanged;
+            Inner.CursorRectangleChanged -= OnCursorRectangleChanged;
+            Inner.SurroundingTextChanged -= OnSurroundingTextChanged;
+            Inner.SelectionChanged -= OnSelectionChanged;
+            Inner.ResetRequested -= OnResetRequested;
+            Inner.InputPaneActivationRequested -= OnInputPaneActivationRequested;
+        }
+
+        private void OnTextViewVisualChanged(object? sender, EventArgs e) => RaiseTextViewVisualChanged();
+        private void OnCursorRectangleChanged(object? sender, EventArgs e) => RaiseCursorRectangleChanged();
+        private void OnSurroundingTextChanged(object? sender, EventArgs e) => RaiseSurroundingTextChanged();
+        private void OnSelectionChanged(object? sender, EventArgs e) => RaiseSelectionChanged();
+        private void OnResetRequested(object? sender, EventArgs e)
+        {
+            if (_preeditLayer?.SetText(null, null) == true)
+                _compositionChanged(false);
+            RequestReset();
+        }
+        private void OnInputPaneActivationRequested(object? sender, EventArgs e) => RaiseInputPaneActivationRequested();
+
+        public TextInputMethodClient Inner { get; }
         public override Visual TextViewVisual => Inner.TextViewVisual;
-        public override bool SupportsPreedit => Inner.SupportsPreedit;
+        public override bool SupportsPreedit => Inner.SupportsPreedit || _preeditLayer is { CanEdit: true };
         public override bool SupportsSurroundingText => Inner.SupportsSurroundingText;
         public override string SurroundingText => Inner.SurroundingText;
         public override Rect CursorRectangle => Inner.CursorRectangle;
@@ -191,12 +240,14 @@ public sealed class MongoTextEditor : TextEditor
         public override void SetPreeditText(string? text)
         {
             Inner.SetPreeditText(text!);
-            compositionChanged(!string.IsNullOrEmpty(text));
+            _preeditLayer?.SetText(text, null);
+            _compositionChanged(!string.IsNullOrEmpty(text));
         }
         public override void SetPreeditText(string? text, int? cursor)
         {
             Inner.SetPreeditText(text!, cursor);
-            compositionChanged(!string.IsNullOrEmpty(text));
+            _preeditLayer?.SetText(text, cursor);
+            _compositionChanged(!string.IsNullOrEmpty(text));
         }
         public override void ExecuteContextMenuAction(ContextMenuAction action) => Inner.ExecuteContextMenuAction(action);
     }

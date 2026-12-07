@@ -11,6 +11,11 @@
       <Grid RowDefinitions="Auto,*,Auto" RowSpacing="8" IsVisible="{Binding !Editor.IsProfileEditorVisible}" IsEnabled="{Binding !IsOpening}">
         <TextBox x:Name="SearchBox" Text="{Binding Search}" PlaceholderText="{local:Loc Key=searchConnections}" AutomationProperties.Name="{local:Loc Key=connectionSearch}"/>
         <Grid Grid.Row="1"><ListBox ItemsSource="{Binding Choices}" SelectedItem="{Binding SelectedChoice}" DoubleTapped="OpenSelected">
+          <ListBox.Styles>
+            <Style Selector="ListBoxItem" x:DataType="vm:ConnectionChoice">
+              <Setter Property="AutomationProperties.Name" Value="{Binding Name}"/>
+            </Style>
+          </ListBox.Styles>
           <ListBox.ItemTemplate>
             <DataTemplate x:DataType="vm:ConnectionChoice">
               <Grid RowDefinitions="Auto,Auto" ColumnDefinitions="*,Auto" Margin="4,6">

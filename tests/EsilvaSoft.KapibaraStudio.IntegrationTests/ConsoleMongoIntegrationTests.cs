@@ -58,6 +58,25 @@ public sealed partial class ConsoleMongoIntegrationTests
         Assert.That(stored["name"].AsString, Is.EqualTo("Editado"));
         Assert.That(stored["exact"].AsInt64, Is.EqualTo(long.MaxValue));
         Assert.That(stored["date"].BsonType, Is.EqualTo(BsonType.DateTime));
+        var identity = new BsonDocument("_id", 0);
+        await collection.UpdateOneAsync(identity, Builders<BsonDocument>.Update.Set("nested",
+            new BsonArray { new BsonDocument("revision", new BsonInt32(7)) }));
+        var snapshot = await workspace.QueryAsync(profile, new("mvp", "Projects", FilterJson: "{\"_id\":0}", Limit: 1));
+        using var concurrentEdit = new EsilvaSoft.KapibaraStudio.Desktop.ViewModels.DocumentMutationViewModel(
+            workspace, profile, "mvp", "Projects",
+            new EsilvaSoft.KapibaraStudio.Desktop.ViewModels.ResultDocumentViewModel(snapshot.Documents.Single(), 0), "Editar");
+        concurrentEdit.Text = concurrentEdit.Text.Replace("Editado", "Sobrescrita indevida", StringComparison.Ordinal);
+        // Simulate a write between the last read and the conditional replacement. MongoDB value equality
+        // considers these two numeric BSON types equivalent even inside an array.
+        await collection.UpdateOneAsync(identity, Builders<BsonDocument>.Update.Set("nested.0.revision", new BsonInt64(7)));
+        var changed = await collection.Find(identity).SingleAsync();
+        Assert.That(changed["nested"][0]["revision"].BsonType, Is.EqualTo(BsonType.Int64));
+        await concurrentEdit.ExecuteConfirmedAsync();
+        Assert.That(concurrentEdit.Succeeded, Is.False);
+        Assert.That(concurrentEdit.Status, Is.EqualTo(
+            EsilvaSoft.KapibaraStudio.Desktop.ViewModels.LocalizationViewModel.Current.Resolve("mutationConflict")));
+        Assert.That(await collection.Find(identity).SingleAsync(), Is.EqualTo(changed));
+        await VerifyCollatedSnapshotWritesAsync(workspace, profile, client.GetDatabase("mvp"));
         using var output = new MemoryStream();
         await QueryResultExportSerializer.WriteAsync(output, next.Documents, false);
         var exported = BsonSerializer.Deserialize<BsonArray>(System.Text.Encoding.UTF8.GetString(output.ToArray()));
@@ -70,6 +89,36 @@ public sealed partial class ConsoleMongoIntegrationTests
         completed = true;
         }
         finally { CleanupDatabaseDirectory(directory, completed); }
+    }
+
+    private static async Task VerifyCollatedSnapshotWritesAsync(EsilvaSoft.KapibaraStudio.Application.WorkspaceService workspace,
+        ConnectionProfile profile, IMongoDatabase database)
+    {
+        const string name = "CollatedSnapshotWrites";
+        await database.CreateCollectionAsync(name, new CreateCollectionOptions
+        {
+            Collation = new Collation("en", strength: CollationStrength.Secondary)
+        });
+        var collection = database.GetCollection<BsonDocument>(name);
+        var identity = new BsonDocument("_id", 1);
+        await collection.InsertOneAsync(new BsonDocument { ["_id"] = 1, ["name"] = "Original" });
+        var page = await workspace.QueryAsync(profile, new(database.DatabaseNamespace.DatabaseName, name, Limit: 1));
+        var snapshot = new EsilvaSoft.KapibaraStudio.Desktop.ViewModels.ResultDocumentViewModel(page.Documents.Single(), 0);
+        await collection.UpdateOneAsync(identity, Builders<BsonDocument>.Update.Set("name", "original"));
+        foreach (var operation in new[] { "Editar", "Excluir" })
+        {
+            using var mutation = new EsilvaSoft.KapibaraStudio.Desktop.ViewModels.DocumentMutationViewModel(
+                workspace, profile, database.DatabaseNamespace.DatabaseName, name, snapshot, operation);
+            await mutation.ExecuteConfirmedAsync();
+            Assert.That(mutation.Succeeded, Is.False);
+            Assert.That(mutation.Status, Is.EqualTo(
+                EsilvaSoft.KapibaraStudio.Desktop.ViewModels.LocalizationViewModel.Current.Resolve("mutationConflict")));
+        }
+        Assert.That((await collection.Find(identity).SingleAsync())["name"].AsString, Is.EqualTo("original"));
+        var manual = await workspace.ReplaceAsync(profile, database.DatabaseNamespace.DatabaseName, name,
+            """{"name":"Original"}""", """{"_id":1,"name":"Manual"}""");
+        Assert.That(manual.MatchedCount, Is.EqualTo(1));
+        Assert.That((await collection.Find(identity).SingleAsync())["name"].AsString, Is.EqualTo("Manual"));
     }
 
     [Test, Category("MongoReal")]

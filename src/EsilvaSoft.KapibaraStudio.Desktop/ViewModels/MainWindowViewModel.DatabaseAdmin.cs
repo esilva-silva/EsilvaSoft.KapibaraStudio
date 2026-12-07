@@ -288,6 +288,7 @@ public sealed partial class MainWindowViewModel
                 var stage = progress.Stage switch
                 {
                     DatabaseImportStage.Validating => T("importStageValidating"),
+                    DatabaseImportStage.SourceValidationFailed => T("importStageSourceValidationFailed"),
                     DatabaseImportStage.CreatingCollections => T("importStageCreating"),
                     DatabaseImportStage.ImportingDocuments => T("importStageWriting"),
                     DatabaseImportStage.CreatingViews => T("importStageViews"),
@@ -340,6 +341,11 @@ public sealed partial class MainWindowViewModel
                 if (!ReferenceEquals(preview.Profile, SelectedProfile)
                     || preview.GenerationId != SelectedProfile?.SourceGenerationId
                     || !string.Equals(preview.Database, SelectedDatabase, StringComparison.Ordinal)) return;
+                if (request.RestartCheckpointId is { } completedCheckpoint)
+                {
+                    if (ReferenceEquals(preview, _importPreviewSnapshot)) ImportConfirmation = string.Empty;
+                    RemoveCompletedImportCheckpoint(completedCheckpoint);
+                }
                 ImportResults = F("databaseImportSummary", result.CollectionCount, result.DocumentCount, result.SourceDirectory, result.TargetDatabase,
                     request.DuplicatePolicy == DatabaseImportDuplicatePolicy.Upsert ? T("importPolicyUpsert") : T("importPolicyReject"));
                 if (result.DefinitionRestoreReport is { } definitionsReport)

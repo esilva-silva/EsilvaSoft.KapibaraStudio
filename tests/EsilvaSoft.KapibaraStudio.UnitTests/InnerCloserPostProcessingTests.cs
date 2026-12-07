@@ -100,4 +100,40 @@ public sealed class InnerCloserPostProcessingTests
 
         Assert.That(last?.Candidate?.Text, Is.EqualTo("pe: \"string\""));
     }
+
+    [TestCase("db.items.find({ a: { $ex", "ts: false } })", "ists: true }, unrelated: 1", true, "is")]
+    [TestCase("db.items.countDocum", "ts({})", "entsOne", true, "en")]
+    [TestCase("db.items.find({ at: IS", "Date(\"2026-01-01\") })", "BN", true, "O")]
+    [TestCase("db.items.find({ a: { $s", "t: 1 } })", "candidate", true, "candidate")]
+    [TestCase("db.items.aggregate([{ $gr", "p: { _id: null } }])", "oup: { _id: 1 }", true, "ou")]
+    [TestCase("db.items.find({ a: '$ex", "ts: false' })", "insideString", true, "insideString")]
+    [TestCase("db.items.countDocum", "ts({})", "entsOne", false, "entsOne")]
+    [TestCase("db.items.countDocum", "ts({})", "en ts({}) <think>", true, null)]
+    [TestCase("// Sort by shipment.weight in ascending order.\ndb.freight.find().sort({ 'shipment.weight': ", " })", "-1", true, "1")]
+    [TestCase("// Ordene por priority em ordem decrescente.\r\ndb.jobs.find().sort({ priority: ", " })", "1", true, "-1")]
+    [TestCase("// Order descending.\ndb.jobs.find().sort({ score: ", " })", "1", false, "1")]
+    [TestCase("// Sort by weight ascending.\ndb.freight.find().sort({ volume: ", " })", "-1", true, "-1")]
+    [TestCase("// Sort by weight ascending.\n\ndb.freight.find().sort({ weight: ", " })", "-1", true, "-1")]
+    [TestCase("// Sort by weight ascending.\ndb.freight.find({ weight: ", " })", "-1", true, "-1")]
+    [TestCase("// Sort by weight ascending.\nrecords.sort({ weight: ", " })", "-1", true, "-1")]
+    [TestCase("// Sort by weight ascending.\ndb.freight.find().sort({ weight: ", ", volume: -1 })", "-1", true, "-1")]
+    [TestCase("// Sort by weight not ascending.\ndb.freight.find().sort({ weight: ", " })", "-1", true, "-1")]
+    [TestCase("// Sort by weight ascending.\ndb.freight.find().sort({ weight: ", " })", "-1 * scale", true, "-1 * scale")]
+    public async Task ThePipelineRepairsOnlySupportedV2Completions(string prefix, string suffix, string prediction,
+        bool useEditorContext, string? expected)
+    {
+        var service = new StreamingModelServiceFake { Chunks = [prediction] };
+        service.Definition = service.Definition with
+        {
+            Metadata = new LocalModelMetadata { ContextContract = LocalModelContextContracts.EditorContextV2 }
+        };
+        var provider = new AiCompletionProvider(new AiGenerationPipeline(service, _ => new CompletionTokenizerFake(), new QwenFimPromptBuilder()));
+        var request = new AiGenerationRequest(new AutocompleteContextSnapshot(prefix + suffix, prefix.Length, "Mongo Console JavaScript"),
+            new AutocompleteSettings { ContextTokens = 4096, UseEditorContext = useEditorContext });
+
+        AiCompletionUpdate? last = null;
+        await foreach (var update in provider.RequestAsync(request)) last = update;
+
+        Assert.That(last?.Candidate?.Text, Is.EqualTo(expected));
+    }
 }

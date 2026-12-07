@@ -7,8 +7,9 @@ namespace EsilvaSoft.KapibaraStudio.UnitTests;
 [TestFixture]
 public sealed class SecretServiceCryptographyTests
 {
-    [Test]
-    public void DhSharedSecretIsLeftPaddedBeforeHkdfAndDecryptsIndependentVector()
+    [TestCase(SecretServiceCryptography.ContentType)]
+    [TestCase("text/plain")]
+    public void DhSharedSecretIsLeftPaddedBeforeHkdfAndDecryptsIndependentVector(string contentType)
     {
         // DH private=2 / peer public=8 => shared=64, left padded to 128 bytes.
         // HKDF was calculated independently with node:crypto HMAC-SHA256 (extract, expand 0x01).
@@ -19,7 +20,7 @@ public sealed class SecretServiceCryptographyTests
         aes.Key = Convert.FromHexString("dd7352d648b81b68e7cfbf88f5c3e2ee");
         var iv = new byte[16];
         var plaintext = Encoding.UTF8.GetBytes("fixture independente");
-        using var secret = new SecretServiceSecret("/session", iv, aes.EncryptCbc(plaintext, iv), SecretServiceCryptography.ContentType);
+        using var secret = new SecretServiceSecret("/session", iv, aes.EncryptCbc(plaintext, iv), contentType);
         var decrypted = crypto.Decrypt("/session", secret);
         try
         {

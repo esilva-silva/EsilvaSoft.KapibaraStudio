@@ -291,7 +291,20 @@ internal static class MongoDatabaseExportImportService
         IMongoDatabaseExportFileAccess files, ConnectionProfile profile, DatabaseImportRequest request,
         IImportCheckpointRepository? checkpoints, CancellationToken cancellationToken)
     {
-        var preflight = await PrepareImportAsync(files, request, cancellationToken).ConfigureAwait(false);
+        DatabaseImportProgress? lastValidation = null;
+        PreparedImport preflight;
+        try
+        {
+            preflight = await PrepareImportAsync(files, request, cancellationToken, progress => lastValidation = progress)
+                .ConfigureAwait(false);
+        }
+        catch (Exception exception) when (exception is not OperationCanceledException)
+        {
+            ReportImportProgress(request, lastValidation is null
+                ? new DatabaseImportProgress(DatabaseImportStage.SourceValidationFailed, null, 0, 0, 0, 0, 0, 0, 0, 0)
+                : lastValidation with { Stage = DatabaseImportStage.SourceValidationFailed });
+            throw;
+        }
         var (sourceDirectory, manifest, definitionRestore, preparedCollections, preparedViews) = preflight;
         var targetDatabase = context.CreateClient().GetDatabase(request.TargetDatabase);
         var destinationNamespaces = await GetTargetNamespacesAsync(targetDatabase, cancellationToken).ConfigureAwait(false);
@@ -755,7 +768,7 @@ internal static class MongoDatabaseExportImportService
         }));
 
     private static async Task<PreparedImport> PrepareImportAsync(IMongoDatabaseExportFileAccess files,
-        DatabaseImportRequest request, CancellationToken cancellationToken)
+        DatabaseImportRequest request, CancellationToken cancellationToken, Action<DatabaseImportProgress>? observeValidation = null)
     {
         request.Validate();
         var sourceDirectory = files.NormalizePath(request.SourceDirectory);
@@ -774,9 +787,16 @@ internal static class MongoDatabaseExportImportService
             throw new ArgumentException("A política Rejeitar limita a pré-validação a 1.000.000 de documentos por pacote.", nameof(request));
         var preparedCollections = new List<PreparedCollection>(manifest.Collections.Count);
         long preflightDocuments = 0;
-        ReportImportProgress(request, new DatabaseImportProgress(DatabaseImportStage.Validating, null, 0,
-            manifest.Collections.Count + (manifest.Views?.Count ?? 0), 0,
-            manifest.Collections.Sum(item => (long)item.Documents), 0, 0, 0, 0));
+        var totalCollections = manifest.Collections.Count + (manifest.Views?.Count ?? 0);
+        var totalDocuments = manifest.Collections.Sum(item => (long)item.Documents);
+        void ReportValidation(string? collectionName)
+        {
+            var progress = new DatabaseImportProgress(DatabaseImportStage.Validating, collectionName, 0,
+                totalCollections, preflightDocuments, totalDocuments, 0, 0, 0, 0);
+            observeValidation?.Invoke(progress);
+            ReportImportProgress(request, progress);
+        }
+        ReportValidation(null);
 
         // Full source and duplicate-id preflight runs before any Mongo client is requested.
         foreach (var sourceCollection in manifest.Collections)
@@ -799,9 +819,7 @@ internal static class MongoDatabaseExportImportService
                 documentCount++;
                 preflightDocuments++;
                 if (documentCount == 1 || documentCount % 250 == 0 || documentCount == sourceCollection.Documents)
-                    ReportImportProgress(request, new DatabaseImportProgress(DatabaseImportStage.Validating,
-                        sourceCollection.Name, 0, manifest.Collections.Count + (manifest.Views?.Count ?? 0),
-                        preflightDocuments, manifest.Collections.Sum(item => (long)item.Documents), 0, 0, 0, 0));
+                    ReportValidation(sourceCollection.Name);
                 if (seenIds is not null && preflightDocuments > MaximumRejectPreflightDocuments)
                     throw new ArgumentException("A política Rejeitar limita a pré-validação a 1.000.000 de documentos por pacote.", nameof(request));
             }
@@ -1143,13 +1161,13 @@ internal static class MongoDatabaseExportImportService
                 {
                     var keys = ParseJsonDocument(index.KeysJson, "chaves de índice");
                     var indexOptions = BsonDocument.Parse(IdentifierRepresentationService.RewriteConstructors(index.OptionsJson));
-                    if (string.Equals(index.Name, "_id_", StringComparison.Ordinal)
-                        && !IsDefaultIdIndex(index, keys, indexOptions))
+                    var defaultIdIndex = IsDefaultIdIndex(index, keys, indexOptions);
+                    if (string.Equals(index.Name, "_id_", StringComparison.Ordinal) && !defaultIdIndex)
                     {
                         tracker.MarkFailed(DefinitionRestoreTracker.IndexItemId(snapshot.Name, index.Name), "DefinitionConflict", DatabaseDefinitionCollision.Conflicting);
                         throw new InvalidOperationException("O pacote contém uma definição conflitante para o índice obrigatório _id_.");
                     }
-                    if (IsDefaultIdIndex(index, keys, indexOptions))
+                    if (defaultIdIndex)
                     {
                         tracker.Mark(DefinitionRestoreTracker.IndexItemId(snapshot.Name, index.Name),
                             DatabaseDefinitionRestoreStatus.Omitted, DatabaseDefinitionCollision.Identical);
@@ -1234,7 +1252,7 @@ internal static class MongoDatabaseExportImportService
 
     private static bool HasCollectionOptions(BsonDocument options) => options.ElementCount > 0;
 
-    private static bool IsDefaultIdIndex(IndexDefinitionSnapshot index, BsonDocument keys, BsonDocument options) =>
+    internal static bool IsDefaultIdIndex(IndexDefinitionSnapshot index, BsonDocument keys, BsonDocument options) =>
         string.Equals(index.Name, "_id_", StringComparison.Ordinal)
         && keys.ElementCount == 1
         && keys.GetElement(0).Name == "_id"

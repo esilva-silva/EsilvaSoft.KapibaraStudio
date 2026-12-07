@@ -83,7 +83,7 @@ public sealed class LocalProcessMatrixTests
         Assert.That(report.Cases.Select(item => item.Status), Is.EqualTo(CancellationStatuses));
     }
 
-    [Test]
+    [Test, Explicit("Requer pesos ONNX reais em KAPILAB_REAL_CPU_MODEL."), Category("LocalModelIntegration")]
     public async Task CancellingDuringRealCpuInferenceKillsTheCurrentChildAndKeepsEarlierResults()
     {
         if (!OperatingSystem.IsWindows()) Assert.Ignore("A validação manual da matriz em Linux está fora desta meta.");

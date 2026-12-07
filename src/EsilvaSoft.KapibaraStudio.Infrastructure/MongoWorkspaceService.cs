@@ -360,11 +360,14 @@ public sealed class MongoWorkspaceService : IMongoWorkspaceService
         return await MongoDocumentMutator.InsertManyAsync(context, request, cancellationToken).ConfigureAwait(false);
     }
 
-    public async Task<DocumentMutationResult> ReplaceAsync(ConnectionProfile profile, string database, string collection, string filterJson, string documentJson, CancellationToken cancellationToken = default)
+    public Task<DocumentMutationResult> ReplaceAsync(ConnectionProfile profile, string database, string collection, string filterJson, string documentJson, CancellationToken cancellationToken = default) =>
+        ReplaceAsync(profile, database, collection, filterJson, documentJson, useSimpleCollation: false, cancellationToken);
+
+    public async Task<DocumentMutationResult> ReplaceAsync(ConnectionProfile profile, string database, string collection, string filterJson, string documentJson, bool useSimpleCollation, CancellationToken cancellationToken = default)
     {
         var context = await PrepareAsync(profile, cancellationToken).ConfigureAwait(false);
         profile.EnsureWriteAllowed();
-        return await MongoDocumentMutator.ReplaceAsync(context, database, collection, filterJson, documentJson, cancellationToken).ConfigureAwait(false);
+        return await MongoDocumentMutator.ReplaceAsync(context, database, collection, filterJson, documentJson, useSimpleCollation, cancellationToken).ConfigureAwait(false);
     }
 
     public async Task<DocumentMutationResult> UpdateAsync(ConnectionProfile profile, DocumentUpdateRequest request, CancellationToken cancellationToken = default)
@@ -381,11 +384,14 @@ public sealed class MongoWorkspaceService : IMongoWorkspaceService
         return await MongoDocumentMutator.FindAndModifyAsync(context, request, cancellationToken).ConfigureAwait(false);
     }
 
-    public async Task<DocumentMutationResult> DeleteAsync(ConnectionProfile profile, string database, string collection, string filterJson, CancellationToken cancellationToken = default)
+    public Task<DocumentMutationResult> DeleteAsync(ConnectionProfile profile, string database, string collection, string filterJson, CancellationToken cancellationToken = default) =>
+        DeleteAsync(profile, database, collection, filterJson, useSimpleCollation: false, cancellationToken);
+
+    public async Task<DocumentMutationResult> DeleteAsync(ConnectionProfile profile, string database, string collection, string filterJson, bool useSimpleCollation, CancellationToken cancellationToken = default)
     {
         var context = await PrepareAsync(profile, cancellationToken).ConfigureAwait(false);
         profile.EnsureWriteAllowed();
-        return await MongoDocumentMutator.DeleteAsync(context, database, collection, filterJson, cancellationToken).ConfigureAwait(false);
+        return await MongoDocumentMutator.DeleteAsync(context, database, collection, filterJson, useSimpleCollation, cancellationToken).ConfigureAwait(false);
     }
 
     public async Task<DocumentMutationResult> DeleteManyAsync(ConnectionProfile profile, string database, string collection, string filterJson, CancellationToken cancellationToken = default)

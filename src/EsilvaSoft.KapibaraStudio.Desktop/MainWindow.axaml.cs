@@ -115,10 +115,10 @@ public partial class MainWindow : Window
     private async void OpenFolder(object? sender, RoutedEventArgs e)
     {
         if (WorkspaceModel is not { } vm) return;
-        var folders = await StorageProvider.OpenFolderPickerAsync(new FolderPickerOpenOptions { Title = "Abrir pasta como workspace", AllowMultiple = false });
+        var folders = await StorageProvider.OpenFolderPickerAsync(new FolderPickerOpenOptions { Title = T("openFolderAsWorkspace"), AllowMultiple = false });
         if (folders.Count == 0) return;
         try { await vm.SetWorkspaceFolderAsync(folders[0].Path.LocalPath); ShowFilesPanel(sender, e); }
-        catch (Exception ex) { await Dialogs.ChooseAsync(this, "Não foi possível abrir a pasta", ex.Message, T("close")); }
+        catch (Exception ex) { await Dialogs.ChooseAsync(this, T("workspaceOpenFailed"), ex.Message, T("close")); }
     }
     private void CloseFolder(object? sender, RoutedEventArgs e) => WorkspaceModel?.CloseWorkspaceFolder();
     private async void RefreshWorkspace(object? sender, RoutedEventArgs e) { if (WorkspaceModel is { } vm) await vm.RefreshWorkspaceFolderAsync(); }
@@ -181,7 +181,7 @@ public partial class MainWindow : Window
             {
                 Title = T("saveScriptPicker"),
                 SuggestedFileName = tab.Mode == "Texto" ? "sem-titulo.txt" : tab.IsConsole ? "consulta.js" : "consulta.json",
-                FileTypeChoices = [new FilePickerFileType("Arquivo de texto") { Patterns = ["*.txt", "*.md", "*.json", "*.js", "*.*"] }, FilePickerFileTypes.All]
+                FileTypeChoices = [new FilePickerFileType(T("textFileFilter")) { Patterns = ["*.txt", "*.md", "*.json", "*.js", "*.*"] }, FilePickerFileTypes.All]
             });
             if (file is null) return false;
             path = file.Path.LocalPath;
@@ -234,7 +234,7 @@ public partial class MainWindow : Window
     }
     private void OpenTools(object? sender, RoutedEventArgs e)
     {
-        if (WorkspaceModel?.ActiveTab is not { Profile: not null, IsConnected: true } tab) { WorkspaceModel!.SessionStatus = T("openConnectionTarget"); return; }
+        if (WorkspaceModel?.ActiveTab is not { Profile: not null, IsConnected: true } tab) { WorkspaceModel!.SetSessionStatus("openConnectionTarget"); return; }
         var vm = new MainWindowViewModel(WorkspaceModel.Workspace, autoLoadCollections: false)
         {
             SelectedProfile = tab.Profile, SelectedDatabase = tab.Database, SelectedCollection = tab.Collection,
@@ -294,7 +294,10 @@ public partial class MainWindow : Window
             e.Handled = true;
             var view = this.GetVisualDescendants().OfType<WorkspaceTabView>().FirstOrDefault(v => v.DataContext == vm.ActiveTab);
             var editor = view?.FindControl<SyntaxHighlighting.MongoTextEditor>("CodeEditor");
-            if (editor?.IsKeyboardFocusWithin == true) { if (vm.IsFilesSidebar) WorkspaceTree.Focus(); else Explorer.Focus(); } else editor?.Focus();
+            if (editor?.IsKeyboardFocusWithin == true)
+                FocusSidebar(vm.IsFilesSidebar);
+            else
+                editor?.Focus();
         }
         else if (control && e.Key == Key.O && e.KeyModifiers.HasFlag(KeyModifiers.Shift)) { e.Handled = true; OpenFolder(sender, e); }
         else if (control && e.Key == Key.O) { e.Handled = true; OpenFile(sender, e); }
@@ -311,6 +314,20 @@ public partial class MainWindow : Window
         }
         else if (e.Key == Key.Escape && vm.ActiveTab is { IsRunning: true } tab) { e.Handled = true; tab.CancelCommand.Execute(null); }
     }
+
+    private void FocusSidebar(bool files)
+    {
+        var tree = files ? WorkspaceTree : Explorer;
+        if (tree.SelectedItem is { } selected && tree.TreeContainerFromItem(selected)?.Focus(NavigationMethod.Tab) == true)
+            return;
+
+        foreach (var item in tree.GetRealizedTreeContainers())
+            if (item.Focus(NavigationMethod.Tab)) return;
+
+        Control fallback = files ? OpenWorkspaceFolderButton : ExplorerSearch;
+        fallback.Focus(NavigationMethod.Tab);
+    }
+
     private const double CompactTopBarWidth = 1100;
     protected override void OnPropertyChanged(AvaloniaPropertyChangedEventArgs change)
     {

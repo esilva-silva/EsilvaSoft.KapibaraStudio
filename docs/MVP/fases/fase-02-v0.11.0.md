@@ -1,6 +1,6 @@
 # Fase 2 — v0.11.0: IA local CPU
 
-**Situação:** planejada no novo plano; nenhuma execução ou release declarada por este documento. **Requisitos:** MVP-008, MVP-011..013.
+**Situação:** validação parcial em CPU, com aceite em aberto. **Requisitos:** MVP-008, MVP-011..013.
 
 ## Execução por tarefas
 
@@ -21,6 +21,10 @@ Dependências: Base/contexto seguros da Fase 1; não exige GPU/NPU ou conclusão
 - [ ] F02-E05 — Registrar uso sem modelo e resultados de qualidade/desempenho CPU, separando testes falsos, reais e desktop nativo.
 
 ## Evidências existentes e pendências
+
+A [rodada de 16/11/2026](fase-02-evidencias-cpu-2026-11-16.md) verificou os manifestos do Nano v4 e Small v4, mediu TTFT e RAM com quatro sessões, exercitou a jornada nativa do autocomplete no Windows e aprovou três provas de cancelamento com Nano. Ambos os modelos passaram os 16 casos do corpus de regressão após as correções. Continuam abertos a homologação da qualidade, os cenários com agente CPU e a validação em Linux nativo.
+
+Em 17/11/2026, a Fase 05 repetiu a regressão e mediu 24 lacunas sintéticas novas com os mesmos pesos. O pipeline explícito do editor acertou 21 no Nano e 20 no Small. Os erros incluíram inversão da projeção nos dois modelos. [Protocolo, resultados e limites da rodada](../../../tasks/fase-05-v0.14.0/task-05-correcoes-e-consolidacao.md#qualidade-do-autocomplete-cpu-em-casos-novos)
 
 Os [contratos de IA local](../contratos/ia-local.md) definem prompt, contexto, EOS, cache, cancelamento e avaliação. A [baseline](../09-baseline-de-validacao.md) registra paridade de bytes/tokens, fixture kapi-sim e provas CPU, com versões e limites. A recuperação de turnos locais sem replay foi exercitada com runtime falso; o KapiLab dispõe de benchmark manual com aquecimento descartado. Faltam qualidade/ciclo completo com pacote CPU atual, TTFT/RAM, liberação, retenção e recuperação reais. Cache permanece desativado sem aceite do pacote.
 

@@ -606,6 +606,7 @@ public sealed partial class LocalizationViewModel : ObservableObject
         ("importFolderPlaceholder", "Folder containing manifest.json", "Pasta que contém manifest.json", "Carpeta que contiene manifest.json", "包含 manifest.json 的文件夹"),
         ("chooseFolder", "Choose folder", "Escolher pasta", "Elegir carpeta", "选择文件夹"),
         ("importSelectedDatabase", "Import into selected database", "Importar no banco selecionado", "Importar en la base de datos seleccionada", "导入到选中的数据库"),
+        ("packageImportResult", "Package import result", "Resultado da importação do pacote", "Resultado de la importación del paquete", "包导入结果"),
         ("importRecoveryTitle", "Review an interrupted import", "Revisar importação interrompida", "Revisar importación interrumpida", "检查中断的导入"),
         ("importRecoveryNote", "Load a pending checkpoint for this connection. Reselect the original source and options above, then verify. Restart begins at document zero only if the source and plan match and the target database is empty. Type the exact target database name in the corresponding import confirmation before starting. Partial batches are never skipped.", "Carregue um checkpoint pendente desta conexão. Selecione novamente a origem e as opções acima e verifique. O reinício começa no documento zero somente se origem e plano coincidirem e o banco de destino estiver vazio. Digite o nome exato do banco na confirmação da importação correspondente antes de iniciar. Lotes parciais nunca são ignorados.", "Cargue un checkpoint pendiente de esta conexión. Vuelva a seleccionar la fuente y las opciones anteriores y verifique. El reinicio comienza en el documento cero solo si coinciden la fuente y el plan y la base de destino está vacía. Escriba el nombre exacto de la base en la confirmación correspondiente antes de iniciar. Nunca se omiten lotes parciales.", "加载此连接的待处理检查点。重新选择上方的原始来源和选项，然后验证。仅当来源和计划匹配且目标数据库为空时，才从第零个文档重新开始。启动前在相应导入确认框中输入准确的目标数据库名称。不会跳过部分批次。"),
         ("importRecoveryLoad", "Load pending checkpoints", "Carregar checkpoints pendentes", "Cargar checkpoints pendientes", "加载待处理检查点"),
@@ -906,6 +907,22 @@ public sealed partial class LocalizationViewModel : ObservableObject
         , ("modelsDirectory", "Model directory", "Diretório de modelos", "Directorio de modelos", "模型目录")
         , ("browse", "Browse…", "Procurar…", "Examinar…", "浏览…")
         , ("openFolder", "Open folder", "Abrir pasta", "Abrir carpeta", "打开文件夹")
+        , ("files", "Files", "Arquivos", "Archivos", "文件")
+        , ("workspaceFiles", "Workspace files", "Arquivos do workspace", "Archivos del espacio de trabajo", "工作区文件")
+        , ("changeWorkspaceFolder", "Change folder", "Trocar pasta", "Cambiar carpeta", "切换文件夹")
+        , ("openFolderAsWorkspace", "Open folder as workspace", "Abrir pasta como workspace", "Abrir carpeta como espacio de trabajo", "打开文件夹作为工作区")
+        , ("workspaceOpenFailed", "Could not open folder", "Não foi possível abrir a pasta", "No se pudo abrir la carpeta", "无法打开文件夹")
+        , ("workspaceNewFile", "New file", "Novo arquivo", "Nuevo archivo", "新建文件")
+        , ("workspaceNewFolder", "New folder", "Nova pasta", "Nueva carpeta", "新建文件夹")
+        , ("workspaceRefreshFiles", "Refresh files", "Atualizar arquivos", "Actualizar archivos", "刷新文件")
+        , ("workspaceRenameEntry", "Rename", "Renomear", "Cambiar nombre", "重命名")
+        , ("workspaceDeleteEntry", "Delete", "Excluir", "Eliminar", "删除")
+        , ("workspaceChooseFolder", "Open a folder to get started.", "Abra uma pasta para começar.", "Abra una carpeta para empezar.", "打开文件夹以开始。")
+        , ("workspaceNoFolder", "No folder is open.", "Nenhuma pasta aberta.", "No hay una carpeta abierta.", "未打开文件夹。")
+        , ("workspaceLoadingFolder", "Loading {0}…", "Carregando {0}…", "Cargando {0}…", "正在加载 {0}…")
+        , ("workspaceEmptyFolder", "Empty folder.", "Pasta vazia.", "Carpeta vacía.", "文件夹为空。")
+        , ("workspaceEmptyFolderPath", "Empty folder: {0}", "Pasta vazia: {0}", "Carpeta vacía: {0}", "空文件夹：{0}")
+        , ("workspaceFolderLoadFailed", "Could not load the folder. Use Refresh. {0}", "Não foi possível carregar. Use Atualizar. {0}", "No se pudo cargar la carpeta. Use Actualizar. {0}", "无法加载文件夹。请使用刷新。{0}")
         , ("openModelsFolderTip", "Opens the model directory in the file manager. Downloads are saved there.", "Abre o diretório de modelos no gerenciador de arquivos. Os downloads são salvos nele.", "Abre el directorio de modelos en el administrador de archivos. Las descargas se guardan allí.", "在文件管理器中打开模型目录。下载内容会保存到那里。")
         , ("openModelsDirectoryAccessible", "Open model directory", "Abrir diretório de modelos", "Abrir directorio de modelos", "打开模型目录")
         , ("modelsDirectoryNote", "Each subfolder is a model. Empty uses the default directory shown in the field.", "Cada subpasta é um modelo. Vazio usa o diretório padrão indicado no campo.", "Cada subcarpeta es un modelo. Vacío usa el directorio predeterminado indicado en el campo.", "每个子文件夹都是一个模型。留空将使用字段中显示的默认目录。")
@@ -950,6 +967,9 @@ public sealed partial class LocalizationViewModel : ObservableObject
         , ("modelDirectoryPicker", "Model directory", "Diretório de modelos", "Directorio de modelos", "模型目录")
         , ("onnxModelFolderPicker", "ONNX GenAI model folder", "Pasta de um modelo ONNX GenAI", "Carpeta de un modelo ONNX GenAI", "ONNX GenAI 模型文件夹")
         , ("uuidRepresentationsPreview", "Preview of UUID representations", "Prévia das representações UUID", "Vista previa de las representaciones UUID", "UUID 表示形式预览")
+        , ("themeSystem", "System", "Sistema", "Sistema", "跟随系统")
+        , ("themeLight", "Light", "Claro", "Claro", "浅色")
+        , ("themeDark", "Dark", "Escuro", "Oscuro", "深色")
         , ("statusReady", "Ready", "Pronto", "Listo", "就绪")
         , ("statusRunning", "Running", "Em andamento", "En curso", "进行中")
         , ("statusSuccess", "Completed", "Concluído", "Completado", "已完成")
@@ -1176,6 +1196,7 @@ public sealed partial class LocalizationViewModel : ObservableObject
         , ("importStageViews", "Creating views", "Criando views", "Creando vistas", "正在创建视图")
         , ("importStageCleanup", "Cleaning up after failure", "Limpando após falha", "Limpiando tras el fallo", "失败后正在清理")
         , ("importStageCompleted", "Import completed", "Importação concluída", "Importación completada", "导入完成")
+        , ("importStageSourceValidationFailed", "Source validation failed", "Falha na validação da origem", "Falló la validación del origen", "来源验证失败")
         , ("importStageFailed", "Import failed; cleanup completed", "Importação falhou; limpeza concluída", "Falló la importación; limpieza completada", "导入失败；清理已完成")
         , ("importStageFailedPartial", "Import failed; destination may be partial", "Importação falhou; o destino pode estar parcial", "Falló la importación; el destino puede estar parcial", "导入失败；目标数据可能不完整")
         , ("databaseImported", "Import completed: {0} document(s).", "Importação concluída: {0} documento(s).", "Importación completada: {0} documento(s).", "导入已完成：{0} 个文档。")
@@ -1347,6 +1368,7 @@ public sealed partial class LocalizationViewModel : ObservableObject
         , ("javascriptOrJson", "JavaScript or JSON", "JavaScript ou JSON", "JavaScript o JSON", "JavaScript 或 JSON")
         , ("openFailed", "Could not open", "Não foi possível abrir", "No se pudo abrir", "无法打开")
         , ("saveScriptPicker", "Save script", "Salvar script", "Guardar script", "保存脚本")
+        , ("textFileFilter", "Text file", "Arquivo de texto", "Archivo de texto", "文本文件")
         , ("scriptOrQuery", "Script / query", "Script / consulta", "Script / consulta", "脚本 / 查询")
         , ("notSaved", "File not saved", "Arquivo não salvo", "Archivo no guardado", "文件未保存")
         , ("executionInProgress", "Execution in progress", "Execução em andamento", "Ejecución en curso", "正在执行")
