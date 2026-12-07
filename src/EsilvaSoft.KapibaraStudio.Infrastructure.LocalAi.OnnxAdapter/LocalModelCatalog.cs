@@ -103,8 +103,8 @@ public sealed class LocalModelCatalog(string? defaultDirectory = null, IReadOnly
                     F("aiCatalogMinimumGenAi", "Modelo requer ONNX Runtime GenAI {0}; esta versão inclui {1}.", minimum, GenAiPackageVersion));
             if (metadata?.Capabilities is { } flags &&
                 (flags.HasFlag(LocalModelCapabilities.Agent) || flags.HasFlag(LocalModelCapabilities.Tools)
-                    || flags.HasFlag(LocalModelCapabilities.Reasoning)) && type != "qwen3")
-                return Rejected(LocalModelState.Unsupported, "Capacidades de agente local exigem pacote qwen3 compatível.");
+                    || flags.HasFlag(LocalModelCapabilities.Reasoning)) && !AgentPromptFamilies.IsAgentModelType(type))
+                return Rejected(LocalModelState.Unsupported, "Capacidades de agente local exigem pacote de uma família de agente compatível (qwen3, qwen3_5).");
             using var tokenizer = ReadModelJson(Path.Combine(root, "tokenizer.json"));
             using (ReadModelJson(Path.Combine(root, "tokenizer_config.json"))) { }
             if (adapter.Validate(new(root, type, decoderPath, tokenizer.RootElement, metadata)) is { } failure) return Rejected(failure.State, failure.Message);

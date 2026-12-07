@@ -27,6 +27,22 @@ A prova de referência de 11/10/2026 usou GenAI 0.15.2. Seu template nativo simp
 
 Pacotes novos declaram `agentContract: "local-agent-qwen3-v1"` separadamente de `contextContract: "editor-context-v1"`. `model validate --strict-kapi` exige contrato conhecido no bloco agent. Pacotes anteriores continuam carregáveis sem satisfazer o gate estrito. No produto, um `agentContract` declarado e desconhecido torna o pacote indisponível como agente, com motivo `AgentContractUnsupported`; a ausência do campo não impede o uso. O SHA-256 de `chat_template.jinja` é conferido contra `reasoning.templateSha256` na leitura do metadata, e divergência invalida o pacote. Alteração de runtime/template exige repetir paridade; versionar o contrato se os bytes mudarem. A versão atualmente fixada é determinada por Directory.Build.props/locks; a prova antiga não homologa uma atualização.
 
+Famílias de prompt (KS-US11, 07/12/2026): o par `agent.promptFormat` / `agentContract` escolhe a família do pacote em `AgentPromptFamilies`.
+
+| Família | Formato | Contrato | `model.type` |
+| --- | --- | --- | --- |
+| Qwen3 | `qwen3-chatml-tools-v1` | `local-agent-qwen3-v1` | `qwen3` |
+| DeepSeek-R1 sobre Qwen3 | `deepseek-r1-qwen3-tools-v1` | `local-agent-r1q3-v1` | `qwen3` |
+| Qwen3.5 | `qwen35-chatml-tools-v1` | `local-agent-qwen35-v1` | `qwen3_5` |
+
+Todas as famílias usam o mesmo protocolo de tools (`qwen-hermes-json`) e o mesmo formato de raciocínio (`qwen3-think`, IDs declarados no metadata); o texto do prompt continua vindo do `chat_template.jinja` do pacote. O que muda por família:
+
+- `model.type`;
+- os marcadores de papel exigidos no tokenizer;
+- as sequências de parada.
+
+Um pacote `qwen3` sem `agent.promptFormat` continua na família Qwen3. Contrato de outra família, ou família desconhecida, não é servido como agente. Só o Qwen3 tem goldens de bytes e tokens; as famílias novas não têm paridade nem pacote real validado (KS-US11-T02 e T03).
+
 As fixtures versionadas em `tools/KapiLab.Tests/Fixtures/local-agent-qwen3-v1` contêm entrada, texto renderizado UTF-8 sem BOM e IDs de tokens. O script `scripts/lab/parity_local_agent_qwen3.py` não acessa rede/pesos nem regrava fixtures na validação. Autoria exige `--generate-fixtures`. Provas nativas são Explicit com `KAPI_QWEN3_TOKENIZER_PACKAGE`; um carrier sintético prova sequência, não qualidade Qwen3, logits/KV, GPU/NPU ou task success.
 
 ## EOS, cancelamento e cache experimental

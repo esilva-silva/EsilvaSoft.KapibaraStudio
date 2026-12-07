@@ -37,6 +37,7 @@ Leitura de código, sem execução de testes nesta data.
 | [KS-US08 — Concluir o autocomplete explícito com o pacote v4](us-08-autocomplete-explicito/README.md) | MVP-008, MVP-012 · F02-E02 | T01..T04 | KS-US01 |
 | [KS-US09 — Garantir concorrência, liberação e recuperação](us-09-concorrencia-e-ciclo-de-vida/README.md) | MVP-011, MVP-012, MVP-013 · F02-E04 | T01..T04 | KS-US02, KS-US08 |
 | [KS-US10 — Avaliar com modelo real e consolidar as evidências](us-10-avaliacao-real-e-evidencias/README.md) | MVP-008, MVP-011..013 · F02-E05 | T01..T05 | KS-US03, KS-US05, KS-US06, KS-US08, KS-US09 |
+| [KS-US11 — Suportar outras famílias de modelo no agente local](us-11-familias-de-modelo-no-agente/README.md) | MVP-012, MVP-013 · F02-E03, F02-E05 | T01..T03 | KS-US01 |
 
 ## Todas as tarefas
 
@@ -113,6 +114,12 @@ Leitura de código, sem execução de testes nesta data.
 - [KS-US10-T03 — Executar as medições reais](us-10-avaliacao-real-e-evidencias/task-03-medicoes-reais.md)
 - [KS-US10-T04 — Validar a experiência em desktop nativo](us-10-avaliacao-real-e-evidencias/task-04-experiencia-nativa.md)
 - [KS-US10-T05 — Consolidar evidências e estado](us-10-avaliacao-real-e-evidencias/task-05-consolidacao-documental.md)
+
+### KS-US11 — Suportar outras famílias de modelo no agente local
+
+- [KS-US11-T01 — Introduzir a família de prompt do agente](us-11-familias-de-modelo-no-agente/task-01-familia-de-prompt.md)
+- KS-US11-T02 — Goldens dos contratos das novas famílias (a criar com os contratos da Fase A do agent-v4)
+- KS-US11-T03 — Validar pacote real de cada família adotada (a criar com o export ONNX)
 
 ## Ordem e caminho crítico
 

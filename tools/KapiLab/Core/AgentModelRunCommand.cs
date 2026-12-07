@@ -232,7 +232,7 @@ internal static class AgentModelRunCommand
         var validation = await catalog.ValidateAsync(packagePath, cancellationToken).ConfigureAwait(false);
         if (validation.Status.State != LocalModelState.Available || validation.Model is not { } model ||
             !model.Capabilities.HasFlag(LocalModelCapabilities.Agent) || !model.Capabilities.HasFlag(LocalModelCapabilities.Tools) ||
-            model.PromptFormat != LocalModelPromptFormats.Qwen3ChatMlTools || model.Metadata?.Agent is null)
+            AgentPromptFamilies.ForPromptFormat(model.PromptFormat) is null || model.Metadata?.Agent is null)
         {
             Console.Error.WriteLine("error pacote sem agente Qwen3 (capabilities agent/tools, bloco agent, qwen3-chatml-tools-v1).");
             return (int)ExitCode.PackageInvalid;

@@ -103,12 +103,13 @@ public sealed class LocalAgentProvider : IAgentProvider
         var capabilities = model.Capabilities;
         // Um contrato declarado e desconhecido significa que o pacote espera outro prompt: não é servido como agente.
         // Ausência do campo mantém pacotes anteriores carregáveis (só o gate estrito do laboratório o exige).
+        var family = AgentPromptFamilies.ForPromptFormat(model.PromptFormat);
         contractSupported = model.Metadata?.AgentContract is not { } contract ||
-            string.Equals(contract, LocalAgentPromptBuilder.ContractId, StringComparison.Ordinal);
+            family is not null && string.Equals(contract, family.ContractId, StringComparison.Ordinal);
         var proposals = capabilities.HasFlag(LocalModelCapabilities.Fim) && capabilities.HasFlag(LocalModelCapabilities.Chat);
         var agent = capabilities.HasFlag(LocalModelCapabilities.Agent) && capabilities.HasFlag(LocalModelCapabilities.Tools) &&
             capabilities.HasFlag(LocalModelCapabilities.Chat) && model.Metadata?.Agent is not null &&
-            model.PromptFormat == LocalModelPromptFormats.Qwen3ChatMlTools && contractSupported;
+            family is not null && contractSupported;
         var reasoning = agent && capabilities.HasFlag(LocalModelCapabilities.Reasoning) && model.Metadata?.Reasoning is { Supported: true };
         return new LocalAgentCapabilities(proposals, Chat: agent, ToolCalling: agent, Sessions: agent, TurnPlan: agent, Reasoning: reasoning);
     }
@@ -183,6 +184,12 @@ public sealed class LocalAgentProvider : IAgentProvider
                 yield return new(AgentEventKind.AgentError, request.Reasoning is not null ? "LocalReasoningUnavailable" : "LocalToolsUnavailable");
                 yield break;
             }
+            if (AgentPromptFamilies.ForPromptFormat(model.PromptFormat) is not { } promptFamily)
+            {
+                yield return new(AgentEventKind.AgentError, "LocalToolsUnavailable");
+                yield break;
+            }
+            IReadOnlyList<string> stopSequences = promptFamily.StopSequences;
             if (request.Reasoning is { } requestedReasoning && metadata?.Reasoning is { Supported: true } policy &&
                 (requestedReasoning.Enabled == false && policy.Toggle == "none"
                     || requestedReasoning.BudgetTokens is { } requestedBudget &&
@@ -283,7 +290,7 @@ public sealed class LocalAgentProvider : IAgentProvider
                         AllowAccelerationFallback = firstStep,
                         PrefixCache = turnSession,
                         ChatPrompt = chatPrompt,
-                        StopSequences = ["<|im_end|>", "<|endoftext|>"],
+                        StopSequences = stopSequences,
                     };
                     var parser = new LocalAgentToolCallParser(Math.Clamp(agentMetadata.MaxToolResultBytes * 4, 1024, 65_536));
                     var messageId = AgentMessageId.New();

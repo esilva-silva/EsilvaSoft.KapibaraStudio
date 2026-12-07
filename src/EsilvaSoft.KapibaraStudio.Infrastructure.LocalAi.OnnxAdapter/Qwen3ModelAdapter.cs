@@ -7,16 +7,47 @@ using Microsoft.ML.OnnxRuntimeGenAI;
 
 namespace EsilvaSoft.KapibaraStudio.Infrastructure.LocalAi;
 
-/// <summary>Qwen3 chat/agent export. It deliberately has no FIM capability or FIM prompt path.</summary>
-public sealed class Qwen3ModelAdapter(ILocalModelFileAccess fileAccess) : IModelAdapter
+/// <summary>
+/// Chat/agent export of one <see cref="AgentPromptFamily"/> (Qwen3 by default). It deliberately has no FIM capability or
+/// FIM prompt path. Two families can share a <c>model.type</c> (DeepSeek-R1-Qwen3 is <c>qwen3</c>): the package's
+/// <c>agent.promptFormat</c> decides, and a package without it belongs to the Qwen3 family, as before.
+/// </summary>
+public sealed class Qwen3ModelAdapter(ILocalModelFileAccess fileAccess, AgentPromptFamily? family = null) : IModelAdapter
 {
-    private static readonly string[] ChatStops = ["<|im_end|>", "<|endoftext|>"];
+    private const int MaximumMetadataBytes = 256 * 1024;
     private readonly ILocalModelFileAccess _files = fileAccess ?? throw new ArgumentNullException(nameof(fileAccess));
-    public string Architecture => "Qwen3";
-    public string PromptFormat => LocalModelPromptFormats.Qwen3ChatMlTools;
-    public string Description => "Qwen3 ChatML (qwen3)";
+    public AgentPromptFamily Family { get; } = family ?? AgentPromptFamilies.Qwen3;
+    public string Architecture => Family.Architecture;
+    public string PromptFormat => Family.PromptFormat;
+    public string Description => Family.Description;
     public LocalModelCapabilities DefaultCapabilities => LocalModelCapabilities.Chat;
-    public bool CanHandle(string modelType, string root) => modelType == "qwen3";
+
+    public bool CanHandle(string modelType, string root)
+    {
+        if (modelType != Family.ModelType) return false;
+        var declared = DeclaredPromptFormat(root);
+        return declared is null ? ReferenceEquals(Family, AgentPromptFamilies.Qwen3) : declared == Family.PromptFormat;
+    }
+
+    /// <summary><c>agent.promptFormat</c> of the package metadata; null when absent or unreadable (the catalog rejects bad metadata).</summary>
+    private string? DeclaredPromptFormat(string root)
+    {
+        var path = Path.Combine(root, LocalModelMetadata.FileName);
+        try
+        {
+            if (!_files.FileExists(path) || _files.GetFileLength(path) is <= 0 or > MaximumMetadataBytes) return null;
+            using var stream = _files.OpenRead(path);
+            using var json = JsonDocument.Parse(stream);
+            return json.RootElement.ValueKind == JsonValueKind.Object
+                && json.RootElement.TryGetProperty("agent", out var agent) && agent.ValueKind == JsonValueKind.Object
+                && agent.TryGetProperty("promptFormat", out var format) && format.ValueKind == JsonValueKind.String
+                ? format.GetString() : null;
+        }
+        catch (Exception ex) when (ex is IOException or JsonException or UnauthorizedAccessException)
+        {
+            return null;
+        }
+    }
 
     public ModelAdapterFailure? Validate(ModelFolder folder)
     {
@@ -29,19 +60,19 @@ public sealed class Qwen3ModelAdapter(ILocalModelFileAccess fileAccess) : IModel
         var added = tokens.EnumerateArray().ToDictionary(
             token => token.GetProperty("content").GetString()!,
             token => token.GetProperty("id").GetInt32(), StringComparer.Ordinal);
-        if (!added.ContainsKey("<|im_start|>") || !added.ContainsKey("<|im_end|>"))
-            return new(LocalModelState.Unsupported, "Tokenizer Qwen3 sem marcadores de chat.");
+        if (!Family.RequiredChatTokens.All(added.ContainsKey))
+            return new(LocalModelState.Unsupported, $"Tokenizer {Family.Architecture} sem marcadores de chat.");
         if (folder.Metadata?.Reasoning is { Supported: true } reasoning &&
             (!added.TryGetValue("<think>", out var start) || start != reasoning.StartTokenId ||
              !added.TryGetValue("</think>", out var end) || end != reasoning.EndTokenId))
-            return new(LocalModelState.Unsupported, "Tokenizer Qwen3 sem IDs de raciocínio declarados no metadata.");
+            return new(LocalModelState.Unsupported, $"Tokenizer {Family.Architecture} sem IDs de raciocínio declarados no metadata.");
         return null;
     }
 
     public ICompletionPromptBuilder CreatePromptBuilder() => new UnsupportedPromptBuilder();
     public ITokenizer CreateTokenizer(Model model, string root) => new OnnxModelTokenizer(model);
     public IReadOnlySet<int> GetStopTokens(ITokenizer tokenizer) =>
-        ChatStops.Select(tokenizer.Encode)
+        Family.StopSequences.Select(tokenizer.Encode)
             .Where(ids => ids.Count == 1).Select(ids => ids[0]).ToHashSet();
 
     public IChatPromptFormatter? CreateChatPromptFormatter(ITokenizer tokenizer, string root, LocalModelMetadata? metadata)

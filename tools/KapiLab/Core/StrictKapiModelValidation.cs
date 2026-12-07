@@ -52,13 +52,14 @@ internal static class StrictKapiModelValidation
             else issues.Add("metadata.runtime.minimum_genai_missing");
             if (agent is { } agentObject)
             {
-                if (!String(root, "agentContract", 64, out var agentContract) || agentContract != LocalAgentPromptBuilder.ContractId)
+                var family = String(root, "agentContract", 64, out var agentContract) ? AgentPromptFamilies.ForContract(agentContract) : null;
+                if (family is null)
                     issues.Add("metadata.agent_contract_unsupported");
                 if (!capabilities.Contains("chat") || !capabilities.Contains("agent") || !capabilities.Contains("tools"))
                     issues.Add("metadata.agent.capabilities_missing");
-                CheckLiteral(agentObject, "promptFormat", LocalModelPromptFormats.Qwen3ChatMlTools, issues);
+                CheckLiteral(agentObject, "promptFormat", (family ?? AgentPromptFamilies.Qwen3).PromptFormat, issues);
                 CheckLiteral(agentObject, "chatTemplateFile", "chat_template.jinja", issues);
-                CheckLiteral(agentObject, "toolCallFormat", "qwen-hermes-json", issues);
+                CheckLiteral(agentObject, "toolCallFormat", AgentPromptFamily.ToolCallFormat, issues);
                 CheckLiteral(agentObject, "toolSchemaVersion", "kapibara-tools-2026-10", issues);
                 CheckInt(agentObject, "maxToolCallsPerTurn", 1, 12, issues);
                 CheckInt(agentObject, "maxToolResultBytes", 1, 6144, issues);
@@ -90,7 +91,7 @@ internal static class StrictKapiModelValidation
                 if (!capabilities.Contains("reasoning") || agent is null ||
                     !Bool(reasoningObject, "supported", out var supported) || !supported)
                     issues.Add("metadata.reasoning.capabilities_or_support_invalid");
-                CheckLiteral(reasoningObject, "format", "qwen3-think", issues);
+                CheckLiteral(reasoningObject, "format", AgentPromptFamily.ReasoningFormat, issues);
                 CheckOneOf(reasoningObject, "toggle", ["hard", "none"], issues);
                 CheckLiteral(reasoningObject, "onBudgetExceeded", "force-close", issues);
                 CheckLiteral(reasoningObject, "history", "strip-previous-turns", issues);

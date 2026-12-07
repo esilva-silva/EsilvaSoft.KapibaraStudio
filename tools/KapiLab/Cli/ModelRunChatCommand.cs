@@ -100,7 +100,7 @@ internal static class ModelRunChatCommand
         var catalog = new LocalModelCatalog(Path.GetDirectoryName(packagePath), fileAccess: fileAccess);
         var validation = await catalog.ValidateAsync(packagePath).ConfigureAwait(false);
         if (validation.Status.State != LocalModelState.Available || validation.Model is not { } model ||
-            !model.Capabilities.HasFlag(LocalModelCapabilities.Chat) || model.PromptFormat != LocalModelPromptFormats.Qwen3ChatMlTools)
+            !model.Capabilities.HasFlag(LocalModelCapabilities.Chat) || AgentPromptFamilies.ForPromptFormat(model.PromptFormat) is null)
         {
             Console.Error.WriteLine("error pacote sem chat Qwen3 compatível com o formatter da IDE.");
             return (int)ExitCode.PackageInvalid;

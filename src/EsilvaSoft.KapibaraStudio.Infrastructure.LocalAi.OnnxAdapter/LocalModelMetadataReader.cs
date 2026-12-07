@@ -87,8 +87,8 @@ internal static class LocalModelMetadataReader
         var call = RequiredText(value, "toolCallFormat", 64);
         var schema = RequiredText(value, "toolSchemaVersion", 64);
         var decoding = Text(value, "constrainedDecoding", 64);
-        if (prompt != LocalModelPromptFormats.Qwen3ChatMlTools || template != "chat_template.jinja"
-            || call != "qwen-hermes-json" || schema != "kapibara-tools-2026-10"
+        if (AgentPromptFamilies.ForPromptFormat(prompt) is null || template != "chat_template.jinja"
+            || call != AgentPromptFamily.ToolCallFormat || schema != "kapibara-tools-2026-10"
             || decoding is not (null or "lark_grammar") || Path.GetFileName(template) != template)
             throw new InvalidDataException();
         return new(prompt, template, call, schema,
@@ -117,7 +117,7 @@ internal static class LocalModelMetadataReader
         var toggle = RequiredText(value, "toggle", 32);
         var history = Text(value, "history", 64);
         var exceeded = Text(value, "onBudgetExceeded", 32);
-        if (format != "qwen3-think" || toggle is not ("hard" or "none")
+        if (format != AgentPromptFamily.ReasoningFormat || toggle is not ("hard" or "none")
             || history is not (null or "strip-previous-turns") || exceeded is not (null or "force-close"))
             throw new InvalidDataException();
         // These are protocol bytes. Trimming would change the Qwen3 prefix/forced closure semantics.

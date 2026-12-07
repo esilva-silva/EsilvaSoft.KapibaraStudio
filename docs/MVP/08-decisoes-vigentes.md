@@ -17,6 +17,7 @@ Estas decisões definem o plano e os contratos vigentes. Detalhes normativos est
 | MVP-D11 | Atualização respeita instalação Linux gerenciada. | Gerenciador atualiza pacote; aplicativo não sobrescreve arquivos gerenciados; dados do usuário preservados. |
 | MVP-D12 | KapiLab apoia avaliação, sem virar gate de toda pesquisa. | CPU real e qualidade do Studio são gates; treino/publicação de pesos são externos. |
 | MVP-D13 | Recuperação dos modos retirados conserva texto e origem. | Campo aditivo `LegacyMode` na sessão v2; abrir como Texto, sem converter/executar. Adaptação ao Console é explícita. Entrada JSON antiga permanece acessível com opt-in. Evidência na Task-R 1/L2. |
+| MVP-D14 | O agente local aceita famílias de modelo declaradas pelo pacote (07/12/2026, KS-US11). | `AgentPromptFamilies` lista Qwen3, DeepSeek-R1 sobre Qwen3 e Qwen3.5 com o mesmo protocolo de tools e de raciocínio; família ou contrato desconhecido não vira agente; pacotes Qwen3 não mudam. |
 
 ## Parâmetros ainda a fixar durante as entregas
 
