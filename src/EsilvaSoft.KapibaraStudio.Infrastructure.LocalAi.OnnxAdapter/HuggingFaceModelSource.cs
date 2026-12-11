@@ -33,7 +33,11 @@ public sealed class HuggingFaceModelSource : IRemoteModelSource, IDisposable
             new("dml-fp16", "GPU DirectML experimental: FP16.", "remoteHintDirectMlFp16")
         ]),
         SnapdragonRepository("Nano", SnapdragonModelPublications.NanoRevision),
-        SnapdragonRepository("Small", SnapdragonModelPublications.SmallRevision)
+        SnapdragonRepository("Small", SnapdragonModelPublications.SmallRevision),
+        // Local agent (reasoning + tools), pinned to the v0.2.0-preview tag commit; published as an unqualified candidate.
+        new(AgentModelPublications.Repository, null,
+            [new(AgentModelPublications.Folder, "Agente local (raciocínio e ferramentas), GPU DirectML experimental: FP16. Candidato não qualificado.", "remoteHintAgentDirectMlFp16")])
+        { Revision = AgentModelPublications.Revision }
     ];
 
     private static RemoteModelRepository SnapdragonRepository(string family, string revision) =>

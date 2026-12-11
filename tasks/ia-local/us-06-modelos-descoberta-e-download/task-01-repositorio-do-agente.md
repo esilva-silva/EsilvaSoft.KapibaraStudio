@@ -1,6 +1,6 @@
 # KS-US06-T01 — Listar o repositório do agente no download
 
-**Estado de execução:** aberta; criação do arquivo não executa nem homologa a entrega. **Versão-alvo:** v0.11.0.
+**Estado de execução:** implementada em 2026-12-11 com testes automatizados; download real Explicit ainda não executado. **Versão-alvo:** v0.11.0.
 
 **User story:** [KS-US06 — Encontrar, baixar e escolher o modelo de cada papel](README.md). **Requisitos relacionados:** MVP-012, MVP-013. **Entregas oficiais:** F02-E05.
 
@@ -22,11 +22,11 @@ Acrescentar o pacote do agente publicado aos repositórios padrão do download.
 
 ## Execução
 
-- [ ] Adicionar repositório e variantes do agente a `DefaultRepositories`, conforme a nota de entrega.
-- [ ] Estender `HuggingFaceKapiCoderCatalogTests` com `HttpMessageHandler` falso.
-- [ ] Conferir tamanho, licença e requisitos exibidos antes do download.
-- [ ] Executar localmente a guarda `RealModelHubAccessIsConfinedToExplicitLocalModelTests`.
-- [ ] Atualizar os documentos oficiais afetados quando o comportamento mudar e registrar evidências e limitações pelo procedimento oficial, sem transportar contagens antigas como resultado do checkout.
+- [x] Adicionar repositório e variantes do agente a `DefaultRepositories`, conforme a nota de entrega.
+- [x] Estender `HuggingFaceKapiCoderCatalogTests` com `HttpMessageHandler` falso.
+- [x] Conferir tamanho, licença e requisitos exibidos antes do download.
+- [x] Executar localmente a guarda `RealModelHubAccessIsConfinedToExplicitLocalModelTests`.
+- [x] Atualizar os documentos oficiais afetados quando o comportamento mudar e registrar evidências e limitações pelo procedimento oficial, sem transportar contagens antigas como resultado do checkout.
 
 ## Aceite e validação
 
@@ -42,11 +42,11 @@ Preencher ao executar; nenhum resultado novo é declarado neste arquivo.
 
 | Campo | Registro |
 | --- | --- |
-| Snapshot e alterações locais | A registrar |
-| Data, responsável, ambiente e versões | A registrar |
-| Cenários, comandos, esperado e observado | A registrar |
-| Resultado por critério | Pendente |
+| Snapshot e alterações locais | Base `1a0eb45`, master, sem push. Alterações: `AgentModelPublications`, `HuggingFaceModelSource.DefaultRepositories`, a chave `remoteHintAgentDirectMlFp16` em 4 idiomas, testes de catálogo, de UI, Snapdragon e de localização, o teste Explicit `AgentPublicDownloadManualTests` e `docs/MVP/contratos/ia-local.md` |
+| Data, responsável, ambiente e versões | 2026-12-11; Windows 11. O SDK 10.0.4xx exigido pelo `global.json` não está instalado (só restou o 11.0.101). Build e testes rodaram com o SDK 11 (`rollForward` temporário, revertido, e CA2026/CA2027 rebaixadas a aviso só nessa execução) |
+| Cenários, comandos, esperado e observado | Nota de entrega: `reports/export/agent_v2_publication.md` do repositório de modelos. O agente aparece por último, fixado no commit `8924b7facc547925a5aaec252110f623897be352` (tag `v0.2.0-preview`), com licença apache-2.0, tamanho, dica "candidato não qualificado" e pasta `KapiCoder-Mongo-Agent-ONNX-dml-fp16`; uma revisão forjada é recusada; um commit divergente no Hub tira só o agente da lista. Testes afetados: 51 aprovados. Suíte completa: 5438 aprovados e 1 falha não relacionada (`ClaudeCodePlanTests.AttachmentsCountTowardsTheInputLimitAndFailTypedWithoutAnyProcess`, bloqueada por variável de ambiente do Claude Code porque a execução ocorreu dentro de uma sessão dele) |
+| Resultado por critério | Catálogo e testes falsos: aprovados. Download real manual: não executado (cerca de 8,1 GB) |
 | Evidência oficial e artefatos sanitizados | A vincular em docs |
-| Limitações e bloqueios | A registrar com impacto, recurso faltante e próximo passo |
+| Limitações e bloqueios | O pacote é candidato não qualificado (reprova gates T4) e só tem GPU DirectML. Próximo passo: rodar `AgentPublicDownloadManualTests` com `KAPI_PUBLIC_AGENT_DOWNLOAD_ROOT`; separar os papéis autocomplete e agente na escolha (KS-US06-T02) |
 
 Não armazenar credenciais, texto de raciocínio ou payloads sensíveis. Ao concluir, atualizar o estado de execução acima e os checklists com links para a evidência oficial; o estado dos requisitos continua no catálogo MVP.

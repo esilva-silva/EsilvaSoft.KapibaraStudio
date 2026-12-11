@@ -43,6 +43,8 @@ Todas as famílias usam o mesmo protocolo de tools (`qwen-hermes-json`) e o mesm
 
 Um pacote `qwen3` sem `agent.promptFormat` continua na família Qwen3. Contrato de outra família, ou família desconhecida, não é servido como agente. Só o Qwen3 tem goldens de bytes e tokens; as famílias novas não têm paridade nem pacote real validado (KS-US11-T02 e T03).
 
+Pacote publicado do agente (KS-US06-T01, 11/12/2026): o download lista por último `esilva/KapiCoder-Mongo-Agent-ONNX`, variante `dml-fp16` (agent-v2, Qwen3-4B-Thinking-2507, `local-agent-qwen3-v1`, Apache-2.0), fixado no commit da tag `v0.2.0-preview` (`AgentModelPublications.Revision`); o Nano CPU INT4 continua como seleção inicial. A instalação vai para `KapiCoder-Mongo-Agent-ONNX-dml-fp16`. A dica do download o identifica como candidato não qualificado: o pacote reprova gates T4 bloqueantes no repositório de modelos e não tem medida em CPU. Os testes de catálogo usam `HttpMessageHandler` falso; o download real (cerca de 8,1 GB) fica em `AgentPublicDownloadManualTests`, Explicit.
+
 As fixtures versionadas em `tools/KapiLab.Tests/Fixtures/local-agent-qwen3-v1` contêm entrada, texto renderizado UTF-8 sem BOM e IDs de tokens. O script `scripts/lab/parity_local_agent_qwen3.py` não acessa rede/pesos nem regrava fixtures na validação. Autoria exige `--generate-fixtures`. Provas nativas são Explicit com `KAPI_QWEN3_TOKENIZER_PACKAGE`; um carrier sintético prova sequência, não qualidade Qwen3, logits/KV, GPU/NPU ou task success.
 
 ## EOS, cancelamento e cache experimental

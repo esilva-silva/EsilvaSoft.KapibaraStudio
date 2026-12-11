@@ -19,6 +19,16 @@ public sealed class LocalizationModelCatalogIntegrationTests
         Assert.That(localization.Resolve("remoteHintDirectMlFp16"), Is.EqualTo(gpuExperimental));
     }
 
+    [TestCase("pt-BR", "Agente local", "Candidato não qualificado")]
+    [TestCase("en", "Local agent", "Unqualified candidate")]
+    [TestCase("es", "Agente local", "Candidato no calificado")]
+    [TestCase("zh-CN", "本地智能体", "DirectML")]
+    public void AgentHintNamesTheRoleAndTheUnqualifiedStatus(string language, string role, string status)
+    {
+        var localization = new LocalizationViewModel { Language = language };
+        Assert.That(localization.Resolve("remoteHintAgentDirectMlFp16"), Does.Contain(role).And.Contain(status).And.Contain("FP16"));
+    }
+
     [TestCase("pt-BR", "requer uma exportação ONNX")]
     [TestCase("en", "ONNX GenAI export is required")]
     [TestCase("es", "requiere una exportación ONNX")]

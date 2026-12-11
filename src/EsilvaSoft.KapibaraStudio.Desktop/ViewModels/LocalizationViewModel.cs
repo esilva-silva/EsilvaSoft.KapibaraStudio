@@ -1297,6 +1297,7 @@ public sealed partial class LocalizationViewModel : ObservableObject
         , ("remoteHintCpuInt4Default", "Default on CPU: INT4.", "Padrão em CPU: INT4.", "Predeterminado en CPU: INT4.", "CPU 默认：INT4。")
         , ("remoteHintCpuInt8Alternative", "CPU alternative: INT8.", "Alternativa em CPU: INT8.", "Alternativa en CPU: INT8.", "CPU 备选：INT8。")
         , ("remoteHintDirectMlFp16", "Experimental DirectML GPU: FP16.", "GPU DirectML experimental: FP16.", "GPU DirectML experimental: FP16.", "实验性 DirectML GPU：FP16。")
+        , ("remoteHintAgentDirectMlFp16", "Local agent (reasoning and tools), experimental DirectML GPU: FP16. Unqualified candidate.", "Agente local (raciocínio e ferramentas), GPU DirectML experimental: FP16. Candidato não qualificado.", "Agente local (razonamiento y herramientas), GPU DirectML experimental: FP16. Candidato no calificado.", "本地智能体（推理和工具），实验性 DirectML GPU：FP16。未通过资格评估的候选版本。")
         , ("remoteHintCpuCompact", "Default on CPU: smaller and faster", "Padrão em CPU: menor e mais rápido", "Predeterminado en CPU: más pequeño y rápido", "CPU 默认：更小、更快")
         , ("remoteHintCpuQuality", "CPU: somewhat better autocomplete, more memory", "CPU: autocomplete um pouco melhor, mais memória", "CPU: autocompletado algo mejor, más memoria", "CPU：自动补全稍好，占用更多内存")
         , ("remoteHintGpuQuality", "Default with GPU: better quality and lower latency", "Padrão com GPU: melhor qualidade e menor latência", "Predeterminado con GPU: mejor calidad y menor latencia", "GPU 默认：质量更高、延迟更低")

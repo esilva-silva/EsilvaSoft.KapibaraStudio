@@ -40,7 +40,7 @@ public sealed class ModelDownloadUiTests
             {
                 LocalizationViewModel.Current.Language = "pt-BR";
                 window.Show();
-                await WaitUntil(() => preferences.RemoteModels.Count == 5);
+                await WaitUntil(() => preferences.RemoteModels.Count == 6);
                 var selected = preferences.SelectedRemoteModel!;
                 Assert.That(selected.Title, Is.EqualTo("KapiCoder-Mongo-Nano — CPU INT4"));
                 Assert.That(selected.Variant.Variant, Is.EqualTo("cpu-int4"));
@@ -52,7 +52,7 @@ public sealed class ModelDownloadUiTests
                 Assert.That(preferences.DownloadModelCommand.CanExecute(null), Is.True);
                 var download = window.GetVisualDescendants().OfType<Button>().Single(button => AutomationProperties.GetName(button) == "Baixar modelo");
                 RenderCatalog(window, download, "kapicoder-onnx-ready", expectedEnabled: true);
-                Assert.That(handler.Requests, Has.Count.EqualTo(6), "Opening preferences only requests metadata, including unavailable pinned publications.");
+                Assert.That(handler.Requests, Has.Count.EqualTo(8), "Opening preferences only requests metadata, including unavailable pinned publications.");
             }
             finally
             {
