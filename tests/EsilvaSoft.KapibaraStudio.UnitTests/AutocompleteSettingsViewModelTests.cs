@@ -120,6 +120,52 @@ public sealed class AutocompleteSettingsViewModelTests
     }
 
     [Test]
+    public async Task DownloadedAgentOnlyPackageBecomesTheAgentModelAndKeepsTheAutocompleteChoice()
+    {
+        const string agentFolder = "KapiCoder-Mongo-Agent-ONNX-dml-fp16";
+        var catalog = new ManyModelsCatalog(
+            Package("nano-fim", LocalModelCapabilities.Autocomplete | LocalModelCapabilities.Chat | LocalModelCapabilities.Fim),
+            Package(agentFolder, LocalModelCapabilities.Chat | LocalModelCapabilities.Agent | LocalModelCapabilities.Tools | LocalModelCapabilities.Reasoning,
+                "local-agent-qwen3-v1", agentBlock: true));
+        var remote = new AgentDownloadFake(agentFolder);
+        var preferences = new AutocompleteSettingsViewModel(new CompletionServiceFake(), catalog, save: _ => Task.CompletedTask, remote: remote);
+        preferences.Load(new() { SelectedModel = "nano-fim" });
+        await preferences.RefreshModelsCommand.ExecuteAsync(null);
+        await preferences.LoadRemoteModelsCommand.ExecuteAsync(null);
+        preferences.SelectedRemoteModel = preferences.RemoteModels.Single();
+
+        await preferences.DownloadModelCommand.ExecuteAsync(null);
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(remote.Downloads, Is.EqualTo(1));
+            Assert.That(preferences.ChatModel, Is.EqualTo(agentFolder), "O pacote só de agente baixado vira o modelo do agente.");
+            Assert.That(preferences.SelectedModelOption?.Reference, Is.EqualTo("nano-fim"), "A escolha do autocomplete não muda.");
+            Assert.That(preferences.Models.Select(option => option.Reference), Does.Not.Contain(agentFolder));
+            Assert.That(preferences.DownloadStatus, Does.Contain(agentFolder));
+            Assert.That(preferences.Snapshot().ChatModel, Is.EqualTo(agentFolder));
+        });
+    }
+
+    private sealed class AgentDownloadFake(string folder) : IRemoteModelSource
+    {
+        public int Downloads { get; private set; }
+        public IReadOnlyList<Uri> RepositoryUrls => [new("https://huggingface.co/" + AgentModelPublications.Repository)];
+        public Task<IReadOnlyList<RemoteModelVariant>> ListAsync(CancellationToken cancellationToken = default) =>
+            Task.FromResult<IReadOnlyList<RemoteModelVariant>>(
+            [
+                new(AgentModelPublications.Repository, AgentModelPublications.Revision, AgentModelPublications.Folder, folder, 9, "apache-2.0",
+                    new("https://huggingface.co/" + AgentModelPublications.Repository), []) { Family = "KapiCoder-Mongo-Agent" }
+            ]);
+        public Task<string> DownloadAsync(RemoteModelVariant variant, string directory, IProgress<RemoteModelProgress>? progress = null,
+            CancellationToken cancellationToken = default)
+        {
+            Downloads++;
+            return Task.FromResult(Path.Combine(directory, variant.FolderName));
+        }
+    }
+
+    [Test]
     public async Task ASavedChoiceOutsideTheRoleFilterStaysVisibleInsteadOfBeingDroppedSilently()
     {
         var catalog = new ManyModelsCatalog(

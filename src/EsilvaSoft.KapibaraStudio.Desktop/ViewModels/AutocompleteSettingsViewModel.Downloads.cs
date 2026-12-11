@@ -143,6 +143,12 @@ public sealed partial class AutocompleteSettingsViewModel
                 SelectedModelOption = installed;
                 DownloadStatus = F("modelInstalledSave", variant.Title, path);
             }
+            // A package that serves only the agent never enters the autocomplete list: it becomes the agent model instead.
+            else if (AgentModels.FirstOrDefault(model => model.Model is not null && string.Equals(model.Reference, variant.FolderName, PathComparison)) is { } agent)
+            {
+                ChatModel = agent.Reference;
+                DownloadStatus = F("agentModelInstalledSave", variant.Title, path);
+            }
             else DownloadStatus = F("modelCatalogMissed", path);
         }
         catch (OperationCanceledException) when (token.IsCancellationRequested)
