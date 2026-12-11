@@ -75,8 +75,11 @@ public sealed class OnnxHardwareProbe : IAiHardwareProbe
                 && (providers.Contains(descriptor.OrtName) || devices.Any(device => device.ExecutionProvider == descriptor.OrtName))))
             {
                 var reported = devices.Where(device => device.ExecutionProvider == descriptor.OrtName).ToArray();
-                // OpenVINO, for example, also exposes CPU and GPU devices: only a device of this kind counts.
-                var device = reported.Where(device => device.Kind == kind).OrderBy(device => device.AdapterIndex ?? int.MaxValue).FirstOrDefault();
+                // OpenVINO, for example, also exposes CPU and GPU devices: only a device of this kind counts. With an integrated
+                // and a discrete GPU, DXGI adapter 0 can be the integrated one; DirectML runs on the high-performance adapter,
+                // so the device with the most dedicated memory is the one shown and used for the budget profile.
+                var device = reported.Where(device => device.Kind == kind)
+                    .OrderByDescending(device => device.MemoryBytes ?? -1).ThenBy(device => device.AdapterIndex ?? int.MaxValue).FirstOrDefault();
                 if (device is null && (kind == AiAccelerationMode.Npu || reported.Length > 0)) continue;
                 result.Add(new(kind, descriptor.DisplayName, device?.Description ?? LocalAiStatusFormatter.HardwareLabel(kind), true) { MemoryBytes = device?.MemoryBytes, Vendor = device?.Vendor });
                 added = true;

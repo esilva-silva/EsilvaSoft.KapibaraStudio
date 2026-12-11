@@ -19,6 +19,14 @@ public sealed record AgentPlatformOptions
     public AgentToolExposureStage InProcessToolExposureStage { get; init; } = AgentToolExposureStage.None;
 
     /// <summary>
+    /// Stage available only to the on-device local agent (<c>LocalAgentProvider</c>). Without it the local agent has
+    /// no product tool and every turn with read tools enabled ends in <c>LocalToolsUnavailable</c>. The default
+    /// releases metadata and captured execution outputs, like Copilot; each call still needs the read-tool opt-in, the
+    /// turn plan, connection scope and grants. Other in-process providers stay on <see cref="InProcessToolExposureStage"/>.
+    /// </summary>
+    public AgentToolExposureStage LocalToolExposureStage { get; init; } = AgentToolExposureStage.Metadata;
+
+    /// <summary>
     /// Additional stage available only to the GitHub Copilot subscription adapter. The tools still require explicit
     /// per-provider opt-ins and turn-scoped grants; the external MCP registry is unaffected. The default includes
     /// metadata and captured execution outputs; schema sampling and direct queries are unavailable.
@@ -57,6 +65,8 @@ public sealed record AgentPlatformOptions
             throw new ArgumentException("Estágio de exposição ainda não liberado.", nameof(ToolExposureStage));
         if (!Enum.IsDefined(InProcessToolExposureStage) || InProcessToolExposureStage > AgentToolExposureStage.LiteralQueries)
             throw new ArgumentException("Estágio in-process inválido.", nameof(InProcessToolExposureStage));
+        if (!Enum.IsDefined(LocalToolExposureStage) || LocalToolExposureStage > AgentToolExposureStage.LiteralQueries)
+            throw new ArgumentException("Estágio do agente local inválido.", nameof(LocalToolExposureStage));
         if (!Enum.IsDefined(CopilotToolExposureStage) || CopilotToolExposureStage > AgentToolExposureStage.DerivedReads)
             throw new ArgumentException("Estágio Copilot inválido.", nameof(CopilotToolExposureStage));
         if (!Enum.IsDefined(ClaudeToolExposureStage) || ClaudeToolExposureStage > AgentToolExposureStage.DerivedReads)

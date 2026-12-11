@@ -16,7 +16,7 @@ Este documento define o catálogo seguro e suas autorizações para todos os pro
 | `propose_file_edit` | Proposta revisável para buffer. | Revisão humana, conflito e Undo; não salva arquivo nem executa MongoDB. |
 | `create_workspace_file` | Arquivo novo na pasta aberta. | Opt-in e confirmação por chamada; [contrato de criação](arquivos-agentes.md). |
 
-São nove leituras selecionáveis, uma proposta e uma criação com opt-in. `approve` integra o canal de confirmação do registry, não uma ferramenta adicional liberável do Copilot. Resultados/diagnósticos começam desmarcados e sem consentimento. Disponibilidade do descriptor não concede autorização.
+São nove leituras selecionáveis, uma proposta e uma criação com opt-in. `approve` integra o canal de confirmação do registry, não uma ferramenta adicional liberável do Copilot. Resultados/diagnósticos começam desmarcados e sem consentimento. Disponibilidade do descriptor não concede autorização. O agente local recebe essas leituras pelo estágio próprio `LocalToolExposureStage` (padrão `Metadata`); os demais providers in-process seguem fechados.
 
 `get_query_results` retorna identidade de execução/aba, índice e quantidade de conjuntos, `results`, `hasMore`, `truncated` e `sourceTruncated`. Conserva BSON por Extended JSON. Diagnósticos preservam código MongoDB quando fornecido; cancelamento/timeout têm códigos próprios, outras falhas têm categoria tipada.
 

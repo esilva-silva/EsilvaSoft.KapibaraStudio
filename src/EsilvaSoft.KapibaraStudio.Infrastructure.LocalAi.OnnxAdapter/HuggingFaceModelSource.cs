@@ -71,7 +71,8 @@ public sealed class HuggingFaceModelSource : IRemoteModelSource, IDisposable
             throw new ArgumentException("Informe repositórios no formato dono/nome.", nameof(repositories));
         _baseAddress = baseAddress ?? DefaultBaseAddress;
         RepositoryUrls = _repositories.Select(repository => new Uri(_baseAddress, repository.Repository)).Distinct().ToArray();
-        _http = handler is null ? new HttpClient() : new HttpClient(handler, disposeHandler: false);
+        // Without an injected handler, connections race IPv6 and IPv4 so a broken IPv6 route does not hang the listing.
+        _http = handler is null ? new HttpClient(DualStackConnector.CreateHandler()) : new HttpClient(handler, disposeHandler: false);
         // Per-request limits: a timeout for the listing, a stall timeout for large files.
         _http.Timeout = Timeout.InfiniteTimeSpan;
         _http.DefaultRequestHeaders.UserAgent.Add(new ProductInfoHeaderValue("EsilvaSoft.KapibaraStudio", "1"));
@@ -95,16 +96,21 @@ public sealed class HuggingFaceModelSource : IRemoteModelSource, IDisposable
             try { runtimeAvailable = await _snapdragonRuntime.IsAvailableAsync(cancellationToken).ConfigureAwait(false); }
             catch (Exception) when (!cancellationToken.IsCancellationRequested) { /* Listing stays available with a runtime warning. */ }
         }
+        // Repositories are listed in parallel, so the worst case is one listing timeout instead of one per repository;
+        // results keep the configured order, with Nano CPU INT4 first.
+        var listings = _repositories.Select(repository => ListRepositoryAsync(repository, runtimeAvailable, cancellationToken)).ToArray();
+        try { await Task.WhenAll(listings).ConfigureAwait(false); }
+        catch (Exception) when (!cancellationToken.IsCancellationRequested) { /* Each failure is inspected below. */ }
+        cancellationToken.ThrowIfCancellationRequested();
         var variants = new List<RemoteModelVariant>();
         Exception? failure = null;
-        foreach (var repository in _repositories)
+        foreach (var listing in listings)
         {
-            try { variants.AddRange(await ListRepositoryAsync(repository, runtimeAvailable, cancellationToken)); }
+            if (listing.IsCompletedSuccessfully) { variants.AddRange(listing.Result); continue; }
+            var ex = listing.Exception?.InnerException;
             // One unreachable repository must not hide the models of the others.
-            catch (Exception ex) when (!cancellationToken.IsCancellationRequested && ex is HttpRequestException or TimeoutException or InvalidDataException or IOException)
-            {
-                failure ??= ex;
-            }
+            if (ex is HttpRequestException or TimeoutException or InvalidDataException or IOException) failure ??= ex;
+            else if (ex is not null) ExceptionDispatchInfo.Capture(ex).Throw();
         }
         if (variants.Count == 0 && failure is not null) ExceptionDispatchInfo.Capture(failure).Throw();
         return variants;

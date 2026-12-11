@@ -180,7 +180,8 @@ public sealed class HuggingFaceSnapdragonCatalogTests
             cancellationToken.ThrowIfCancellationRequested();
             Assert.That(request.Headers.Authorization, Is.Null);
             var path = request.RequestUri!.PathAndQuery.TrimStart('/');
-            Requests.Add(path);
+            // Repositories are listed in parallel.
+            lock (Requests) Requests.Add(path);
             foreach (var family in Families)
             {
                 var repository = $"esilva/KapiCoder-Mongo-{family}-ONNX";

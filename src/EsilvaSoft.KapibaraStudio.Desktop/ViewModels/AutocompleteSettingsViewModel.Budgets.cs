@@ -38,14 +38,18 @@ public sealed partial class AutocompleteSettingsViewModel
     [ObservableProperty] private string _hardwareProfileName = "";
     [ObservableProperty] private string _hardwareProfileMemoryGiB = "";
 
+    private bool _replacingTokenSuggestions;
+
     partial void OnContextTokensTextChanged(string value)
     {
+        if (_replacingTokenSuggestions) return;
         if (AutocompleteTokenBudget.TryParse(value, out var parsed)) ContextTokens = parsed;
         RefreshTokenBudget();
     }
 
     partial void OnMaximumTokensTextChanged(string value)
     {
+        if (_replacingTokenSuggestions) return;
         if (AutocompleteTokenBudget.TryParse(value, out var parsed)) MaximumTokens = parsed;
         RefreshTokenBudget();
     }
@@ -173,8 +177,19 @@ public sealed partial class AutocompleteSettingsViewModel
     private void RefreshTokenBudget()
     {
         var suggestions = BuildSuggestions();
-        Replace(ContextTokenSuggestions, suggestions.Context);
-        Replace(MaximumTokenSuggestions, suggestions.Completion);
+        // The editable ComboBoxes clear their text when the suggestion they matched leaves the list; the cleared text flows
+        // back through the binding and used to leave both fields blank, which blocked Save. Keep the values across the swap.
+        var contextText = ContextTokensText;
+        var maximumText = MaximumTokensText;
+        _replacingTokenSuggestions = true;
+        try
+        {
+            Replace(ContextTokenSuggestions, suggestions.Context);
+            Replace(MaximumTokenSuggestions, suggestions.Completion);
+        }
+        finally { _replacingTokenSuggestions = false; }
+        if (!string.Equals(ContextTokensText, contextText, StringComparison.Ordinal)) ContextTokensText = contextText;
+        if (!string.Equals(MaximumTokensText, maximumText, StringComparison.Ordinal)) MaximumTokensText = maximumText;
         var contextIsValid = AutocompleteTokenBudget.TryParse(ContextTokensText, out var parsedContext);
         var completionIsValid = AutocompleteTokenBudget.TryParse(MaximumTokensText, out var parsedCompletion);
         var context = contextIsValid ? parsedContext : 0;

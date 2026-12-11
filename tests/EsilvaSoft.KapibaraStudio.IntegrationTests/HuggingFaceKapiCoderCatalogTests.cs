@@ -280,6 +280,36 @@ public sealed class HuggingFaceKapiCoderCatalogTests
         Assert.That(handler.Requests.Any(request => request.StartsWith($"api/models/{AgentModelPublications.Repository}/tree/", StringComparison.Ordinal)), Is.False);
     }
 
+    [Test]
+    public async Task RepositoriesAreListedInParallelAndKeepTheConfiguredOrder()
+    {
+        // Nano answers only after the agent, the last repository, was listed: a sequential listing would time out on Nano.
+        var agentListed = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        using var handler = new GateHandler(new KapiCoderOnnxCatalogHandler(), async (relative, token) =>
+        {
+            if (relative.StartsWith($"api/models/{AgentModelPublications.Repository}/tree/", StringComparison.Ordinal)) agentListed.TrySetResult();
+            else if (relative.StartsWith("api/models/esilva/KapiCoder-Mongo-Nano-ONNX", StringComparison.Ordinal))
+                await agentListed.Task.WaitAsync(TimeSpan.FromSeconds(10), token);
+        });
+        using var source = new HuggingFaceModelSource(new RemoteModelStorage(), handler: handler);
+
+        var variants = await source.ListAsync(CancellationToken.None);
+
+        Assert.That(variants[0].Repository, Is.EqualTo("esilva/KapiCoder-Mongo-Nano-ONNX"));
+        Assert.That(variants[0].Variant, Is.EqualTo("cpu-int4"), "Nano CPU INT4 stays the first choice.");
+        Assert.That(variants[^1].Repository, Is.EqualTo(AgentModelPublications.Repository));
+        Assert.That(variants, Has.Count.EqualTo(6));
+    }
+
+    private sealed class GateHandler(HttpMessageHandler inner, Func<string, CancellationToken, Task> gate) : DelegatingHandler(inner)
+    {
+        protected override async Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken)
+        {
+            await gate(request.RequestUri!.PathAndQuery.TrimStart('/'), cancellationToken);
+            return await base.SendAsync(request, cancellationToken);
+        }
+    }
+
     private sealed class CatalogHandler : HttpMessageHandler
     {
         // Revisions and license match public metadata; sizes and file hashes below are synthetic.
@@ -294,7 +324,7 @@ public sealed class HuggingFaceKapiCoderCatalogTests
             cancellationToken.ThrowIfCancellationRequested();
             Assert.That(request.Headers.Authorization, Is.Null);
             var relative = request.RequestUri!.PathAndQuery.TrimStart('/');
-            Requests.Add(relative);
+            lock (Requests) Requests.Add(relative); // Repositories are listed in parallel.
             foreach (var repository in new[] { Small, Nano, CustomRepository }.OfType<string>())
             {
                 if (repository == Small && MissingSmall) continue;
@@ -352,7 +382,7 @@ internal sealed class KapiCoderOnnxCatalogHandler : HttpMessageHandler
         cancellationToken.ThrowIfCancellationRequested();
         Assert.That(request.Headers.Authorization, Is.Null);
         var relative = request.RequestUri!.PathAndQuery.TrimStart('/');
-        Requests.Add(relative);
+        lock (Requests) Requests.Add(relative); // Repositories are listed in parallel.
         if (AgentResponse(relative) is { } agent) return Task.FromResult(agent);
         foreach (var family in Families)
         {

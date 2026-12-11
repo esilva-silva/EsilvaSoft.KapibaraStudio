@@ -72,7 +72,7 @@ public sealed partial class AgentChatViewModel
                     {
                         if (!permissions.Workspace.UseFilesFolder) context = context with { WorkspaceFolder = null };
                         var resolution = await AgentAttachmentResolver.ResolveAsync(memoryRequests, context, permissions, message,
-                            _lifetime.Token, pathProbe: _services.PathProbe).ConfigureAwait(false);
+                            _lifetime.Token, pathProbe: _services.PathProbe, requireExternalDestinationConsent: external).ConfigureAwait(false);
                         var plan = AgentModePolicy.Plan(mode, permissions, facts,
                             requireExternalDestinationConsent: external);
                         var prompt = AgentSystemPromptBuilder.Build(new AgentSystemPromptContext(plan, context.WorkspaceFolder,

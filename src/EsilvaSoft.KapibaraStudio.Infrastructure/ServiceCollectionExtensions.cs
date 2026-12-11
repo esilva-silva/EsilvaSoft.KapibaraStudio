@@ -174,7 +174,8 @@ public static class ServiceCollectionExtensions
         services.AddSingleton<IAgentToolRegistry>(provider =>
         {
             var maximumSessionStage = Math.Max(
-                Math.Max((int)options.ToolExposureStage, (int)options.InProcessToolExposureStage),
+                Math.Max(Math.Max((int)options.ToolExposureStage, (int)options.InProcessToolExposureStage),
+                    (int)options.LocalToolExposureStage),
                 Math.Max((int)options.CopilotToolExposureStage, (int)options.ClaudeToolExposureStage));
             var sessionTools = new AgentSessionToolPorts(provider.GetRequiredService<IAgentMcpSessionScopes>())
             {
@@ -204,6 +205,7 @@ public static class ServiceCollectionExtensions
                 sessionTools: sessionTools,
                 inProcessExposure: AgentToolExposure.Through(options.InProcessToolExposureStage),
                 copilotExposure: AgentToolExposure.Through(options.CopilotToolExposureStage),
+                localExposure: AgentToolExposure.Through(options.LocalToolExposureStage),
                 claudeExposure: AgentToolExposure.Through(options.ClaudeToolExposureStage));
         });
         services.AddSingleton<AgentMcpChannelProvisioner>(provider => new AgentMcpChannelProvisioner(

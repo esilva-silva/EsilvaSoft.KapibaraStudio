@@ -202,6 +202,40 @@ public sealed class AutocompleteUiTests
     }
 
     [Test]
+    public async Task TokenBudgetValuesSurviveTheModelRefreshWhenTheWindowOpens()
+    {
+        using var models = new SyntheticDirectory();
+        // Mirrors the installed KapiCoder-Mongo-Small dml-fp16 package and the stored preferences of the machine that showed the bug.
+        var small = LocalModelDiskFixture.CreateQwenModel(models.Path, "Small", "{\"name\":\"Small\",\"capabilities\":[\"autocomplete\",\"fim\"],\"hardware\":[\"gpu\"],"
+            + "\"recommendedContextTokens\":2048,\"recommendedCompletionTokens\":32,\"generation\":{\"autocomplete\":{\"maxTokens\":32}}}");
+        File.WriteAllText(Path.Combine(small, "genai_config.json"), "{\"model\":{\"type\":\"qwen2\",\"context_length\":32768,\"decoder\":{\"filename\":\"model.onnx\"}},\"search\":{\"max_length\":2048}}");
+        LocalModelDiskFixture.CreateQwen3AgentModel(models.Path, "Agent");
+        var session = HeadlessUnitTestSession.GetOrStartForAssembly(typeof(IntegrationUiTestApp).Assembly);
+        await session.Dispatch<bool>(async () =>
+        {
+            AutocompleteSettings? saved = null;
+            var preferences = new AutocompleteSettingsViewModel(new CompletionServiceFake(), new LocalModelCatalog(models.Path, fileAccess: new LocalModelFileAccess()),
+                value => { saved = value; return Task.CompletedTask; });
+            preferences.Load(new AutocompleteSettings { ModelDirectory = models.Path, SelectedModel = "Small", ChatModel = "Small", ContextTokens = 2048, MaximumCompletionTokens = 32,
+                SelectedHardwareProfile = AiHardwareTiers.Presets.Single(profile => profile.Name.StartsWith("Muito alto (", StringComparison.Ordinal)).Name });
+            var window = new AutocompleteSettingsWindow { DataContext = preferences, Width = 660, Height = 680 };
+            window.Show();
+            // The Opened handler refreshes the models and detects hardware asynchronously, as in the app.
+            for (var pass = 0; pass < 40; pass++) { await Task.Delay(25); window.UpdateLayout(); Dispatcher.UIThread.RunJobs(); }
+            var contextBox = window.FindControl<ComboBox>("ContextTokenBox")!;
+            var maximumBox = window.FindControl<ComboBox>("MaximumTokenBox")!;
+
+            Assert.That(preferences.SelectedModelOption?.Reference, Is.EqualTo("Small"));
+            Assert.That((preferences.ContextTokensText, preferences.MaximumTokensText), Is.EqualTo(("2048", "32")));
+            Assert.That((contextBox.Text, maximumBox.Text), Is.EqualTo(("2048", "32")));
+            await preferences.ApplyCommand.ExecuteAsync(null);
+            Assert.That(saved, Is.Not.Null);
+            window.Close();
+            return true;
+        }, CancellationToken.None);
+    }
+
+    [Test]
     public async Task TokenBudgetComboBoxesKeepSelectionsAndFreeTypedValuesWhenSaved()
     {
         var session = HeadlessUnitTestSession.GetOrStartForAssembly(typeof(IntegrationUiTestApp).Assembly);

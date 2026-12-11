@@ -99,7 +99,8 @@ public static class AgentAttachmentResolver
         AgentWorkspaceContext context,
         AgentProviderPermissions permissions,
         string? userMessage,
-        CancellationToken cancellationToken, IAgentBoundedFileReader? fileReader = null, IAgentWorkspacePathProbe? pathProbe = null)
+        CancellationToken cancellationToken, IAgentBoundedFileReader? fileReader = null, IAgentWorkspacePathProbe? pathProbe = null,
+        bool requireExternalDestinationConsent = true)
     {
         ArgumentNullException.ThrowIfNull(requests);
         ArgumentNullException.ThrowIfNull(context);
@@ -122,7 +123,9 @@ public static class AgentAttachmentResolver
             var request = capturedRequests[index] ?? throw new ArgumentException("Pedido de anexo nulo.", nameof(requests));
             var outcome = !wellFormed
                 ? Fail(DisplayNameOf(request, context), AgentAttachmentError.InvalidPermissions)
-                : !permissions.HasExternalDestinationConsent
+                // Same rule as AgentModePolicy: only an external destination needs the persisted consent; the local agent
+                // never sends the attachments off the machine.
+                : requireExternalDestinationConsent && !permissions.HasExternalDestinationConsent
                     ? Fail(DisplayNameOf(request, context), AgentAttachmentError.ConsentMissing)
                     : await ResolveOneAsync(request, context, permissions, exclusions, cancellationToken, fileReader, pathProbe).ConfigureAwait(false);
 

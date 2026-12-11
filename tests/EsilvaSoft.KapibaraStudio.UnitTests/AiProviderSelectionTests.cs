@@ -59,6 +59,24 @@ public sealed class AiProviderSelectionTests
     }
 
     [Test]
+    public void ProbeShowsTheDiscreteGpuWhenTheIntegratedOneIsAdapterZero()
+    {
+        // Ryzen 7900 + RX 7800 XT: DXGI lists the integrated Radeon first, DirectML runs on the high-performance adapter.
+        var devices = OnnxHardwareProbe.Describe(["DmlExecutionProvider", "CPUExecutionProvider"],
+        [
+            new("CPUExecutionProvider", AiAccelerationMode.Cpu, "Ryzen"),
+            new("DmlExecutionProvider", AiAccelerationMode.Gpu, "AMD Radeon(TM) Graphics", 485L << 20, 0),
+            new("DmlExecutionProvider", AiAccelerationMode.Gpu, "AMD Radeon RX 7800 XT", 16177L << 20, 1)
+        ]);
+        var gpu = devices.Single(device => device.Kind == AiAccelerationMode.Gpu);
+        Assert.That(gpu.Name, Is.EqualTo("AMD Radeon RX 7800 XT"));
+        Assert.That(gpu.MemoryBytes, Is.EqualTo(16177L << 20));
+        var unknownMemory = OnnxHardwareProbe.Describe(["DmlExecutionProvider"],
+            [new("DmlExecutionProvider", AiAccelerationMode.Gpu, "Second", null, 1), new("DmlExecutionProvider", AiAccelerationMode.Gpu, "First", null, 0)]);
+        Assert.That(unknownMemory.Single(device => device.Kind == AiAccelerationMode.Gpu).Name, Is.EqualTo("First"), "Without memory data the first adapter stays the choice.");
+    }
+
+    [Test]
     public void NpuProviderNameAloneDoesNotPromoteAnUnverifiedDevice()
     {
         var withoutDevice = OnnxHardwareProbe.Describe(["CPUExecutionProvider", "QNNExecutionProvider"], []);

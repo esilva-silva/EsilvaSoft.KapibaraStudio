@@ -139,18 +139,19 @@ public sealed partial class AgentChatViewModel
         State = AgentChatState.Connecting;
         ComposerFocusRequested?.Invoke(this, EventArgs.Empty);
         run.Completion = RunPreparedTurnAsync(run, provider.ProviderId, modelId, workingDirectory,
-            message, mode, permissions, plan, context, requests, capturedChips, reasoning);
+            message, mode, permissions, plan, context, requests, capturedChips, reasoning, provider.IsExternal);
         await run.Completion;
     }
 
     private async Task RunPreparedTurnAsync(TurnRun run, string providerId, string? modelId, string? workingDirectory,
         string message, AgentOperationMode mode, AgentProviderPermissions permissions, AgentTurnPlan plan,
         AgentWorkspaceContext context, IReadOnlyList<AgentAttachmentRequest> requests,
-        AgentContextChipViewModel[] capturedChips, AgentReasoningOptions? reasoning)
+        AgentContextChipViewModel[] capturedChips, AgentReasoningOptions? reasoning, bool requireExternalDestinationConsent)
     {
         try
         {
-            var resolution = await AgentAttachmentResolver.ResolveAsync(requests, context, permissions, message, run.Cancellation.Token, _services.FileReader, _services.PathProbe);
+            var resolution = await AgentAttachmentResolver.ResolveAsync(requests, context, permissions, message, run.Cancellation.Token, _services.FileReader, _services.PathProbe,
+                requireExternalDestinationConsent);
             if (!resolution.Succeeded)
             {
                 // A background preparation owns its captured chips, never the current composer's indexes.

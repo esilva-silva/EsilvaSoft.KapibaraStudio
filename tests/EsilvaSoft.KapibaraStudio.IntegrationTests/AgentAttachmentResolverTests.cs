@@ -196,6 +196,27 @@ public sealed class AgentAttachmentResolverTests : IDisposable
     }
 
     [Test]
+    public async Task TheLocalAgentResolvesContextWithoutExternalDestinationConsent()
+    {
+        Write("a.js", "x");
+        var local = AgentProviderPermissions.Default("local");
+        var requests = new[] { new AgentAttachmentRequest(AgentAttachmentKind.ActiveFile) };
+
+        // Nothing leaves the machine with the local agent: the consent that gates external destinations does not apply.
+        var localResolution = await AgentAttachmentResolver.ResolveAsync(requests, Context("buffer", Path.Combine(_workspace, "a.js")), local, "pergunta", CancellationToken.None,
+            new LocalAgentBoundedFileReader(), new LocalAgentWorkspacePathProbe(), requireExternalDestinationConsent: false);
+        var externalResolution = await AgentAttachmentResolver.ResolveAsync(requests, Context("buffer", Path.Combine(_workspace, "a.js")), local, "pergunta", CancellationToken.None,
+            new LocalAgentBoundedFileReader(), new LocalAgentWorkspacePathProbe());
+        Assert.Multiple(() =>
+        {
+            Assert.That(local.HasExternalDestinationConsent, Is.False);
+            Assert.That(localResolution.Failures, Is.Empty);
+            Assert.That(localResolution.Attachments, Has.Count.EqualTo(1));
+            Assert.That(externalResolution.Failures.Single().Error, Is.EqualTo(AgentAttachmentError.ConsentMissing));
+        });
+    }
+
+    [Test]
     public async Task SecretsAreRedactedFromFilesAndBuffer()
     {
         Write("conn.js", "const uri = \"mongodb://svc:" + Canary + "@db.internal/shop\";\ndb.orders.find({})");

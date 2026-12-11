@@ -49,6 +49,26 @@ public sealed class DesktopAgentCompositionTests
     }
 
     [Test]
+    public void TheLocalAgentGetsTheMetadataToolsWithoutGrantingThemToOtherInProcessProviders()
+    {
+        using var workspace = new ConnectionCredentialRecoveryTests.Workspace();
+        var (_, provider) = ComposeLikeDesktop(workspace.Path);
+        using (provider)
+        {
+            var registry = provider.GetRequiredService<IAgentToolRegistry>();
+            var local = registry.GetInProcessDescriptors(LocalAgentProvider.Id).Select(descriptor => descriptor.Name).ToArray();
+            Assert.Multiple(() =>
+            {
+                // Without a stage of its own the local agent had no tool and every turn ended in LocalToolsUnavailable.
+                Assert.That(local, Is.SupersetOf(DefaultMetadataTools));
+                Assert.That(local, Does.Not.Contain(AgentToolRegistry.InsertOneToolName));
+                Assert.That(registry.GetDescriptors(), Is.Empty, "OpenAI/Claude in-process continuam sem grant implícito.");
+                Assert.That(registry.GetInProcessDescriptors(OpenAiAgentProvider.Id), Is.Empty);
+            });
+        }
+    }
+
+    [Test]
     public async Task StartupWithoutVaultNetworkLocalModelOrMcpResolvesEveryMainServiceAndProvidersReportSafeUnavailability()
     {
         using var workspace = new ConnectionCredentialRecoveryTests.Workspace();

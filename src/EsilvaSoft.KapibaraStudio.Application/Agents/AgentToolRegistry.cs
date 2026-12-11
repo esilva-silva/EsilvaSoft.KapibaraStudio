@@ -126,6 +126,7 @@ public sealed partial class AgentToolRegistry : IAgentToolRegistry
     private readonly AgentSessionToolPorts? _sessionTools;
     private readonly AgentToolExposure _inProcessExposure;
     private readonly AgentToolExposure _copilotExposure;
+    private readonly AgentToolExposure _localExposure;
     private readonly AgentToolExposure _claudeExposure;
 
     public AgentToolRegistry(
@@ -148,7 +149,8 @@ public sealed partial class AgentToolRegistry : IAgentToolRegistry
         AgentSessionToolPorts? sessionTools = null,
         AgentToolExposure? inProcessExposure = null,
         AgentToolExposure? copilotExposure = null,
-        AgentToolExposure? claudeExposure = null)
+        AgentToolExposure? claudeExposure = null,
+        AgentToolExposure? localExposure = null)
     {
         _profiles = profiles ?? throw new ArgumentNullException(nameof(profiles));
         _policies = policies ?? throw new ArgumentNullException(nameof(policies));
@@ -169,6 +171,8 @@ public sealed partial class AgentToolRegistry : IAgentToolRegistry
         // In-process providers announce only what this (narrower) gate releases; omitted = the registry exposure.
         _inProcessExposure = inProcessExposure ?? _exposure;
         _copilotExposure = copilotExposure ?? _inProcessExposure;
+        // The on-device agent has its own gate so opening it never grants tools to other in-process providers.
+        _localExposure = localExposure ?? _inProcessExposure;
         _claudeExposure = claudeExposure ?? _exposure;
         var requestedTimeout = executionTimeout ?? DefaultExecutionTimeout;
         if (requestedTimeout <= TimeSpan.Zero) throw new ArgumentOutOfRangeException(nameof(executionTimeout));
@@ -276,7 +280,7 @@ public sealed partial class AgentToolRegistry : IAgentToolRegistry
     private AgentToolExposure? InProcessExposureFor(string providerId) => providerId switch
     {
         AgentProviderIds.GitHubCopilotSubscription => _copilotExposure,
-        "local" => _inProcessExposure,
+        "local" => _localExposure,
         _ => null
     };
 
