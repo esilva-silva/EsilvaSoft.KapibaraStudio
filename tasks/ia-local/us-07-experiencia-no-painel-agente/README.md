@@ -1,6 +1,6 @@
 # KS-US07 — Completar a experiência do agente local no painel
 
-**Estado de execução:** aberta; criação desta pasta não executa nem homologa nenhuma entrega. **Versão-alvo:** v0.11.0.
+**Estado de execução:** em andamento; T01..T04 parciais desde 13/11/2026, nenhuma concluída. **Versão-alvo:** v0.11.0.
 
 **Requisitos relacionados:** MVP-011, MVP-013. **Entregas oficiais:** F02-E03, F02-E05.
 

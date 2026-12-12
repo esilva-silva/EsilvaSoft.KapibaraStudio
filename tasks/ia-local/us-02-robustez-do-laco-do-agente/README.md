@@ -1,6 +1,6 @@
 # KS-US02 — Tornar o laço do agente local previsível em sucesso e falha
 
-**Estado de execução:** aberta; criação desta pasta não executa nem homologa nenhuma entrega. **Versão-alvo:** v0.11.0.
+**Estado de execução:** em andamento; T01, T03 e T04 concluídas na parte automatizável em 12/11/2026; T02, T05 e T06 em andamento. **Versão-alvo:** v0.11.0.
 
 **Requisitos relacionados:** MVP-013. **Entregas oficiais:** F02-E03.
 
@@ -20,10 +20,10 @@
 
 ## Critérios de aceite
 
-- [ ] O ciclo completo de vários passos e os limites de chamadas e de orçamento têm testes com runtime falso.
+- [x] O ciclo completo de vários passos e os limites de chamadas e de orçamento têm testes com runtime falso. Evidência: [KS-US02-T01](task-01-testes-do-ciclo-com-runtime-falso.md), runtime falso.
 - [ ] Estouro de janela é detectado antes de gerar e reportado como `LocalContextExhausted`.
-- [ ] Amostragem segue o pacote e é reproduzível com semente.
-- [ ] Cancelamento encerra raciocínio e tool pendente com estado explícito, sem herdar token cancelado.
+- [x] Amostragem segue o pacote e é reproduzível com semente. Evidência: [KS-US02-T03](task-03-semente-e-amostragem.md), sem modelo real.
+- [x] Cancelamento encerra raciocínio e tool pendente com estado explícito, sem herdar token cancelado. Evidência: [KS-US02-T04](task-04-cancelamento-do-raciocinio.md); cancelamento com modelo real fica em KS-US09-T01.
 - [ ] Envelope inválido e tool fora do plano seguem o contrato, e o dispositivo não muda no meio do turno.
 
 ## Fora de escopo

@@ -24,4 +24,4 @@ O MVP concentra gestão cotidiana de bancos e desenvolvimento com Console JavaSc
 
 Cada requisito possui um estado de implementação e outro de validação. Implementado não significa homologado. As entregas já comprovadas conservam suas marcas e evidências; somente as novas tarefas e critérios ainda não comprovados começam abertos. O estado dos requisitos permanece no catálogo, enquanto os checklists de tarefas acompanham execução.
 
-A prioridade é concluir IA local CPU e depois Copilot. A preparação de limpeza/base não deve se tornar uma revisão ilimitada que bloqueie essa ordem.
+A prioridade é concluir IA local (autocomplete em CPU, agente em GPU) e depois Copilot. A preparação de limpeza/base não deve se tornar uma revisão ilimitada que bloqueie essa ordem.

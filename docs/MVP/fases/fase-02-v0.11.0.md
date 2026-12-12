@@ -1,6 +1,6 @@
-# Fase 2 — v0.11.0: IA local CPU
+# Fase 2 — v0.11.0: IA local (autocomplete CPU, agente GPU)
 
-**Situação:** validação parcial em CPU, com aceite em aberto. **Requisitos:** MVP-008, MVP-011..013.
+**Situação:** validação parcial, com aceite em aberto; autocomplete validado parcialmente em CPU e agente publicado em GPU. **Requisitos:** MVP-008, MVP-011..013.
 
 ## Execução por tarefas
 
@@ -8,17 +8,17 @@
 
 ## Objetivo e dependências
 
-Concluir autocomplete explícito e ciclo do agente local no runtime vigente com pacote CPU real.
+Concluir autocomplete explícito em CPU e ciclo do agente local em GPU no runtime vigente, com pacotes reais. Decisão de 11/12/2026 ([MVP-D17](../08-decisoes-vigentes.md)): o agente local não tem suporte a CPU nesta fase; o pacote de referência do agente é o agent-v2 `dml-fp16` publicado.
 
-Dependências: Base/contexto seguros da Fase 1; não exige GPU/NPU ou conclusão de toda pesquisa KapiLab.
+Dependências: Base/contexto seguros da Fase 1. O autocomplete não exige GPU/NPU; o agente exige GPU compatível com DirectML. Não exige NPU nem a conclusão de toda pesquisa KapiLab.
 
 ## Entregas TODO
 
-- [ ] F02-E01 — Fixar pacote/modelo CPU, hardware, corpus e limites de qualidade, tempo e memória antes de executar avaliação.
+- [ ] F02-E01 — Fixar pacote por papel (autocomplete CPU, agente GPU), hardware, corpus e limites de qualidade, tempo e memória antes de executar avaliação.
 - [ ] F02-E02 — Demonstrar Ctrl+; → prévia → Tab/Undo ou descarte, resposta obsoleta rejeitada e ausência de inferência na digitação.
 - [ ] F02-E03 — Demonstrar ciclo de agente local com tools vigentes, permissões, falhas e saídas humanas capturadas, sem consulta direta a documentos.
 - [ ] F02-E04 — Validar cancelamento/concorrência, liberação por inatividade/fechamento, retenção/opt-out e recuperação com modelo real.
-- [ ] F02-E05 — Registrar uso sem modelo e resultados de qualidade/desempenho CPU, separando testes falsos, reais e desktop nativo.
+- [ ] F02-E05 — Registrar uso sem modelo e resultados de qualidade/desempenho (autocomplete em CPU, agente em GPU), separando testes falsos, reais e desktop nativo.
 
 ## Evidências existentes e pendências
 

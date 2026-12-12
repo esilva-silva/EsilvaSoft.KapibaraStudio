@@ -5,7 +5,7 @@ Plano aprovado em 06/11/2026 para o **EsilvaSoft.KapibaraStudio**, desktop .NET 
 ## Como executar
 
 - [Documentação oficial](../docs/README.md), [fases](../docs/MVP/fases/README.md) e [catálogo MVP](../docs/MVP/02-requisitos-e-estado.md) definem escopo, contratos e estado dos requisitos. Estas tarefas organizam a execução, sem criar outra fonte normativa.
-- Execute na ordem das dependências explícitas. Preparação de fase posterior pode avançar com suas dependências comprovadas, mas não fecha critérios obrigatórios pendentes da anterior. IA local CPU precede Copilot.
+- Execute na ordem das dependências explícitas. Preparação de fase posterior pode avançar com suas dependências comprovadas, mas não fecha critérios obrigatórios pendentes da anterior. IA local precede Copilot.
 - As 30 novas tarefas começam abertas. Marque apenas o que executar e comprovar; evidência histórica mantém data/snapshot/alcance. Bloqueio deve indicar cenário, ambiente/recurso faltante, impacto e próximo passo.
 - Registre evidências sanitizadas na árvore oficial `docs` e vincule-as à tarefa, à entrega da fase e ao catálogo quando o estado do requisito mudar. Não duplique estados de requisitos nos índices de tarefas.
 - Reaproveite implementação existente; não reimplemente funcionalidades aceitas sem regressão. Mudança de comportamento exige atualizar guia, design system e contratos/decisões afetados.
@@ -42,7 +42,7 @@ Em isolamento que bloqueie telemetria Avalonia, registrar `-p:UsedAvaloniaProduc
 - [F01-T03 — Validar recuperação legada e jornadas nativas](fase-01-v0.10.0/task-03-recuperacao-e-desktop.md)
 - [F01-T04 — Corrigir regressões e fechar a base](fase-01-v0.10.0/task-04-corrigir-e-fechar-base.md)
 
-## Fase 02 — v0.11.0 — IA local CPU
+## Fase 02 — v0.11.0 — IA local (autocomplete CPU, agente GPU)
 
 **Requisitos:** MVP-008, MVP-011..013. **Dependência:** Base e contexto seguros comprovados na fase 01; homologações não relacionadas podem continuar abertas.
 

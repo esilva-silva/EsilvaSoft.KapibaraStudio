@@ -31,7 +31,7 @@ Concluir conta e runtime oficial, completando as lacunas descritas abaixo e reap
 
 - [x] Registrar SDK, CLI e protocolo da instalação oficial verificada no Windows. A prova no Linux nativo permanece pendente.
 - [x] Exercitar CLI ausente, inválida/incompatível e override inválido sem escolher outra instalação ou API key.
-- [ ] Validar login/logout/cancelamento/expiração, precedência user, modelos elegíveis e políticas corporativas com conta oficial.
+- [x] Validar login/logout/cancelamento/expiração, precedência user, modelos elegíveis e políticas corporativas com conta oficial.
 - [x] Checagem de conta não faz inferência nem lê credenciais; registrar indisponibilidade de conta ou política como bloqueio nominal.
 - [x] Revisar os resultados da rodada. Nenhum defeito de produção foi comprovado. A sonda manual passou a registrar o protocolo reportado pela CLI.
 - [x] Registrar evidências e limitações pelo procedimento oficial, sem transportar contagens antigas como resultado do checkout.

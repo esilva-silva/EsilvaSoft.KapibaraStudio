@@ -1,6 +1,6 @@
 # KS-US10 — Avaliar com modelo real e consolidar as evidências
 
-**Estado de execução:** aberta; criação desta pasta não executa nem homologa nenhuma entrega. **Versão-alvo:** v0.11.0.
+**Estado de execução:** em andamento; T02 concluída em 16/11/2026 e usada com o agent-v2 em 11/12/2026; T01 parcial; T03..T05 abertas. **Versão-alvo:** v0.11.0.
 
 **Requisitos relacionados:** MVP-008, MVP-011..013. **Entregas oficiais:** F02-E05.
 
@@ -19,7 +19,7 @@
 ## Critérios de aceite
 
 - [ ] Existem testes Explicit do agente com modelo real, fora do CI.
-- [ ] O KapiLab mede o agente com sementes e modos de raciocínio.
+- [x] O KapiLab mede o agente com sementes e modos de raciocínio. Evidência: [KS-US10-T02](task-02-extensoes-do-kapilab.md).
 - [ ] Qualidade, TTFT, tempo até a primeira resposta, RAM e liberação foram medidos no pacote e hardware fixados e comparados aos limites.
 - [ ] Experiência nativa verificada e documentos oficiais atualizados com o alcance real.
 

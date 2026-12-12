@@ -1,6 +1,6 @@
 # KS-US09 — Garantir concorrência, liberação e recuperação
 
-**Estado de execução:** aberta; criação desta pasta não executa nem homologa nenhuma entrega. **Versão-alvo:** v0.11.0.
+**Estado de execução:** em andamento; T03 e T04 concluídas na parte automatizável em 16/11/2026; T01 e T02 aguardam medição com modelo real. **Versão-alvo:** v0.11.0.
 
 **Requisitos relacionados:** MVP-011, MVP-012, MVP-013. **Entregas oficiais:** F02-E04.
 
@@ -20,8 +20,8 @@
 
 - [ ] Cancelar uma operação não afeta outra aba; autocomplete e agente independentes preservam contexto.
 - [ ] O modelo é liberado por inatividade, fechamento e troca, sem dispose concorrente.
-- [ ] Retenção e opt-out são respeitados; nada de resultado ou credencial em snapshot.
-- [ ] Sessão ilegível é preservada e a falha é visível.
+- [x] Retenção e opt-out são respeitados; nada de resultado ou credencial em snapshot. Evidência: [KS-US09-T03](task-03-retencao-e-opt-out.md), runtime falso.
+- [x] Sessão ilegível é preservada e a falha é visível. Evidência: [KS-US09-T04](task-04-recuperacao-de-sessao.md), Headless.
 
 ## Fora de escopo
 

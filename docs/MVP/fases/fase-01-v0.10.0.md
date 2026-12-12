@@ -8,7 +8,7 @@
 
 ## Objetivo e dependências
 
-Inventariar caminhos a remover e dependências compartilhadas; implementar cortes aprovados com compatibilidade e correções da base, sem adiar IA CPU por revisão ilimitada.
+Inventariar caminhos a remover e dependências compartilhadas; implementar cortes aprovados com compatibilidade e correções da base, sem adiar a IA local por revisão ilimitada.
 
 Dependências: Nenhuma; baseline funcional existente.
 

@@ -1,6 +1,6 @@
 # F02-T03 — Concluir ciclo do agente local
 
-**Estado de execução:** aberta; criação do arquivo não executa nem homologa a entrega. **Versão-alvo:** v0.11.0.
+**Estado de execução:** em andamento pelo detalhamento em [IA local](../ia-local/README.md): KS-US02, KS-US03, KS-US05 e KS-US07 parciais; KS-US02-T01, T03 e T04 concluídas na parte automatizável; o agent-v2 publicado respondeu no painel em 11/12/2026 (KS-US06-T01). Nenhum critério desta tarefa foi aceito; a marcação segue KS-US10-T05. **Versão-alvo:** v0.11.0.
 
 **Requisitos relacionados:** MVP-008, MVP-011..013. **Entregas oficiais:** F02-E03.
 

@@ -29,12 +29,12 @@ Completar tools, permissões, propostas e arquivos, completando as lacunas descr
 
 ## Execução
 
-- [ ] Para cada tool vigente, registrar sucesso, checkbox desmarcado, consentimento ausente, grant insuficiente, revogação durante await/auditoria, confirmação negada/expirada, falha de ponte/auditoria, limites, cancelamento e eventos tardios.
-- [ ] Marcar N/A somente com justificativa para cenário realmente inaplicável; confirmar roundtrip oficial e serviços reais quando exigidos, incluindo Atlas sem usar falha como prova de sucesso.
-- [ ] Validar revisão, conflito e Undo das propostas no buffer; criação com opt-in, confirmação exata, contenção/links nativos, concorrência e não sobrescrita.
-- [ ] Demonstrar recuperação quando falha ocorrer após possível efeito; usar apenas saídas humanas capturadas para documentos, nunca query/write MongoDB por tools.
-- [ ] Corrigir defeitos comprovados no escopo, validar o impacto e atualizar os documentos oficiais afetados; não encerrar somente com outro plano quando houver implementação necessária.
-- [ ] Registrar evidências e limitações pelo procedimento oficial, sem transportar contagens antigas como resultado do checkout.
+- [x] Para cada tool vigente, registrar sucesso, checkbox desmarcado, consentimento ausente, grant insuficiente, revogação durante await/auditoria, confirmação negada/expirada, falha de ponte/auditoria, limites, cancelamento e eventos tardios.
+- [x] Marcar N/A somente com justificativa para cenário realmente inaplicável; confirmar roundtrip oficial e serviços reais quando exigidos, incluindo Atlas sem usar falha como prova de sucesso.
+- [x] Validar revisão, conflito e Undo das propostas no buffer; criação com opt-in, confirmação exata, contenção/links nativos, concorrência e não sobrescrita.
+- [x] Demonstrar recuperação quando falha ocorrer após possível efeito; usar apenas saídas humanas capturadas para documentos, nunca query/write MongoDB por tools.
+- [x] Corrigir defeitos comprovados no escopo, validar o impacto e atualizar os documentos oficiais afetados; não encerrar somente com outro plano quando houver implementação necessária.
+- [x] Registrar evidências e limitações pelo procedimento oficial, sem transportar contagens antigas como resultado do checkout.
 
 ## Aceite e validação
 

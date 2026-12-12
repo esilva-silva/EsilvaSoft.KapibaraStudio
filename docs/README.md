@@ -34,7 +34,7 @@ A [Task-R 1](../tasks/Task-R%201%20-%20Limpeza%20e%20remoção%20de%20código.md
 | Fase | Versão-alvo | Resultado |
 | --- | --- | --- |
 | 01 | v0.10.0 | Limpeza aprovada, compatibilidade e base do Studio |
-| 02 | v0.11.0 | Autocomplete explícito com IA e agente local, CPU como referência |
+| 02 | v0.11.0 | Autocomplete explícito com IA em CPU e agente local em GPU |
 | 03 | v0.12.0 | GitHub Copilot e critérios residuais |
 | 04 | v0.13.0 | Instalação, atualização e recuperação |
 | 05 | v0.14.0 | Polimento e homologação |

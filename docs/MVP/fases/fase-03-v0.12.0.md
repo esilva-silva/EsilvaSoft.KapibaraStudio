@@ -10,7 +10,7 @@
 
 Concluir lacunas de conta, conversa, contexto, sessões, tools e experiência com runtime oficial, preservando aceite funcional histórico.
 
-Dependências: IA CPU da Fase 2; reutilizar registry, sessões, permissões e adapters existentes.
+Dependências: IA local da Fase 2; reutilizar registry, sessões, permissões e adapters existentes.
 
 A preparação começou com [pendências de aceite da Fase 02](fase-02-v0.11.0.md) registradas. O responsável confirmou o aceite da Fase 03 com essas pendências ainda registradas na Fase 02.
 

@@ -1,6 +1,6 @@
 # F02-T05 — Avaliar modelo real e experiência nativa
 
-**Estado de execução:** aberta; criação do arquivo não executa nem homologa a entrega. **Versão-alvo:** v0.11.0.
+**Estado de execução:** em andamento pelo detalhamento em [IA local](../ia-local/README.md): KS-US06-T01 concluída em 11/12/2026 e KS-US10-T02 concluída; medições reais (KS-US10-T03: autocomplete em CPU, agente em GPU) e experiência nativa (KS-US10-T04) abertas. Nenhum critério desta tarefa foi aceito; a marcação segue KS-US10-T05. **Versão-alvo:** v0.11.0.
 
 **Requisitos relacionados:** MVP-008, MVP-011..013. **Entregas oficiais:** F02-E05.
 

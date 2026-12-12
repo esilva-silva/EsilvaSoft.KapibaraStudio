@@ -1,8 +1,8 @@
-# Fase 02 — v0.11.0 — IA local CPU
+# Fase 02 — v0.11.0 — IA local (autocomplete CPU, agente GPU)
 
 [Índice geral](../README.md) · [Fase oficial](../../docs/MVP/fases/fase-02-v0.11.0.md)
 
-**Objetivo:** IA local CPU, completando apenas lacunas do escopo vigente.
+**Objetivo:** IA local, com autocomplete em CPU e agente em GPU ([MVP-D17](../../docs/MVP/08-decisoes-vigentes.md)), completando apenas lacunas do escopo vigente.
 
 **Requisitos:** MVP-008, MVP-011..013. O estado dos requisitos permanece exclusivamente no [catálogo](../../docs/MVP/02-requisitos-e-estado.md).
 
@@ -22,7 +22,7 @@ As tarefas abaixo começam abertas; consulte cada arquivo para checklist, depend
 
 ## Saída e evidências
 
-A [rodada CPU de 16/11/2026](../../docs/MVP/fases/fase-02-evidencias-cpu-2026-11-16.md) registra as medições de RAM com quatro sessões, a qualidade observada em 16 casos e a jornada nativa Windows do autocomplete. Os casos divergentes e a validação Linux ainda condicionam o aceite. A entrega externa do pacote de agente CPU condiciona F02-T03 e o aceite das jornadas de agente em F02-T04 e F02-T05.
+A [rodada CPU de 16/11/2026](../../docs/MVP/fases/fase-02-evidencias-cpu-2026-11-16.md) registra as medições de RAM com quatro sessões, a qualidade observada em 16 casos e a jornada nativa Windows do autocomplete. Os casos divergentes e a validação Linux ainda condicionam o aceite. O agente não tem suporte a CPU nesta fase (decisão de 11/12/2026); o pacote de referência é o agent-v2 `dml-fp16` publicado, ainda candidato não qualificado. A qualificação desse pacote, ou de um sucessor em GPU, condiciona F02-T03 e o aceite das jornadas de agente em F02-T04 e F02-T05.
 
 Concluir somente quando cada critério obrigatório aplicável da [fase oficial](../../docs/MVP/fases/fase-02-v0.11.0.md) tiver evidência proporcional. Falha, ignorado ou ambiente ausente mantém o critério aberto. Reutilizar evidências históricas apenas no seu alcance; registrar nova execução com snapshot e ambiente próprios.
 

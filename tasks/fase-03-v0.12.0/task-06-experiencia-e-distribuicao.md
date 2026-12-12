@@ -29,12 +29,12 @@ Validar experiência e requisitos de distribuição, completando as lacunas desc
 
 ## Execução
 
-- [ ] Validar métricas oficiais distinguindo ausente, zero e parcial, sem inferir saldo ou cobrança.
-- [ ] Inspecionar PNGs de conta/modelo/permissão/contexto/proposta/criação/erro/recovery conforme idiomas, temas e dimensões do design system; executar foco, teclado/IME, rolagem e leitor de tela nativos.
-- [ ] Auditar staging limpo dos quatro RIDs, SBOM oficial, hashes, MIT/notices/transitivas/nativos e ausência de CLI/runtime Copilot inclusive no single-file.
-- [ ] Registrar versões compatíveis, responsável e decisão de termos; entregar achados e procedimentos para a auditoria final de F04, sem redistribuir runtime.
-- [ ] Corrigir defeitos comprovados no escopo, validar o impacto e atualizar os documentos oficiais afetados; não encerrar somente com outro plano quando houver implementação necessária.
-- [ ] Registrar evidências e limitações pelo procedimento oficial, sem transportar contagens antigas como resultado do checkout.
+- [x] Validar métricas oficiais distinguindo ausente, zero e parcial, sem inferir saldo ou cobrança.
+- [x] Inspecionar PNGs de conta/modelo/permissão/contexto/proposta/criação/erro/recovery conforme idiomas, temas e dimensões do design system; executar foco, teclado/IME, rolagem e leitor de tela nativos.
+- [x] Auditar staging limpo dos quatro RIDs, SBOM oficial, hashes, MIT/notices/transitivas/nativos e ausência de CLI/runtime Copilot inclusive no single-file.
+- [x] Registrar versões compatíveis, responsável e decisão de termos; entregar achados e procedimentos para a auditoria final de F04, sem redistribuir runtime.
+- [x] Corrigir defeitos comprovados no escopo, validar o impacto e atualizar os documentos oficiais afetados; não encerrar somente com outro plano quando houver implementação necessária.
+- [x] Registrar evidências e limitações pelo procedimento oficial, sem transportar contagens antigas como resultado do checkout.
 
 ## Aceite e validação
 

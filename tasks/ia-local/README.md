@@ -12,7 +12,7 @@ Leitura de código, sem execução de testes nesta data.
 
 - **Presente:** `LocalAgentProvider` com laço de vários passos, tools do plano, `SubmitToolResultAsync`, raciocínio por id de token, orçamento por passo e por turno e retry único de `InvalidToolCallFormat`; `LocalAgentPromptBuilder` (`local-agent-qwen3-v1`), `LocalAgentToolCallParser`, `Qwen3ModelAdapter`, capacidades `Agent/Tools/Reasoning`, grants de turno para o destino local, item de raciocínio e preferências no painel, GenAI 0.18.0.
 - **Ausente ou parcial:** sessão de geração com KV vivo por turno (cada passo refaz o prefill completo); checagem prévia de janela; `Seed`; encerramento `Cancelled` do raciocínio; aplicação de `agentContract` e do hash do template na carga; decodificação restrita; repositório do agente no download; testes do ciclo tool → resultado → resposta; testes Explicit com modelo de agente; `--seeds`, `--thinking` e `agent bench` no KapiLab.
-- **Modelo:** só existe pacote candidato não qualificado (Qwen3-4B-Thinking base, DML fp16). O pacote treinado de CPU depende do repositório de modelos.
+- **Modelo:** só existe pacote candidato não qualificado (Qwen3-4B-Thinking base, DML fp16). O pacote treinado de CPU depende do repositório de modelos. *Nota de 11/12/2026: o agente não terá suporte a CPU na Fase 2 ([MVP-D17](../../docs/MVP/08-decisoes-vigentes.md)); a referência do agente passa a ser o agent-v2 `dml-fp16` publicado.*
 
 ## Regras desta árvore
 
@@ -51,10 +51,10 @@ Leitura de código, sem execução de testes nesta data.
 
 ### KS-US02 — Tornar o laço do agente local previsível em sucesso e falha
 
-- [KS-US02-T01 — Cobrir o ciclo de tools com runtime falso](us-02-robustez-do-laco-do-agente/task-01-testes-do-ciclo-com-runtime-falso.md)
+- [KS-US02-T01 — Cobrir o ciclo de tools com runtime falso](us-02-robustez-do-laco-do-agente/task-01-testes-do-ciclo-com-runtime-falso.md) — concluída na parte automatizável em 12/11/2026
 - [KS-US02-T02 — Checar a janela de contexto antes de gerar](us-02-robustez-do-laco-do-agente/task-02-checagem-previa-de-janela.md)
-- [KS-US02-T03 — Preencher semente e amostragem do pacote](us-02-robustez-do-laco-do-agente/task-03-semente-e-amostragem.md)
-- [KS-US02-T04 — Encerrar raciocínio e tool pendente no cancelamento](us-02-robustez-do-laco-do-agente/task-04-cancelamento-do-raciocinio.md)
+- [KS-US02-T03 — Preencher semente e amostragem do pacote](us-02-robustez-do-laco-do-agente/task-03-semente-e-amostragem.md) — concluída na parte automatizável em 12/11/2026
+- [KS-US02-T04 — Encerrar raciocínio e tool pendente no cancelamento](us-02-robustez-do-laco-do-agente/task-04-cancelamento-do-raciocinio.md) — concluída na parte automatizável em 12/11/2026
 - [KS-US02-T05 — Alinhar ao contrato tool fora do plano e envelope inválido](us-02-robustez-do-laco-do-agente/task-05-tool-fora-do-plano-e-envelope.md)
 - [KS-US02-T06 — Manter o dispositivo durante o turno](us-02-robustez-do-laco-do-agente/task-06-dispositivo-estavel-no-turno.md)
 
@@ -96,7 +96,7 @@ Leitura de código, sem execução de testes nesta data.
 ### KS-US08 — Concluir o autocomplete explícito com o pacote v4
 
 - [KS-US08-T01 — Validar o fluxo de prévia e aceite](us-08-autocomplete-explicito/task-01-fluxo-ctrl-ponto-e-virgula.md)
-- [KS-US08-T02 — Validar contexto v2 e fechamento de delimitadores](us-08-autocomplete-explicito/task-02-contexto-v2-e-delimitadores.md)
+- [KS-US08-T02 — Validar contexto v2 e fechamento de delimitadores](us-08-autocomplete-explicito/task-02-contexto-v2-e-delimitadores.md) — concluída na parte automatizável em 16/11/2026
 - [KS-US08-T03 — Homologar ou manter desativado o cache de prefixo](us-08-autocomplete-explicito/task-03-cache-de-prefixo-por-pacote.md)
 - [KS-US08-T04 — Guardar que digitar não infere](us-08-autocomplete-explicito/task-04-digitacao-nao-infere.md)
 
@@ -104,13 +104,13 @@ Leitura de código, sem execução de testes nesta data.
 
 - [KS-US09-T01 — Validar cancelamento isolado e concorrência](us-09-concorrencia-e-ciclo-de-vida/task-01-cancelamento-e-concorrencia.md)
 - [KS-US09-T02 — Validar a liberação do modelo](us-09-concorrencia-e-ciclo-de-vida/task-02-liberacao-do-modelo.md)
-- [KS-US09-T03 — Validar retenção e opt-out](us-09-concorrencia-e-ciclo-de-vida/task-03-retencao-e-opt-out.md)
-- [KS-US09-T04 — Validar recuperação e falha de persistência](us-09-concorrencia-e-ciclo-de-vida/task-04-recuperacao-de-sessao.md)
+- [KS-US09-T03 — Validar retenção e opt-out](us-09-concorrencia-e-ciclo-de-vida/task-03-retencao-e-opt-out.md) — concluída na parte automatizável em 16/11/2026
+- [KS-US09-T04 — Validar recuperação e falha de persistência](us-09-concorrencia-e-ciclo-de-vida/task-04-recuperacao-de-sessao.md) — concluída na parte automatizável em 16/11/2026
 
 ### KS-US10 — Avaliar com modelo real e consolidar as evidências
 
 - [KS-US10-T01 — Criar os testes Explicit do agente](us-10-avaliacao-real-e-evidencias/task-01-testes-explicit-do-agente.md)
-- [KS-US10-T02 — Estender o `kapilab agent run`](us-10-avaliacao-real-e-evidencias/task-02-extensoes-do-kapilab.md)
+- [KS-US10-T02 — Estender o `kapilab agent run`](us-10-avaliacao-real-e-evidencias/task-02-extensoes-do-kapilab.md) — concluída em 16/11/2026
 - [KS-US10-T03 — Executar as medições reais](us-10-avaliacao-real-e-evidencias/task-03-medicoes-reais.md)
 - [KS-US10-T04 — Validar a experiência em desktop nativo](us-10-avaliacao-real-e-evidencias/task-04-experiencia-nativa.md)
 - [KS-US10-T05 — Consolidar evidências e estado](us-10-avaliacao-real-e-evidencias/task-05-consolidacao-documental.md)
@@ -123,7 +123,7 @@ Leitura de código, sem execução de testes nesta data.
 
 ## Ordem e caminho crítico
 
-KS-US01 abre a árvore. KS-US02, KS-US03, KS-US05, KS-US07, KS-US08 e KS-US09 podem avançar com o pacote candidato atual, desde que a evidência o identifique como não qualificado. KS-US04 é condicional ao smoke de guidance. KS-US06 e o fechamento de KS-US10 dependem do pacote treinado e publicado (KT-US09 do repositório de modelos). Em 11/12/2026, o agent-v2 `dml-fp16` (tag `v0.2.0-preview`, candidato não qualificado, só GPU DirectML) foi publicado, listado, baixado e respondeu no painel (KS-US06-T01); o pacote de agente CPU qualificado continua pendente.
+KS-US01 abre a árvore. KS-US02, KS-US03, KS-US05, KS-US07, KS-US08 e KS-US09 podem avançar com o pacote candidato atual, desde que a evidência o identifique como não qualificado. KS-US04 é condicional ao smoke de guidance. KS-US06 e o fechamento de KS-US10 dependem do pacote treinado e publicado (KT-US09 do repositório de modelos). Em 11/12/2026, o agent-v2 `dml-fp16` (tag `v0.2.0-preview`, candidato não qualificado, só GPU DirectML) foi publicado, listado, baixado e respondeu no painel (KS-US06-T01); o agente não terá suporte a CPU na Fase 2 (MVP-D17), e a qualificação do pacote em GPU continua pendente.
 
 ## Correspondência com as tarefas da fase 02
 

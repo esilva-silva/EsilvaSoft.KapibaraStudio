@@ -1,6 +1,6 @@
 # Pendências de KS-US08, KS-US09 e KS-US10 — instruções de continuação
 
-**Estado:** levantamento de 15/11/2026 sobre `d8be8dc` em `master` com alterações locais não commitadas (testes Explicit do agente e opções novas do `kapilab agent run`). Este arquivo **não** executa nem homologa entrega; o estado de cada tarefa continua no próprio arquivo dela.
+**Estado:** o grupo A (A1..A8) foi concluído em 16/11/2026 no commit `441d3e3`; o resultado de cada item está no registro da tarefa correspondente. Em 11/12/2026, o pacote do agente foi publicado e usado no app ([KS-US06-T01](us-06-modelos-descoberta-e-download/task-01-repositorio-do-agente.md)). Restam os itens do grupo B. Levantamento original de 15/11/2026 sobre `d8be8dc` em `master` com alterações locais não commitadas (testes Explicit do agente e opções novas do `kapilab agent run`). Este arquivo **não** executa nem homologa entrega; o estado de cada tarefa continua no próprio arquivo dela.
 
 [Índice IA local](README.md) · [KS-US08](us-08-autocomplete-explicito/README.md) · [KS-US09](us-09-concorrencia-e-ciclo-de-vida/README.md) · [KS-US10](us-10-avaliacao-real-e-evidencias/README.md)
 
@@ -20,14 +20,14 @@ Publicados no Hugging Face (namespace `esilva`). Apenas os repositórios `-ONNX`
 | Autocomplete Nano (Qwen2.5-Coder-0.5B) | [esilva/KapiCoder-Mongo-Nano-ONNX](https://huggingface.co/esilva/KapiCoder-Mongo-Nano-ONNX) | [esilva/KapiCoder-Mongo-Nano](https://huggingface.co/esilva/KapiCoder-Mongo-Nano) | `cpu-int4` (padrão), `cpu-int8`, `dml-fp16`, `htp-fim-exact-v1` (NPU, runtime não homologado) |
 | Autocomplete Small (Qwen2.5-Coder-1.5B) | [esilva/KapiCoder-Mongo-Small-ONNX](https://huggingface.co/esilva/KapiCoder-Mongo-Small-ONNX) | [esilva/KapiCoder-Mongo-Small](https://huggingface.co/esilva/KapiCoder-Mongo-Small) | `cpu-int8`, `dml-fp16`, `htp-fim-exact-v1` |
 | Legado (FIM, linha SlopCoder) | [esilva/SlopCoder-Mongo-0.5B-ONNX](https://huggingface.co/esilva/SlopCoder-Mongo-0.5B-ONNX), [esilva/SlopCoder-Mongo-1.5B-full-ONNX](https://huggingface.co/esilva/SlopCoder-Mongo-1.5B-full-ONNX) | [0.5B](https://huggingface.co/esilva/SlopCoder-Mongo-0.5B), [1.5B-full](https://huggingface.co/esilva/SlopCoder-Mongo-1.5B-full) | Usado por `SLOP_QWEN_MODEL` em `RealModelStreamsATurnOffline` |
-| **Agente** | **Nenhum publicado** | — | Só existe o candidato local `KapiCoder-Mongo-Agent-Qwen3-4B-Thinking-ONNX-dml-fp16` (Qwen3-4B-Thinking-2507 base, sem ajuste, **não qualificado**, só GPU DirectML) |
+| **Agente** | [esilva/KapiCoder-Mongo-Agent-ONNX](https://huggingface.co/esilva/KapiCoder-Mongo-Agent-ONNX) (publicado em 11/12/2026, tag `v0.2.0-preview`) | — | `dml-fp16` (agent-v2 sobre Qwen3-4B-Thinking-2507, **não qualificado**, só GPU DirectML). Antes da publicação só existia o candidato local `KapiCoder-Mongo-Agent-Qwen3-4B-Thinking-ONNX-dml-fp16` |
 
 Observações:
 
 - O catálogo padrão está em `src/EsilvaSoft.KapibaraStudio.Infrastructure.LocalAi.OnnxAdapter/HuggingFaceModelSource.cs` (`DefaultRepositories`). A revisão fixa do Snapdragon está em `src/EsilvaSoft.KapibaraStudio.LocalAi.Core/ISnapdragonModelProvisioner.cs`.
 - Confirmar no card do repositório (ou na nota de entrega KT-US09-T03 do repositório `KapibaraStudio.MongoIA`) se a revisão publicada é o pacote **v4** com `editor-context-v2` antes de declarar qualquer resultado de KS-US08-T02/T03.
 - Nenhum pacote declara `runtime.prefixCache="reuse"`: o cache de prefixo **continua `Disabled`**.
-- Sem pacote de agente treinado e para CPU, qualquer rodada do agente é **prova funcional**, nunca medição de aceite (KS-US01-T01).
+- O agente não terá suporte a CPU na Fase 2 (MVP-D17, 11/12/2026). Enquanto o pacote de agente em GPU não for qualificado, qualquer rodada do agente é **prova funcional**, nunca medição de aceite (KS-US01-T01).
 - Variáveis dos testes Explicit: `KAPI_AGENT_MODEL` (pasta do pacote de agente), `KAPI_AGENT_DEVICE` (`cpu`, `gpu` ou `auto`), `SLOP_QWEN_MODEL` (FIM). Não executar com modelo real sem autorização explícita do usuário.
 
 ## A — Implementável agora (sem modelo real, entra no CI)
@@ -91,7 +91,7 @@ Fazer nesta ordem; cada item é uma mudança pequena com teste próprio.
 ## C — Bloqueado por dependência externa
 
 - **KS-US01-T01** precisa da nota de entrega KT-US09-T03 (repositório `KapibaraStudio.MongoIA`) para fixar pacote, SHA-256, hardware, corpus e **limites**. Sem ela, B6 e KS-US10-T03 não têm contra o que comparar.
-- **KS-US10-T03** (medições de aceite) precisa do pacote de agente treinado e de variante CPU (KT-US07/KT-US09) e dos limites acima. Até lá: não declarar números de aceite.
+- **KS-US10-T03** (medições de aceite) precisa do pacote de agente treinado e qualificado em GPU (KT-US07/KT-US09; sem variante CPU nesta fase, MVP-D17) e dos limites acima. Até lá: não declarar números de aceite.
 - **KS-US10-T05** (consolidação em `docs/`, MVP-012/013, F02-E01..E05) depende de KS-US10-T03 e T04. Pode-se adiantar só a atualização de documentos para o que mudar em A1–A8.
 
 ## Verificação ao final de cada item

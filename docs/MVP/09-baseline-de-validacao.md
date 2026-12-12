@@ -56,4 +56,4 @@ A [rodada de implementação da Fase 03](fases/fase-03-v0.12.0.md#rodada-de-impl
 
 A [validação parcial da Fase 02 de 16/11/2026](fases/fase-02-evidencias-cpu-2026-11-16.md) registra os resultados reais Nano/Small em CPU, incluindo qualidade em corpus sintético, RAM com quatro sessões, cancelamento no Nano e jornada de autocomplete em Windows nativo. A homologação de qualidade, o agente CPU e o Linux nativo seguem abertos.
 
-Fase 2: pacote/corpus/hardware CPU e qualidade/latência/memória previamente fixados; ciclo do agente, cancelamento e retenção reais. Fase 4: atualizar/reabrir/recuperar por modo. Fase 5: matriz gráfica/acessibilidade/MongoDB. Fase 6: artefatos finais auditados e decisão de termos. Usar o [procedimento de evidências](06-validacao-e-evidencias.md).
+Fase 2: pacote/corpus/hardware por papel (autocomplete CPU, agente GPU, MVP-D17) e qualidade/latência/memória previamente fixados; ciclo do agente, cancelamento e retenção reais. Fase 4: atualizar/reabrir/recuperar por modo. Fase 5: matriz gráfica/acessibilidade/MongoDB. Fase 6: artefatos finais auditados e decisão de termos. Usar o [procedimento de evidências](06-validacao-e-evidencias.md).

@@ -1,6 +1,6 @@
 # KS-US09-T04 — Validar recuperação e falha de persistência
 
-**Estado de execução:** em andamento; conversa ilegível e conflito cobertos por testes existentes, reexecutados em 13/11/2026. **Versão-alvo:** v0.11.0.
+**Estado de execução:** concluída na parte automatizável em 16/11/2026 (A6); recuperação com modelo real e encerramento forçado do processo não exercitados. **Versão-alvo:** v0.11.0.
 
 **User story:** [KS-US09 — Garantir concorrência, liberação e recuperação](README.md). **Requisitos relacionados:** MVP-011, MVP-012, MVP-013. **Entregas oficiais:** F02-E04.
 

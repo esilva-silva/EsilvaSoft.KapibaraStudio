@@ -1,6 +1,6 @@
 # F02-T04 — Validar concorrência e ciclo de vida
 
-**Estado de execução:** aberta; criação do arquivo não executa nem homologa a entrega. **Versão-alvo:** v0.11.0.
+**Estado de execução:** em andamento pelo detalhamento em [IA local](../ia-local/README.md): KS-US09 com T03 e T04 concluídas na parte automatizável; cancelamento e liberação com modelo real pendentes. Nenhum critério desta tarefa foi aceito; a marcação segue KS-US10-T05. **Versão-alvo:** v0.11.0.
 
 **Requisitos relacionados:** MVP-008, MVP-011..013. **Entregas oficiais:** F02-E04.
 

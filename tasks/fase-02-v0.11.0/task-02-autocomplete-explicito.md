@@ -1,6 +1,6 @@
 # F02-T02 — Concluir autocomplete explícito
 
-**Estado de execução:** aberta; criação do arquivo não executa nem homologa a entrega. **Versão-alvo:** v0.11.0.
+**Estado de execução:** em andamento pelo detalhamento em [IA local](../ia-local/README.md): KS-US08 com T02 concluída na parte automatizável e T01/T04 cobertas sem modelo; cache de prefixo (T03) aberto. Nenhum critério desta tarefa foi aceito; a marcação segue KS-US10-T05. **Versão-alvo:** v0.11.0.
 
 **Requisitos relacionados:** MVP-008, MVP-011..013. **Entregas oficiais:** F02-E02.
 

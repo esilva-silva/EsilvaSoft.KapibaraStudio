@@ -1,6 +1,6 @@
 # KS-US05 — Comprovar tools, recusas e privacidade com modelo real
 
-**Estado de execução:** aberta; criação desta pasta não executa nem homologa nenhuma entrega. **Versão-alvo:** v0.11.0.
+**Estado de execução:** em andamento; T02 e T03 parciais desde 12/11/2026, sem modelo real; T01 e T04 abertas. **Versão-alvo:** v0.11.0.
 
 **Requisitos relacionados:** MVP-013. **Entregas oficiais:** F02-E03.
 

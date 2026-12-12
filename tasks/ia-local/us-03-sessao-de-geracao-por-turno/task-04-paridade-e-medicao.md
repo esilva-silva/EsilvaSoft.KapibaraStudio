@@ -1,6 +1,6 @@
 # KS-US03-T04 — Provar paridade e medir o ganho
 
-**Estado de execução:** aberta; em 12/11/2026 só foi preparado o meio de medir. **Versão-alvo:** v0.11.0.
+**Estado de execução:** aberta; em 12/11/2026 só foi preparado o meio de medir. Desde 11/12/2026 não há pacote de agente para CPU nesta fase (MVP-D17); a medição, se feita, usa o agent-v2 em GPU. **Versão-alvo:** v0.11.0.
 
 **User story:** [KS-US03 — Reutilizar o estado de geração entre os passos do turno](README.md). **Requisitos relacionados:** MVP-013. **Entregas oficiais:** F02-E03, F02-E05.
 

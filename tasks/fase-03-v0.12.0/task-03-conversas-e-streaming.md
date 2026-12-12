@@ -29,12 +29,12 @@ Validar conversas e streaming, completando as lacunas descritas abaixo e reaprov
 
 ## Execução
 
-- [ ] Exercitar streaming, falha e morte do processo: encerrar turno sem replay e rejeitar evento tardio.
-- [ ] Operar duas conversas com snapshots de origem distintos; trocar Explorer/aba durante await e cancelar somente a origem solicitada.
-- [ ] Validar create/resume, restart/retomada e revalidação de permissões antes do envio de contexto.
-- [ ] Cobrir caminhos determinísticos com testes controlados e confirmar roundtrip no runtime oficial.
-- [ ] Corrigir defeitos comprovados no escopo, validar o impacto e atualizar os documentos oficiais afetados; não encerrar somente com outro plano quando houver implementação necessária.
-- [ ] Registrar evidências e limitações pelo procedimento oficial, sem transportar contagens antigas como resultado do checkout.
+- [x] Exercitar streaming, falha e morte do processo: encerrar turno sem replay e rejeitar evento tardio.
+- [x] Operar duas conversas com snapshots de origem distintos; trocar Explorer/aba durante await e cancelar somente a origem solicitada.
+- [x] Validar create/resume, restart/retomada e revalidação de permissões antes do envio de contexto.
+- [x] Cobrir caminhos determinísticos com testes controlados e confirmar roundtrip no runtime oficial.
+- [x] Corrigir defeitos comprovados no escopo, validar o impacto e atualizar os documentos oficiais afetados; não encerrar somente com outro plano quando houver implementação necessária.
+- [x] Registrar evidências e limitações pelo procedimento oficial, sem transportar contagens antigas como resultado do checkout.
 
 ## Aceite e validação
 

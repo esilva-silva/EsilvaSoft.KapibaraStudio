@@ -1,6 +1,6 @@
 # KS-US10-T03 — Executar as medições reais
 
-**Estado de execução:** aberta; nenhuma medição executada. **Versão-alvo:** v0.11.0.
+**Estado de execução:** aberta; nenhuma medição executada. Desde 11/12/2026 o agente é medido em GPU, sem pacote CPU nesta fase (MVP-D17); o autocomplete continua medido em CPU. **Versão-alvo:** v0.11.0.
 
 **User story:** [KS-US10 — Avaliar com modelo real e consolidar as evidências](README.md). **Requisitos relacionados:** MVP-008, MVP-011..013. **Entregas oficiais:** F02-E05.
 

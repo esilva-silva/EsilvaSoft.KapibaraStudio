@@ -1,6 +1,6 @@
 # KS-US06 — Encontrar, baixar e escolher o modelo de cada papel
 
-**Estado de execução:** aberta; KS-US06-T01 concluída em 11/12/2026 (agente publicado listado, baixado e usado no app); T02..T05 pendentes. **Versão-alvo:** v0.11.0.
+**Estado de execução:** em andamento; T01 concluída em 11/12/2026 (agente publicado listado, baixado e usado no app); T02 em andamento (filtro por papel); T03..T05 abertas. **Versão-alvo:** v0.11.0.
 
 **Requisitos relacionados:** MVP-012, MVP-013. **Entregas oficiais:** F02-E05.
 

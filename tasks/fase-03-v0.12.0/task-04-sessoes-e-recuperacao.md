@@ -29,12 +29,12 @@ Validar sessões, persistência e recuperação, completando as lacunas descrita
 
 ## Execução
 
-- [ ] Demonstrar reserva durável antes do envio e impedir envio quando a reserva falha.
-- [ ] Provocar restart/crash, sessão perdida/ilegível, lock ocupado, gravação e exclusão falhas; preservar referências para retry.
-- [ ] Validar opt-out, KeepHistory e retenção local sem prometer exclusão remota.
-- [ ] Confirmar erro visível e recuperação sem segunda conexão LiteDB nem sessão vazia sobre dados ilegíveis.
-- [ ] Corrigir defeitos comprovados no escopo, validar o impacto e atualizar os documentos oficiais afetados; não encerrar somente com outro plano quando houver implementação necessária.
-- [ ] Registrar evidências e limitações pelo procedimento oficial, sem transportar contagens antigas como resultado do checkout.
+- [x] Demonstrar reserva durável antes do envio e impedir envio quando a reserva falha.
+- [x] Provocar restart/crash, sessão perdida/ilegível, lock ocupado, gravação e exclusão falhas; preservar referências para retry.
+- [x] Validar opt-out, KeepHistory e retenção local sem prometer exclusão remota.
+- [x] Confirmar erro visível e recuperação sem segunda conexão LiteDB nem sessão vazia sobre dados ilegíveis.
+- [x] Corrigir defeitos comprovados no escopo, validar o impacto e atualizar os documentos oficiais afetados; não encerrar somente com outro plano quando houver implementação necessária.
+- [x] Registrar evidências e limitações pelo procedimento oficial, sem transportar contagens antigas como resultado do checkout.
 
 ## Aceite e validação
 

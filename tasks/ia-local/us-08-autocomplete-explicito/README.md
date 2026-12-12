@@ -1,6 +1,6 @@
 # KS-US08 — Concluir o autocomplete explícito com o pacote v4
 
-**Estado de execução:** aberta; criação desta pasta não executa nem homologa nenhuma entrega. **Versão-alvo:** v0.11.0.
+**Estado de execução:** em andamento; T02 concluída na parte automatizável em 16/11/2026; T01 e T04 cobertas por testes sem modelo; T03 (cache de prefixo) aberta. **Versão-alvo:** v0.11.0.
 
 **Requisitos relacionados:** MVP-008, MVP-012. **Entregas oficiais:** F02-E02.
 

@@ -1,6 +1,6 @@
 # KS-US08-T02 — Validar contexto v2 e fechamento de delimitadores
 
-**Estado de execução:** em andamento; contrato v2 coberto por testes existentes, reexecutados em 13/11/2026. **Versão-alvo:** v0.11.0.
+**Estado de execução:** concluída na parte automatizável em 16/11/2026 (A3); guia e contrato de IA local atualizados no commit `441d3e3`; qualidade com o pacote v4 real fica em KS-US10-T03. **Versão-alvo:** v0.11.0.
 
 **User story:** [KS-US08 — Concluir o autocomplete explícito com o pacote v4](README.md). **Requisitos relacionados:** MVP-008, MVP-012. **Entregas oficiais:** F02-E02.
 
@@ -26,7 +26,7 @@ Confirmar o comportamento do Studio com pacotes que declaram `editor-context-v2`
 - [x] Validar o fechamento de 1 a 4 delimitadores internos somente no contrato v2.
 - [x] Validar que pacote v1 mantém os mesmos bytes e que o orçamento vem do pacote.
 - [x] Respeitar opt-in de entrada JSON e fontes habilitadas (A3; runtime falso).
-- [ ] Atualizar os documentos oficiais afetados quando o comportamento mudar e registrar evidências e limitações pelo procedimento oficial, sem transportar contagens antigas como resultado do checkout.
+- [x] Atualizar os documentos oficiais afetados quando o comportamento mudar e registrar evidências e limitações pelo procedimento oficial, sem transportar contagens antigas como resultado do checkout.
 
 ## Aceite e validação
 

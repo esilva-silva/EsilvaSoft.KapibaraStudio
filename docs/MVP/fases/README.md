@@ -5,7 +5,7 @@ A sequência abaixo substitui o planejamento antigo na documentação oficial. O
 | Fase | Alvo | Resultado |
 | --- | --- | --- |
 | 01 | [v0.10.0](fase-01-v0.10.0.md) | Limpeza aprovada e base cotidiana |
-| 02 | [v0.11.0](fase-02-v0.11.0.md) | IA local CPU |
+| 02 | [v0.11.0](fase-02-v0.11.0.md) | IA local: autocomplete CPU e agente GPU |
 | 03 | [v0.12.0](fase-03-v0.12.0.md) | Conclusão do GitHub Copilot |
 | 04 | [v0.13.0](fase-04-v0.13.0.md) | Instalação e atualização |
 | 05 | [v0.14.0](fase-05-v0.14.0.md) | Uso diário e homologação |

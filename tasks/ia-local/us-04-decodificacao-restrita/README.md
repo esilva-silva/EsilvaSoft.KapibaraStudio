@@ -1,6 +1,6 @@
 # KS-US04 — Restringir a saída de tool call quando o runtime permitir
 
-**Estado de execução:** aberta; criação desta pasta não executa nem homologa nenhuma entrega. **Versão-alvo:** v0.11.0.
+**Estado de execução:** aberta; nenhuma tarefa iniciada, o smoke de guidance (T01) ainda não rodou. **Versão-alvo:** v0.11.0.
 
 **Requisitos relacionados:** MVP-013. **Entregas oficiais:** F02-E03.
 

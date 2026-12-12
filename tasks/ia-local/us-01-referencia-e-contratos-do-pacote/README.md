@@ -1,6 +1,6 @@
 # KS-US01 — Fixar a referência e fazer valer os contratos do pacote
 
-**Estado de execução:** aberta; criação desta pasta não executa nem homologa nenhuma entrega. **Versão-alvo:** v0.11.0.
+**Estado de execução:** em andamento; T04 concluída na parte automatizável em 12/11/2026 (falta o teste de marcador partido); T01 e T03 em andamento; T02 e T05 abertas. **Versão-alvo:** v0.11.0.
 
 **Requisitos relacionados:** MVP-012, MVP-013. **Entregas oficiais:** F02-E01.
 
@@ -39,7 +39,7 @@ Nenhuma user story anterior desta árvore.
 
 | Tarefa | Resultado | Depende de |
 | --- | --- | --- |
-| [KS-US01-T01 — Registrar pacote de referência e limites](task-01-registrar-referencia-e-limites.md) | Referência CPU e limites fixados | KT-US09-T03 (modelos) |
+| [KS-US01-T01 — Registrar pacote de referência e limites](task-01-registrar-referencia-e-limites.md) | Referência por papel (autocomplete CPU, agente GPU) e limites fixados | KT-US09-T03 (modelos) |
 | [KS-US01-T02 — Revalidar paridade de prompt no runtime atual](task-02-revalidar-paridade-de-prompt.md) | Paridade de bytes e tokens no GenAI vigente | KS-US01-T01 |
 | [KS-US01-T03 — Aplicar o contrato do agente na carga do pacote](task-03-aplicar-contrato-do-agente-na-carga.md) | Recusa visível de contrato ou template inválido | KS-US01-T02 |
 | [KS-US01-T04 — Neutralizar marcadores reservados em texto não confiável](task-04-escapar-marcadores-reservados.md) | Texto externo não forja chamada nem raciocínio | — |

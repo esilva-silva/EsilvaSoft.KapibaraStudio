@@ -336,4 +336,13 @@ Passaram os 33 testes Release de `AgentChatHostUiTests`, `AgentChatUiTests` e `A
 
 A repetição com o executável do tarball Linux x64 f05.15, nas mesmas condições e com a mesma sonda, mediu a borda direita do texto e a esquerda da barra em `1411`. A captura `send-disabled.png` mostra a mensagem completa, a coluna de rolagem e o botão **Tentar novamente**. A CLI oficial permaneceu sem conta, o catálogo ficou vazio, **Enviar** permaneceu desabilitado e o Studio encerrou com código zero. Log e capturas inspecionadas em `tmp/fase05-candidate-f05.15/copilot-gui-23cc8106/`. A homologação nos desktops nativos segue aberta, incluindo o Narrador adiado pelo responsável. [Identidade do pacote f05.15](task-05-correcoes-e-consolidacao.md#candidato-local-0140-f0515)
 
+## Teclado dos diálogos e layout do painel do Agente (11/12/2026)
+
+Os PRs #7 e #8, integrados na `master` em 11/12/2026 (`1afc94c` e `4779a3e`), entregaram duas mudanças desta área. A evidência é Headless; teclado físico, leitor de tela e desktop nativo não foram exercitados.
+
+- Teclado dos diálogos de escolha ([MVP-D15](../../docs/MVP/08-decisoes-vigentes.md)): Esc sempre cancela; nos diálogos comuns, Enter aciona a primeira escolha e letras sublinhadas selecionam cada botão; diálogos destrutivos não têm Enter nem letras e mantêm o foco em Cancelar. Licenças, revisão de edições do agente e Ferramentas passam a fechar com Esc. Cobertura: `DialogKeyboardShortcutTests` e PNGs claro/escuro do diálogo; design system e MVP-011 atualizados no próprio PR.
+- Layout: o painel do Agente acopla ao lado das abas sem cobrir editor e resultados, e o Explorer cede largura sem alterar a preferência salva. A sessão guarda tamanho e estado maximizado da janela, largura do painel do Agente, última visualização JSON/árvore e lateral Conexões/Arquivos. Cobertura: `WorkspaceLayoutPersistenceTests` e `WorkspaceRenderingTests`.
+
+Após o merge, a solução compilou sem avisos e passaram Infrastructure.Agents.Tests (403/403) e UnitTests (3.873 aprovados, 20 ignorados). IntegrationTests, que contêm os PNGs, não foram reexecutados nessa conferência.
+
 Não armazenar credenciais ou payloads sensíveis. Ao concluir, atualizar o estado de execução acima e os checklists com links para a evidência oficial. O estado dos requisitos continua no catálogo MVP.

@@ -1,6 +1,6 @@
 # KS-US10-T02 — Estender o `kapilab agent run`
 
-**Estado de execução:** comando de benchmark implementado e validado com provider falso em 16/11/2026; execução com pesos reais ainda pendente. **Versão-alvo:** v0.11.0.
+**Estado de execução:** concluída em 16/11/2026 com provider falso (A8). Em 11/12/2026 o repositório de modelos usou o `kapilab agent run` com sementes no agent-v2 publicado (ver KS-US06-T01); `agent bench` com pesos reais ainda não executado. **Versão-alvo:** v0.11.0.
 
 **User story:** [KS-US10 — Avaliar com modelo real e consolidar as evidências](README.md). **Requisitos relacionados:** MVP-008, MVP-011..013. **Entregas oficiais:** F02-E05.
 

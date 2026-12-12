@@ -1,6 +1,6 @@
 # KS-US09-T03 — Validar retenção e opt-out
 
-**Estado de execução:** em andamento; retenção do raciocínio e persistência cobertas por testes existentes, reexecutados em 13/11/2026. **Versão-alvo:** v0.11.0.
+**Estado de execução:** concluída na parte automatizável em 16/11/2026 (A3 e A5); guia e contrato de IA local atualizados no commit `441d3e3`; sem modelo nem MongoDB reais. **Versão-alvo:** v0.11.0.
 
 **User story:** [KS-US09 — Garantir concorrência, liberação e recuperação](README.md). **Requisitos relacionados:** MVP-011, MVP-012, MVP-013. **Entregas oficiais:** F02-E04.
 
@@ -27,7 +27,7 @@ Validar que conversas, raciocínio e rascunhos seguem as preferências de reten�
 - [x] Validar retenção e expurgo do raciocínio conforme dias configurados.
 - [x] Conferir que resultados, diagnósticos e credenciais não entram em sessão, contexto serializado ou log (A5: canário sintético).
 - [x] Usar o proprietário LiteDB registrado em DI; migração apenas aditiva e versionada.
-- [ ] Atualizar os documentos oficiais afetados quando o comportamento mudar e registrar evidências e limitações pelo procedimento oficial, sem transportar contagens antigas como resultado do checkout.
+- [x] Atualizar os documentos oficiais afetados quando o comportamento mudar e registrar evidências e limitações pelo procedimento oficial, sem transportar contagens antigas como resultado do checkout.
 
 ## Aceite e validação
 
