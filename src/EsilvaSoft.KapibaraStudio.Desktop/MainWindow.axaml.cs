@@ -38,6 +38,7 @@ public partial class MainWindow : Window
         if (WorkspaceModel is not { } vm) return;
         vm.ThemeChanged += (_, _) => ApplyTheme();
         vm.LayoutChanged += (_, _) => ApplyWorkspaceColumns(vm);
+        vm.WindowLayoutRestored += (_, _) => ApplyRestoredWindowLayout(vm);
         InitializeAgentPanel(vm);
         InitializationTask = vm.InitializeAsync();
         ApplyTheme();
@@ -103,11 +104,13 @@ public partial class MainWindow : Window
         try { await vm.OpenTextFileAsync(files[0].Path.LocalPath); }
         catch (Exception ex) { await Dialogs.ChooseAsync(this, T("openFailed"), DesktopOperationErrorMessages.Describe(ex), T("close")); }
     }
+    private bool IsCompactLayout => ClientSize.Width > 0 && ClientSize.Width < 1100;
+    /// <summary>Explorer width before the agent panel asks for room: compact layouts use 240, otherwise the saved width.</summary>
+    private double PreferredExplorerWidth(WorkspaceViewModel vm) => IsCompactLayout ? 240 : vm.ExplorerWidth;
     private void ApplyWorkspaceColumns(WorkspaceViewModel vm)
     {
-        var compact = ClientSize.Width > 0 && ClientSize.Width < 1100;
-        WorkspaceGrid.ColumnDefinitions[0].Width = new GridLength(compact ? 32 : 40);
-        WorkspaceGrid.ColumnDefinitions[1].Width = new GridLength(compact ? 240 : vm.ExplorerWidth);
+        WorkspaceGrid.ColumnDefinitions[0].Width = new GridLength(IsCompactLayout ? 32 : 40);
+        WorkspaceGrid.ColumnDefinitions[1].Width = new GridLength(PreferredExplorerWidth(vm));
         ApplyAgentPanelLayout();
     }
     private void ShowConnectionsPanel(object? sender, RoutedEventArgs e) { if (WorkspaceModel is { } vm) vm.SelectedSidebar = "Connections"; }
@@ -167,7 +170,7 @@ public partial class MainWindow : Window
     private async void DeleteWorkspaceFile(object? sender, RoutedEventArgs e)
     {
         if (WorkspaceModel?.SelectedWorkspaceFile is not { } node) return;
-        if (await Dialogs.ChooseAsync(this, "Excluir item", $"Enviar {node.Name} para a lixeira?", "Excluir", T("cancel")) != "Excluir") return;
+        if (await Dialogs.ConfirmDestructiveAsync(this, "Excluir item", $"Enviar {node.Name} para a lixeira?", "Excluir", T("cancel")) != "Excluir") return;
         try { await WorkspaceModel.DeleteWorkspaceNodeAsync(node); } catch (Exception ex) { await Dialogs.ChooseAsync(this, "Não foi possível excluir", ex.Message, T("close")); }
     }
     private async void SaveFile(object? sender, RoutedEventArgs e) { if (WorkspaceModel?.ActiveTab is { } tab) await SaveTabAsync(tab); }
@@ -189,12 +192,12 @@ public partial class MainWindow : Window
         try { await tab.SaveAsync(path); return true; }
         catch (TextFileConflictException conflict)
         {
-            var resolution = await Dialogs.ChooseAsync(this, "Arquivo alterado externamente", $"{Path.GetFileName(conflict.FilePath)} foi alterado fora do {Branding.ProductName}.", "Recarregar", "Sobrescrever", T("cancel"));
+            var resolution = await Dialogs.ConfirmDestructiveAsync(this, "Arquivo alterado externamente", $"{Path.GetFileName(conflict.FilePath)} foi alterado fora do {Branding.ProductName}.", "Recarregar", "Sobrescrever", T("cancel"));
             if (resolution == "Recarregar")
             {
                 if (tab.IsDirty)
                 {
-                    var discard = await Dialogs.ChooseAsync(this, "Descartar alterações locais", "Recarregar substituirá o texto editado nesta aba. Continuar?", "Continuar", T("cancel"));
+                    var discard = await Dialogs.ConfirmDestructiveAsync(this, "Descartar alterações locais", "Recarregar substituirá o texto editado nesta aba. Continuar?", "Continuar", T("cancel"));
                     if (discard != "Continuar") return false;
                 }
                 try { await tab.OpenAsync(conflict.FilePath); return true; }
@@ -214,7 +217,7 @@ public partial class MainWindow : Window
     private async Task<bool> StopTabAsync(WorkspaceTabViewModel tab)
     {
         if (!tab.IsRunning) return true;
-        if (await Dialogs.ChooseAsync(this, T("executionInProgress"), T("stopExecutionPrompt"), T("interrupt"), T("cancel")) != T("interrupt")) return false;
+        if (await Dialogs.ConfirmDestructiveAsync(this, T("executionInProgress"), T("stopExecutionPrompt"), T("interrupt"), T("cancel")) != T("interrupt")) return false;
         tab.CancelCommand.Execute(null);
         if (tab.ExecuteCommand.ExecutionTask is { } task) await task;
         return !tab.IsRunning;
@@ -338,6 +341,11 @@ public partial class MainWindow : Window
             if (UpdateButton is not null) UpdateButton.Classes.Set("compact", ClientSize.Width < CompactTopBarWidth);
             if (AgentPanelButton is not null) AgentPanelButton.Classes.Set("compact", ClientSize.Width < CompactTopBarWidth);
             if (WorkspaceModel is { } vm) ApplyWorkspaceColumns(vm);
+            ScheduleWindowLayoutRecord();
+        }
+        else if (change.Property == WindowStateProperty)
+        {
+            ScheduleWindowLayoutRecord();
         }
     }
 
@@ -411,7 +419,7 @@ public partial class MainWindow : Window
             try { await vm.SaveSessionAsync(); }
             catch (Exception ex)
             {
-                if (await Dialogs.ChooseAsync(this, T("sessionNotSaved"), DesktopOperationErrorMessages.Describe(ex) + "\n" + T("closeWithoutRecoveryPrompt"), T("closeWithoutRecovery"), T("cancel")) != T("closeWithoutRecovery")) return;
+                if (await Dialogs.ConfirmDestructiveAsync(this, T("sessionNotSaved"), DesktopOperationErrorMessages.Describe(ex) + "\n" + T("closeWithoutRecoveryPrompt"), T("closeWithoutRecovery"), T("cancel")) != T("closeWithoutRecovery")) return;
             }
             Program.RestartAfterExit = _restartAfterClose;
             _allowClose = true;

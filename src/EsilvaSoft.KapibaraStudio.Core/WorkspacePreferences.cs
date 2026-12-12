@@ -58,11 +58,25 @@ public sealed record WorkspacePreferences
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
     public string? CopilotCliExecutablePath { get; init; }
 
+    /// <summary>Additive to version 2: main window size; null (absent) keeps the window defaults and is not written back.</summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public WindowPreferences? Window { get; init; }
+
+    /// <summary>
+    /// Additive to version 2: last chosen result presentation (<see cref="ResultViewPreference"/>), applied to every tab.
+    /// Null (absent) keeps JSON and is not written back.
+    /// </summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public string? ResultView { get; init; }
+
     public void ValidateKeyBindings() => EditorKeyBindings?.Validate();
 
     public void ValidateMetadata()
     {
         AgentPanel?.Validate();
+        Window?.Validate();
+        if (!ResultViewPreference.IsValid(ResultView))
+            throw new InvalidDataException("Preferência de visualização de resultados inválida.");
         if (CopilotCliExecutablePath is { } cliPath &&
             (string.IsNullOrWhiteSpace(cliPath) || cliPath.Length > 4096 || cliPath.Any(char.IsControl) || !Path.IsPathFullyQualified(cliPath) ||
              (OperatingSystem.IsWindows() && !string.Equals(Path.GetExtension(cliPath), ".exe", StringComparison.OrdinalIgnoreCase))))

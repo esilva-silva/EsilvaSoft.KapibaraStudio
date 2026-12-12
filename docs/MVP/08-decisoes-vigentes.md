@@ -18,7 +18,8 @@ Estas decisões definem o plano e os contratos vigentes. Detalhes normativos est
 | MVP-D12 | KapiLab apoia avaliação, sem virar gate de toda pesquisa. | CPU real e qualidade do Studio são gates; treino/publicação de pesos são externos. |
 | MVP-D13 | Recuperação dos modos retirados conserva texto e origem. | Campo aditivo `LegacyMode` na sessão v2; abrir como Texto, sem converter/executar. Adaptação ao Console é explícita. Entrada JSON antiga permanece acessível com opt-in. Evidência na Task-R 1/L2. |
 | MVP-D14 | O agente local aceita famílias de modelo declaradas pelo pacote (07/12/2026, KS-US11). | `AgentPromptFamilies` lista Qwen3, DeepSeek-R1 sobre Qwen3 e Qwen3.5 com o mesmo protocolo de tools e de raciocínio; família ou contrato desconhecido não vira agente; pacotes Qwen3 não mudam. |
-| MVP-D15 | O construtor UUID C# legacy chama-se `CSUUID` (11/12/2026). | Exibição, Preferências, autocomplete, scripts gerados e Console usam `CSUUID("…")` (Binary subtype 3, mesma ordem de bytes). O nome anterior `CGUUID` continua aceito só na entrada para preservar rascunhos e histórico; nunca é gerado. |
+| MVP-D15 | Diálogos de escolha têm teclado previsível, sem confirmar ação destrutiva por atalho (11/12/2026). | Esc sempre cancela. Diálogos comuns: Enter aciona a primeira escolha e letras sublinhadas selecionam cada botão. Diálogos destrutivos (`Dialogs.ConfirmDestructiveAsync`) não têm Enter nem letras; o foco fica em Cancelar. |
+| MVP-D16 | O construtor UUID C# legacy chama-se `CSUUID` (11/12/2026). | Exibição, Preferências, autocomplete, scripts gerados e Console usam `CSUUID("…")` (Binary subtype 3, mesma ordem de bytes). O nome anterior `CGUUID` continua aceito só na entrada para preservar rascunhos e histórico; nunca é gerado. |
 
 ## Parâmetros ainda a fixar durante as entregas
 

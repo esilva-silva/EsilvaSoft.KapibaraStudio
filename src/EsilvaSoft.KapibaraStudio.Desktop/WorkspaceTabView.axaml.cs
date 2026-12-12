@@ -51,7 +51,7 @@ public partial class WorkspaceTabView : UserControl
                 await Avalonia.Threading.Dispatcher.UIThread.InvokeAsync(async () =>
                 {
                     if (TopLevel.GetTopLevel(this) is not Window owner) return false;
-                    return await Dialogs.ChooseCancelableAsync(owner, T("confirmConsoleWrite"), request.Context + "\n\n" + T("confirmSendOperation"), token, T("execute"), T("cancel")) == T("execute");
+                    return await Dialogs.ConfirmDestructiveCancelableAsync(owner, T("confirmConsoleWrite"), request.Context + "\n\n" + T("confirmSendOperation"), token, T("execute"), T("cancel")) == T("execute");
                 });
         };
         DetachedFromVisualTree += (_, _) => { _completionTab?.CancelTraditionalCompletion(); _formatCancellation?.Cancel(); };

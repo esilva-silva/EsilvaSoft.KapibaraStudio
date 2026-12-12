@@ -9,8 +9,9 @@ namespace EsilvaSoft.KapibaraStudio.Desktop;
 /// <summary>
 /// Hosting of the AI Agent panel (P7-L06-HOST). Collapsed at startup. When open, it docks at the right with its own
 /// 5-unit divider as long as the tab area keeps its minimum-window width next to the explorer (see
-/// <see cref="TabsMinWidth"/>); below that (e.g. the 960 minimum window) it becomes its own surface in place of the tab
-/// area, and "×" / Ctrl+Shift+A return to the editor. The panel never shrinks the editor/results under the
+/// <see cref="TabsMinWidth"/>), with the explorer giving up width (not its saved preference) when needed; below that
+/// (e.g. the 960 minimum window) it becomes its own surface in place of the tab area, and "×" / Ctrl+Shift+A return to
+/// the editor. A restored session never opens it as that surface. The panel never shrinks the editor/results under the
 /// minimum-window baseline and never replaces the explorer.
 /// </summary>
 public partial class MainWindow
@@ -25,7 +26,8 @@ public partial class MainWindow
     /// </summary>
     private const double TabsMinWidth = 690;
     private const double DividerWidth = 5;
-    private double _agentPanelWidth = AgentPanelPreferredWidth;
+    /// <summary>Same minimum as the explorer column and its saved preference (200–420).</summary>
+    private const double ExplorerMinWidth = 200;
     private bool _agentPanelInitialized;
 
     /// <summary>True while the open panel replaces the tab area because the window is too narrow to dock it.</summary>
@@ -58,6 +60,14 @@ public partial class MainWindow
     {
         var focusWasInPanel = AgentPanelHost.IsKeyboardFocusWithin;
         ApplyAgentPanelLayout();
+        if (vm.IsRestoringAgentPanel && vm.IsAgentPanelOpen && IsAgentPanelOverlay)
+        {
+            // Restoring a session never hides the editor and results: in a window too narrow to dock, the panel starts
+            // collapsed and opens again (as its own surface) only on an explicit request. The saved state is unchanged.
+            vm.IsAgentPanelOpen = false;
+            return;
+        }
+
         if (vm.IsAgentPanelOpen)
         {
             // After the layout pass that makes the panel visible; an explicit opening moves focus to the chat.
@@ -69,6 +79,36 @@ public partial class MainWindow
         }
     }
 
+    /// <summary>Docked or replacing placement of the open panel and the explorer width that goes with it.</summary>
+    internal readonly record struct AgentPanelPlacement(bool Overlay, double ExplorerWidth, double PanelWidth);
+
+    /// <summary>
+    /// Docks the panel whenever the tab area keeps <see cref="TabsMinWidth"/>: the explorer first gives up width (down to
+    /// <see cref="ExplorerMinWidth"/>, without changing the saved preference) so the panel never covers the editor and
+    /// results just because the explorer is wide. Only when even that is not enough does the panel replace the tab area.
+    /// </summary>
+    internal static AgentPanelPlacement PlaceAgentPanel(double windowWidth, double fixedLeftWidth, double preferredExplorerWidth,
+        double preferredPanelWidth)
+    {
+        // Width left for the explorer and the panel once the rail, both dividers and the tab area are reserved.
+        var room = windowWidth - fixedLeftWidth - TabsMinWidth - DividerWidth;
+        var smallestExplorer = Math.Min(ExplorerMinWidth, preferredExplorerWidth);
+        if (room - smallestExplorer < AgentPanelMinWidth)
+        {
+            return new AgentPanelPlacement(true, preferredExplorerWidth, 0);
+        }
+
+        // Keep a small logical-pixel inset clear of the right window edge. Fractional render scales round grid columns to
+        // physical pixels; without this reserve the final column can extend by a fraction of a DIP.
+        var explorer = Math.Min(preferredExplorerWidth, Math.Max(smallestExplorer, room - AgentPanelMinWidth - 2));
+        var available = room - explorer;
+        var width = Math.Clamp(Math.Min(preferredPanelWidth, Math.Max(AgentPanelMinWidth, available - 2)),
+            AgentPanelMinWidth, AgentPanelMaxWidth);
+        return new AgentPanelPlacement(false, explorer, width);
+    }
+
+    private double LayoutWidth => ClientSize.Width > 0 ? ClientSize.Width : Width;
+
     /// <summary>Recomputes docked/overlay placement for the current window and explorer widths.</summary>
     private void ApplyAgentPanelLayout()
     {
@@ -78,8 +118,10 @@ public partial class MainWindow
         }
 
         var columns = WorkspaceGrid.ColumnDefinitions;
+        var preferredExplorer = PreferredExplorerWidth(vm);
         if (!vm.IsAgentPanelOpen)
         {
+            columns[1].Width = new GridLength(preferredExplorer);
             CollapseAgentColumns(columns);
             Grid.SetColumn(AgentPanelHost, 5);
             AgentPanelHost.IsVisible = false;
@@ -91,11 +133,11 @@ public partial class MainWindow
             return;
         }
 
-        var windowWidth = ClientSize.Width > 0 ? ClientSize.Width : Width;
-        var left = WidthOf(columns[0]) + WidthOf(columns[1]) + WidthOf(columns[2]);
-        var available = windowWidth - left - TabsMinWidth - DividerWidth;
-        IsAgentPanelOverlay = available < AgentPanelMinWidth;
+        var placement = PlaceAgentPanel(LayoutWidth, WidthOf(columns[0]) + WidthOf(columns[2]), preferredExplorer,
+            Math.Clamp(vm.AgentPanelWidth ?? AgentPanelPreferredWidth, AgentPanelMinWidth, AgentPanelMaxWidth));
+        IsAgentPanelOverlay = placement.Overlay;
         AgentPanelHost.IsVisible = true;
+        columns[1].Width = new GridLength(placement.ExplorerWidth);
         if (IsAgentPanelOverlay)
         {
             CollapseAgentColumns(columns);
@@ -107,14 +149,10 @@ public partial class MainWindow
             return;
         }
 
-        // Keep a small logical-pixel inset clear of the right window edge. Fractional render scales round grid columns to
-        // physical pixels; without this reserve the final column can extend by a fraction of a DIP.
-        var width = Math.Clamp(Math.Min(_agentPanelWidth, Math.Max(AgentPanelMinWidth, available - 2)),
-            AgentPanelMinWidth, AgentPanelMaxWidth);
         columns[4].Width = new GridLength(DividerWidth);
         columns[5].MinWidth = AgentPanelMinWidth;
         columns[5].MaxWidth = AgentPanelMaxWidth;
-        columns[5].Width = new GridLength(width);
+        columns[5].Width = new GridLength(placement.PanelWidth);
         Grid.SetColumn(AgentPanelHost, 5);
         AgentPanelSplitter.IsVisible = true;
         TabsArea.IsVisible = true;
@@ -138,7 +176,7 @@ public partial class MainWindow
         var actual = WorkspaceGrid.ColumnDefinitions[5].ActualWidth;
         if (actual > 0)
         {
-            _agentPanelWidth = Math.Clamp(actual, AgentPanelMinWidth, AgentPanelMaxWidth);
+            WorkspaceModel?.RecordAgentPanelWidth(Math.Clamp(actual, AgentPanelMinWidth, AgentPanelMaxWidth));
         }
     }
 

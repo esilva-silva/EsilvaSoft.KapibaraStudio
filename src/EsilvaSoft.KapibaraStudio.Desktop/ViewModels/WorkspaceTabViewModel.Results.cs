@@ -54,11 +54,15 @@ public sealed partial class WorkspaceTabViewModel
         : LocalizationViewModel.Current.Resolve("selectDocumentToCopy");
     public bool CanExport => Documents.Count > 0 && !IsRunning;
 
+    /// <summary>Raised when the user picks JSON or tree in this tab (the workspace keeps it as the next default).</summary>
+    public event EventHandler<ResultViewMode>? ResultViewChosen;
+
     private void ChooseResultView(bool chosen, ResultViewMode mode)
     {
         if (!chosen) return;
         ResultView = mode;
         ResultTabIndex = 0;
+        ResultViewChosen?.Invoke(this, mode);
     }
 
     partial void OnResultViewChanged(ResultViewMode value)
