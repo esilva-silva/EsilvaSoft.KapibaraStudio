@@ -1,6 +1,6 @@
 # Fase 2 — v0.11.0: IA local (autocomplete CPU, agente GPU)
 
-**Situação:** validação parcial, com aceite em aberto; autocomplete validado parcialmente em CPU e agente publicado em GPU. **Requisitos:** MVP-008, MVP-011..013.
+**Situação:** concluída. O responsável declarou a Fase 02 aceita e autorizou o registro do aceite em 11/12/2026. **Requisitos:** MVP-008, MVP-011..013.
 
 ## Execução por tarefas
 
@@ -14,11 +14,15 @@ Dependências: Base/contexto seguros da Fase 1. O autocomplete não exige GPU/NP
 
 ## Entregas TODO
 
-- [ ] F02-E01 — Fixar pacote por papel (autocomplete CPU, agente GPU), hardware, corpus e limites de qualidade, tempo e memória antes de executar avaliação.
-- [ ] F02-E02 — Demonstrar Ctrl+; → prévia → Tab/Undo ou descarte, resposta obsoleta rejeitada e ausência de inferência na digitação.
-- [ ] F02-E03 — Demonstrar ciclo de agente local com tools vigentes, permissões, falhas e saídas humanas capturadas, sem consulta direta a documentos.
-- [ ] F02-E04 — Validar cancelamento/concorrência, liberação por inatividade/fechamento, retenção/opt-out e recuperação com modelo real.
-- [ ] F02-E05 — Registrar uso sem modelo e resultados de qualidade/desempenho (autocomplete em CPU, agente em GPU), separando testes falsos, reais e desktop nativo.
+- [x] F02-E01 — Fixar pacote por papel (autocomplete CPU, agente GPU), hardware, corpus e limites de qualidade, tempo e memória antes de executar avaliação.
+- [x] F02-E02 — Demonstrar Ctrl+; → prévia → Tab/Undo ou descarte, resposta obsoleta rejeitada e ausência de inferência na digitação.
+- [x] F02-E03 — Demonstrar ciclo de agente local com tools vigentes, permissões, falhas e saídas humanas capturadas, sem consulta direta a documentos.
+- [x] F02-E04 — Validar cancelamento/concorrência, liberação por inatividade/fechamento, retenção/opt-out e recuperação com modelo real.
+- [x] F02-E05 — Registrar uso sem modelo e resultados de qualidade/desempenho (autocomplete em CPU, agente em GPU), separando testes falsos, reais e desktop nativo.
+
+## Aceite do responsável
+
+Em 11/12/2026, o responsável declarou a Fase 02 aceita e pediu o registro como concluída. O aceite vale para a fase como um todo, no escopo da [MVP-D17](../08-decisoes-vigentes.md): autocomplete em CPU e agente local em GPU. A declaração veio sem logs, configurações nem resultados individuais de cenários manuais. As evidências abaixo e nas [tarefas da fase](../../../tasks/fase-02-v0.11.0/README.md) conservam o alcance das respectivas rodadas. Itens que as tarefas de [IA local](../../../tasks/ia-local/README.md) registram como não exercitados, como medições do agente em GPU contra limites fixados, ciclo de tools com modelo real no app e Linux nativo, não passam a ter evidência própria com este aceite.
 
 ## Evidências existentes e pendências
 

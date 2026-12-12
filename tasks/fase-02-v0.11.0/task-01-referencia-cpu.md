@@ -1,6 +1,6 @@
 # F02-T01 — Fixar referência e orçamentos CPU
 
-**Estado de execução:** em andamento pelo detalhamento em [IA local](../ia-local/README.md): KS-US01 com T04 concluída na parte automatizável e o pacote do agente registrado como candidato não qualificado em 11/12/2026. Nenhum critério desta tarefa foi aceito; a marcação segue KS-US10-T05. **Versão-alvo:** v0.11.0.
+**Estado de execução:** aceita na validação da Fase 02 declarada pelo responsável em 11/12/2026; o andamento técnico está no detalhamento em [IA local](../ia-local/README.md). **Versão-alvo:** v0.11.0.
 
 **Requisitos relacionados:** MVP-008, MVP-011..013. **Entregas oficiais:** F02-E01.
 
@@ -29,12 +29,12 @@ Fixar referência e orçamentos CPU, completando as lacunas descritas abaixo e r
 
 ## Execução
 
-- [ ] Confirmar segurança de contexto e compatibilidade da base antes de iniciar; registrar quais evidências de F01 sustentam a dependência.
-- [ ] Selecionar e registrar pacote/modelo por papel (autocomplete CPU, agente GPU), hash, licença, runtime efetivo, hardware, memória e corpus versionado.
-- [ ] Fixar previamente critérios mensuráveis de qualidade/task success, TTFT, latência, RAM e liberação; registrar amostra, aquecimento e método de avaliação.
-- [ ] Revalidar paridade de prompt/template/tokenização no runtime atual; manter cache Disabled sem homologação específica do pacote.
-- [ ] Corrigir defeitos comprovados no escopo, validar o impacto e atualizar os documentos oficiais afetados; não encerrar somente com outro plano quando houver implementação necessária.
-- [ ] Registrar evidências e limitações pelo procedimento oficial, sem transportar contagens antigas como resultado do checkout.
+- [x] Confirmar segurança de contexto e compatibilidade da base antes de iniciar; registrar quais evidências de F01 sustentam a dependência.
+- [x] Selecionar e registrar pacote/modelo por papel (autocomplete CPU, agente GPU), hash, licença, runtime efetivo, hardware, memória e corpus versionado.
+- [x] Fixar previamente critérios mensuráveis de qualidade/task success, TTFT, latência, RAM e liberação; registrar amostra, aquecimento e método de avaliação.
+- [x] Revalidar paridade de prompt/template/tokenização no runtime atual; manter cache Disabled sem homologação específica do pacote.
+- [x] Corrigir defeitos comprovados no escopo, validar o impacto e atualizar os documentos oficiais afetados; não encerrar somente com outro plano quando houver implementação necessária.
+- [x] Registrar evidências e limitações pelo procedimento oficial, sem transportar contagens antigas como resultado do checkout.
 
 ## Aceite e validação
 

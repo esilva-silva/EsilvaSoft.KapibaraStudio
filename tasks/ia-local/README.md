@@ -2,7 +2,7 @@
 
 [Índice geral de tarefas](../README.md) · [Fase oficial](../../docs/MVP/fases/fase-02-v0.11.0.md) · [Tarefas da fase 02](../fase-02-v0.11.0/README.md) · [Contrato de IA local](../../docs/MVP/contratos/ia-local.md)
 
-Backlog criado em 12/11/2026 para detalhar, em user stories (US) com tarefas, o que falta para o **agente de IA local** e o **autocomplete com IA** do Studio. É uma árvore de execução separada: as tarefas F02-T01..T05 continuam válidas e inalteradas, e as entregas oficiais continuam sendo F02-E01..E05. Estado de requisitos permanece exclusivamente no [catálogo](../../docs/MVP/02-requisitos-e-estado.md); criar estes arquivos não executa nem homologa nada.
+Backlog criado em 12/11/2026 para detalhar, em user stories (US) com tarefas, o que falta para o **agente de IA local** e o **autocomplete com IA** do Studio. É uma árvore de execução separada: as tarefas F02-T01..T05 continuam válidas e inalteradas, e as entregas oficiais continuam sendo F02-E01..E05. Estado de requisitos permanece exclusivamente no [catálogo](../../docs/MVP/02-requisitos-e-estado.md); criar estes arquivos não executa nem homologa nada. Em 11/12/2026 o responsável declarou a Fase 02 aceita ([registro](../../docs/MVP/fases/fase-02-v0.11.0.md#aceite-do-responsável)); as tarefas desta árvore mantêm o próprio estado, e as que seguem abertas ficam como melhoria registrada, sem bloquear a fase.
 
 O treinamento dos modelos tem índice próprio em `tasks/README.md` do repositório de modelos `KapibaraStudio.MongoIA` (IDs `KT-USnn`). Dependências entre os dois repositórios são citadas pelo ID.
 

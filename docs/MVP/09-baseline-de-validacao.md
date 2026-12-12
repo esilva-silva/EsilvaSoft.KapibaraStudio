@@ -54,6 +54,8 @@ Uma segunda rodada no Windows comparou a conta usual com a CLI oficial iniciada 
 
 A [rodada de implementação da Fase 03](fases/fase-03-v0.12.0.md#rodada-de-implementação) registrou a suíte automatizada de 16/11/2026 e a rejeição de um binário Copilot simulado na entrada do single-file. O responsável, que assumiu as validações manuais, confirmou o aceite da fase em 16/11/2026.
 
+Em 11/12/2026, o responsável declarou a [Fase 02 aceita](fases/fase-02-v0.11.0.md#aceite-do-responsável), no escopo de autocomplete em CPU e agente local em GPU (MVP-D17). A declaração não trouxe logs nem resultados individuais; as rodadas de 16/11/2026 e de 11/12/2026 conservam seu alcance.
+
 A [validação parcial da Fase 02 de 16/11/2026](fases/fase-02-evidencias-cpu-2026-11-16.md) registra os resultados reais Nano/Small em CPU, incluindo qualidade em corpus sintético, RAM com quatro sessões, cancelamento no Nano e jornada de autocomplete em Windows nativo. A homologação de qualidade, o agente CPU e o Linux nativo seguem abertos.
 
 Fase 2: pacote/corpus/hardware por papel (autocomplete CPU, agente GPU, MVP-D17) e qualidade/latência/memória previamente fixados; ciclo do agente, cancelamento e retenção reais. Fase 4: atualizar/reabrir/recuperar por modo. Fase 5: matriz gráfica/acessibilidade/MongoDB. Fase 6: artefatos finais auditados e decisão de termos. Usar o [procedimento de evidências](06-validacao-e-evidencias.md).

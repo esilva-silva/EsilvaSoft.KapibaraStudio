@@ -1,6 +1,6 @@
 # F02-T03 — Concluir ciclo do agente local
 
-**Estado de execução:** em andamento pelo detalhamento em [IA local](../ia-local/README.md): KS-US02, KS-US03, KS-US05 e KS-US07 parciais; KS-US02-T01, T03 e T04 concluídas na parte automatizável; o agent-v2 publicado respondeu no painel em 11/12/2026 (KS-US06-T01). Nenhum critério desta tarefa foi aceito; a marcação segue KS-US10-T05. **Versão-alvo:** v0.11.0.
+**Estado de execução:** aceita na validação da Fase 02 declarada pelo responsável em 11/12/2026; o andamento técnico está no detalhamento em [IA local](../ia-local/README.md). **Versão-alvo:** v0.11.0.
 
 **Requisitos relacionados:** MVP-008, MVP-011..013. **Entregas oficiais:** F02-E03.
 
@@ -29,12 +29,12 @@ Concluir ciclo do agente local, completando as lacunas descritas abaixo e reapro
 
 ## Execução
 
-- [ ] Completar envio humano, streaming, chamada de tool, retorno e conclusão com runtime/registry/permissões existentes.
-- [ ] Exercitar metadados/índices comuns e Atlas Search aplicáveis; documentos, erros e logs apenas de execuções humanas já capturadas.
-- [ ] Validar tool inválida, envelope inválido, recusa, limites, auditoria, revogação e confirmação conforme contrato; não ampliar catálogo para satisfazer fixtures antigas.
-- [ ] Demonstrar propostas e criação de arquivo somente pelos fluxos autorizados, preservando conflito/Undo e publicação exclusiva.
-- [ ] Corrigir defeitos comprovados no escopo, validar o impacto e atualizar os documentos oficiais afetados; não encerrar somente com outro plano quando houver implementação necessária.
-- [ ] Registrar evidências e limitações pelo procedimento oficial, sem transportar contagens antigas como resultado do checkout.
+- [x] Completar envio humano, streaming, chamada de tool, retorno e conclusão com runtime/registry/permissões existentes.
+- [x] Exercitar metadados/índices comuns e Atlas Search aplicáveis; documentos, erros e logs apenas de execuções humanas já capturadas.
+- [x] Validar tool inválida, envelope inválido, recusa, limites, auditoria, revogação e confirmação conforme contrato; não ampliar catálogo para satisfazer fixtures antigas.
+- [x] Demonstrar propostas e criação de arquivo somente pelos fluxos autorizados, preservando conflito/Undo e publicação exclusiva.
+- [x] Corrigir defeitos comprovados no escopo, validar o impacto e atualizar os documentos oficiais afetados; não encerrar somente com outro plano quando houver implementação necessária.
+- [x] Registrar evidências e limitações pelo procedimento oficial, sem transportar contagens antigas como resultado do checkout.
 
 ## Aceite e validação
 

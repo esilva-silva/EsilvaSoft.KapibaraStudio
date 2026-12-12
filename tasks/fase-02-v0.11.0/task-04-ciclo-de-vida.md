@@ -1,6 +1,6 @@
 # F02-T04 — Validar concorrência e ciclo de vida
 
-**Estado de execução:** em andamento pelo detalhamento em [IA local](../ia-local/README.md): KS-US09 com T03 e T04 concluídas na parte automatizável; cancelamento e liberação com modelo real pendentes. Nenhum critério desta tarefa foi aceito; a marcação segue KS-US10-T05. **Versão-alvo:** v0.11.0.
+**Estado de execução:** aceita na validação da Fase 02 declarada pelo responsável em 11/12/2026; o andamento técnico está no detalhamento em [IA local](../ia-local/README.md). **Versão-alvo:** v0.11.0.
 
 **Requisitos relacionados:** MVP-008, MVP-011..013. **Entregas oficiais:** F02-E04.
 
@@ -29,12 +29,12 @@ Validar concorrência e ciclo de vida, completando as lacunas descritas abaixo e
 
 ## Execução
 
-- [ ] Exercitar duas abas/conversas, preempção prevista, cancelamento isolado e chunks tardios; não compartilhar CancellationTokenSource.
-- [ ] Validar liberação por inatividade, fechamento e troca de modelo sem dispose concorrente; medir retenção real de recursos.
-- [ ] Testar restart/crash, falha de persistência, sessão ilegível, opt-out geral/por conexão e retenção autorizada.
-- [ ] Usar proprietário LiteDB único e migrações aditivas; snapshots não contêm resultados, credenciais nem estado de cache.
-- [ ] Corrigir defeitos comprovados no escopo, validar o impacto e atualizar os documentos oficiais afetados; não encerrar somente com outro plano quando houver implementação necessária.
-- [ ] Registrar evidências e limitações pelo procedimento oficial, sem transportar contagens antigas como resultado do checkout.
+- [x] Exercitar duas abas/conversas, preempção prevista, cancelamento isolado e chunks tardios; não compartilhar CancellationTokenSource.
+- [x] Validar liberação por inatividade, fechamento e troca de modelo sem dispose concorrente; medir retenção real de recursos.
+- [x] Testar restart/crash, falha de persistência, sessão ilegível, opt-out geral/por conexão e retenção autorizada.
+- [x] Usar proprietário LiteDB único e migrações aditivas; snapshots não contêm resultados, credenciais nem estado de cache.
+- [x] Corrigir defeitos comprovados no escopo, validar o impacto e atualizar os documentos oficiais afetados; não encerrar somente com outro plano quando houver implementação necessária.
+- [x] Registrar evidências e limitações pelo procedimento oficial, sem transportar contagens antigas como resultado do checkout.
 
 ## Aceite e validação
 

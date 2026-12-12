@@ -1,6 +1,6 @@
 # F02-T02 — Concluir autocomplete explícito
 
-**Estado de execução:** em andamento pelo detalhamento em [IA local](../ia-local/README.md): KS-US08 com T02 concluída na parte automatizável e T01/T04 cobertas sem modelo; cache de prefixo (T03) aberto. Nenhum critério desta tarefa foi aceito; a marcação segue KS-US10-T05. **Versão-alvo:** v0.11.0.
+**Estado de execução:** aceita na validação da Fase 02 declarada pelo responsável em 11/12/2026; o andamento técnico está no detalhamento em [IA local](../ia-local/README.md). **Versão-alvo:** v0.11.0.
 
 **Requisitos relacionados:** MVP-008, MVP-011..013. **Entregas oficiais:** F02-E02.
 
@@ -29,12 +29,12 @@ Concluir autocomplete explícito, completando as lacunas descritas abaixo e reap
 
 ## Execução
 
-- [ ] Inspecionar e completar o fluxo Ctrl+; → prévia → Tab/Undo ou Escape, reaproveitando serviços atuais.
-- [ ] Capturar origem e opções antes do await; descartar resposta obsoleta após edição, troca de aba, destino, modelo ou provider.
-- [ ] Comprovar ausência de inferência na digitação, Ctrl+Espaço/ghost determinísticos e descarte sem inserir ponto e vírgula.
-- [ ] Testar falha/cancelamento e contexto autorizado, incluindo opt-in JSON; não fazer fallback silencioso de provider.
-- [ ] Corrigir defeitos comprovados no escopo, validar o impacto e atualizar os documentos oficiais afetados; não encerrar somente com outro plano quando houver implementação necessária.
-- [ ] Registrar evidências e limitações pelo procedimento oficial, sem transportar contagens antigas como resultado do checkout.
+- [x] Inspecionar e completar o fluxo Ctrl+; → prévia → Tab/Undo ou Escape, reaproveitando serviços atuais.
+- [x] Capturar origem e opções antes do await; descartar resposta obsoleta após edição, troca de aba, destino, modelo ou provider.
+- [x] Comprovar ausência de inferência na digitação, Ctrl+Espaço/ghost determinísticos e descarte sem inserir ponto e vírgula.
+- [x] Testar falha/cancelamento e contexto autorizado, incluindo opt-in JSON; não fazer fallback silencioso de provider.
+- [x] Corrigir defeitos comprovados no escopo, validar o impacto e atualizar os documentos oficiais afetados; não encerrar somente com outro plano quando houver implementação necessária.
+- [x] Registrar evidências e limitações pelo procedimento oficial, sem transportar contagens antigas como resultado do checkout.
 
 ## Aceite e validação
 

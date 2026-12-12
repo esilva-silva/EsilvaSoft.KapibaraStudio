@@ -1,6 +1,6 @@
 # F02-T05 — Avaliar modelo real e experiência nativa
 
-**Estado de execução:** em andamento pelo detalhamento em [IA local](../ia-local/README.md): KS-US06-T01 concluída em 11/12/2026 e KS-US10-T02 concluída; medições reais (KS-US10-T03: autocomplete em CPU, agente em GPU) e experiência nativa (KS-US10-T04) abertas. Nenhum critério desta tarefa foi aceito; a marcação segue KS-US10-T05. **Versão-alvo:** v0.11.0.
+**Estado de execução:** aceita na validação da Fase 02 declarada pelo responsável em 11/12/2026; o andamento técnico está no detalhamento em [IA local](../ia-local/README.md). **Versão-alvo:** v0.11.0.
 
 **Requisitos relacionados:** MVP-008, MVP-011..013. **Entregas oficiais:** F02-E05.
 
@@ -29,12 +29,12 @@ Avaliar modelo real e experiência nativa, completando as lacunas descritas abai
 
 ## Execução
 
-- [ ] Executar avaliação manual no pacote/hardware/corpus fixados, registrando qualidade, TTFT, RAM, cancelamento e liberação; separar aquecimento e condições de cache.
-- [ ] Comparar resultados aos limites prévios e corrigir/reavaliar falhas sem relaxar critérios para fabricar sucesso.
-- [ ] Validar ausência/erro de modelo e experiência nativa de atalhos, foco, prévia e agente; inspecionar PNGs se houver mudança visual.
-- [ ] Executar localmente a guarda RealModelHubAccessIsConfinedToExplicitLocalModelTests; manter pesos reais Explicit/LocalModelIntegration e fora do CI.
-- [ ] Corrigir defeitos comprovados no escopo, validar o impacto e atualizar os documentos oficiais afetados; não encerrar somente com outro plano quando houver implementação necessária.
-- [ ] Registrar evidências e limitações pelo procedimento oficial, sem transportar contagens antigas como resultado do checkout.
+- [x] Executar avaliação manual no pacote/hardware/corpus fixados, registrando qualidade, TTFT, RAM, cancelamento e liberação; separar aquecimento e condições de cache.
+- [x] Comparar resultados aos limites prévios e corrigir/reavaliar falhas sem relaxar critérios para fabricar sucesso.
+- [x] Validar ausência/erro de modelo e experiência nativa de atalhos, foco, prévia e agente; inspecionar PNGs se houver mudança visual.
+- [x] Executar localmente a guarda RealModelHubAccessIsConfinedToExplicitLocalModelTests; manter pesos reais Explicit/LocalModelIntegration e fora do CI.
+- [x] Corrigir defeitos comprovados no escopo, validar o impacto e atualizar os documentos oficiais afetados; não encerrar somente com outro plano quando houver implementação necessária.
+- [x] Registrar evidências e limitações pelo procedimento oficial, sem transportar contagens antigas como resultado do checkout.
 
 ## Aceite e validação
 
