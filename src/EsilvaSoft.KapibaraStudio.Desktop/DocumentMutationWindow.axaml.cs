@@ -16,7 +16,7 @@ public partial class DocumentMutationWindow : Window
     {
         if (DataContext is not DocumentMutationViewModel { IsRunning: false } model) return;
         var operation = model.Operation switch { "Inserir" => LocalizationViewModel.Current.Resolve("insert"), "Editar" => LocalizationViewModel.Current.Resolve("edit"), "Excluir" => LocalizationViewModel.Current.Resolve("remove"), _ => model.Operation };
-        if (await Dialogs.ChooseAsync(this, LocalizationViewModel.Current.Format("documentOperationTitle", operation), model.Context + "\n" + model.Identity + "\n" + LocalizationViewModel.Current.Resolve("confirmMutation"), LocalizationViewModel.Current.Resolve("confirm"), LocalizationViewModel.Current.Resolve("cancel")) != LocalizationViewModel.Current.Resolve("confirm")) return;
+        if (await Dialogs.ConfirmDestructiveAsync(this, LocalizationViewModel.Current.Format("documentOperationTitle", operation), model.Context + "\n" + model.Identity + "\n" + LocalizationViewModel.Current.Resolve("confirmMutation"), LocalizationViewModel.Current.Resolve("confirm"), LocalizationViewModel.Current.Resolve("cancel")) != LocalizationViewModel.Current.Resolve("confirm")) return;
         try { await model.ExecuteConfirmedAsync(); }
         catch (Exception ex) { model.Status = LocalizationViewModel.Current.Format("failurePrefix", ex.Message); }
     }

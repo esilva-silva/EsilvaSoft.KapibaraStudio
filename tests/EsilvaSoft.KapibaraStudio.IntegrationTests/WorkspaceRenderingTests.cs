@@ -19,6 +19,8 @@ namespace EsilvaSoft.KapibaraStudio.IntegrationTests;
 public sealed class WorkspaceRenderingTests
 {
     private static readonly double[] Scales = [1, 1.5, 2];
+    private static readonly bool[] DestructiveModes = [false, true];
+    private static readonly string[] CloseTabLetters = ["S", "D", "C"];
 
     [Test]
     public async Task ScriptEditorExposesItsBoundValueAndProtectsReadOnlyText()
@@ -68,6 +70,46 @@ public sealed class WorkspaceRenderingTests
             finally
             {
                 window.Close();
+            }
+            return true;
+        }, CancellationToken.None);
+    }
+
+    [Test]
+    public async Task RenderChoiceDialogsWithShortcutLettersAndSafeDestructiveFocus()
+    {
+        var session = HeadlessUnitTestSession.GetOrStartForAssembly(typeof(IntegrationUiTestApp).Assembly);
+        await session.Dispatch<bool>(async () =>
+        {
+            var directory = UiEvidenceDirectory.Current(); Directory.CreateDirectory(directory);
+            var owner = new Window { Width = 640, Height = 360 };
+            owner.Show();
+            try
+            {
+                foreach (var theme in new[] { ThemeVariant.Light, ThemeVariant.Dark })
+                    foreach (var destructive in DestructiveModes)
+                    {
+                        Avalonia.Application.Current!.RequestedThemeVariant = theme;
+                        var result = destructive
+                            ? Dialogs.ConfirmDestructiveAsync(owner, "Remover índice", "Remover o índice nome_1 de carros?", "Remover", "Cancelar")
+                            : Dialogs.ChooseAsync(owner, "Fechar aba", "Salvar as alterações de carros •?", "Salvar", "Descartar", "Cancelar");
+                        Dispatcher.UIThread.RunJobs();
+                        var dialog = owner.OwnedWindows.Single();
+                        dialog.UpdateLayout(); Dispatcher.UIThread.RunJobs();
+                        var buttons = dialog.GetVisualDescendants().OfType<Button>().ToArray();
+                        var focused = dialog.FocusManager!.GetFocusedElement();
+                        Assert.That(focused, Is.SameAs(destructive ? buttons[^1] : buttons[0]));
+                        Assert.That(buttons.Select(AutomationProperties.GetAccessKey),
+                            destructive ? Has.All.Null : Is.EqualTo(CloseTabLetters));
+                        using (var frame = dialog.CaptureRenderedFrame())
+                            frame!.Save(Path.Combine(directory, $"choice-dialog-{(destructive ? "destructive" : "close-tab")}-{theme}.png"), new Avalonia.Media.Imaging.PngBitmapEncoderOptions());
+                        dialog.KeyPress(Key.Escape, RawInputModifiers.None, PhysicalKey.Escape, null);
+                        Assert.That(await result, Is.Null);
+                    }
+            }
+            finally
+            {
+                owner.Close();
             }
             return true;
         }, CancellationToken.None);

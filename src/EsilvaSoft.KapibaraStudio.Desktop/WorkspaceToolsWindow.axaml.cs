@@ -1,4 +1,5 @@
 using Avalonia.Controls;
+using Avalonia.Input;
 using Avalonia.LogicalTree;
 using Avalonia.Platform.Storage;
 using EsilvaSoft.KapibaraStudio.Desktop.ViewModels;
@@ -13,6 +14,13 @@ public partial class WorkspaceToolsWindow : Window
         InitializeComponent();
     }
 
+    // Escape closes like the title-bar button; the owner's Closing guard keeps the window open while an operation runs.
+    protected override void OnKeyDown(KeyEventArgs e)
+    {
+        if (e.Key == Key.Escape) { e.Handled = true; Close(); }
+        base.OnKeyDown(e);
+    }
+
     private async void ConfirmDestructive(object? sender, Avalonia.Interactivity.RoutedEventArgs e)
     {
         if (DataContext is not MainWindowViewModel model || sender is not Button { Tag: string command }) return;
@@ -22,7 +30,7 @@ public partial class WorkspaceToolsWindow : Window
             ? string.Format(CultureInfo.InvariantCulture, localization.Resolve("indexDetail"), model.IndexNameToDrop)
             : string.Format(CultureInfo.InvariantCulture, localization.Resolve("filterDetail"), model.MutationFilter) + (model.DeleteManyDocuments ? "\n" + localization.Resolve("allMatchesAffected") : "");
         var confirm = localization.Resolve("confirm");
-        if (await Dialogs.ChooseAsync(this, localization.Resolve("confirmChange"), target + "\n" + detail + "\n" + (sender as Button)?.Content + "?", confirm, localization.Resolve("cancel")) != confirm) return;
+        if (await Dialogs.ConfirmDestructiveAsync(this, localization.Resolve("confirmChange"), target + "\n" + detail + "\n" + (sender as Button)?.Content + "?", confirm, localization.Resolve("cancel")) != confirm) return;
         var action = command switch
         {
             "ReplaceDocumentCommand" => model.ReplaceDocumentCommand,

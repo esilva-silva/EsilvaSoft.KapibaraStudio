@@ -42,7 +42,7 @@ public partial class ConnectionsWindow : Window
         if (DataContext is not ConnectionsViewModel { SelectedChoice: not null } vm) return;
         var localization = LocalizationViewModel.Current;
         var remove = localization.Resolve("remove");
-        var answer = await Dialogs.ChooseAsync(
+        var answer = await Dialogs.ConfirmDestructiveAsync(
             this,
             localization.Resolve("removeLocalProfile"),
             string.Format(CultureInfo.InvariantCulture, localization.Resolve("removeProfilePrompt"), vm.SelectedChoice.Profile.Name),

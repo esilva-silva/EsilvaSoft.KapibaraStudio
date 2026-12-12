@@ -18,7 +18,7 @@ public partial class HistoryWindow : Window
         if (tab.IsRunning || !tab.IsDirty) return !tab.IsRunning;
         var localization = LocalizationViewModel.Current;
         var replace = localization.Resolve("replace");
-        return await Dialogs.ChooseAsync(this, localization.Resolve("replaceContentTitle"), localization.Resolve("replaceContentPrompt"), replace, localization.Resolve("cancel")) == replace;
+        return await Dialogs.ConfirmDestructiveAsync(this, localization.Resolve("replaceContentTitle"), localization.Resolve("replaceContentPrompt"), replace, localization.Resolve("cancel")) == replace;
     }
     private async void ApplyHistory(object? sender, RoutedEventArgs e)
     {
@@ -40,7 +40,7 @@ public partial class HistoryWindow : Window
         var localization = LocalizationViewModel.Current;
         var remove = localization.Resolve("remove");
         if (DataContext is WorkspaceTabViewModel { SelectedSavedQuery: not null } tab
-            && await Dialogs.ChooseAsync(this, localization.Resolve("removeSavedQuery"), localization.Resolve("removeSavedQueryPrompt"), remove, localization.Resolve("cancel")) == remove)
+            && await Dialogs.ConfirmDestructiveAsync(this, localization.Resolve("removeSavedQuery"), localization.Resolve("removeSavedQueryPrompt"), remove, localization.Resolve("cancel")) == remove)
             await tab.DeleteSavedQueryCommand.ExecuteAsync(null);
     }
     protected override void OnKeyDown(KeyEventArgs e) { if (e.Key == Key.Escape) { e.Handled = true; Close(); } base.OnKeyDown(e); }

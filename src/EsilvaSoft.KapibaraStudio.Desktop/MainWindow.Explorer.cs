@@ -64,7 +64,7 @@ public partial class MainWindow
     private async void ExplorerDropIndex(object? sender, RoutedEventArgs e)
     {
         if (WorkspaceModel is not { } workspace || Node(sender) is not { Index: not null } node) return;
-        if (await Dialogs.ChooseAsync(this, T("removeIndex"), node.Context + "\n" + F("removeIndexPrompt", node.Index.Name), T("remove"), T("cancel")) != T("remove")) return;
+        if (await Dialogs.ConfirmDestructiveAsync(this, T("removeIndex"), node.Context + "\n" + F("removeIndexPrompt", node.Index.Name), T("remove"), T("cancel")) != T("remove")) return;
         try { await workspace.DropExplorerIndexAsync(node); }
         catch (Exception ex) { workspace.ExplorerStatus = DesktopOperationErrorMessages.Describe(ex); }
     }
