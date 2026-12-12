@@ -1,0 +1,205 @@
+using EsilvaSoft.KapibaraStudio.Infrastructure.LocalAi;
+using EsilvaSoft.KapibaraStudio.LocalAi.Core;
+
+namespace EsilvaSoft.KapibaraStudio.UnitTests;
+
+/// <summary>
+/// Plano Agent DirectML, Parte B (B1/B3): catálogo de perfis do agente local e escolha pelo orçamento de VRAM/RAM, com
+/// a cadeia de queda (contexto menor → perfil inferior → agente indisponível). Sem GPU: o orçamento é um valor dado.
+/// </summary>
+[TestFixture]
+public sealed class AgentProfileSelectorTests
+{
+    private const long GiB = 1024L * 1024 * 1024;
+    private static readonly AgentModelProfile[] Every = [.. AgentModelProfiles.All];
+    private static readonly AgentModelProfile[] NonExperimental = [AgentModelProfiles.Nano, AgentModelProfiles.Lite, AgentModelProfiles.StandardFp16];
+    private static readonly string[] Ids = ["nano", "lite", "standard-int4", "standard-fp16"];
+    private static readonly long[] Margins = [(long)(0.4 * GiB), 1 * GiB, 2 * GiB, 2 * GiB];
+    private static readonly int[] Windows = [1024, 4096, 8192, 8192];
+    private static readonly int[] NewTokens = [192, 512, 1024, 1024];
+    private static readonly int[] ToolCalls = [2, 4, 12, 12];
+    private static readonly int[] ResultBytes = [768, 2048, 6144, 6144];
+
+    private static GpuBudgetResult Free(double gib, double dedicated = 16) =>
+        GpuBudgetResult.Of(new("GPU de teste", (long)(gib * GiB), 0, (long)(dedicated * GiB)));
+
+    [Test]
+    public void ProfilesCarryThePlannedLimitsAndInstallFolders()
+    {
+        Assert.Multiple(() =>
+        {
+            Assert.That(Every.Select(profile => profile.Id), Is.EqualTo(Ids));
+            Assert.That(Every.Select(profile => profile.MarginBytes), Is.EqualTo(Margins));
+            Assert.That(Every.Select(profile => profile.MaxLength), Is.EqualTo(Windows));
+            Assert.That(Every.Select(profile => profile.MaxNewTokens), Is.EqualTo(NewTokens));
+            Assert.That(Every.Select(profile => profile.MaxToolCallsPerTurn), Is.EqualTo(ToolCalls));
+            Assert.That(Every.Select(profile => profile.MaxToolResultBytes), Is.EqualTo(ResultBytes));
+            Assert.That(AgentModelProfiles.Nano.Reasoning, Is.EqualTo(AgentProfileReasoning.None));
+            Assert.That(AgentModelProfiles.Lite.Reasoning, Is.EqualTo(AgentProfileReasoning.ShortSwitchable));
+            Assert.That(AgentModelProfiles.Lite.ReasoningBudgetTokens, Is.EqualTo(256));
+            Assert.That(AgentModelProfiles.StandardFp16.InstallFolderName, Is.EqualTo("KapiCoder-Mongo-Agent-ONNX-dml-fp16"),
+                "A pasta instalada do Standard FP16 é a mesma do download publicado.");
+            Assert.That(AgentModelProfiles.StandardInt4.InstallFolderName, Is.EqualTo("KapiCoder-Mongo-Agent-ONNX-dml-int4"));
+            Assert.That(AgentModelProfiles.Nano.InstallFolderName, Is.EqualTo("KapiCoder-Mongo-Agent-Nano-ONNX-dml-int4"));
+            Assert.That(AgentModelProfiles.FindByInstallFolder("kapicoder-mongo-agent-lite-onnx-dml-int4"), Is.SameAs(AgentModelProfiles.Lite));
+            Assert.That(AgentModelProfiles.FindByInstallFolder("KapiCoder-Mongo-Nano-ONNX-cpu-int4"), Is.Null, "Pacote de autocomplete não é perfil do agente.");
+        });
+    }
+
+    [Test]
+    public void TheStandardPublicationKeepsItsPinnedTagCommitAndUnpinnedProfilesAreNotPublished()
+    {
+        Assert.Multiple(() =>
+        {
+            Assert.That(AgentModelProfiles.StandardFp16.Repository, Is.EqualTo(AgentModelPublications.Repository));
+            Assert.That(AgentModelProfiles.StandardFp16.Tag, Is.EqualTo("v0.2.0-preview"));
+            Assert.That(AgentModelProfiles.StandardFp16.Revision, Is.EqualTo("8924b7facc547925a5aaec252110f623897be352"));
+            Assert.That(AgentModelProfiles.StandardFp16.IsPublished, Is.True);
+            Assert.That(AgentModelProfiles.Published, Is.EqualTo(Every.Where(profile => AgentModelPublications.IsPinnedRevision(profile.Revision))));
+            Assert.That(AgentModelPublications.IsPinnedRevision(null), Is.False);
+            Assert.That(AgentModelPublications.IsPinnedRevision("REVISION_PENDING_REVISION_PENDING_REVISIO"), Is.False);
+        });
+    }
+
+    [Test]
+    public void TheDownloadListsOnlyPinnedPublicationsAndEveryPublishedProfileOnce()
+    {
+        var repositories = HuggingFaceModelSource.DefaultRepositories;
+        Assert.Multiple(() =>
+        {
+            Assert.That(repositories.Where(repository => repository.Revision is not null)
+                .All(repository => AgentModelPublications.IsPinnedRevision(repository.Revision)), Is.True,
+                "Uma revisão pendente nunca chega à listagem (antes, derrubava o construtor).");
+            foreach (var profile in AgentModelProfiles.All)
+            {
+                var listed = repositories.Count(repository => repository.Repository == profile.Repository && repository.Revision == profile.Revision
+                    && (repository.VariantFolder is null || repository.VariantFolder == profile.Folder));
+                Assert.That(listed, Is.EqualTo(profile.IsPublished ? 1 : 0), profile.Id);
+            }
+        });
+    }
+
+    [Test]
+    public void AutomaticPicksTheLargestNonExperimentalProfileThatFitsWithItsMargin()
+    {
+        Assert.Multiple(() =>
+        {
+            var large = AgentProfileSelector.Select(Every, Free(16), 32 * GiB);
+            Assert.That(large.Profile, Is.SameAs(AgentModelProfiles.StandardFp16));
+            Assert.That(large.ContextTokens, Is.EqualTo(8192));
+            Assert.That(large.FitsBudget && !large.Downgraded && !large.ReducedContext, Is.True);
+
+            var rtx3060 = AgentProfileSelector.Select(Every, Free(5.5, dedicated: 6), 16 * GiB);
+            Assert.That(rtx3060.Profile, Is.SameAs(AgentModelProfiles.Lite), "Standard INT4 experimental não é escolhido automaticamente.");
+            Assert.That(rtx3060.ContextTokens, Is.EqualTo(4096));
+            Assert.That(rtx3060.Downgraded, Is.True);
+
+            var mx230 = AgentProfileSelector.Select(Every, Free(1.6, dedicated: 2), 6 * GiB);
+            Assert.That(mx230.Profile, Is.SameAs(AgentModelProfiles.Nano));
+            Assert.That(mx230.ContextTokens, Is.EqualTo(1024));
+        });
+    }
+
+    [Test]
+    public void AProfileReducesItsContextBeforeALowerProfileIsConsidered()
+    {
+        // Standard FP16: 7,6 GiB + KV de 8192 (1,125 GiB) + 2 GiB de margem = 10,725 GiB; com 4096, 10,1625 GiB.
+        var selection = AgentProfileSelector.Select(NonExperimental, Free(10.5), 32 * GiB);
+        Assert.Multiple(() =>
+        {
+            Assert.That(selection.Profile, Is.SameAs(AgentModelProfiles.StandardFp16));
+            Assert.That(selection.ContextTokens, Is.EqualTo(4096));
+            Assert.That(selection.ReducedContext, Is.True);
+            Assert.That(selection.Downgraded, Is.False);
+        });
+    }
+
+    [Test]
+    public void AvailableMemoryAlsoBoundsTheProfile()
+    {
+        var selection = AgentProfileSelector.Select(NonExperimental, Free(16), (long)(2 * GiB));
+        Assert.That(selection.Profile, Is.SameAs(AgentModelProfiles.Nano), "Lite exige 2,5 GiB de RAM e Standard 4 GiB.");
+    }
+
+    [Test]
+    public void NothingFittingNoDirectMlAndNothingInstalledAreDistinctUnavailableReasons()
+    {
+        Assert.Multiple(() =>
+        {
+            var tight = AgentProfileSelector.Select(NonExperimental, Free(1.3, dedicated: 2), 8 * GiB);
+            Assert.That(tight.IsAvailable, Is.False);
+            Assert.That(tight.UnavailableReason, Is.EqualTo(AgentProfileUnavailableReason.InsufficientMemory));
+
+            var linux = AgentProfileSelector.Select(NonExperimental, GpuBudgetResult.Unavailable(GpuBudgetUnavailableReason.NotWindows), 8 * GiB);
+            Assert.That(linux.UnavailableReason, Is.EqualTo(AgentProfileUnavailableReason.DirectMlUnavailable), "Sem DirectML não há perfil, nem CPU.");
+
+            var none = AgentProfileSelector.Select([], Free(16), 8 * GiB);
+            Assert.That(none.UnavailableReason, Is.EqualTo(AgentProfileUnavailableReason.NoProfileInstalled));
+
+            var experimentalOnly = AgentProfileSelector.Select([AgentModelProfiles.StandardInt4], Free(16), 8 * GiB);
+            Assert.That(experimentalOnly.UnavailableReason, Is.EqualTo(AgentProfileUnavailableReason.NoProfileInstalled),
+                "Só a escolha manual usa o Standard INT4 experimental.");
+        });
+    }
+
+    [Test]
+    public void AManualProfileIsHonouredWithAWarningWhenItDoesNotFit()
+    {
+        Assert.Multiple(() =>
+        {
+            var tooLarge = AgentProfileSelector.Select(Every, Free(5.5, dedicated: 6), 16 * GiB, "standard-fp16");
+            Assert.That(tooLarge.Profile, Is.SameAs(AgentModelProfiles.StandardFp16));
+            Assert.That(tooLarge.IsOverride, Is.True);
+            Assert.That(tooLarge.FitsBudget, Is.False);
+            Assert.That(tooLarge.ContextTokens, Is.EqualTo(8192));
+
+            var experimental = AgentProfileSelector.Select(Every, Free(16), 16 * GiB, "standard-int4");
+            Assert.That(experimental.Profile, Is.SameAs(AgentModelProfiles.StandardInt4));
+            Assert.That(experimental.FitsBudget, Is.True);
+
+            var missing = AgentProfileSelector.Select([AgentModelProfiles.Nano], Free(16), 16 * GiB, "lite");
+            Assert.That(missing.UnavailableReason, Is.EqualTo(AgentProfileUnavailableReason.OverrideNotInstalled));
+
+            var unknown = AgentProfileSelector.Select(NonExperimental, Free(16), 32 * GiB, "huge");
+            Assert.That(unknown.IsOverride, Is.False, "Identificador desconhecido equivale a Automático.");
+            Assert.That(unknown.Profile, Is.SameAs(AgentModelProfiles.StandardFp16));
+        });
+    }
+
+    [Test]
+    public void FailuresWalkTheChainFromSmallerContextToLowerProfilesAndFinallyDisableTheAgent()
+    {
+        var budget = Free(16);
+        var selection = AgentProfileSelector.Select(NonExperimental, budget, 32 * GiB);
+        var chain = new List<(string?, int)> { (selection.Profile?.Id, selection.ContextTokens) };
+        while (selection.IsAvailable)
+        {
+            selection = AgentProfileSelector.NextAfterFailure(selection, NonExperimental, budget, 32 * GiB);
+            chain.Add((selection.Profile?.Id, selection.ContextTokens));
+        }
+        Assert.Multiple(() =>
+        {
+            Assert.That(chain, Is.EqualTo(new (string?, int)[]
+            {
+                ("standard-fp16", 8192), ("standard-fp16", 4096), ("lite", 4096), ("lite", 2048), ("nano", 1024), ("nano", 512), (null, 0),
+            }));
+            Assert.That(selection.UnavailableReason, Is.EqualTo(AgentProfileUnavailableReason.InsufficientMemory));
+            Assert.That(selection.FailureSteps, Is.EqualTo(6));
+        });
+    }
+
+    [Test]
+    public void AFailedManualProfileFallsBackToTheInstalledProfilesBelowIt()
+    {
+        var manual = AgentProfileSelector.Select(Every, Free(16), 32 * GiB, "standard-int4");
+        var smaller = AgentProfileSelector.NextAfterFailure(manual, Every, Free(16), 32 * GiB);
+        var lower = AgentProfileSelector.NextAfterFailure(smaller, Every, Free(16), 32 * GiB);
+        Assert.Multiple(() =>
+        {
+            Assert.That(smaller.Profile, Is.SameAs(AgentModelProfiles.StandardInt4));
+            Assert.That(smaller.ContextTokens, Is.EqualTo(4096));
+            Assert.That(lower.Profile, Is.SameAs(AgentModelProfiles.Lite));
+            Assert.That(lower.Downgraded, Is.True);
+        });
+    }
+}

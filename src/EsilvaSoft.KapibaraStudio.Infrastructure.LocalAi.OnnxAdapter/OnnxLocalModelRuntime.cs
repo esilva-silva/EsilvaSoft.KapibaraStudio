@@ -290,17 +290,17 @@ public sealed class OnnxLocalModelRuntime(IAutocompleteDiagnostics? diagnostics 
             if (request.PromptTokens is not null) throw new InvalidOperationException("Escolha um único formato de prompt.");
             var formatter = _chatPromptFormatter ?? throw new NotSupportedException("Este modelo não oferece template de chat.");
             var chatTokens = formatter.RenderTokens(chat).ToArray();
-            if (chatTokens.Length + request.MaximumTokens > _contextLength)
+            if (chatTokens.Length + request.MaximumTokens > WindowOf(request))
                 throw new LocalModelContextException(L("aiContextExceedsWindow", "O contexto completo excede a janela do modelo."));
             return chatTokens;
         }
         if (request.PromptTokens is { Count: > 0 } supplied)
         {
             var tokens = supplied.ToArray();
-            if (tokens.Length + request.MaximumTokens > _contextLength) throw new LocalModelContextException(L("aiContextExceedsWindow", "O contexto completo excede a janela do modelo."));
+            if (tokens.Length + request.MaximumTokens > WindowOf(request)) throw new LocalModelContextException(L("aiContextExceedsWindow", "O contexto completo excede a janela do modelo."));
             return tokens;
         }
-        var available = _contextLength - request.MaximumTokens;
+        var available = WindowOf(request) - request.MaximumTokens;
         if (_definition?.IsHtpPipeline == true) available = available / 32 * 32;
         var context = Math.Min(request.ContextTokens, available);
         if (context < 4) throw new LocalModelContextException(L("aiContextWindowInsufficient", "Janela de contexto insuficiente."));
@@ -308,6 +308,10 @@ public sealed class OnnxLocalModelRuntime(IAutocompleteDiagnostics? diagnostics 
             throw new LocalModelContextException(L("aiContextExceedsWindow", "O contexto completo excede a janela do modelo."));
         return _promptBuilder.Build(request.Prefix, request.Suffix, context, tokenizer).ToArray();
     }
+
+    /// <summary>Window of this request: the model's, lowered by a caller ceiling such as an agent profile's <c>max_length</c>.</summary>
+    private int WindowOf(ModelGenerationRequest request) =>
+        request.MaxLength is { } ceiling and > 0 ? Math.Min(_contextLength, ceiling) : _contextLength;
 
     public static void ValidateHtpBudget(int promptTokens, int maximumTokens)
     {
@@ -334,7 +338,7 @@ public sealed class OnnxLocalModelRuntime(IAutocompleteDiagnostics? diagnostics 
         var cache = request.PrefixCache;
         var reuse = PrefixReusePolicy.IsEligible(_provider.Kind, request, _settings?.PrefixCacheMode,
             _definition?.Metadata?.CpuPrefixCacheValidated == true, allowUnvalidatedPrefixCache);
-        var cacheContextLength = Math.Min(_contextLength, Math.Max(request.ContextTokens, input.Length + request.MaximumTokens));
+        var cacheContextLength = Math.Min(WindowOf(request), Math.Max(request.ContextTokens, input.Length + request.MaximumTokens));
         using var parameters = new GeneratorParams(model);
         parameters.SetSearchOption("max_length", _definition?.IsHtpPipeline == true ? 2048 : reuse ? cacheContextLength : input.Length + request.MaximumTokens);
         parameters.SetSearchOption("do_sample", request.Temperature > 0);

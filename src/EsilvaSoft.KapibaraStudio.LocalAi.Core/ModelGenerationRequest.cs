@@ -17,6 +17,12 @@ public sealed record ModelGenerationRequest(string Prefix, string Suffix, int Co
     public bool AllowAccelerationFallback { get; init; } = true;
 
     /// <summary>
+    /// Optional ceiling of the generator window (<c>max_length</c>: prompt plus new tokens) imposed by the caller, such
+    /// as a local agent profile. Checked before the generator is created; null keeps only the model's own window.
+    /// </summary>
+    public int? MaxLength { get; init; }
+
+    /// <summary>
     /// Prompt já tokenizado, no formato do modelo carregado (marcadores FIM inclusos). Quando presente, o runtime o
     /// usa como está e não tokeniza <see cref="Prefix"/>/<see cref="Suffix"/> de novo — quem montou o contexto na
     /// Fase 3 já pagou esse custo. O runtime continua validando se o prompt cabe na janela do modelo.

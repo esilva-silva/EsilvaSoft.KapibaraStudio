@@ -84,6 +84,12 @@ public interface ILocalAiModelService : IAsyncDisposable
     }
 
     void CancelGeneration();
+
+    /// <summary>
+    /// Releases the loaded model under memory pressure only when no generation, load or queued request uses it; returns
+    /// whether a model was released. The default keeps implementations without this policy unchanged.
+    /// </summary>
+    Task<bool> ReleaseUnderMemoryPressureAsync() => Task.FromResult(false);
     /// <summary>Reloads the selected model and runs folder, tokenizer, session, provider and generation checks.</summary>
     Task<LocalModelTestReport> TestModelAsync(AutocompleteSettings settings, CancellationToken cancellationToken = default);
 }

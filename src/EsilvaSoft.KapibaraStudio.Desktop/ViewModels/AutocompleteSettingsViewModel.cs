@@ -161,6 +161,7 @@ public sealed partial class AutocompleteSettingsViewModel(IAutocompleteService s
             if (_chatModel.Length > 0) AgentModels.Add(new LocalModelOption(_chatModel, false));
             TestReport = "";
             LoadBudgetSettings(settings);
+            LoadAgentProfile(settings);
         }
         finally { _loading = false; }
         UpdateModelDetails();
@@ -182,6 +183,8 @@ public sealed partial class AutocompleteSettingsViewModel(IAutocompleteService s
         if (HasTokenBudgetError) throw new ArgumentException(TokenBudgetWarning);
         if (ModelIdleTimeoutMinutes < 1 || ModelIdleTimeoutMinutes > 1440 || decimal.Truncate(ModelIdleTimeoutMinutes) != ModelIdleTimeoutMinutes)
             throw new ArgumentException(T("modelIdleTimeoutHint"));
+        if (AgentModelIdleTimeoutMinutes < 1 || AgentModelIdleTimeoutMinutes > 1440 || decimal.Truncate(AgentModelIdleTimeoutMinutes) != AgentModelIdleTimeoutMinutes)
+            throw new ArgumentException(T("agentModelIdleTimeoutHint"));
         var option = SelectedModelOption;
         // Start from the loaded settings so fields without a control here (list flag, legacy inline flags) keep their
         // saved values. The legacy mode is written as Automatic: the AI and the agent now have their own explicit flags.
@@ -194,6 +197,7 @@ public sealed partial class AutocompleteSettingsViewModel(IAutocompleteService s
             IncludeInputJsonInLocalAiContext = IncludeInputJsonInLocalAiContext,
             ContextTokens = ContextTokens, MaximumCompletionTokens = MaximumTokens,
             ModelIdleTimeoutMinutes = (int)ModelIdleTimeoutMinutes,
+            AgentModelIdleTimeoutMinutes = (int)AgentModelIdleTimeoutMinutes, AgentProfile = SelectedAgentProfile?.Id ?? "",
             HardwareProfilesJson = SnapshotHardwareProfiles(),
             SelectedHardwareProfile = _hardwareProfileLocked ? SelectedHardwareProfile?.Name ?? "" : "",
             DelayMilliseconds = DelayMilliseconds, ExecutionProvider = _executionProvider,
@@ -217,6 +221,7 @@ public sealed partial class AutocompleteSettingsViewModel(IAutocompleteService s
         foreach (var option in Models) option.RefreshLanguage();
         foreach (var option in AgentModels) option.RefreshLanguage();
         foreach (var option in RemoteModels) option.RefreshLanguage();
+        RefreshAgentProfileLanguage();
         OnPropertyChanged(nameof(HardwareOptions));
         OnPropertyChanged(nameof(ModelDetails));
         OnPropertyChanged(nameof(Status));

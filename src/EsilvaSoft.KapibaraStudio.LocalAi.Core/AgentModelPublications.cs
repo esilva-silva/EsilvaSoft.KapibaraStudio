@@ -3,6 +3,7 @@ namespace EsilvaSoft.KapibaraStudio.LocalAi.Core;
 /// <summary>
 /// Published local agent package (KT-US09-T02): agent-v2, ONNX GenAI DirectML FP16, tag v0.2.0-preview.
 /// The listing is pinned to the tag commit so a later push to the repository cannot change what is installed.
+/// The DirectML profiles built on these constants are in <see cref="AgentModelProfiles"/>.
 /// </summary>
 public static class AgentModelPublications
 {
@@ -17,4 +18,28 @@ public static class AgentModelPublications
     public const string OptionBFolder = "dml-fp16";
     public const string OptionBTag = "v0.4.0-preview";
     public const string OptionBRevision = "b58f4fcf8bb9b525ca1c38602532333eb8d86869";
+
+    // DirectML profiles of the agent plan. Revisions stay null until each tag is published; an unpinned profile is
+    // neither listed for download nor chosen by the selector.
+
+    /// <summary>Nano: Qwen3-0.6B INT4, no reasoning; target 2 GB GPUs.</summary>
+    public const string NanoRepository = "esilva/KapiCoder-Mongo-Agent-Nano-ONNX";
+    public const string NanoFolder = "dml-int4";
+    public const string NanoTag = "v0.1.0-preview";
+    public const string? NanoRevision = null;
+
+    /// <summary>Lite: Qwen3-1.7B INT4, short switchable reasoning; target 6 GB GPUs.</summary>
+    public const string LiteRepository = "esilva/KapiCoder-Mongo-Agent-Lite-ONNX";
+    public const string LiteFolder = "dml-int4";
+    public const string LiteTag = "v0.1.0-preview";
+    public const string? LiteRevision = null;
+
+    /// <summary>Standard INT4 (experimental): agent-v2 quantized, added to the Standard repository beside dml-fp16.</summary>
+    public const string StandardInt4Folder = "dml-int4";
+    public const string StandardInt4Tag = "v0.2.1-preview";
+    public const string? StandardInt4Revision = null;
+
+    /// <summary>A pinned hub commit: 40 hexadecimal characters. Placeholders and null mean "not published".</summary>
+    public static bool IsPinnedRevision(string? revision) =>
+        revision is { Length: 40 } && revision.All(char.IsAsciiHexDigit);
 }

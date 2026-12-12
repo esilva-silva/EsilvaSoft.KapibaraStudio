@@ -60,6 +60,21 @@ public sealed class LocalAiModelService(ILocalModelCatalog catalog, Func<ILocalM
     private ITimer? _idleTimer;
     private long _idleSince;
     private int _idleTimeoutMinutes = 10;
+    private int _agentIdleTimeoutMinutes = 5;
+
+    /// <summary>
+    /// Idle limit of what is loaded: an agent package (GPU memory other applications need) is released sooner than an
+    /// autocomplete package. Guarded by the model gate.
+    /// </summary>
+    private TimeSpan IdleTimeout =>
+        TimeSpan.FromMinutes(_loaded?.Model.Capabilities.HasFlag(LocalModelCapabilities.Agent) == true ? _agentIdleTimeoutMinutes : _idleTimeoutMinutes);
+
+    private void ReadIdleTimeouts(AutocompleteSettings settings)
+    {
+        var validated = settings.Validate();
+        _idleTimeoutMinutes = validated.ModelIdleTimeoutMinutes;
+        _agentIdleTimeoutMinutes = validated.AgentModelIdleTimeoutMinutes;
+    }
 
     private void ReleaseModelTurn()
     {
@@ -73,7 +88,7 @@ public sealed class LocalAiModelService(ILocalModelCatalog catalog, Func<ILocalM
         if (_disposed || _loaded is null && _loading is null) return;
         _idleTimer ??= _clock.CreateTimer(state => { _ = UnloadIfIdleAsync(); }, null,
             Timeout.InfiniteTimeSpan, Timeout.InfiniteTimeSpan);
-        var remaining = TimeSpan.FromMinutes(_idleTimeoutMinutes) - _clock.GetElapsedTime(_idleSince);
+        var remaining = IdleTimeout - _clock.GetElapsedTime(_idleSince);
         _idleTimer.Change(remaining > TimeSpan.Zero ? remaining : TimeSpan.Zero, Timeout.InfiniteTimeSpan);
     }
 
@@ -85,7 +100,7 @@ public sealed class LocalAiModelService(ILocalModelCatalog catalog, Func<ILocalM
             try
             {
                 if (_disposed || _loaded is null && _loading is null) return;
-                if (_clock.GetElapsedTime(_idleSince) < TimeSpan.FromMinutes(_idleTimeoutMinutes))
+                if (_clock.GetElapsedTime(_idleSince) < IdleTimeout)
                 {
                     ArmIdleTimer();
                     return;
@@ -181,7 +196,7 @@ public sealed class LocalAiModelService(ILocalModelCatalog catalog, Func<ILocalM
         await _gate.WaitAsync((int)AiRequestPriority.Interactive, cancellationToken).ConfigureAwait(false);
         try
         {
-            _idleTimeoutMinutes = settings.Validate().ModelIdleTimeoutMinutes;
+            ReadIdleTimeouts(settings);
             ArmIdleTimer();
             var inUse = settings.UsesLocalModel;
             // Only the model identity (folder and hardware) forces a reload; token budgets and editor options do not.
@@ -189,6 +204,26 @@ public sealed class LocalAiModelService(ILocalModelCatalog catalog, Func<ILocalM
                 await UnloadCoreAsync().ConfigureAwait(false);
             ClearRetry();
             if (_loaded is null && _loading is null) SetStatus(IdleStatus(settings));
+        }
+        finally { _gate.Release(); }
+    }
+
+    /// <summary>
+    /// Releases the loaded model because the machine is short of memory, but only when no generation, load or queued
+    /// request holds or waits for the model: an active turn is never interrupted for memory pressure.
+    /// </summary>
+    public async Task<bool> ReleaseUnderMemoryPressureAsync()
+    {
+        if (!_gate.TryEnter()) return false;
+        try
+        {
+            if (_disposed || _loaded is null || _loading is not null) return false;
+            var name = _loaded.Model.Name;
+            await UnloadCoreAsync().ConfigureAwait(false);
+            diagnostics?.Record("model.pressure-unload", name);
+            SetStatus(new(LocalModelState.NotLoaded, L("aiModelUnloadedMemoryPressure", "Modelo descarregado por falta de memória; será carregado no próximo uso."))
+                { ModelName = Status.ModelName, RequestedHardware = Status.RequestedHardware });
+            return true;
         }
         finally { _gate.Release(); }
     }
@@ -600,7 +635,7 @@ public sealed class LocalAiModelService(ILocalModelCatalog catalog, Func<ILocalM
     private ActiveModel RequireLoaded(ModelKey key, LocalModelRole role, AutocompleteSettings settings)
     {
         EnsureConfiguredKey(key, role, settings);
-        _idleTimeoutMinutes = (_configuredSettings ?? settings).Validate().ModelIdleTimeoutMinutes;
+        ReadIdleTimeouts(_configuredSettings ?? settings);
         if (_loaded is { } loaded && _key == key) return loaded;
         if (key.Path.Length == 0) throw NoModelConfigured();
         // Uma falha recente desta chave é informação mais útil do que "não está carregado": sob gate o modelo não
@@ -624,6 +659,7 @@ public sealed class LocalAiModelService(ILocalModelCatalog catalog, Func<ILocalM
         lock (_stateGate)
         {
             if (_configuredKeys is null || _configuredKeys.Contains(key)) return;
+            if (role == LocalModelRole.Chat && IsAgentProfileRoute(settings)) return;
             if (role == LocalModelRole.Chat && IsCurrentChatOverride(key, settings))
             {
                 _observedChatKeys.Add(key);
@@ -633,6 +669,17 @@ public sealed class LocalAiModelService(ILocalModelCatalog catalog, Func<ILocalM
             { UnavailableReason = LocalModelUnavailableReason.DifferentConfiguration };
         }
     }
+
+    /// <summary>
+    /// The local agent may route to another installed agent profile package (automatic choice by GPU budget, a manual
+    /// profile, or a fallback after a failure). Only a request built from exactly the configured preferences, with the
+    /// agent folder replaced by a known profile install folder, is accepted; a stale request racing a switch is not.
+    /// </summary>
+    private bool IsAgentProfileRoute(AutocompleteSettings settings) =>
+        _configuredSettings is { } configured && settings.ChatModel.Length > 0
+        && AgentModelProfiles.FindByInstallFolder(settings.ChatModel) is not null
+        && (configured.AgentProfile.Length > 0 || AgentModelProfiles.FindByInstallFolder(configured.ModelReference(LocalModelRole.Chat)) is not null)
+        && settings with { ChatModel = configured.ChatModel } == configured;
 
     private bool IsCurrentChatOverride(ModelKey key, AutocompleteSettings settings) =>
         _configuredSettings is { ChatModel.Length: 0 } configured
@@ -684,7 +731,7 @@ public sealed class LocalAiModelService(ILocalModelCatalog catalog, Func<ILocalM
     private async Task<ActiveModel> EnsureLoadedAsync(ModelKey key, LocalModelRole role, AutocompleteSettings settings, CancellationToken token)
     {
         EnsureConfiguredKey(key, role, settings);
-        _idleTimeoutMinutes = (_configuredSettings ?? settings).Validate().ModelIdleTimeoutMinutes;
+        ReadIdleTimeouts(_configuredSettings ?? settings);
         if (_key is not null && _key != key)
         {
             diagnostics?.Record("model.switch", ModelName(key.Path));

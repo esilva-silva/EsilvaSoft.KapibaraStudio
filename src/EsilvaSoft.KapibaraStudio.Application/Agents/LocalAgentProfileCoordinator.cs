@@ -1,0 +1,124 @@
+using EsilvaSoft.KapibaraStudio.Core;
+using EsilvaSoft.KapibaraStudio.LocalAi.Core;
+
+namespace EsilvaSoft.KapibaraStudio.Application.Agents;
+
+/// <summary>The agent profile and package a turn will use, or why the DirectML agent is unavailable.</summary>
+public sealed record LocalAgentProfilePlan(AgentProfileSelection Selection, string? FolderName)
+{
+    /// <summary>
+    /// False when neither the agent model nor the preferences name a DirectML agent profile (a custom or development
+    /// package): the agent then keeps the package's own limits, exactly as before the profiles existed.
+    /// </summary>
+    public bool IsProfiled { get; init; } = true;
+
+    public AgentModelProfile? Profile => Selection.Profile;
+    public bool IsAvailable => !IsProfiled || Selection.IsAvailable;
+
+    public static LocalAgentProfilePlan Unprofiled { get; } = new(new AgentProfileSelection(), null) { IsProfiled = false };
+}
+
+/// <summary>
+/// Gathers what <see cref="AgentProfileSelector"/> needs (installed profile packages, the DirectML budget from DXGI and
+/// the available memory) and remembers fallbacks after failures until the preferences change. Evaluation happens before
+/// the agent model is loaded; a loaded model keeps its plan. It never loads a model, opens a network connection or
+/// chooses CPU.
+/// </summary>
+public sealed class LocalAgentProfileCoordinator(ILocalAiModelService models, IGpuMemoryBudgetProbe? gpu = null, ISystemMemoryProbe? memory = null)
+{
+    private readonly object _lock = new();
+    private AgentProfileSelection? _fallback;
+    private AutocompleteSettings? _fallbackFor;
+    private LocalAgentProfilePlan? _current;
+    private AutocompleteSettings? _currentFor;
+
+    /// <summary>Last plan evaluated; null before the first evaluation.</summary>
+    public LocalAgentProfilePlan? Current
+    {
+        get { lock (_lock) return _current; }
+    }
+
+    /// <summary>The last plan, when it was evaluated for exactly these preferences.</summary>
+    public LocalAgentProfilePlan? CurrentFor(AutocompleteSettings settings)
+    {
+        lock (_lock) return _currentFor == settings ? _current : null;
+    }
+
+    public event EventHandler? PlanChanged;
+
+    /// <summary>Whether these preferences put the local agent under a DirectML profile.</summary>
+    public static bool IsProfileManaged(AutocompleteSettings settings)
+    {
+        ArgumentNullException.ThrowIfNull(settings);
+        return AgentModelProfiles.FindById(settings.AgentProfile) is not null
+            || AgentModelProfiles.FindByInstallFolder(settings.ModelReference(LocalModelRole.Chat)) is not null;
+    }
+
+    public async Task<LocalAgentProfilePlan> EvaluateAsync(AutocompleteSettings settings, CancellationToken cancellationToken = default)
+    {
+        ArgumentNullException.ThrowIfNull(settings);
+        if (!IsProfileManaged(settings)) return Publish(LocalAgentProfilePlan.Unprofiled, settings);
+        AgentProfileSelection? fallback;
+        lock (_lock)
+        {
+            if (_fallbackFor is not null && _fallbackFor != settings) { _fallback = null; _fallbackFor = null; }
+            fallback = _fallback;
+        }
+        if (fallback is not null) return Publish(new(fallback, fallback.Profile?.InstallFolderName), settings);
+        var (installed, budget, ram) = await GatherAsync(settings, cancellationToken).ConfigureAwait(false);
+        var selection = AgentProfileSelector.Select(installed, budget, ram, settings.AgentProfile);
+        return Publish(new(selection, selection.Profile?.InstallFolderName), settings);
+    }
+
+    /// <summary>
+    /// Records that <paramref name="failed"/> could not load or generate and returns the next step of the chain (smaller
+    /// context, lower profile, or unavailable). The fallback lasts until the preferences change.
+    /// </summary>
+    public async Task<LocalAgentProfilePlan> ReportFailureAsync(LocalAgentProfilePlan failed, AutocompleteSettings settings,
+        CancellationToken cancellationToken = default)
+    {
+        ArgumentNullException.ThrowIfNull(failed);
+        ArgumentNullException.ThrowIfNull(settings);
+        if (!failed.IsProfiled || failed.Profile is null) return failed;
+        var (installed, budget, ram) = await GatherAsync(settings, cancellationToken).ConfigureAwait(false);
+        var next = AgentProfileSelector.NextAfterFailure(failed.Selection, installed, budget, ram);
+        lock (_lock) { _fallback = next; _fallbackFor = settings; }
+        return Publish(new(next, next.Profile?.InstallFolderName), settings);
+    }
+
+    private LocalAgentProfilePlan Publish(LocalAgentProfilePlan plan, AutocompleteSettings settings)
+    {
+        bool changed;
+        lock (_lock)
+        {
+            changed = _current != plan;
+            _current = plan;
+            _currentFor = settings;
+        }
+        if (changed) PlanChanged?.Invoke(this, EventArgs.Empty);
+        return plan;
+    }
+
+    private async Task<(IReadOnlyCollection<AgentModelProfile> Installed, GpuBudgetResult Budget, long? Ram)> GatherAsync(AutocompleteSettings settings,
+        CancellationToken cancellationToken)
+    {
+        var installed = await InstalledProfilesAsync(settings, cancellationToken).ConfigureAwait(false);
+        var budget = gpu is null ? GpuBudgetResult.Unavailable(GpuBudgetUnavailableReason.NoDirectMlDevice)
+            : await gpu.QueryAsync(cancellationToken).ConfigureAwait(false);
+        return (installed, budget, memory?.GetAvailablePhysicalBytes());
+    }
+
+    /// <summary>Valid agent packages in the models directory whose folder is the install folder of a profile.</summary>
+    private async Task<IReadOnlyCollection<AgentModelProfile>> InstalledProfilesAsync(AutocompleteSettings settings, CancellationToken cancellationToken)
+    {
+        var validations = await models.DiscoverModelsAsync(settings.ModelDirectory, cancellationToken).ConfigureAwait(false);
+        var installed = new HashSet<AgentModelProfile>();
+        foreach (var validation in validations)
+        {
+            if (validation.Validity != LocalModelValidity.Valid || validation.Model is not { } model || !LocalAgentProvider.CanServeAgent(model)) continue;
+            var folder = Path.GetFileName(Path.TrimEndingDirectorySeparator(model.Path));
+            if (AgentModelProfiles.FindByInstallFolder(folder) is { } profile) installed.Add(profile);
+        }
+        return installed;
+    }
+}

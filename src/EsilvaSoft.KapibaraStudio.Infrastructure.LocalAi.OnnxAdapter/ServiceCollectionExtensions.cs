@@ -1,6 +1,7 @@
 using EsilvaSoft.KapibaraStudio.Application;
 using EsilvaSoft.KapibaraStudio.Core;
 using EsilvaSoft.KapibaraStudio.LocalAi.Core;
+using EsilvaSoft.KapibaraStudio.Application.Agents;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.ML.OnnxRuntimeGenAI;
 using System.Reflection;
@@ -43,6 +44,14 @@ public static class ServiceCollectionExtensions
             provider.GetRequiredService<IAiHardwareProbe>(),
             provider.GetRequiredService<IAutocompleteDiagnostics>(),
             provider.GetRequiredService<IApplicationOperationService>()));
+        // DirectML agent profiles: live GPU budget (DXGI, Windows only), available memory, the profile coordinator the
+        // local agent consults before loading, and the monitor that releases an idle model under memory pressure.
+        services.AddSingleton<IGpuMemoryBudgetProbe>(_ => new DxgiGpuMemoryBudgetProbe());
+        services.AddSingleton<ISystemMemoryProbe, SystemMemoryProbe>();
+        services.AddSingleton(provider => new LocalAgentProfileCoordinator(provider.GetRequiredService<ILocalAiModelService>(),
+            provider.GetRequiredService<IGpuMemoryBudgetProbe>(), provider.GetRequiredService<ISystemMemoryProbe>()));
+        services.AddSingleton(provider => new LocalModelMemoryPressureMonitor(provider.GetRequiredService<ILocalAiModelService>(),
+            provider.GetRequiredService<IGpuMemoryBudgetProbe>(), provider.GetRequiredService<ISystemMemoryProbe>()));
         // Tokenizer e construtor de prompt do formato saem do mesmo adaptador que o runtime usa, e de nenhum outro.
         services.AddSingleton<AdapterTokenizerFactory>();
         // A camada de geração compartilhada recebe o singleton acima; ela não constrói serviço nem runtime.

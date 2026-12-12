@@ -34,15 +34,35 @@ public sealed class HuggingFaceModelSource : IRemoteModelSource, IDisposable
         ]),
         SnapdragonRepository("Nano", SnapdragonModelPublications.NanoRevision),
         SnapdragonRepository("Small", SnapdragonModelPublications.SmallRevision),
-        // Local agent (reasoning + tools), pinned to the v0.2.0-preview tag commit; published as an unqualified candidate.
-        new(AgentModelPublications.Repository, null,
-            [new(AgentModelPublications.Folder, "Agente local (raciocínio e ferramentas), GPU DirectML experimental: FP16. Candidato não qualificado.", "remoteHintAgentDirectMlFp16")])
-        { Revision = AgentModelPublications.Revision },
-        // Local agent option B (agent-v4), pinned to the v0.4.0-preview tag commit; also an unqualified candidate.
-        new(AgentModelPublications.OptionBRepository, null,
-            [new(AgentModelPublications.OptionBFolder, "Agente local, opção B (agent-v4), GPU DirectML experimental: FP16. Candidato não qualificado.", "remoteHintAgentBDirectMlFp16")])
-        { Revision = AgentModelPublications.OptionBRevision }
+        .. AgentRepositories()
     ];
+
+    /// <summary>
+    /// Local agent packages (reasoning + tools), each pinned to its tag commit and published as an unqualified candidate.
+    /// Standard FP16 (agent-v2, v0.2.0-preview) stays first as the reference package. A profile or option without a
+    /// pinned revision is not published yet and is left out of the listing instead of failing it.
+    /// </summary>
+    private static IEnumerable<RemoteModelRepository> AgentRepositories()
+    {
+        yield return new(AgentModelPublications.Repository, null,
+            [new(AgentModelPublications.Folder, "Agente local (raciocínio e ferramentas), GPU DirectML experimental: FP16. Candidato não qualificado.", "remoteHintAgentDirectMlFp16")])
+        { Revision = AgentModelPublications.Revision };
+        foreach (var profile in new[] { AgentModelProfiles.StandardInt4, AgentModelProfiles.Lite, AgentModelProfiles.Nano }.Where(profile => profile.IsPublished))
+            yield return new(profile.Repository, null, [new(profile.Folder, AgentProfileHint(profile), "remoteHintAgentProfile" + profile.Tier)])
+            { Revision = profile.Revision, VariantFolder = profile.Folder };
+        // Local agent option B (agent-v4), pinned to the v0.4.0-preview tag commit once published; also an unqualified candidate.
+        if (AgentModelPublications.IsPinnedRevision(AgentModelPublications.OptionBRevision))
+            yield return new(AgentModelPublications.OptionBRepository, null,
+                [new(AgentModelPublications.OptionBFolder, "Agente local, opção B (agent-v4), GPU DirectML experimental: FP16. Candidato não qualificado.", "remoteHintAgentBDirectMlFp16")])
+            { Revision = AgentModelPublications.OptionBRevision };
+    }
+
+    private static string AgentProfileHint(AgentModelProfile profile) => profile.Tier switch
+    {
+        AgentModelProfileTier.Nano => "Agente local Nano (sem raciocínio), GPU DirectML INT4 para GPUs de 2 GB. Candidato não qualificado.",
+        AgentModelProfileTier.Lite => "Agente local Lite (raciocínio curto opcional), GPU DirectML INT4 para GPUs de 6 GB. Candidato não qualificado.",
+        _ => "Agente local Standard INT4 experimental, GPU DirectML. Candidato não qualificado."
+    };
 
     private static RemoteModelRepository SnapdragonRepository(string family, string revision) =>
         new($"esilva/KapiCoder-Mongo-{family}-ONNX", $"esilva/KapiCoder-Mongo-{family}",

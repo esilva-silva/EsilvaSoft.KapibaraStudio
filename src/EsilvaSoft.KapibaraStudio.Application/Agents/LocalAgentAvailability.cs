@@ -13,6 +13,12 @@ public enum LocalAgentUnavailableReason
     ModelMissingOrInvalid,
     /// <summary>O pacote declara um <c>agentContract</c> que esta versão não conhece; o prompt vigente não é aplicado a ele.</summary>
     AgentContractUnsupported,
+    /// <summary>The agent model is a DirectML profile, but this system has no DirectML GPU budget (Linux, no compatible GPU).</summary>
+    DirectMlUnavailable,
+    /// <summary>The chosen agent profile, or any published one, is not installed.</summary>
+    ProfileNotInstalled,
+    /// <summary>No installed agent profile fits the GPU budget and the available memory, even with a smaller context.</summary>
+    InsufficientGpuMemory,
 }
 
 /// <summary>
@@ -46,4 +52,8 @@ public sealed record LocalAgentCapabilities(bool FimCodeProposals, bool Chat = f
 
 public sealed record LocalAgentAvailability(
     bool IsAvailable, LocalAgentUnavailableReason Reason, LocalAgentCapabilities Capabilities, string? ModelName = null,
-    LocalModelDefinition? Model = null);
+    LocalModelDefinition? Model = null)
+{
+    /// <summary>DirectML profile plan behind this answer; unprofiled for custom packages.</summary>
+    public LocalAgentProfilePlan Plan { get; init; } = LocalAgentProfilePlan.Unprofiled;
+}

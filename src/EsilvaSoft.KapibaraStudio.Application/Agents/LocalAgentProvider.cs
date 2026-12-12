@@ -31,12 +31,15 @@ public sealed class LocalAgentProvider : IAgentProvider
     private readonly ILocalAiModelService _models;
     private readonly IAutocompleteService _autocomplete;
     private readonly IAgentToolRegistry? _tools;
+    private readonly LocalAgentProfileCoordinator? _profiles;
 
-    public LocalAgentProvider(ILocalAiModelService models, IAutocompleteService autocomplete, IAgentToolRegistry? tools = null)
+    public LocalAgentProvider(ILocalAiModelService models, IAutocompleteService autocomplete, IAgentToolRegistry? tools = null,
+        LocalAgentProfileCoordinator? profiles = null)
     {
         _models = models ?? throw new ArgumentNullException(nameof(models));
         _autocomplete = autocomplete ?? throw new ArgumentNullException(nameof(autocomplete));
         _tools = tools;
+        _profiles = profiles;
     }
 
     public string ProviderId => Id;
@@ -48,14 +51,15 @@ public sealed class LocalAgentProvider : IAgentProvider
     public async Task<AgentProviderStatus> GetStatusAsync(CancellationToken cancellationToken)
     {
         var availability = await GetAvailabilityAsync(cancellationToken).ConfigureAwait(false);
+        var budget = ReasoningBudgetLimits(availability.Model?.Metadata?.Reasoning?.BudgetTokens, availability.Plan.Profile);
         return new AgentProviderStatus(availability.IsAvailable, AgentProviderAuthState.NotRequired,
             availability.Capabilities.ToProviderCapabilities(), availability.Model is { } model ? [model.Name] : [],
             availability.Model?.Name, availability.IsAvailable ? null : availability.Reason.ToString())
         {
             ReasoningDefaultEnabled = availability.Capabilities.Reasoning ? availability.Model?.Metadata?.Reasoning?.DefaultEnabled : null,
-            ReasoningDefaultBudgetTokens = availability.Model?.Metadata?.Reasoning?.BudgetTokens?.Default,
-            ReasoningMinimumBudgetTokens = availability.Model?.Metadata?.Reasoning?.BudgetTokens?.Minimum,
-            ReasoningMaximumBudgetTokens = availability.Model?.Metadata?.Reasoning?.BudgetTokens?.Maximum,
+            ReasoningDefaultBudgetTokens = budget?.Default,
+            ReasoningMinimumBudgetTokens = budget?.Minimum,
+            ReasoningMaximumBudgetTokens = budget?.Maximum,
             // Pacotes que sempre pensam (toggle "none") recusam o pedido de desligar; a interface precisa saber antes de enviar.
             ReasoningCanBeDisabled = availability.Capabilities.Reasoning && availability.Model?.Metadata?.Reasoning is { } reasoning
                 ? reasoning.Toggle != "none" : null,
@@ -68,28 +72,79 @@ public sealed class LocalAgentProvider : IAgentProvider
         var settings = _autocomplete.Settings;
         if (!settings.LocalAgentEnabled)
             return new(false, LocalAgentUnavailableReason.Disabled, LocalAgentCapabilities.None);
-        if (!settings.HasModelSelection(LocalModelRole.Chat))
+        var plan = await PlanAsync(_profiles, _models, settings, cancellationToken).ConfigureAwait(false);
+        if (!plan.IsProfiled && !settings.HasModelSelection(LocalModelRole.Chat))
             return new(false, LocalAgentUnavailableReason.NoModelConfigured, LocalAgentCapabilities.None);
+        if (!plan.IsAvailable)
+            return new(false, UnavailableReasonOf(plan.Selection.UnavailableReason), LocalAgentCapabilities.None) { Plan = plan };
 
         LocalModelValidation validation;
         try
         {
             validation = await _models.ValidateModelAsync(
-                settings.ResolveModelPath(LocalModelRole.Chat, _models.DefaultDirectory), cancellationToken).ConfigureAwait(false);
+                EffectiveSettings(settings, plan).ResolveModelPath(LocalModelRole.Chat, _models.DefaultDirectory), cancellationToken).ConfigureAwait(false);
         }
         catch (Exception exception) when (exception is not OperationCanceledException)
         {
-            return new(false, LocalAgentUnavailableReason.ModelMissingOrInvalid, LocalAgentCapabilities.None);
+            return new(false, LocalAgentUnavailableReason.ModelMissingOrInvalid, LocalAgentCapabilities.None) { Plan = plan };
         }
 
         if (validation.Validity != LocalModelValidity.Valid || validation.Model is not { } model)
-            return new(false, LocalAgentUnavailableReason.ModelMissingOrInvalid, LocalAgentCapabilities.None);
+            return new(false, LocalAgentUnavailableReason.ModelMissingOrInvalid, LocalAgentCapabilities.None) { Plan = plan };
 
         var localCapabilities = CapabilitiesOf(model, out var contractSupported);
+        // A profile without reasoning (Nano) never offers it, whatever the package declares.
+        if (plan.Profile?.Reasoning == AgentProfileReasoning.None) localCapabilities = localCapabilities with { Reasoning = false };
         return localCapabilities.FimCodeProposals || localCapabilities.Chat
-            ? new(true, LocalAgentUnavailableReason.None, localCapabilities, model.Name, model)
+            ? new(true, LocalAgentUnavailableReason.None, localCapabilities, model.Name, model) { Plan = plan }
             : new(false, contractSupported ? LocalAgentUnavailableReason.ModelMissingOrInvalid
-                : LocalAgentUnavailableReason.AgentContractUnsupported, LocalAgentCapabilities.None, model.Name, model);
+                : LocalAgentUnavailableReason.AgentContractUnsupported, LocalAgentCapabilities.None, model.Name, model) { Plan = plan };
+    }
+
+    /// <summary>
+    /// Plan of the DirectML profile for these preferences. A loaded agent package keeps the plan it was loaded with;
+    /// otherwise the budget is evaluated again before loading. Without a coordinator or a profile, the agent is unprofiled.
+    /// </summary>
+    private static async Task<LocalAgentProfilePlan> PlanAsync(LocalAgentProfileCoordinator? profiles, ILocalAiModelService models,
+        AutocompleteSettings settings, CancellationToken cancellationToken)
+    {
+        if (profiles is null || !LocalAgentProfileCoordinator.IsProfileManaged(settings)) return LocalAgentProfilePlan.Unprofiled;
+        if (profiles.CurrentFor(settings) is { IsProfiled: true, FolderName: { } folder } current && current.IsAvailable
+            && models.LoadedModel is { } loaded && string.Equals(FolderOf(loaded.Path), folder, StringComparison.OrdinalIgnoreCase))
+            return current;
+        return await profiles.EvaluateAsync(settings, cancellationToken).ConfigureAwait(false);
+    }
+
+    /// <summary>Preferences with the agent folder replaced by the plan's profile package, when they differ.</summary>
+    private static AutocompleteSettings EffectiveSettings(AutocompleteSettings settings, LocalAgentProfilePlan plan) =>
+        plan is { IsProfiled: true, FolderName: { } folder } && !string.Equals(settings.ModelReference(LocalModelRole.Chat), folder, StringComparison.Ordinal)
+            ? settings with { ChatModel = folder }
+            : settings;
+
+    private static string FolderOf(string path) => Path.GetFileName(Path.TrimEndingDirectorySeparator(path));
+
+    private static LocalAgentUnavailableReason UnavailableReasonOf(AgentProfileUnavailableReason reason) => reason switch
+    {
+        AgentProfileUnavailableReason.DirectMlUnavailable => LocalAgentUnavailableReason.DirectMlUnavailable,
+        AgentProfileUnavailableReason.NoProfileInstalled or AgentProfileUnavailableReason.OverrideNotInstalled => LocalAgentUnavailableReason.ProfileNotInstalled,
+        _ => LocalAgentUnavailableReason.InsufficientGpuMemory,
+    };
+
+    /// <summary>Turn error code of an unavailable plan; each has a localized message in the panel.</summary>
+    private static string ErrorCodeOf(AgentProfileUnavailableReason reason) => reason switch
+    {
+        AgentProfileUnavailableReason.DirectMlUnavailable => "LocalDirectMlUnavailable",
+        AgentProfileUnavailableReason.NoProfileInstalled or AgentProfileUnavailableReason.OverrideNotInstalled => "LocalProfileNotInstalled",
+        _ => "LocalGpuMemoryInsufficient",
+    };
+
+    /// <summary>Reasoning budget limits offered to the panel: the package's, capped by a short-reasoning profile.</summary>
+    private static LocalModelReasoningBudget? ReasoningBudgetLimits(LocalModelReasoningBudget? package, AgentModelProfile? profile)
+    {
+        if (package is null || profile is not { Reasoning: AgentProfileReasoning.ShortSwitchable, ReasoningBudgetTokens: > 0 } shortProfile) return package;
+        var maximum = Math.Min(package.Maximum, shortProfile.ReasoningBudgetTokens);
+        var minimum = Math.Min(package.Minimum, maximum);
+        return new(Math.Clamp(package.Default, minimum, maximum), minimum, maximum);
     }
 
     /// <summary>
@@ -127,7 +182,7 @@ public sealed class LocalAgentProvider : IAgentProvider
             !string.Equals(options.ModelId, availability.Model?.Id, StringComparison.Ordinal) &&
             !string.Equals(options.ModelId, availability.Model?.Name, StringComparison.Ordinal))
             throw new ArgumentException("O modelo local é escolhido nas preferências de IA, não pela sessão.", nameof(options));
-        return new Session(_models, _autocomplete, _tools, availability.Model!);
+        return new Session(_models, _autocomplete, _tools, availability.Model!, _profiles);
     }
 
     private static LocalModelUnavailableException Unavailable(LocalAgentUnavailableReason reason) => reason switch
@@ -138,11 +193,17 @@ public sealed class LocalAgentProvider : IAgentProvider
             { UnavailableReason = LocalModelUnavailableReason.ModelInvalid },
         LocalAgentUnavailableReason.AgentContractUnsupported => new("O modelo local selecionado declara um contrato de agente que esta versão não conhece.")
             { UnavailableReason = LocalModelUnavailableReason.ModelInvalid },
+        LocalAgentUnavailableReason.DirectMlUnavailable => new("O agente local usa DirectML, indisponível neste sistema; não há alternativa em CPU.")
+            { UnavailableReason = LocalModelUnavailableReason.ProviderUnavailable },
+        LocalAgentUnavailableReason.ProfileNotInstalled => new("O perfil escolhido do agente local não está instalado.")
+            { UnavailableReason = LocalModelUnavailableReason.ModelInvalid },
+        LocalAgentUnavailableReason.InsufficientGpuMemory => new("Nenhum perfil instalado do agente local cabe na memória livre da GPU.")
+            { UnavailableReason = LocalModelUnavailableReason.ProviderUnavailable },
         _ => new("IA local desabilitada nas preferências.") { UnavailableReason = LocalModelUnavailableReason.Unspecified },
     };
 
     private sealed class Session(ILocalAiModelService models, IAutocompleteService autocomplete,
-        IAgentToolRegistry? registry, LocalModelDefinition selectedModel) : IAgentSession
+        IAgentToolRegistry? registry, LocalModelDefinition selectedModel, LocalAgentProfileCoordinator? profiles) : IAgentSession
     {
         private readonly ConcurrentDictionary<AgentTurnId, CancellationTokenSource> _turns = new();
         private readonly ConcurrentDictionary<AgentToolCallId, TaskCompletionSource<AgentToolResult>> _pendingResults = new();
@@ -154,20 +215,46 @@ public sealed class LocalAgentProvider : IAgentProvider
             selectedModel.Capabilities.HasFlag(LocalModelCapabilities.Reasoning);
 
         public IReadOnlyCollection<string> ProviderErrorCodes { get; } =
-            ["ContextRejected", "LocalContextExhausted", "LocalToolsUnavailable", "InvalidToolCallFormat", "LocalReasoningUnavailable", "LocalGenerationFailure"];
+            ["ContextRejected", "LocalContextExhausted", "LocalToolsUnavailable", "InvalidToolCallFormat", "LocalReasoningUnavailable", "LocalGenerationFailure",
+             "LocalDirectMlUnavailable", "LocalProfileNotInstalled", "LocalGpuMemoryInsufficient", "LocalProfileFallback"];
 
         public async IAsyncEnumerable<AgentProviderEvent> RunTurnAsync(
             AgentTurnRequest request, [EnumeratorCancellation] CancellationToken cancellationToken)
         {
             ArgumentNullException.ThrowIfNull(request);
             ObjectDisposedException.ThrowIf(Volatile.Read(ref _disposed) != 0, this);
-            var settings = autocomplete.Settings;
+            var configured = autocomplete.Settings;
             var model = selectedModel;
-            if (!SameSelectedPackage(settings, model, models.DefaultDirectory))
+            // Reavaliar antes de carregar: the profile plan is computed again unless its package is already loaded.
+            var plan = await PlanAsync(profiles, models, configured, cancellationToken).ConfigureAwait(false);
+            if (!plan.IsAvailable)
             {
-                yield return new(AgentEventKind.AgentError, "LocalGenerationFailure");
+                yield return new(AgentEventKind.AgentError, ErrorCodeOf(plan.Selection.UnavailableReason));
                 yield break;
             }
+            var settings = EffectiveSettings(configured, plan);
+            if (!SameSelectedPackage(settings, model, models.DefaultDirectory))
+            {
+                // The plan routed the agent to another installed profile package (budget, manual profile or fallback).
+                LocalModelDefinition? routed = null;
+                if (plan.IsProfiled)
+                {
+                    try
+                    {
+                        var validation = await models.ValidateModelAsync(settings.ResolveModelPath(LocalModelRole.Chat, models.DefaultDirectory), cancellationToken)
+                            .ConfigureAwait(false);
+                        if (validation.Validity == LocalModelValidity.Valid && validation.Model is { } candidate && CanServeAgent(candidate)) routed = candidate;
+                    }
+                    catch (Exception exception) when (exception is not OperationCanceledException) { routed = null; }
+                }
+                if (routed is null)
+                {
+                    yield return new(AgentEventKind.AgentError, "LocalGenerationFailure");
+                    yield break;
+                }
+                model = routed;
+            }
+            var profile = plan.Profile;
             var metadata = model.Metadata;
             var agentMetadata = metadata?.Agent;
             if (agentMetadata is null && model.Capabilities.HasFlag(LocalModelCapabilities.Fim) &&
@@ -194,6 +281,12 @@ public sealed class LocalAgentProvider : IAgentProvider
                 (requestedReasoning.Enabled == false && policy.Toggle == "none"
                     || requestedReasoning.BudgetTokens is { } requestedBudget &&
                         (policy.BudgetTokens is not { } limits || requestedBudget < limits.Minimum || requestedBudget > limits.Maximum)))
+            {
+                yield return new(AgentEventKind.AgentError, "LocalReasoningUnavailable");
+                yield break;
+            }
+            // Nano never reasons: an explicit request to reason is refused instead of silently ignored.
+            if (profile?.Reasoning == AgentProfileReasoning.None && request.Reasoning?.Enabled == true)
             {
                 yield return new(AgentEventKind.AgentError, "LocalReasoningUnavailable");
                 yield break;
@@ -253,10 +346,17 @@ public sealed class LocalAgentProvider : IAgentProvider
                 historyStart = _history.Count;
                 _history.Add(new ModelChatMessage("user", userContent));
                 var reasoningEnabled = metadata?.Reasoning is { Supported: true } reasoningPolicy &&
+                    profile?.Reasoning != AgentProfileReasoning.None &&
                     (request.Reasoning?.Enabled ?? reasoningPolicy.DefaultEnabled);
                 var reasoningBudget = EffectiveReasoningBudget(request, metadata?.Reasoning, reasoningEnabled);
+                // Lite: short switchable reasoning, capped per generation by the profile.
+                if (profile is { Reasoning: AgentProfileReasoning.ShortSwitchable, ReasoningBudgetTokens: > 0 } shortReasoning)
+                    reasoningBudget = Math.Min(reasoningBudget, shortReasoning.ReasoningBudgetTokens);
                 var reasoningTokensUsed = 0;
-                var maxToolCalls = Math.Clamp(agentMetadata.MaxToolCallsPerTurn, 1, 100);
+                // Profile limits never raise what the package declares; they only lower it.
+                var maxToolCalls = Math.Clamp(Math.Min(agentMetadata.MaxToolCallsPerTurn, profile?.MaxToolCallsPerTurn ?? int.MaxValue), 1, 100);
+                var maxToolResultBytes = Math.Min(agentMetadata.MaxToolResultBytes, profile?.MaxToolResultBytes ?? int.MaxValue);
+                var contextTokens = profile is null ? settings.ContextTokens : plan.Selection.ContextTokens;
                 var toolCalls = 0;
                 var invalidFormatRetries = 0;
                 var answerTokens = Math.Clamp(metadata?.AgentGeneration?.MaxAnswerTokensPerStep ?? DefaultTokens, 1, 2048);
@@ -275,12 +375,15 @@ public sealed class LocalAgentProvider : IAgentProvider
                         yield break;
                     }
                     var maxTokensPerStep = Math.Clamp(answerTokens + stepBudget, answerTokens, 8192);
+                    if (profile is not null) maxTokensPerStep = Math.Min(maxTokensPerStep, profile.MaxNewTokens);
                     var stepMessages = LocalAgentPromptBuilder.BuildMessages(request.SystemPrompt, userContent, _history);
                     var chatPrompt = new ModelChatPrompt(stepMessages, toolsJson, AddGenerationPrompt: true,
                         DisableReasoning: metadata?.Reasoning is { Supported: true } && stepBudget == 0);
                     var sampling = stepBudget > 0 ? metadata?.AgentGeneration?.Thinking : metadata?.AgentGeneration?.NonThinking;
-                    var generation = new ModelGenerationRequest("", "", settings.ContextTokens, maxTokensPerStep, RequireFullContext: true)
+                    var generation = new ModelGenerationRequest("", "", contextTokens, maxTokensPerStep, RequireFullContext: true)
                     {
+                        // The profile window is checked before the generator is created.
+                        MaxLength = profile is null ? null : contextTokens,
                         Temperature = sampling?.Temperature ?? 0.7,
                         TopP = sampling?.TopP,
                         TopK = sampling?.TopK,
@@ -292,7 +395,7 @@ public sealed class LocalAgentProvider : IAgentProvider
                         ChatPrompt = chatPrompt,
                         StopSequences = stopSequences,
                     };
-                    var parser = new LocalAgentToolCallParser(Math.Clamp(agentMetadata.MaxToolResultBytes * 4, 1024, 65_536));
+                    var parser = new LocalAgentToolCallParser(Math.Clamp(maxToolResultBytes * 4, 1024, 65_536));
                     var messageId = AgentMessageId.New();
                     var messageStarted = false;
                     var assistantText = new StringBuilder();
@@ -315,6 +418,7 @@ public sealed class LocalAgentProvider : IAgentProvider
                     int? generatedTokens = null;
                     int? reusedTokens = null;
                     string? generationFailure = null;
+                    var profileFailed = false;
                     var stream = models.StreamAsync(LocalModelRole.Chat, settings,
                         activeModel => SamePackage(activeModel, model) ? generation
                             : throw new LocalModelUnavailableException("O modelo selecionado mudou durante o turno."),
@@ -330,6 +434,9 @@ public sealed class LocalAgentProvider : IAgentProvider
                         catch (LocalModelContextException) { generationFailure = "LocalContextExhausted"; break; }
                         catch (LocalModelUnavailableException overflow) when (overflow.UnavailableReason == LocalModelUnavailableReason.ContextOverflow)
                         { generationFailure = "LocalContextExhausted"; break; }
+                        // Load or generation failure of a profile package (out of GPU memory, for example): next fallback step.
+                        catch (LocalModelUnavailableException runtime) when (plan.IsProfiled && runtime.UnavailableReason == LocalModelUnavailableReason.RuntimeFailure)
+                        { generationFailure = "LocalGenerationFailure"; profileFailed = true; break; }
                         catch (Exception exception) when (exception is not OperationCanceledException)
                         { generationFailure = "LocalGenerationFailure"; break; }
 
@@ -426,6 +533,13 @@ public sealed class LocalAgentProvider : IAgentProvider
                         if (inReasoning)
                             yield return ReasoningCompleted(stepReasoningTokens, Stopwatch.GetElapsedTime(reasoningStart), truncated: false,
                                 cancelled ? AgentTurnOutcome.Cancelled : AgentTurnOutcome.Failed);
+                        if (profileFailed && profiles is not null)
+                        {
+                            // Falha → contexto menor → perfil inferior → agente indisponível. The next turn uses the next step;
+                            // this one ends here instead of retrying a package that has just failed.
+                            var next = await profiles.ReportFailureAsync(plan, configured, CancellationToken.None).ConfigureAwait(false);
+                            generationFailure = next.IsAvailable ? "LocalProfileFallback" : ErrorCodeOf(next.Selection.UnavailableReason);
+                        }
                         if (generationFailure is not null) yield return new(AgentEventKind.AgentError, generationFailure);
                         yield break;
                     }
@@ -490,7 +604,7 @@ public sealed class LocalAgentProvider : IAgentProvider
                         try { toolResult = await pending.Task.WaitAsync(cts.Token).ConfigureAwait(false); }
                         catch (OperationCanceledException) when (cts.IsCancellationRequested) { yield break; }
                         finally { _pendingResults.TryRemove(callId, out _); }
-                        var response = LocalAgentPromptBuilder.BuildToolResponse(toolResult, agentMetadata.MaxToolResultBytes);
+                        var response = LocalAgentPromptBuilder.BuildToolResponse(toolResult, maxToolResultBytes);
                         _history.Add(new ModelChatMessage("tool", response));
                         if (toolResult.Status is AgentToolResultStatus.Cancelled) yield break;
                         continue;

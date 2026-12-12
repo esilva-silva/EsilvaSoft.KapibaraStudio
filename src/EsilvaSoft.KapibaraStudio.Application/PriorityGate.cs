@@ -21,6 +21,17 @@ internal sealed class PriorityGate
         return cancellationToken.CanBeCanceled ? WaitCoreAsync(waiter, cancellationToken) : waiter.Completion.Task;
     }
 
+    /// <summary>Takes the gate only when it is free and nobody waits; never queues.</summary>
+    public bool TryEnter()
+    {
+        lock (_lock)
+        {
+            if (_held || _waiters.Count > 0) return false;
+            _held = true;
+            return true;
+        }
+    }
+
     public bool HasWaiters(int minimumPriority)
     {
         lock (_lock) return _waiters.Exists(waiter => waiter.Priority >= minimumPriority);

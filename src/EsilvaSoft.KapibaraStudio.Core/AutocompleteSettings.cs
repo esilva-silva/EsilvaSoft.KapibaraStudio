@@ -50,6 +50,18 @@ public sealed record AutocompleteSettings
     public int ModelIdleTimeoutMinutes { get; init; } = 10;
 
     /// <summary>
+    /// Additive to version 1: minutes without inference before releasing a loaded local agent package. Shorter than
+    /// <see cref="ModelIdleTimeoutMinutes"/> because an agent package holds GPU memory other applications need.
+    /// </summary>
+    public int AgentModelIdleTimeoutMinutes { get; init; } = 5;
+
+    /// <summary>
+    /// Additive to version 1: DirectML agent profile chosen by the user (<c>nano</c>, <c>lite</c>, <c>standard-int4</c>,
+    /// <c>standard-fp16</c>). Empty is automatic: the largest installed profile that fits the GPU budget.
+    /// </summary>
+    public string AgentProfile { get; init; } = "";
+
+    /// <summary>
     /// Additive to version 1: hard timeout of an explicit AI completion (<c>Ctrl+;</c>), measured end to end — queue,
     /// model load and generation included. Expiring never fails the request outright: a partial preview that is
     /// already valid is kept, and only a generation that produced nothing falls back to the list.
@@ -165,7 +177,8 @@ public sealed record AutocompleteSettings
             || !IsModelFolderName(SelectedModel) || !IsModelFolderName(ChatModel) || ContextTokens is < 64 or > AbsoluteContextMaximum
             || MaximumCompletionTokens is < 1 or > AbsoluteCompletionMaximum || DelayMilliseconds is < 50 or > 2000
             || AiTimeoutMilliseconds is < 1000 or > 60_000 || !Enum.IsDefined(PrefixCacheMode)
-            || PrefixCacheMaxSessions is < 1 or > 4 || ModelIdleTimeoutMinutes is < 1 or > 1440)
+            || PrefixCacheMaxSessions is < 1 or > 4 || ModelIdleTimeoutMinutes is < 1 or > 1440
+            || AgentModelIdleTimeoutMinutes is < 1 or > 1440 || !IsProfileId(AgentProfile))
             throw new ArgumentException("Configuração de autocomplete inválida ou de versão não suportada.");
         return this;
     }
@@ -184,6 +197,10 @@ public sealed record AutocompleteSettings
         var directory = string.IsNullOrWhiteSpace(ModelDirectory) ? defaultDirectory : ModelDirectory.Trim();
         return Path.Combine(directory, name);
     }
+
+    /// <summary>Empty, or a short lowercase identifier; unknown identifiers are kept and treated as automatic.</summary>
+    public static bool IsProfileId(string? value) =>
+        value is not null && value.Length <= 64 && value.All(character => character is (>= 'a' and <= 'z') or (>= '0' and <= '9') or '-');
 
     /// <summary>A single folder segment: selections stay relative to the models directory and cannot escape it.</summary>
     public static bool IsModelFolderName(string? value) =>

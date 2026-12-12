@@ -36,6 +36,31 @@ public sealed class OnnxHardwareProbe : IAiHardwareProbe
         }
     }
 
+    /// <summary>EP devices of this runtime, with DXGI adapter number and LUID when WinML reports them; empty when unsupported.</summary>
+    public static IReadOnlyList<OnnxEpDevice> EnumerateDevices()
+    {
+        try
+        {
+            var environment = OrtEnv.Instance();
+            return environment.GetEpDevices().Select(ToDevice).ToArray();
+        }
+        catch (Exception ex) when (ex is OnnxRuntimeException or DllNotFoundException or EntryPointNotFoundException or NotSupportedException
+            or TypeInitializationException or BadImageFormatException)
+        {
+            return [];
+        }
+    }
+
+    /// <summary>WinML writes the adapter LUID as a decimal 64-bit value; a hexadecimal form is accepted too.</summary>
+    public static ulong? ParseLuid(string? text)
+    {
+        if (string.IsNullOrWhiteSpace(text)) return null;
+        text = text.Trim();
+        if (text.StartsWith("0x", StringComparison.OrdinalIgnoreCase))
+            return ulong.TryParse(text.AsSpan(2), NumberStyles.HexNumber, CultureInfo.InvariantCulture, out var hex) ? hex : null;
+        return ulong.TryParse(text, NumberStyles.Integer, CultureInfo.InvariantCulture, out var value) ? value : null;
+    }
+
     private static bool RegisterQnn()
     {
         if (!OperatingSystem.IsWindows() || RuntimeInformation.ProcessArchitecture != Architecture.Arm64) return false;
@@ -113,6 +138,7 @@ public sealed class OnnxHardwareProbe : IAiHardwareProbe
             && long.TryParse(video.Split(' ', 2)[0], NumberStyles.Integer, CultureInfo.InvariantCulture, out var megabytes) ? megabytes * 1024 * 1024 : null;
         int? adapter = metadata.TryGetValue("DxgiAdapterNumber", out var number)
             && int.TryParse(number, NumberStyles.Integer, CultureInfo.InvariantCulture, out var index) ? index : null;
-        return new(device.EpName, kind, description, memory, adapter) { Vendor = hardware.Vendor?.Trim() };
+        var luid = metadata.TryGetValue("LUID", out var luidText) ? ParseLuid(luidText) : null;
+        return new(device.EpName, kind, description, memory, adapter) { Vendor = hardware.Vendor?.Trim(), Luid = luid };
     }
 }

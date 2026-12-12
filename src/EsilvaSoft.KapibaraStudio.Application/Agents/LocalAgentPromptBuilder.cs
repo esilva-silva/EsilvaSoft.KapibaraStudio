@@ -104,7 +104,8 @@ public static class LocalAgentPromptBuilder
     public static string BuildToolResponse(AgentToolResult result, int maximumBytes)
     {
         var data = result.Data ?? result.SafeMessage ?? result.ErrorCode ?? "";
-        var bounded = BoundedUtf8(data, Math.Clamp(maximumBytes, 1, 65_536), out var truncated);
+        // JSON objects and arrays are cut at a member or element boundary, so the model never sees half a document.
+        var bounded = ToolResultCompactor.Bound(data, Math.Clamp(maximumBytes, 1, 65_536), out var truncated);
         return JsonSerializer.Serialize(new
         {
             status = result.Status.ToString(),
@@ -112,24 +113,5 @@ public static class LocalAgentPromptBuilder
             error = result.ErrorCode,
             truncated = result.Truncated || truncated,
         });
-    }
-
-    private static string BoundedUtf8(string text, int maximumBytes, out bool truncated)
-    {
-        var output = new StringBuilder();
-        var bytes = 0;
-        foreach (var rune in text.EnumerateRunes())
-        {
-            var count = rune.Utf8SequenceLength;
-            if (bytes + count > maximumBytes)
-            {
-                truncated = true;
-                return output.ToString();
-            }
-            output.Append(rune.ToString());
-            bytes += count;
-        }
-        truncated = false;
-        return output.ToString();
     }
 }

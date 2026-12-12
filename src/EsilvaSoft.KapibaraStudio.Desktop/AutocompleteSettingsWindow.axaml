@@ -47,6 +47,19 @@
         </Grid>
         <TextBlock Text="{local:Loc Key=localAgentModelNote}" Classes="metadata" TextWrapping="Wrap" IsVisible="{Binding ChatEnabled}"/>
         <TextBlock Text="{Binding AgentModelWarning}" Classes="warning" TextWrapping="Wrap" IsVisible="{Binding HasAgentModelWarning}" AutomationProperties.Name="{local:Loc Key=localAgentModel}"/>
+        <TextBlock Text="{local:Loc Key=agentProfile}" IsVisible="{Binding ChatEnabled}"/>
+        <ComboBox x:Name="AgentProfileBox" ItemsSource="{Binding AgentProfiles}" SelectedItem="{Binding SelectedAgentProfile}" HorizontalAlignment="Stretch" IsVisible="{Binding ChatEnabled}" AutomationProperties.Name="{local:Loc Key=agentProfile}">
+          <ComboBox.ItemTemplate>
+            <DataTemplate x:DataType="vm:AgentProfileOption">
+              <TextBlock Text="{Binding Label}" TextTrimming="CharacterEllipsis"/>
+            </DataTemplate>
+          </ComboBox.ItemTemplate>
+        </ComboBox>
+        <TextBlock Text="{Binding AgentProfileDetail}" Classes="metadata" TextWrapping="Wrap" IsVisible="{Binding ChatEnabled}"/>
+        <TextBlock Text="{Binding AgentProfileWarning}" Classes="warning" TextWrapping="Wrap" IsVisible="{Binding HasAgentProfileWarning}" AutomationProperties.Name="{local:Loc Key=agentProfile}"/>
+        <TextBlock Text="{local:Loc Key=agentModelIdleTimeout}" IsVisible="{Binding ChatEnabled}"/>
+        <NumericUpDown x:Name="AgentModelIdleTimeoutBox" Value="{Binding AgentModelIdleTimeoutMinutes}" Minimum="1" Maximum="1440" Increment="1" FormatString="0" HorizontalAlignment="Left" MinWidth="160" IsVisible="{Binding ChatEnabled}" AutomationProperties.Name="{local:Loc Key=agentModelIdleTimeout}"/>
+        <TextBlock Text="{local:Loc Key=agentModelIdleTimeoutHint}" Classes="metadata" TextWrapping="Wrap" IsVisible="{Binding ChatEnabled}"/>
 
         <TextBlock Text="{local:Loc Key=localModelSection}" Classes="section-title" Margin="0,12,0,0"/>
         <TextBlock Text="{local:Loc Key=localModelSectionNote}" Classes="metadata" TextWrapping="Wrap"/>

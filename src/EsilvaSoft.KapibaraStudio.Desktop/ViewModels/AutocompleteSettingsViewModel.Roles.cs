@@ -25,6 +25,7 @@ public sealed partial class AutocompleteSettingsViewModel
     {
         base.OnPropertyChanged(e);
         if (e.PropertyName is nameof(ChatModel) or nameof(ChatEnabled) or nameof(SelectedModelOption)) RefreshAgentRole();
+        if (e.PropertyName is nameof(ChatEnabled)) OnSelectedAgentProfileChanged(SelectedAgentProfile);
     }
 
     /// <summary>Re-evaluates the follow option; also called when the selected package finishes validating in place.</summary>

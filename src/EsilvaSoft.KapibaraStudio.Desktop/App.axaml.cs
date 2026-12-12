@@ -57,6 +57,8 @@ public partial class App : Avalonia.Application
         services.AddSingleton<WorkspaceService>();
         services.AddSingleton<WorkspaceViewModel>();
         _serviceProvider = services.BuildServiceProvider();
+        // Releases an idle local model when GPU budget or physical memory runs short; never during a generation.
+        _serviceProvider.GetService<LocalModelMemoryPressureMonitor>()?.Start();
 
         if (ApplicationLifetime is IClassicDesktopStyleApplicationLifetime desktop)
         {

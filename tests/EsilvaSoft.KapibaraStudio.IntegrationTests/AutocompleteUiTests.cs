@@ -294,6 +294,56 @@ public sealed class AutocompleteUiTests
         }, CancellationToken.None);
     }
 
+    [Test]
+    public async Task AgentProfileChoiceShowsLimitsAndTheFixedProfileWarningInBothThemes()
+    {
+        var session = HeadlessUnitTestSession.GetOrStartForAssembly(typeof(IntegrationUiTestApp).Assembly);
+        await session.Dispatch<bool>(async () =>
+        {
+            AutocompleteSettings? saved = null;
+            var preferences = new AutocompleteSettingsViewModel(new CompletionServiceFake(), catalog: null,
+                settings => { saved = settings; return Task.CompletedTask; });
+            preferences.Load(new AutocompleteSettings { AgentProfile = AgentModelProfiles.Lite.Id });
+            var window = new AutocompleteSettingsWindow { DataContext = preferences, Width = 660, Height = 680 };
+            window.Show(); window.UpdateLayout(); Dispatcher.UIThread.RunJobs();
+
+            var profileBox = window.FindControl<ComboBox>("AgentProfileBox")!;
+            var idleBox = window.FindControl<NumericUpDown>("AgentModelIdleTimeoutBox")!;
+            Assert.That(Avalonia.Automation.AutomationProperties.GetName(profileBox), Is.EqualTo("Perfil do agente (DirectML)"));
+            Assert.That(profileBox.Focusable && profileBox.IsTabStop, Is.True, "O perfil precisa de caminho por teclado.");
+            Assert.That(profileBox.SelectedItem, Is.SameAs(preferences.SelectedAgentProfile));
+            Assert.That(idleBox.Value, Is.EqualTo(5m));
+            var texts = window.GetVisualDescendants().OfType<TextBlock>().Where(block => block.IsEffectivelyVisible).Select(block => block.Text).ToArray();
+            Assert.That(texts, Does.Contain(preferences.AgentProfileDetail).And.Contain(preferences.AgentProfileWarning));
+            Assert.That(preferences.AgentProfileDetail, Does.Contain("4096").And.Contain("512"));
+
+            var directory = UiEvidenceDirectory.Current(); Directory.CreateDirectory(directory);
+            foreach (var theme in new[] { ThemeVariant.Light, ThemeVariant.Dark })
+                foreach (var size in new[] { new Size(520, 420), new Size(660, 680), new Size(900, 760) })
+                    foreach (var scale in new[] { 1d, 1.5, 2 })
+                    {
+                        Avalonia.Application.Current!.RequestedThemeVariant = theme;
+                        window.Width = size.Width; window.Height = size.Height; window.SetRenderScaling(scale);
+                        window.UpdateLayout(); Dispatcher.UIThread.RunJobs();
+                        profileBox.BringIntoView();
+                        window.UpdateLayout(); Dispatcher.UIThread.RunJobs();
+                        Assert.That(profileBox.Bounds.Height, Is.GreaterThanOrEqualTo(28));
+                        using var frame = window.CaptureRenderedFrame();
+                        frame!.Save(Path.Combine(directory, $"autocomplete-agent-profile-{theme}-{size.Width}-{scale}.png"), new Avalonia.Media.Imaging.PngBitmapEncoderOptions());
+                    }
+            window.SetRenderScaling(1);
+
+            // Back to automatic: the warning goes away and the choice is saved as empty.
+            profileBox.SelectedIndex = 0;
+            window.UpdateLayout(); Dispatcher.UIThread.RunJobs();
+            Assert.That(preferences.HasAgentProfileWarning, Is.False);
+            await preferences.ApplyCommand.ExecuteAsync(null);
+            Assert.That(saved?.AgentProfile, Is.Empty);
+            window.Close();
+            return true;
+        }, CancellationToken.None);
+    }
+
     private static async Task WaitForAsync(Func<bool> condition)
     {
         for (var i = 0; i < 100 && !condition(); i++) { await Task.Delay(10); Dispatcher.UIThread.RunJobs(); }
