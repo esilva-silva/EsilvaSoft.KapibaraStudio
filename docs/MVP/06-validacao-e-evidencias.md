@@ -33,6 +33,8 @@ CI nunca baixa/carrega modelos. Testes de Hub/pesos reais são Explicit e Catego
 
 Benchmarks e latência/alocação são ferramentas manuais, nunca CI/release; ferramentas Benchmarks exigem EnableBenchmarkTests=true local. Definir CPU/pacote e orçamento antes de medir IA; registrar amostra, qualidade, tempo, memória, cancelamento e liberação sem extrapolar hardware.
 
+Perfis DirectML do agente ([MVP-D18](08-decisoes-vigentes.md)): testes unitários cobrem a tabela de limites, o seletor e a cadeia de recuo. Também cobrem o casamento DXGI por LUID com enumeração falsa, o corte de resultado em fronteira JSON, a descarga ociosa e por pressão com concorrência, e as preferências. A renderização tem PNGs Headless da escolha de perfil nos dois temas. Nada disso substitui orçamento DXGI real, pacotes publicados nem homologação em GPU de 2, 6 e 16 GB.
+
 ## Baseline e regressões
 
 Não copiar contagens históricas como resultado do checkout. Reusar testes existentes e adicionar casos significativos de comportamento/falha quando necessários. Não ajustar asserções/goldens para esconder regressões.
