@@ -134,7 +134,7 @@ public sealed class AppUpdateUiTests
             var message = dialog.GetVisualDescendants().OfType<TextBlock>().First().Text;
             Assert.That(message, Does.Contain("pertence ao APT").And.Contain("\n\nsudo apt install ./kapibarastudio_0.6.0_amd64.deb\n\n")
                 .And.Contain("configurações são preservadas"));
-            var choices = dialog.GetVisualDescendants().OfType<Button>().Select(b => b.Content as string).ToArray();
+            var choices = dialog.GetVisualDescendants().OfType<Button>().Select(b => AutomationProperties.GetName(b)).ToArray();
             Assert.That(choices, Is.EqualTo(PackageManagedChoices));
             dialog.GetVisualDescendants().OfType<Button>().First().RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
             await window.UpdateActionTask;
