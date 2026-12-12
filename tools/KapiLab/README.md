@@ -174,7 +174,11 @@ produção e bancos sintéticos semeados. A diferença é que o turno é dirigid
   aprovação por semente em `bySeed`. Sem a opção, cada tarefa roda uma vez com a aleatoriedade do runtime.
 - `--thinking on|off` força o modo de raciocínio em todas as tarefas e `--think-budget <n>` fixa o orçamento por passo (1 a 8192).
   `default` mantém o padrão do pacote e o orçamento da tarefa. Um pacote que sempre raciocina recusa `off`, e a recusa aparece no
-  relatório como `LocalReasoningUnavailable`; a opção não contorna o pacote.
+  relatório como `LocalReasoningUnavailable`; a opção não contorna o pacote. Um pacote que nunca raciocina
+  (`reasoning.supported=false`, como o Nano) roda com `off` ou `default` sem pedido de raciocínio, e o orçamento das tarefas é
+  ignorado; o runtime aplica o `disabledGenerationSuffix` em todo passo. `on` ou `--think-budget` saem com erro de uso (2) antes
+  de semear o fixture. `--strict-kapi` aceita esse pacote sem a capability `reasoning`, com toggle `hard`, `defaultEnabled=false`
+  e o sufixo com `<think>`/`</think>`; a capability junto com `supported=false` é recusada.
 - Por execução, o relatório traz `firstAnswerMs` (tempo até a primeira resposta visível, depois do raciocínio), `reasoningBlocks` e
   `reasoningBlocksTruncated`. O resumo traz média e percentil 95 de `firstAnswerMs`, `invalidToolCallTurns` e
   `reasoningBudgetExceededTurns`. São medições de laboratório: não há aquecimento descartado nem comparação com gates.

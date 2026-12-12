@@ -165,6 +165,77 @@ public sealed class StrictKapiModelValidationTests
             Does.Contain("metadata.default_invalid"));
     }
 
+    private static string AgentPackage(string[] capabilities, bool supported, string toggle = "hard", bool defaultEnabled = false,
+        string suffix = "<think>\n\n</think>\n\n", string hash = "") => JsonSerializer.Serialize(new
+    {
+        schema = StrictKapiModelValidation.MetadataSchema,
+        contextContract = "editor-context-v1",
+        capabilities,
+        agentContract = "local-agent-qwen3-v1",
+        runtime = new { minimumGenAi = "0.15.2" },
+        agent = new
+        {
+            promptFormat = LocalModelPromptFormats.Qwen3ChatMlTools, chatTemplateFile = "chat_template.jinja",
+            toolCallFormat = "qwen-hermes-json", toolSchemaVersion = "kapibara-tools-2026-10",
+            maxToolCallsPerTurn = 2, maxToolResultBytes = 768,
+        },
+        reasoning = new
+        {
+            supported, format = "qwen3-think", toggle, history = "strip-previous-turns",
+            onBudgetExceeded = "force-close", startTokenId = 151667, endTokenId = 151668,
+            defaultEnabled, budgetTokens = new { minimum = 1, maximum = 64, @default = 64 },
+            turnBudgetTokens = 64, disabledGenerationSuffix = suffix,
+            forceCloseText = "</think>", templateSha256 = hash,
+        },
+        generation = new
+        {
+            agent = new
+            {
+                maxAnswerTokensPerStep = 192,
+                sampling = new
+                {
+                    thinking = new { temperature = 0.6, topP = 0.95, topK = 20 },
+                    nonThinking = new { temperature = 0.7, topP = 0.8, topK = 20 },
+                },
+            },
+        },
+    });
+
+    [Test]
+    public void APackageThatNeverReasonsDeclaresTheProtocolWithoutTheReasoningCapability()
+    {
+        // Nano: reasoning.supported=false sem a capability "reasoning", como o leitor do runtime aceita; o sufixo de
+        // pensamento vazio continua obrigatório porque o runtime o aplica em todo passo.
+        using var package = new Package();
+        const string template = "{{ messages }}";
+        package.Write("chat_template.jinja", template);
+        string[] noReasoning = ["chat", "agent", "tools"];
+        string[] withReasoning = ["chat", "agent", "tools", "reasoning"];
+        IReadOnlyList<string> Issues(string json)
+        {
+            package.Write("kapibarastudio-model.json", json);
+            return StrictKapiModelValidation.ValidateMetadata(package.Root, package.Files).Issues;
+        }
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(Issues(AgentPackage(noReasoning, supported: false, hash: Hash(template))), Is.Empty);
+            Assert.That(Issues(AgentPackage(withReasoning, supported: false, hash: Hash(template))),
+                Does.Contain("metadata.reasoning.capabilities_or_support_invalid"), "A capability não acompanha supported=false.");
+            Assert.That(Issues(AgentPackage(noReasoning, supported: true, hash: Hash(template))),
+                Does.Contain("metadata.reasoning.capabilities_or_support_invalid"), "supported=true continua exigindo a capability.");
+            Assert.That(Issues(AgentPackage(withReasoning, supported: true, hash: Hash(template))), Is.Empty);
+            Assert.That(Issues(AgentPackage(noReasoning, supported: false, defaultEnabled: true, hash: Hash(template))),
+                Does.Contain("metadata.reasoning.unsupported_toggle_invalid"));
+            Assert.That(Issues(AgentPackage(noReasoning, supported: false, toggle: "none", defaultEnabled: true, hash: Hash(template))),
+                Does.Contain("metadata.reasoning.unsupported_toggle_invalid"));
+            Assert.That(Issues(AgentPackage(noReasoning, supported: false, suffix: "\n\n", hash: Hash(template))),
+                Does.Contain("metadata.reasoning.disabled_suffix_invalid"));
+            Assert.That(Issues(AgentPackage(noReasoning, supported: false, hash: Hash("changed"))),
+                Does.Contain("metadata.reasoning.template_hash_mismatch"));
+        });
+    }
+
     [Test]
     public void ExplicitManifestHashesOnlyListedContainedFilesAndRejectsMismatch()
     {

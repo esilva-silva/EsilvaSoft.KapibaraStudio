@@ -67,8 +67,10 @@ internal static class AgentModelRunCommand
     /// <summary>
     /// Opções de medição da rodada. Sementes repetem cada tarefa uma vez por semente; <see cref="Thinking"/> nulo mantém o
     /// padrão do pacote e da tarefa, verdadeiro ou falso forçam o modo; o orçamento, quando informado, vale para todas as tarefas.
+    /// <see cref="ModelReasons"/> falso (pacote com reasoning.supported=false) não envia escolha de raciocínio: o runtime já
+    /// fecha o bloco de pensamento vazio com o sufixo do pacote em todo passo.
     /// </summary>
-    internal sealed record RunOptions(IReadOnlyList<int> Seeds, bool? Thinking, int? ThinkBudgetTokens)
+    internal sealed record RunOptions(IReadOnlyList<int> Seeds, bool? Thinking, int? ThinkBudgetTokens, bool ModelReasons = true)
     {
         public static RunOptions Default { get; } = new([], null, null);
     }
@@ -112,6 +114,7 @@ internal static class AgentModelRunCommand
     {
         ArgumentNullException.ThrowIfNull(task);
         ArgumentNullException.ThrowIfNull(options);
+        if (!options.ModelReasons) return null;
         if (options.Thinking == false) return new AgentReasoningOptions(false);
         var budget = options.ThinkBudgetTokens ?? task.ReasoningBudgetTokens;
         return options.Thinking == true || budget is not null ? new AgentReasoningOptions(true, budget) : null;
@@ -236,6 +239,16 @@ internal static class AgentModelRunCommand
         {
             Console.Error.WriteLine("error pacote sem agente Qwen3 (capabilities agent/tools, bloco agent, qwen3-chatml-tools-v1).");
             return (int)ExitCode.PackageInvalid;
+        }
+        if (!LocalAgentProvider.CapabilitiesOf(model, out _).Reasoning)
+        {
+            if (runOptions.Thinking == true || runOptions.ThinkBudgetTokens is not null)
+            {
+                Console.Error.WriteLine("error o pacote não raciocina (reasoning.supported=false ou sem a capability reasoning); " +
+                    "use --thinking off ou default, sem --think-budget.");
+                return (int)ExitCode.Usage;
+            }
+            runOptions = runOptions with { ModelReasons = false };
         }
         var settings = new AutocompleteSettings
         {

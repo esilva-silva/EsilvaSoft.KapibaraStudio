@@ -164,9 +164,10 @@ internal static class LocalModelMetadataReader
         // These are protocol bytes. Trimming would change the Qwen3 prefix/forced closure semantics.
         var suffix = RequiredRawText(value, "disabledGenerationSuffix", 128);
         var close = RawText(value, "forceCloseText", 128);
-        if (supported && (close is null || !close.Contains("</think>", StringComparison.Ordinal)
-            || !suffix.Contains("<think>", StringComparison.Ordinal)
-            || !suffix.Contains("</think>", StringComparison.Ordinal))) throw new InvalidDataException();
+        // The suffix closes an empty think block whenever the model does not reason in a step, including a package that
+        // never reasons (supported=false, the Nano profile): it is the prompt ending such a model was trained on.
+        if (!suffix.Contains("<think>", StringComparison.Ordinal) || !suffix.Contains("</think>", StringComparison.Ordinal)
+            || supported && (close is null || !close.Contains("</think>", StringComparison.Ordinal))) throw new InvalidDataException();
         var sha = RequiredText(value, "templateSha256", 64);
         if (sha.Length != 64 || !sha.All(char.IsAsciiHexDigit)) throw new InvalidDataException();
         var start = Integer(value, "startTokenId", 1, int.MaxValue) ?? throw new InvalidDataException();

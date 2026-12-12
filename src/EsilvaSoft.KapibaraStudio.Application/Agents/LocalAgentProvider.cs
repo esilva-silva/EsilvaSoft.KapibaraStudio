@@ -379,7 +379,9 @@ public sealed class LocalAgentProvider : IAgentProvider
                     if (profile is not null) maxTokensPerStep = Math.Min(maxTokensPerStep, profile.MaxNewTokens);
                     var stepMessages = LocalAgentPromptBuilder.BuildMessages(request.SystemPrompt, userContent, _history);
                     var chatPrompt = new ModelChatPrompt(stepMessages, toolsJson, AddGenerationPrompt: true,
-                        DisableReasoning: metadata?.Reasoning is { Supported: true } && stepBudget == 0);
+                        // A package declaring the think protocol gets the closed empty block whenever the step does not
+                        // reason, also when it never reasons (supported=false): that is the prompt it was trained on.
+                        DisableReasoning: metadata?.Reasoning is not null && stepBudget == 0);
                     var sampling = stepBudget > 0 ? metadata?.AgentGeneration?.Thinking : metadata?.AgentGeneration?.NonThinking;
                     var generation = new ModelGenerationRequest("", "", contextTokens, maxTokensPerStep, RequireFullContext: true)
                     {

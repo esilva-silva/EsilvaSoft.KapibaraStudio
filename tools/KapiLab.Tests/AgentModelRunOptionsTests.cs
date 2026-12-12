@@ -77,6 +77,21 @@ public sealed class AgentModelRunOptionsTests
     }
 
     [Test]
+    public void APackageThatNeverReasonsReceivesNoReasoningChoiceEvenWhenTheRunOrTaskAskedToTurnItOff()
+    {
+        // Nano (reasoning.supported=false): o provider recusa qualquer escolha de raciocínio num pacote sem a capability;
+        // o runtime já fecha o bloco de pensamento vazio em todo passo, então "off" e "default" seguem pelo padrão.
+        Assert.That(AgentModelRunCommand.TryParseRunOptions(null, "off", null, out var off, out _), Is.True);
+        Assert.That(AgentModelRunCommand.TryParseRunOptions(null, null, null, out var defaults, out _), Is.True);
+        Assert.Multiple(() =>
+        {
+            Assert.That(AgentModelRunCommand.ReasoningFor(Task(256), off with { ModelReasons = false }), Is.Null);
+            Assert.That(AgentModelRunCommand.ReasoningFor(Task(256), defaults with { ModelReasons = false }), Is.Null,
+                "O orçamento da tarefa não vira pedido de raciocínio num pacote que não raciocina.");
+        });
+    }
+
+    [Test]
     public void TheSummaryReportsPassRatePerSeedFirstAnswerTimesAndFailureKinds()
     {
         Assert.That(AgentModelRunCommand.TryParseRunOptions("7,9", null, null, out var options, out _), Is.True);

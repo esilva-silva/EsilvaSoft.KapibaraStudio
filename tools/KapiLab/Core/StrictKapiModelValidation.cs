@@ -88,9 +88,15 @@ internal static class StrictKapiModelValidation
 
             if (reasoning is { } reasoningObject)
             {
-                if (!capabilities.Contains("reasoning") || agent is null ||
-                    !Bool(reasoningObject, "supported", out var supported) || !supported)
+                // supported=false (Nano): o pacote não raciocina, mas declara o protocolo para o runtime fechar o bloco
+                // <think> vazio com o sufixo de treino. Sem a capability "reasoning"; toggle hard e defaultEnabled false.
+                if (agent is null || !Bool(reasoningObject, "supported", out var supported) ||
+                    capabilities.Contains("reasoning") != supported)
                     issues.Add("metadata.reasoning.capabilities_or_support_invalid");
+                else if (!supported &&
+                         (!String(reasoningObject, "toggle", 32, out var unsupportedToggle) || unsupportedToggle != "hard" ||
+                          !Bool(reasoningObject, "defaultEnabled", out var unsupportedDefault) || unsupportedDefault))
+                    issues.Add("metadata.reasoning.unsupported_toggle_invalid");
                 CheckLiteral(reasoningObject, "format", AgentPromptFamily.ReasoningFormat, issues);
                 CheckOneOf(reasoningObject, "toggle", ["hard", "none"], issues);
                 CheckLiteral(reasoningObject, "onBudgetExceeded", "force-close", issues);

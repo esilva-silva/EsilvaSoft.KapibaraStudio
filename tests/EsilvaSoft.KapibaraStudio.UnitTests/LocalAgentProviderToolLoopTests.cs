@@ -239,6 +239,37 @@ public sealed class LocalAgentProviderToolLoopTests
     }
 
     [Test]
+    public async Task APackageThatNeverReasonsEndsEveryStepPromptWithTheClosedEmptyThinkBlock()
+    {
+        // Nano: reasoning.supported=false sem a capability "reasoning". O pacote foi treinado com o prompt terminando no
+        // sufixo de pensamento vazio, então todo passo, inclusive depois de um resultado de tool, recebe esse sufixo.
+        var package = AgentModel();
+        var nano = package with
+        {
+            Capabilities = package.Capabilities & ~LocalModelCapabilities.Reasoning,
+            Metadata = package.Metadata! with { Reasoning = package.Metadata.Reasoning! with { Supported = false, DefaultEnabled = false } },
+        };
+        var runtime = new ScriptedRuntime().Then(Text(Call(ListDatabases))).Then(Text("Pronto."));
+        await using var harness = new Harness(runtime, nano);
+        await using var session = await harness.StartAsync();
+
+        var request = Turn();
+        var events = await RunAsync(session, request, call => Result(request, call, "[]"));
+        var refused = await RunAsync(session, Turn() with { Reasoning = new(true) });
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(events[^1].Kind, Is.EqualTo(AgentEventKind.MessageCompleted));
+            Assert.That(runtime.Requests, Has.Count.EqualTo(2));
+            Assert.That(runtime.Requests.Select(step => step.ChatPrompt!.DisableReasoning), Is.All.True);
+            Assert.That(runtime.Requests.Select(step => step.MaximumTokens), Is.All.EqualTo(32), "Sem orçamento de raciocínio.");
+            Assert.That(events.Any(item => item.Kind == AgentEventKind.ReasoningStarted), Is.False);
+            Assert.That(refused.Single(item => item.Kind == AgentEventKind.AgentError).Text, Is.EqualTo("LocalReasoningUnavailable"),
+                "Um pedido explícito de raciocínio é recusado, não ignorado.");
+        });
+    }
+
+    [Test]
     public async Task TheTurnBudgetCapsReasoningAcrossSteps()
     {
         // Orçamento por passo 8, por turno 12: depois de pensar 7 tokens, o segundo passo só pode pensar 5.

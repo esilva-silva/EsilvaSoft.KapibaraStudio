@@ -71,6 +71,20 @@ public sealed class AgentProfilePackageMetadataTests
     }
 
     [Test]
+    public void APackageThatNeverReasonsStillNeedsAClosedEmptyThinkSuffix()
+    {
+        // O runtime aplica o sufixo em todo passo de um pacote supported=false; sem os marcadores ele não fecharia o bloco.
+        Assert.Multiple(() =>
+        {
+            Assert.That(Read(Package(NanoProfile))!.Reasoning!.DisabledGenerationSuffix, Is.EqualTo("<think>\n\n</think>\n\n"));
+            Assert.Throws<InvalidDataException>(() => Read(Package(NanoProfile).Replace("<think>\\n\\n</think>\\n\\n", "\\n\\n", StringComparison.Ordinal)));
+            Assert.Throws<InvalidDataException>(() => Read(Package(NanoProfile).Replace("\"capabilities\":[\"chat\",\"agent\",\"tools\"]",
+                "\"capabilities\":[\"chat\",\"agent\",\"tools\",\"reasoning\"]", StringComparison.Ordinal)),
+                "A capability reasoning exige supported=true.");
+        });
+    }
+
+    [Test]
     public void AMeasuredPeakWinsOverThePlannedTarget()
     {
         var measured = NanoProfile.Replace("\"measuredMemoryMiB\":null", "\"measuredMemoryMiB\":{\"vramDedicatedPeak\":1250,\"ramPrivatePeak\":900}", StringComparison.Ordinal);
