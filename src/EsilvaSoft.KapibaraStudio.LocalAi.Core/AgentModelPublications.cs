@@ -10,4 +10,11 @@ public static class AgentModelPublications
     public const string Folder = "dml-fp16";
     public const string Tag = "v0.2.0-preview";
     public const string Revision = "8924b7facc547925a5aaec252110f623897be352";
+
+    /// <summary>Option B of the local agent: agent-v4, same base, contract and recipe (ONNX GenAI DirectML FP16), tag v0.4.0-preview.
+    /// Also an unqualified candidate; listed after option A so agent-v2 stays the reference package.</summary>
+    public const string OptionBRepository = "esilva/KapiCoder-Mongo-Agent-B-ONNX";
+    public const string OptionBFolder = "dml-fp16";
+    public const string OptionBTag = "v0.4.0-preview";
+    public const string OptionBRevision = "REVISION_B_PENDING";
 }

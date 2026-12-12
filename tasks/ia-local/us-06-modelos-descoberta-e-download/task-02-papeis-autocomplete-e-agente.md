@@ -1,6 +1,6 @@
 # KS-US06-T02 — Separar a escolha de modelo por papel
 
-**Estado de execução:** em andamento; filtro por papel concluído em 12/11/2026. **Versão-alvo:** v0.11.0.
+**Estado de execução:** concluída na parte automatizável em 11/12/2026; troca de papel com modelo real não exercitada. **Versão-alvo:** v0.11.0.
 
 **User story:** [KS-US06 — Encontrar, baixar e escolher o modelo de cada papel](README.md). **Requisitos relacionados:** MVP-012, MVP-013. **Entregas oficiais:** F02-E05.
 
@@ -24,10 +24,10 @@ Concluir a seleção separada de modelo para autocomplete e para agente.
 ## Execução
 
 - [x] Filtrar cada lista pelas capacidades do pacote e pelo contrato conhecido.
-- [ ] Manter a opção de seguir o modelo do autocomplete apenas quando o pacote serve aos dois papéis.
-- [ ] Garantir um modelo carregado por vez: trocar de papel libera o anterior sem dispose concorrente.
+- [x] Manter a opção de seguir o modelo do autocomplete apenas quando o pacote serve aos dois papéis.
+- [x] Garantir um modelo carregado por vez: trocar de papel libera o anterior sem dispose concorrente.
 - [x] Testar a persistência da escolha e a recuperação quando o pacote escolhido foi removido.
-- [ ] Atualizar os documentos oficiais afetados quando o comportamento mudar e registrar evidências e limitações pelo procedimento oficial, sem transportar contagens antigas como resultado do checkout.
+- [x] Atualizar os documentos oficiais afetados quando o comportamento mudar e registrar evidências e limitações pelo procedimento oficial, sem transportar contagens antigas como resultado do checkout.
 
 ## Aceite e validação
 
@@ -49,5 +49,16 @@ Execução parcial registrada abaixo; itens não exercitados continuam abertos.
 | Resultado por critério | Parcial: filtro, persistência da escolha e pacote removido aprovados. |
 | Evidência oficial e artefatos sanitizados | `AutocompleteSettingsViewModel.RefreshModelsAsync`, `LocalAgentProvider.CapabilitiesOf` e `tests/EsilvaSoft.KapibaraStudio.UnitTests/AutocompleteSettingsViewModelTests.cs` |
 | Limitações e bloqueios | A opção de seguir o modelo do autocomplete não foi restringida: todo pacote FIM com chat serve ao agente no caminho de propostas. Uma escolha salva que não serve ao papel aparece na lista sem rótulo explicando a incompatibilidade. "Um modelo carregado por vez" é do serviço de modelos e não foi reexercitado aqui. Nenhum PNG foi gerado: a mudança altera o conteúdo das listas, não o layout. |
+
+### Seguir o autocomplete e um modelo por vez — 11/12/2026
+
+| Campo | Registro |
+| --- | --- |
+| Snapshot e alterações locais | `63f5cc1` em `master`, com as alterações desta rodada sem commit |
+| Data, responsável, ambiente e versões | 11/12/2026 · Claude Code a pedido do usuário · Windows 11 · .NET SDK 10.0.405 · Headless, sem modelo real e sem MongoDB |
+| Cenários, comandos, esperado e observado | Produto: `AutocompleteSettingsViewModel.CanAgentFollowAutocomplete` usa `LocalAgentProvider.CanServeAgent`; o comando Usar modelo do autocomplete só executa quando o pacote do autocomplete serve ao agente. Uma escolha de seguir já salva com pacote só de autocomplete é mantida e explicada por `AgentModelWarning` (chave `autocompleteModelCannotServeAgent` nos 4 idiomas); a nota do modelo do agente foi ajustada. O serviço de modelos já trocava um modelo por vez sob o gate; agora há teste da troca de papel durante uma geração. Testes novos: `TheAgentFollowsTheAutocompleteModelOnlyWhenThatPackageServesTheAgent`, `ASavedFollowChoiceThatCannotServeTheAgentIsKeptAndExplained`, `SwitchingRoleWaitsForTheRunningGenerationAndReleasesThePreviousModelOnceBeforeLoadingTheNext` e, na UI, `AnAutocompleteOnlyPackageCannotBeFollowedByTheAgentAndTheSavedChoiceIsExplained`. `LocalAgentModelSelectionIsIndependentAndEmptyFollowsAutocomplete` passou a usar um pacote FIM com chat, porque seguir um pacote não validado deixou de ser permitido. Build da solução: 0 avisos, 0 erros. UnitTests 3.876 aprovados e 20 ignorados; Infrastructure.Agents.Tests 403/403; IntegrationTests filtrados (`ModelDownloadUiTests`, `AutocompleteUiTests`, `LocalizationUiTests`, `AiPrivacySettingsUiTests`): 20/20 |
+| Resultado por critério | Seguir o autocomplete só com pacote que serve aos dois papéis: aprovado. Um modelo carregado por vez, sem dispose concorrente na troca de papel: aprovado com runtime falso (o segundo papel espera a geração; o anterior é descartado uma vez antes da carga). Documentos: guia e contrato de IA local atualizados |
+| Evidência oficial e artefatos sanitizados | [Guia de uso](../../../docs/MVP/05-guia-de-uso.md) e [contrato de IA local](../../../docs/MVP/contratos/ia-local.md). PNGs `agent-follow-warning-{Light,Dark}-{520,660,900}-{1,1.5,2}.png` em `ui-evidence` da saída de IntegrationTests, inspecionados: aviso legível nos dois temas, quebra de linha sem sobreposição e botão desabilitado; não versionados |
+| Limitações e bloqueios | Troca de papel com modelo real e medição de memória ficam em KS-US09-T02 e KS-US10-T03. A suíte IntegrationTests completa não foi executada nesta rodada. O aviso usa a classe `warning` existente, a mesma do aviso de orçamento de tokens |
 
 Não armazenar credenciais, texto de raciocínio ou payloads sensíveis. Ao concluir, atualizar o estado de execução acima e os checklists com links para a evidência oficial; o estado dos requisitos continua no catálogo MVP.

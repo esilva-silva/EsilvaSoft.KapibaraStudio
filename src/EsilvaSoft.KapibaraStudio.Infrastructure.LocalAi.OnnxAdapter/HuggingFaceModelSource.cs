@@ -37,7 +37,11 @@ public sealed class HuggingFaceModelSource : IRemoteModelSource, IDisposable
         // Local agent (reasoning + tools), pinned to the v0.2.0-preview tag commit; published as an unqualified candidate.
         new(AgentModelPublications.Repository, null,
             [new(AgentModelPublications.Folder, "Agente local (raciocínio e ferramentas), GPU DirectML experimental: FP16. Candidato não qualificado.", "remoteHintAgentDirectMlFp16")])
-        { Revision = AgentModelPublications.Revision }
+        { Revision = AgentModelPublications.Revision },
+        // Local agent option B (agent-v4), pinned to the v0.4.0-preview tag commit; also an unqualified candidate.
+        new(AgentModelPublications.OptionBRepository, null,
+            [new(AgentModelPublications.OptionBFolder, "Agente local, opção B (agent-v4), GPU DirectML experimental: FP16. Candidato não qualificado.", "remoteHintAgentBDirectMlFp16")])
+        { Revision = AgentModelPublications.OptionBRevision }
     ];
 
     private static RemoteModelRepository SnapdragonRepository(string family, string revision) =>

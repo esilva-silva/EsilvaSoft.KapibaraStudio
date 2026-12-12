@@ -40,11 +40,12 @@ public sealed class HuggingFaceKapiCoderCatalogTests
     private static readonly string[] ExpectedRevisions = [SmallRevision, NanoRevision];
     private static readonly long[] ExpectedWeightSizes = [1_234, 567];
     private static readonly string[] ExpectedOnnxFiles = ["int4/genai_config.json", "int4/model.onnx.data"];
-    private static readonly string[] ExpectedExportVariants = ["cpu-int4", "cpu-int8", "dml-fp16", "cpu-int8", "dml-fp16", "dml-fp16"];
+    private static readonly string[] ExpectedExportVariants = ["cpu-int4", "cpu-int8", "dml-fp16", "cpu-int8", "dml-fp16", "dml-fp16", "dml-fp16"];
     private static readonly string[] ExpectedExportTitles =
     [
         "KapiCoder-Mongo-Nano — CPU INT4", "KapiCoder-Mongo-Nano — CPU INT8", "KapiCoder-Mongo-Nano — GPU DirectML FP16",
-        "KapiCoder-Mongo-Small — CPU INT8", "KapiCoder-Mongo-Small — GPU DirectML FP16", "KapiCoder-Mongo-Agent — GPU DirectML FP16"
+        "KapiCoder-Mongo-Small — CPU INT8", "KapiCoder-Mongo-Small — GPU DirectML FP16", "KapiCoder-Mongo-Agent — GPU DirectML FP16",
+        "KapiCoder-Mongo-Agent-B — GPU DirectML FP16"
     ];
 
     [Test]
@@ -64,12 +65,13 @@ public sealed class HuggingFaceKapiCoderCatalogTests
             Assert.That(variants.All(variant => variant.IsInstallable), Is.True);
             Assert.That(variants[0].BaseModelUrl, Is.EqualTo(new Uri("https://huggingface.co/esilva/KapiCoder-Mongo-Nano")));
             Assert.That(variants[4].BaseModelUrl, Is.EqualTo(new Uri("https://huggingface.co/esilva/KapiCoder-Mongo-Small")));
-            Assert.That(variants[^1].Repository, Is.EqualTo(AgentModelPublications.Repository), "The agent is appended; Nano CPU INT4 stays the initial selection.");
+            Assert.That(variants[^2].Repository, Is.EqualTo(AgentModelPublications.Repository), "The agent is appended; Nano CPU INT4 stays the initial selection.");
+            Assert.That(variants[^1].Repository, Is.EqualTo(AgentModelPublications.OptionBRepository), "Agent option B follows option A.");
             Assert.That(variants[0].HintKey, Is.EqualTo("remoteHintCpuInt4Default"));
             Assert.That(variants[1].HintKey, Is.EqualTo("remoteHintCpuInt8Alternative"));
             Assert.That(variants[2].HintKey, Is.EqualTo("remoteHintDirectMlFp16"));
             Assert.That(variants[2].Hint, Does.Contain("experimental"));
-            Assert.That(handler.Requests, Has.Count.EqualTo(8), "Only metadata is requested; unavailable pinned publications must not hide the default exports.");
+            Assert.That(handler.Requests, Has.Count.EqualTo(10), "Only metadata is requested; unavailable pinned publications must not hide the default exports.");
         });
         foreach (var variant in variants)
         {
@@ -268,6 +270,38 @@ public sealed class HuggingFaceKapiCoderCatalogTests
     }
 
     [Test]
+    public async Task AgentOptionBIsListedFromItsOwnPinnedTagCommitAndInstallsBesideOptionA()
+    {
+        using var root = new SyntheticDirectory();
+        using var handler = new KapiCoderOnnxCatalogHandler();
+        using var source = new HuggingFaceModelSource(new RemoteModelStorage(), handler: handler);
+        var variants = await source.ListAsync(CancellationToken.None);
+        var optionB = variants.Single(variant => variant.Repository == AgentModelPublications.OptionBRepository);
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(AgentModelPublications.OptionBRevision, Does.Match("^[0-9a-f]{40}$"));
+            Assert.That(AgentModelPublications.OptionBRevision, Is.Not.EqualTo(AgentModelPublications.Revision));
+            Assert.That(optionB.Family, Is.EqualTo("KapiCoder-Mongo-Agent-B"));
+            Assert.That(optionB.Variant, Is.EqualTo(AgentModelPublications.OptionBFolder));
+            Assert.That(optionB.FolderName, Is.EqualTo("KapiCoder-Mongo-Agent-B-ONNX-dml-fp16"), "Option B installs beside option A, never over it.");
+            Assert.That(optionB.Title, Is.EqualTo("KapiCoder-Mongo-Agent-B — GPU DirectML FP16"));
+            Assert.That(optionB.Revision, Is.EqualTo(AgentModelPublications.OptionBRevision));
+            Assert.That(optionB.IsInstallable, Is.True);
+            Assert.That(optionB.BaseModelUrl, Is.Null);
+            Assert.That(optionB.PageUrl, Is.EqualTo(new Uri($"https://huggingface.co/{AgentModelPublications.OptionBRepository}/tree/{AgentModelPublications.OptionBRevision}/dml-fp16")));
+            Assert.That(optionB.HintKey, Is.EqualTo("remoteHintAgentBDirectMlFp16"));
+            Assert.That(optionB.Hint, Does.Contain("opção B").And.Contain("Candidato não qualificado"));
+            Assert.That(handler.Requests, Does.Contain($"api/models/{AgentModelPublications.OptionBRepository}/revision/{AgentModelPublications.OptionBRevision}"));
+        });
+
+        var path = await source.DownloadAsync(optionB, Path.Combine(root.Path, "models"), null, CancellationToken.None);
+
+        Assert.That(path, Is.EqualTo(Path.Combine(root.Path, "models", "KapiCoder-Mongo-Agent-B-ONNX-dml-fp16")));
+        Assert.That(handler.Requests, Does.Contain($"{AgentModelPublications.OptionBRepository}/resolve/{AgentModelPublications.OptionBRevision}/dml-fp16/genai_config.json"));
+    }
+
+    [Test]
     public async Task AgentListingIsDroppedWhenTheHubAnswersWithAnotherCommit()
     {
         using var handler = new KapiCoderOnnxCatalogHandler { WrongAgentRevision = true };
@@ -276,18 +310,19 @@ public sealed class HuggingFaceKapiCoderCatalogTests
         var variants = await source.ListAsync(CancellationToken.None);
 
         Assert.That(variants.Any(variant => variant.Repository == AgentModelPublications.Repository), Is.False);
-        Assert.That(variants, Has.Count.EqualTo(5), "A mismatched agent commit must not hide the autocomplete exports.");
+        Assert.That(variants, Has.Count.EqualTo(6), "A mismatched agent commit must not hide the autocomplete exports or the other agent option.");
+        Assert.That(variants[^1].Repository, Is.EqualTo(AgentModelPublications.OptionBRepository));
         Assert.That(handler.Requests.Any(request => request.StartsWith($"api/models/{AgentModelPublications.Repository}/tree/", StringComparison.Ordinal)), Is.False);
     }
 
     [Test]
     public async Task RepositoriesAreListedInParallelAndKeepTheConfiguredOrder()
     {
-        // Nano answers only after the agent, the last repository, was listed: a sequential listing would time out on Nano.
+        // Nano answers only after agent option B, the last repository, was listed: a sequential listing would time out on Nano.
         var agentListed = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
         using var handler = new GateHandler(new KapiCoderOnnxCatalogHandler(), async (relative, token) =>
         {
-            if (relative.StartsWith($"api/models/{AgentModelPublications.Repository}/tree/", StringComparison.Ordinal)) agentListed.TrySetResult();
+            if (relative.StartsWith($"api/models/{AgentModelPublications.OptionBRepository}/tree/", StringComparison.Ordinal)) agentListed.TrySetResult();
             else if (relative.StartsWith("api/models/esilva/KapiCoder-Mongo-Nano-ONNX", StringComparison.Ordinal))
                 await agentListed.Task.WaitAsync(TimeSpan.FromSeconds(10), token);
         });
@@ -297,8 +332,9 @@ public sealed class HuggingFaceKapiCoderCatalogTests
 
         Assert.That(variants[0].Repository, Is.EqualTo("esilva/KapiCoder-Mongo-Nano-ONNX"));
         Assert.That(variants[0].Variant, Is.EqualTo("cpu-int4"), "Nano CPU INT4 stays the first choice.");
-        Assert.That(variants[^1].Repository, Is.EqualTo(AgentModelPublications.Repository));
-        Assert.That(variants, Has.Count.EqualTo(6));
+        Assert.That(variants[^2].Repository, Is.EqualTo(AgentModelPublications.Repository));
+        Assert.That(variants[^1].Repository, Is.EqualTo(AgentModelPublications.OptionBRepository));
+        Assert.That(variants, Has.Count.EqualTo(7));
     }
 
     private sealed class GateHandler(HttpMessageHandler inner, Func<string, CancellationToken, Task> gate) : DelegatingHandler(inner)
@@ -383,7 +419,8 @@ internal sealed class KapiCoderOnnxCatalogHandler : HttpMessageHandler
         Assert.That(request.Headers.Authorization, Is.Null);
         var relative = request.RequestUri!.PathAndQuery.TrimStart('/');
         lock (Requests) Requests.Add(relative); // Repositories are listed in parallel.
-        if (AgentResponse(relative) is { } agent) return Task.FromResult(agent);
+        if (AgentResponse(relative, AgentModelPublications.Repository, AgentModelPublications.Revision, "Agent", WrongAgentRevision) is { } agent) return Task.FromResult(agent);
+        if (AgentResponse(relative, AgentModelPublications.OptionBRepository, AgentModelPublications.OptionBRevision, "Agent-B", wrongRevision: false) is { } optionB) return Task.FromResult(optionB);
         foreach (var family in Families)
         {
             var repository = $"esilva/KapiCoder-Mongo-{family}-ONNX";
@@ -410,19 +447,17 @@ internal sealed class KapiCoderOnnxCatalogHandler : HttpMessageHandler
         return Task.FromResult(new HttpResponseMessage(HttpStatusCode.NotFound));
     }
 
-    // The agent repository is pinned: metadata is read at /revision/{sha} and the tree at that same commit.
-    private HttpResponseMessage? AgentResponse(string relative)
+    // Agent repositories are pinned: metadata is read at /revision/{sha} and the tree at that same commit.
+    private HttpResponseMessage? AgentResponse(string relative, string repository, string revision, string family, bool wrongRevision)
     {
-        const string repository = AgentModelPublications.Repository;
-        const string revision = AgentModelPublications.Revision;
         if (relative == $"api/models/{repository}/revision/{revision}")
-            return Json(new { sha = WrongAgentRevision ? new string('3', 40) : revision, cardData = new { license = "apache-2.0" } });
+            return Json(new { sha = wrongRevision ? new string('3', 40) : revision, cardData = new { license = "apache-2.0" } });
         if (relative == $"api/models/{repository}/tree/{revision}?recursive=true")
             return Json(new object[]
             {
                 new { type = "file", path = "README.md", size = 6, oid = BlobSha1 },
                 new { type = "file", path = "dml-fp16/genai_config.json", size = 6, oid = BlobSha1 },
-                new { type = "file", path = "dml-fp16/model.onnx.data", size = UseRepresentativePackageSizes ? RepresentativePackageSize("Agent", "dml-fp16") - 6 : 3, oid = new string('a', 40), lfs = new { oid = AbcSha256 } }
+                new { type = "file", path = "dml-fp16/model.onnx.data", size = UseRepresentativePackageSizes ? RepresentativePackageSize(family, "dml-fp16") - 6 : 3, oid = new string('a', 40), lfs = new { oid = AbcSha256 } }
             });
         if (!relative.StartsWith($"{repository}/resolve/{revision}/dml-fp16/", StringComparison.Ordinal)) return null;
         if (UseRepresentativePackageSizes) throw new InvalidOperationException("The UI fixture lists metadata only; model downloads are not allowed.");
@@ -439,6 +474,7 @@ internal sealed class KapiCoderOnnxCatalogHandler : HttpMessageHandler
         ("Small", "cpu-int8") => 2_703_298_435,
         ("Small", "dml-fp16") => 3_107_611_211,
         ("Agent", "dml-fp16") => 8_128_309_601,
+        ("Agent-B", "dml-fp16") => 8_128_309_617,
         _ => throw new ArgumentOutOfRangeException(nameof(folder))
     };
 

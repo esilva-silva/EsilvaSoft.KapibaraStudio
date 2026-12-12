@@ -81,7 +81,7 @@ Leitura de código, sem execução de testes nesta data.
 ### KS-US06 — Encontrar, baixar e escolher o modelo de cada papel
 
 - [KS-US06-T01 — Listar o repositório do agente no download](us-06-modelos-descoberta-e-download/task-01-repositorio-do-agente.md) — concluída em 11/12/2026
-- [KS-US06-T02 — Separar a escolha de modelo por papel](us-06-modelos-descoberta-e-download/task-02-papeis-autocomplete-e-agente.md)
+- [KS-US06-T02 — Separar a escolha de modelo por papel](us-06-modelos-descoberta-e-download/task-02-papeis-autocomplete-e-agente.md) — concluída na parte automatizável em 11/12/2026
 - [KS-US06-T03 — Avisar sobre adequação ao hardware](us-06-modelos-descoberta-e-download/task-03-recomendacao-por-hardware.md)
 - [KS-US06-T04 — Preservar versões instaladas e permitir voltar](us-06-modelos-descoberta-e-download/task-04-versoes-e-rollback.md)
 - [KS-US06-T05 — Garantir o uso sem modelo](us-06-modelos-descoberta-e-download/task-05-uso-sem-modelo.md)

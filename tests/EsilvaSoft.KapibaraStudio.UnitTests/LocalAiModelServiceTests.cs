@@ -157,6 +157,58 @@ public sealed class LocalAiModelServiceTests
     }
 
     [Test]
+    public async Task SwitchingRoleWaitsForTheRunningGenerationAndReleasesThePreviousModelOnceBeforeLoadingTheNext()
+    {
+        var entered = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var release = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var autocomplete = new CompletionRuntimeFake
+        {
+            Handler = async (_, _) =>
+            {
+                entered.TrySetResult();
+                await release.Task;
+                return new("collection.find({})", 6, TimeSpan.FromMilliseconds(5), "cpu");
+            }
+        };
+        var agent = new CompletionRuntimeFake();
+        var autocompleteDisposalsWhenTheAgentLoads = -1;
+        agent.OnInitialize = _ => { autocompleteDisposalsWhenTheAgentLoads = autocomplete.Disposals; return Task.CompletedTask; };
+        var autocompleteAgain = new CompletionRuntimeFake();
+        var agentDisposalsWhenTheAutocompleteReloads = -1;
+        autocompleteAgain.OnInitialize = _ => { agentDisposalsWhenTheAutocompleteReloads = agent.Disposals; return Task.CompletedTask; };
+        var runtimes = new Queue<CompletionRuntimeFake>([autocomplete, agent, autocompleteAgain]);
+        await using var service = new LocalAiModelService(new CompletionCatalogFake(), () => runtimes.Dequeue());
+        var settings = new AutocompleteSettings { SelectedModel = "nano", ChatModel = "agent" };
+        await service.SwitchModelAsync(settings);
+
+        var running = service.GenerateAsync(LocalModelRole.Autocomplete, settings, Request, AiRequestPriority.Interactive);
+        await entered.Task.WaitAsync(TimeSpan.FromSeconds(5));
+        var chat = service.GenerateAsync(LocalModelRole.Chat, settings, ChatGeneration, AiRequestPriority.Interactive);
+        await Task.Delay(50);
+        Assert.Multiple(() =>
+        {
+            Assert.That(chat.IsCompleted, Is.False, "O agente espera a geração em curso do outro papel.");
+            Assert.That(autocomplete.Disposals, Is.Zero, "O modelo em uso não é descartado no meio da geração.");
+            Assert.That(agent.Initializations, Is.Zero, "O segundo modelo não carrega enquanto o primeiro está vivo.");
+        });
+
+        release.SetResult();
+        Assert.That((await running.WaitAsync(TimeSpan.FromSeconds(5))).Result.Text, Is.Not.Empty);
+        Assert.That((await chat.WaitAsync(TimeSpan.FromSeconds(5))).Result.Text, Is.Not.Empty);
+        await service.GenerateAsync(LocalModelRole.Autocomplete, settings, Request, AiRequestPriority.Interactive).WaitAsync(TimeSpan.FromSeconds(5));
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(autocompleteDisposalsWhenTheAgentLoads, Is.EqualTo(1), "O modelo do autocomplete é liberado antes de o do agente carregar.");
+            Assert.That(agentDisposalsWhenTheAutocompleteReloads, Is.EqualTo(1), "Voltar ao autocomplete libera o do agente antes.");
+            Assert.That(autocomplete.Disposals, Is.EqualTo(1), "Cada runtime é descartado uma única vez.");
+            Assert.That(agent.Disposals, Is.EqualTo(1));
+            Assert.That(autocompleteAgain.Disposals, Is.Zero);
+            Assert.That(service.LoadedModel, Is.Not.Null);
+        });
+    }
+
+    [Test]
     public async Task ChatIsUnavailableForAModelThatDoesNotDeclareIt()
     {
         var runtime = new CompletionRuntimeFake();

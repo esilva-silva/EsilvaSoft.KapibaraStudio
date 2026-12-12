@@ -53,10 +53,14 @@ public sealed class AutocompleteSettingsViewModelTests
     }
 
     [Test]
-    public void LocalAgentModelSelectionIsIndependentAndEmptyFollowsAutocomplete()
+    public async Task LocalAgentModelSelectionIsIndependentAndEmptyFollowsAutocomplete()
     {
-        var preferences = new AutocompleteSettingsViewModel(new CompletionServiceFake(), catalog: null, save: _ => Task.CompletedTask);
+        // O autocomplete escolhido é FIM com chat, então também serve ao agente e pode ser seguido.
+        var catalog = new ManyModelsCatalog(
+            Package("autocomplete-small", LocalModelCapabilities.Autocomplete | LocalModelCapabilities.Chat | LocalModelCapabilities.Fim));
+        var preferences = new AutocompleteSettingsViewModel(new CompletionServiceFake(), catalog, save: _ => Task.CompletedTask);
         preferences.Load(new() { SelectedModel = "autocomplete-small", ChatModel = "agent-qwen" });
+        await preferences.RefreshModelsCommand.ExecuteAsync(null);
 
         Assert.That(preferences.ChatModel, Is.EqualTo("agent-qwen"));
         Assert.That(preferences.Snapshot().ChatModel, Is.EqualTo("agent-qwen"));
@@ -182,6 +186,66 @@ public sealed class AutocompleteSettingsViewModelTests
             Assert.That(preferences.AgentModels.Select(option => option.Reference), Does.Contain("so-autocomplete"));
             Assert.That(preferences.Snapshot().ChatModel, Is.EqualTo("so-autocomplete"));
         });
+    }
+
+    [Test]
+    public async Task TheAgentFollowsTheAutocompleteModelOnlyWhenThatPackageServesTheAgent()
+    {
+        var catalog = new ManyModelsCatalog(
+            Package("nano-fim", LocalModelCapabilities.Autocomplete | LocalModelCapabilities.Chat | LocalModelCapabilities.Fim),
+            Package("so-autocomplete", LocalModelCapabilities.Autocomplete | LocalModelCapabilities.Fim),
+            Package("agent-qwen3", LocalModelCapabilities.Chat | LocalModelCapabilities.Agent | LocalModelCapabilities.Tools,
+                "local-agent-qwen3-v1", agentBlock: true));
+        var preferences = new AutocompleteSettingsViewModel(new CompletionServiceFake(), catalog, save: _ => Task.CompletedTask);
+        preferences.Load(new() { SelectedModel = "so-autocomplete", ChatModel = "agent-qwen3" });
+        await preferences.RefreshModelsCommand.ExecuteAsync(null);
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(preferences.CanAgentFollowAutocomplete, Is.False, "Um pacote só de autocomplete não serve ao agente.");
+            Assert.That(preferences.UseAutocompleteModelForAgentCommand.CanExecute(null), Is.False);
+        });
+        preferences.UseAutocompleteModelForAgentCommand.Execute(null);
+        Assert.That(preferences.ChatModel, Is.EqualTo("agent-qwen3"), "A escolha do agente não é trocada por um pacote que não o serve.");
+
+        var raised = 0;
+        preferences.UseAutocompleteModelForAgentCommand.CanExecuteChanged += (_, _) => raised++;
+        preferences.SelectedModelOption = preferences.Models.Single(option => option.Reference == "nano-fim");
+        Assert.Multiple(() =>
+        {
+            Assert.That(raised, Is.Positive, "Trocar o autocomplete reavalia a opção.");
+            Assert.That(preferences.CanAgentFollowAutocomplete, Is.True, "FIM com chat serve aos dois papéis.");
+        });
+        preferences.UseAutocompleteModelForAgentCommand.Execute(null);
+        Assert.That(preferences.ChatModel, Is.Empty);
+        Assert.That(preferences.Snapshot().ChatModel, Is.Empty);
+    }
+
+    [Test]
+    public async Task ASavedFollowChoiceThatCannotServeTheAgentIsKeptAndExplained()
+    {
+        var catalog = new ManyModelsCatalog(
+            Package("so-autocomplete", LocalModelCapabilities.Autocomplete | LocalModelCapabilities.Fim),
+            Package("agent-qwen3", LocalModelCapabilities.Chat | LocalModelCapabilities.Agent | LocalModelCapabilities.Tools,
+                "local-agent-qwen3-v1", agentBlock: true));
+        var preferences = new AutocompleteSettingsViewModel(new CompletionServiceFake(), catalog, save: _ => Task.CompletedTask);
+        preferences.Load(new() { SelectedModel = "so-autocomplete", ChatModel = "" });
+
+        await preferences.RefreshModelsCommand.ExecuteAsync(null);
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(preferences.ChatModel, Is.Empty, "As preferências não escolhem outro modelo para o agente por conta própria.");
+            Assert.That(preferences.Snapshot().ChatModel, Is.Empty);
+            Assert.That(preferences.HasAgentModelWarning, Is.True);
+            Assert.That(preferences.AgentModelWarning, Does.Contain("so-autocomplete"));
+        });
+
+        preferences.ChatEnabled = false;
+        Assert.That(preferences.HasAgentModelWarning, Is.False, "Com o agente desligado, não há o que avisar.");
+        preferences.ChatEnabled = true;
+        preferences.ChatModel = "agent-qwen3";
+        Assert.That(preferences.HasAgentModelWarning, Is.False, "Um modelo próprio do agente resolve o aviso.");
     }
 
     [Test]

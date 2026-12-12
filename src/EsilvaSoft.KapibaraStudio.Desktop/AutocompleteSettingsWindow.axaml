@@ -46,6 +46,7 @@
           <Button Grid.Column="1" Content="{local:Loc Key=useAutocompleteModel}" Command="{Binding UseAutocompleteModelForAgentCommand}"/>
         </Grid>
         <TextBlock Text="{local:Loc Key=localAgentModelNote}" Classes="metadata" TextWrapping="Wrap" IsVisible="{Binding ChatEnabled}"/>
+        <TextBlock Text="{Binding AgentModelWarning}" Classes="warning" TextWrapping="Wrap" IsVisible="{Binding HasAgentModelWarning}" AutomationProperties.Name="{local:Loc Key=localAgentModel}"/>
 
         <TextBlock Text="{local:Loc Key=localModelSection}" Classes="section-title" Margin="0,12,0,0"/>
         <TextBlock Text="{local:Loc Key=localModelSectionNote}" Classes="metadata" TextWrapping="Wrap"/>

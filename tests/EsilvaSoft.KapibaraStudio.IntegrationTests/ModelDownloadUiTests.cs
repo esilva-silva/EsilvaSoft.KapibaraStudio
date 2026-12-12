@@ -40,7 +40,7 @@ public sealed class ModelDownloadUiTests
             {
                 LocalizationViewModel.Current.Language = "pt-BR";
                 window.Show();
-                await WaitUntil(() => preferences.RemoteModels.Count == 6);
+                await WaitUntil(() => preferences.RemoteModels.Count == 7);
                 var selected = preferences.SelectedRemoteModel!;
                 Assert.That(selected.Title, Is.EqualTo("KapiCoder-Mongo-Nano — CPU INT4"));
                 Assert.That(selected.Variant.Variant, Is.EqualTo("cpu-int4"));
@@ -52,7 +52,7 @@ public sealed class ModelDownloadUiTests
                 Assert.That(preferences.DownloadModelCommand.CanExecute(null), Is.True);
                 var download = window.GetVisualDescendants().OfType<Button>().Single(button => AutomationProperties.GetName(button) == "Baixar modelo");
                 RenderCatalog(window, download, "kapicoder-onnx-ready", expectedEnabled: true);
-                Assert.That(handler.Requests, Has.Count.EqualTo(8), "Opening preferences only requests metadata, including unavailable pinned publications.");
+                Assert.That(handler.Requests, Has.Count.EqualTo(10), "Opening preferences only requests metadata, including unavailable pinned publications.");
             }
             finally
             {
@@ -93,6 +93,66 @@ public sealed class ModelDownloadUiTests
             window.Close();
             return true;
         }, CancellationToken.None);
+    }
+
+    [Test]
+    public async Task AnAutocompleteOnlyPackageCannotBeFollowedByTheAgentAndTheSavedChoiceIsExplained()
+    {
+        var session = HeadlessUnitTestSession.GetOrStartForAssembly(typeof(IntegrationUiTestApp).Assembly);
+        await session.Dispatch<bool>(async () =>
+        {
+            var autocompleteOnly = new LocalModelDefinition("so-autocomplete", "so-autocomplete", Path.Combine("models", "so-autocomplete"), "Qwen2.5-Coder")
+            {
+                Capabilities = LocalModelCapabilities.Autocomplete | LocalModelCapabilities.Fim
+            };
+            var preferences = new AutocompleteSettingsViewModel(new AutocompleteService(), new SingleModelCatalog(autocompleteOnly), _ => Task.CompletedTask);
+            preferences.Load(new AutocompleteSettings { SelectedModel = "so-autocomplete", ChatModel = "" });
+            var previousLanguage = LocalizationViewModel.Current.Language;
+            var window = new AutocompleteSettingsWindow { DataContext = preferences };
+            try
+            {
+                LocalizationViewModel.Current.Language = "pt-BR";
+                window.Show();
+                await WaitUntil(() => preferences.HasAgentModelWarning);
+                window.UpdateLayout(); Dispatcher.UIThread.RunJobs();
+                var warning = window.GetVisualDescendants().OfType<TextBlock>().Single(text => text.Text == preferences.AgentModelWarning);
+                var follow = window.GetVisualDescendants().OfType<Button>().Single(button => button.Content as string == "Usar modelo do autocomplete");
+                Assert.That(warning.Text, Is.EqualTo("O modelo do autocomplete so-autocomplete não serve ao agente local. Escolha um modelo do agente acima."));
+                Assert.That(warning.IsEffectivelyVisible, Is.True);
+                Assert.That(follow.IsEffectivelyEnabled, Is.False, "Só é possível seguir o autocomplete quando o pacote também serve ao agente.");
+                var directory = UiEvidenceDirectory.Current();
+                Directory.CreateDirectory(directory);
+                foreach (var theme in new[] { ThemeVariant.Light, ThemeVariant.Dark })
+                    foreach (var size in new[] { new Size(520, 420), new Size(660, 680), new Size(900, 760) })
+                        foreach (var scale in new[] { 1d, 1.5, 2 })
+                        {
+                            Avalonia.Application.Current!.RequestedThemeVariant = theme;
+                            window.Width = size.Width; window.Height = size.Height; window.SetRenderScaling(scale);
+                            window.UpdateLayout(); Dispatcher.UIThread.RunJobs();
+                            warning.BringIntoView();
+                            window.UpdateLayout(); Dispatcher.UIThread.RunJobs();
+                            using var frame = window.CaptureRenderedFrame();
+                            frame!.Save(Path.Combine(directory, $"agent-follow-warning-{theme}-{size.Width}-{scale.ToString(System.Globalization.CultureInfo.InvariantCulture)}.png"),
+                                new Avalonia.Media.Imaging.PngBitmapEncoderOptions());
+                        }
+            }
+            finally
+            {
+                window.Close();
+                LocalizationViewModel.Current.Language = previousLanguage;
+                Avalonia.Application.Current!.RequestedThemeVariant = ThemeVariant.Light;
+            }
+            return true;
+        }, CancellationToken.None);
+    }
+
+    private sealed class SingleModelCatalog(LocalModelDefinition model) : ILocalModelCatalog
+    {
+        public string DefaultDirectory => "models";
+        public Task<IReadOnlyList<LocalModelValidation>> DiscoverAsync(CancellationToken cancellationToken = default) =>
+            Task.FromResult<IReadOnlyList<LocalModelValidation>>([new(model, new(LocalModelState.Available, "available"))]);
+        public Task<LocalModelValidation> ValidateAsync(string path, CancellationToken cancellationToken = default) =>
+            Task.FromResult(new LocalModelValidation(model, new(LocalModelState.Available, "available")));
     }
 
     private static void RenderPublished(AutocompleteSettingsWindow window, Button download) =>

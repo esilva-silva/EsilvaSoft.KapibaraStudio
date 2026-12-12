@@ -1,6 +1,6 @@
 # KS-US06 — Encontrar, baixar e escolher o modelo de cada papel
 
-**Estado de execução:** em andamento; T01 concluída em 11/12/2026 (agente publicado listado, baixado e usado no app); T02 em andamento (filtro por papel); T03..T05 abertas. **Versão-alvo:** v0.11.0.
+**Estado de execução:** em andamento; T01 concluída em 11/12/2026 (agente publicado listado, baixado e usado no app); T02 concluída na parte automatizável em 11/12/2026; T03..T05 abertas. **Versão-alvo:** v0.11.0.
 
 **Requisitos relacionados:** MVP-012, MVP-013. **Entregas oficiais:** F02-E05.
 
@@ -20,7 +20,7 @@
 ## Critérios de aceite
 
 - [x] O pacote do agente publicado aparece no download, com testes usando handler falso. Evidência: [KS-US06-T01](task-01-repositorio-do-agente.md) e [contrato de IA local](../../../docs/MVP/contratos/ia-local.md).
-- [ ] Autocomplete e agente têm seleção própria, com um modelo carregado por vez.
+- [x] Autocomplete e agente têm seleção própria, com um modelo carregado por vez. Evidência: [KS-US06-T02](task-02-papeis-autocomplete-e-agente.md), runtime falso.
 - [ ] O Studio avisa quando o hardware não comporta o pacote, sem trocar de modelo ou provider em silêncio.
 - [ ] Instalar nova versão não sobrescreve a anterior e permite voltar.
 - [ ] Sem modelo, o Studio continua utilizável e explica o estado.

@@ -203,8 +203,11 @@ public sealed partial class AutocompleteSettingsViewModel(IAutocompleteService s
         }).Validate();
     }
 
-    [RelayCommand]
-    private void UseAutocompleteModelForAgent() => ChatModel = "";
+    [RelayCommand(CanExecute = nameof(CanAgentFollowAutocomplete))]
+    private void UseAutocompleteModelForAgent()
+    {
+        if (CanAgentFollowAutocomplete) ChatModel = "";
+    }
 
     /// <summary>Scans the directory and detects hardware when the window opens; the loaded model is not touched.</summary>
     public Task OpenedAsync() => Task.WhenAll(RefreshModelsCommand.ExecuteAsync(null), DetectHardwareCommand.ExecuteAsync(null));
@@ -375,6 +378,7 @@ public sealed partial class AutocompleteSettingsViewModel(IAutocompleteService s
         if (option?.Model is not { } model)
         {
             ModelDetails = option?.Validation is { Model: null } rejected ? rejected.Status.Message : "";
+            RefreshAgentRole();
             return;
         }
         var metadata = model.Metadata;
@@ -386,6 +390,7 @@ public sealed partial class AutocompleteSettingsViewModel(IAutocompleteService s
         if (metadata?.Hardware is { } hardware) parts.Add(F("declaredHardware", string.Join(", ", hardware.Select(mode => LocalAiStatusFormatter.HardwareLabel(mode, LocalizationViewModel.Current.Resolve)))));
         parts.Add(model.Path);
         ModelDetails = string.Join(" · ", parts);
+        RefreshAgentRole();
     }
 
     private static string CapabilityText(LocalModelCapabilities capabilities)
