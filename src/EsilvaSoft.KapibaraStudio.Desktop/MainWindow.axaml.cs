@@ -38,6 +38,7 @@ public partial class MainWindow : Window
         if (WorkspaceModel is not { } vm) return;
         vm.ThemeChanged += (_, _) => ApplyTheme();
         vm.LayoutChanged += (_, _) => ApplyWorkspaceColumns(vm);
+        vm.WindowLayoutRestored += (_, _) => ApplyRestoredWindowLayout(vm);
         InitializeAgentPanel(vm);
         InitializationTask = vm.InitializeAsync();
         ApplyTheme();
@@ -103,11 +104,13 @@ public partial class MainWindow : Window
         try { await vm.OpenTextFileAsync(files[0].Path.LocalPath); }
         catch (Exception ex) { await Dialogs.ChooseAsync(this, T("openFailed"), DesktopOperationErrorMessages.Describe(ex), T("close")); }
     }
+    private bool IsCompactLayout => ClientSize.Width > 0 && ClientSize.Width < 1100;
+    /// <summary>Explorer width before the agent panel asks for room: compact layouts use 240, otherwise the saved width.</summary>
+    private double PreferredExplorerWidth(WorkspaceViewModel vm) => IsCompactLayout ? 240 : vm.ExplorerWidth;
     private void ApplyWorkspaceColumns(WorkspaceViewModel vm)
     {
-        var compact = ClientSize.Width > 0 && ClientSize.Width < 1100;
-        WorkspaceGrid.ColumnDefinitions[0].Width = new GridLength(compact ? 32 : 40);
-        WorkspaceGrid.ColumnDefinitions[1].Width = new GridLength(compact ? 240 : vm.ExplorerWidth);
+        WorkspaceGrid.ColumnDefinitions[0].Width = new GridLength(IsCompactLayout ? 32 : 40);
+        WorkspaceGrid.ColumnDefinitions[1].Width = new GridLength(PreferredExplorerWidth(vm));
         ApplyAgentPanelLayout();
     }
     private void ShowConnectionsPanel(object? sender, RoutedEventArgs e) { if (WorkspaceModel is { } vm) vm.SelectedSidebar = "Connections"; }
@@ -338,6 +341,11 @@ public partial class MainWindow : Window
             if (UpdateButton is not null) UpdateButton.Classes.Set("compact", ClientSize.Width < CompactTopBarWidth);
             if (AgentPanelButton is not null) AgentPanelButton.Classes.Set("compact", ClientSize.Width < CompactTopBarWidth);
             if (WorkspaceModel is { } vm) ApplyWorkspaceColumns(vm);
+            ScheduleWindowLayoutRecord();
+        }
+        else if (change.Property == WindowStateProperty)
+        {
+            ScheduleWindowLayoutRecord();
         }
     }
 

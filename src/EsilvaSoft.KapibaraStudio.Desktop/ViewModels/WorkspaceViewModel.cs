@@ -181,13 +181,15 @@ public sealed partial class WorkspaceViewModel : ObservableObject, IDisposable
             foreach (var entry in session.Preferences.ProfileUuidRepresentations) _profileUuidRepresentations[entry.Key] = entry.Value;
             UuidRepresentation = session.Preferences.UuidRepresentation;
             IdentifierMode = session.Preferences.IdentifierMode;
+            RestoreLayoutPreferences(session.Preferences);
             WorkspaceRootPath = session.WorkspaceRootPath;
-            SelectedSidebar = session.ActiveSidebar is "Files" ? "Files" : "Connections";
             if (!string.IsNullOrWhiteSpace(WorkspaceRootPath) && WorkspaceFileService is not null)
             {
                 try { await SetWorkspaceFolderAsync(WorkspaceRootPath); }
                 catch (Exception ex) { SetWorkspaceStatus(null, ex.Message); WorkspaceRootPath = session.WorkspaceRootPath; }
             }
+            // After reopening the folder: opening one selects Files, but the restored session keeps the saved sidebar.
+            SelectedSidebar = session.ActiveSidebar is "Files" ? "Files" : "Connections";
             UuidPreferences.Load(UuidRepresentation);
             IdentifierPreferences.Load(IdentifierMode);
             if (RecoverDrafts)
@@ -285,7 +287,8 @@ public sealed partial class WorkspaceViewModel : ObservableObject, IDisposable
                     UuidRepresentation = UuidRepresentation, ProfileUuidRepresentations = new(_profileUuidRepresentations), IdentifierMode = IdentifierMode,
                     SchemaSamplingProfileIds = Metadata.SchemaSamplingProfiles.ToArray(),
                     LearnedSchemaExcludedProfileIds = _learnedSchemaOptOut?.ExcludedProfiles.ToArray() ?? [], EditorKeyBindings = _keyBindings,
-                    AgentPanel = _agentPanelPreferences, CopilotCliExecutablePath = _copilotCliExecutablePath },
+                    AgentPanel = _agentPanelPreferences, CopilotCliExecutablePath = _copilotCliExecutablePath,
+                    Window = _windowLayout, ResultView = SerializeResultView(_resultView) },
                 Tabs = Tabs.Select(t => t.Snapshot()).ToArray()
             };
             await _sessions.SaveSessionAsync(WorkspaceSessionPersistencePolicy.Prepare(session));
@@ -307,7 +310,7 @@ public sealed partial class WorkspaceViewModel : ObservableObject, IDisposable
         _debounce?.Cancel(); _debounce?.Dispose();
         foreach (var root in Roots) root.Invalidate();
         Details.Clear();
-        foreach (var tab in Tabs) { tab.DraftChanged -= OnDraftChanged; tab.CancelCommand.Execute(null); ReleaseAgentChat(tab); tab.Dispose(); }
+        foreach (var tab in Tabs) { tab.DraftChanged -= OnDraftChanged; tab.ResultViewChosen -= OnTabResultViewChosen; tab.CancelCommand.Execute(null); ReleaseAgentChat(tab); tab.Dispose(); }
         _ = DisposeAgentChatAsync();
         _agentWorkspaceContextAttachment?.Dispose();
         _agentProposalTextAttachment?.Dispose();

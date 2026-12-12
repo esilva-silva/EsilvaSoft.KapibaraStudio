@@ -316,6 +316,100 @@ public sealed class AgentChatHostUiTests
         });
     }
 
+    /// <summary>Regression: a wide saved explorer at the default 1440 window used to make the panel cover the editor.</summary>
+    [Test]
+    public async Task AWideExplorerGivesUpRoomSoThePanelDocksInsteadOfCoveringTheEditor()
+    {
+        await RunOnUiAsync(async () =>
+        {
+            await using var host = await BuildAsync(NotCheckedServices);
+            var window = host.Window;
+            var explorer = window.FindControl<Grid>("WorkspaceGrid")!.ColumnDefinitions[1];
+            var tabs = window.FindControl<Grid>("TabsArea")!;
+            host.Model.ExplorerWidth = 420;
+            Resize(window, new Size(1440, 900), 1);
+            Assert.That(explorer.ActualWidth, Is.EqualTo(420).Within(0.5));
+
+            host.Model.IsAgentPanelOpen = true;
+            await PumpAsync(() => window.AgentChatPanel.IsVisible);
+            window.UpdateLayout();
+            Assert.Multiple(() =>
+            {
+                Assert.That(window.IsAgentPanelOverlay, Is.False);
+                Assert.That(tabs.IsVisible, Is.True, "The queries stay visible next to the panel.");
+                Assert.That(explorer.ActualWidth, Is.LessThan(420).And.GreaterThanOrEqualTo(200));
+                Assert.That(host.Model.ExplorerWidth, Is.EqualTo(420), "Making room never changes the saved explorer width.");
+                Assert.That(tabs.Bounds.Width, Is.GreaterThanOrEqualTo(690 - 0.5));
+            });
+            Save(window, "agent-panel-docked-wide-explorer-1440.png");
+
+            host.Model.IsAgentPanelOpen = false;
+            await PumpAsync(() => !window.AgentChatPanel.IsEffectivelyVisible);
+            window.UpdateLayout();
+            Assert.That(explorer.ActualWidth, Is.EqualTo(420).Within(0.5), "Closing the panel gives the explorer its width back.");
+        });
+    }
+
+    [Test]
+    public async Task ARestoredOpenPanelStartsCollapsedWhenTheWindowIsTooNarrowToDock()
+    {
+        await RunOnUiAsync(async () =>
+        {
+            var context = new WorkspaceTestContext();
+            await context.Repository.SaveSessionAsync(new WorkspaceSession
+            {
+                Preferences = new() { AgentPanel = new AgentPanelPreferences { IsOpen = true, PanelWidth = 400 } },
+            });
+            var vm = new WorkspaceViewModel(context.Workspace, context.Repository,
+                agentChat: new AgentChatServicesFactory(NotCheckedServices));
+            var window = new MainWindow { DataContext = vm, Width = 1000, Height = 700 };
+            window.Show();
+            await window.InitializationTask;
+            await using var host = new Host { Context = context, Model = vm, Window = window };
+            Resize(window, new Size(1000, 700), 1);
+            Assert.Multiple(() =>
+            {
+                Assert.That(vm.IsAgentPanelOpen, Is.False, "Restoring never hides the editor behind the panel.");
+                Assert.That(window.IsAgentPanelOverlay, Is.False);
+                Assert.That(window.FindControl<Grid>("TabsArea")!.IsVisible, Is.True);
+                Assert.That(vm.AgentPanelWidth, Is.EqualTo(400), "The saved width is kept for the next opening.");
+            });
+
+            // An explicit request still opens it as its own surface.
+            vm.IsAgentPanelOpen = true;
+            await PumpAsync(() => window.IsAgentPanelOverlay);
+        });
+    }
+
+    [Test]
+    public async Task ARestoredOpenPanelDocksWithItsSavedWidth()
+    {
+        await RunOnUiAsync(async () =>
+        {
+            var context = new WorkspaceTestContext();
+            await context.Repository.SaveSessionAsync(new WorkspaceSession
+            {
+                Preferences = new() { ExplorerWidth = 420, AgentPanel = new AgentPanelPreferences { IsOpen = true, PanelWidth = 400 } },
+            });
+            var vm = new WorkspaceViewModel(context.Workspace, context.Repository,
+                agentChat: new AgentChatServicesFactory(NotCheckedServices));
+            var window = new MainWindow { DataContext = vm, Width = 1920, Height = 1080 };
+            window.Show();
+            await window.InitializationTask;
+            await using var host = new Host { Context = context, Model = vm, Window = window };
+            Resize(window, new Size(1920, 1080), 1);
+            var columns = window.FindControl<Grid>("WorkspaceGrid")!.ColumnDefinitions;
+            Assert.Multiple(() =>
+            {
+                Assert.That(vm.IsAgentPanelOpen, Is.True);
+                Assert.That(window.IsAgentPanelOverlay, Is.False);
+                Assert.That(window.FindControl<Grid>("TabsArea")!.IsVisible, Is.True);
+                Assert.That(columns[5].ActualWidth, Is.EqualTo(400).Within(0.5));
+                Assert.That(columns[1].ActualWidth, Is.EqualTo(420).Within(0.5));
+            });
+        });
+    }
+
     [Test]
     public async Task AtTheMinimumWindowThePanelReplacesTheTabsAndReturnsToTheEditor()
     {
