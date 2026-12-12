@@ -86,6 +86,45 @@ public sealed class AgentPanelPreferencesSessionTests
     }
 
     [Test]
+    public async Task WindowAndResultViewRoundTripAndLegacySessionsKeepTheirShape()
+    {
+        var path = NewDatabasePath();
+        WriteRawSession(path, JsonSerializer.Serialize(new WorkspaceSession { Preferences = new() { Theme = "Escuro" } }));
+        using (var repository = new LiteDbConnectionProfileRepository(path))
+        {
+            var legacy = await repository.LoadSessionAsync();
+            Assert.That((legacy.Preferences.Window, legacy.Preferences.ResultView), Is.EqualTo(((WindowPreferences?)null, (string?)null)));
+            await repository.SaveSessionAsync(legacy);
+        }
+        Assert.That(ReadRawSession(path), Does.Not.Contain("\"Window\"").And.Not.Contain(nameof(WorkspacePreferences.ResultView)));
+
+        var window = new WindowPreferences { Width = 1600, Height = 900, IsMaximized = true };
+        using (var repository = new LiteDbConnectionProfileRepository(path))
+            await repository.SaveSessionAsync(new WorkspaceSession { Preferences = new() { Window = window, ResultView = ResultViewPreference.Tree } });
+        using (var repository = new LiteDbConnectionProfileRepository(path))
+        {
+            var loaded = (await repository.LoadSessionAsync()).Preferences;
+            Assert.That((loaded.Window, loaded.ResultView), Is.EqualTo((window, ResultViewPreference.Tree)));
+        }
+    }
+
+    [Test]
+    public void StoredInvalidWindowIsReportedAndThePreviousSessionIsNotOverwritten()
+    {
+        var path = NewDatabasePath();
+        var json = JsonSerializer.Serialize(new WorkspaceSession { Preferences = new() { Theme = "Escuro" } })
+            .Replace("\"Theme\":\"Escuro\"", "\"Theme\":\"Escuro\",\"Window\":{\"Width\":-1,\"Height\":600}", StringComparison.Ordinal);
+        WriteRawSession(path, json);
+        using (var repository = new LiteDbConnectionProfileRepository(path))
+        {
+            Assert.ThrowsAsync<InvalidDataException>(() => repository.LoadSessionAsync());
+            Assert.ThrowsAsync<InvalidDataException>(() => repository.SaveSessionAsync(new WorkspaceSession()));
+        }
+
+        Assert.That(ReadRawSession(path), Is.EqualTo(json));
+    }
+
+    [Test]
     public void InvalidAgentPanelValuesAreRefusedAtTheSessionBoundary()
     {
         var path = NewDatabasePath();

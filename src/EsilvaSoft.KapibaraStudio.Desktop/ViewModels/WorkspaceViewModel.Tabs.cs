@@ -114,6 +114,7 @@ public sealed partial class WorkspaceViewModel
     {
         if (tab.IsRunning) throw new InvalidOperationException(T("waitOperationClose"));
         tab.DraftChanged -= OnDraftChanged;
+        tab.ResultViewChosen -= OnTabResultViewChosen;
         Tabs.Remove(tab);
         if (ActiveTab == tab) ActiveTab = Tabs.LastOrDefault();
         ReleaseAgentChat(tab);
@@ -134,9 +135,10 @@ public sealed partial class WorkspaceViewModel
         tab.Shortcuts = KeyBindings;
         tab.KnownAutocompleteNames = () => KnownAutocompleteNames(tab);
         tab.UuidPolicy = CaptureUuidPolicy(); Tabs.Add(tab); tab.DraftChanged += OnDraftChanged;
+        tab.ResultViewChosen += OnTabResultViewChosen;
     }
 
-    private WorkspaceTabViewModel CreateTab() => new(_workspace) { CodeFontSize = CodeFontSize };
+    private WorkspaceTabViewModel CreateTab() => new(_workspace) { CodeFontSize = CodeFontSize, ResultView = _resultView };
 
     private void OnDraftChanged(object? sender, EventArgs e) => ScheduleSave();
 

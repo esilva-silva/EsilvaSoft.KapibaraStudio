@@ -175,6 +175,8 @@ public sealed partial class WorkspaceViewModel : IAgentChatHost
         _agentPanelPreferences = (_agentChat?.CapturePreferences() ?? _agentPanelPreferences ?? new AgentPanelPreferences()) with
         {
             IsOpen = IsAgentPanelOpen,
+            // The chat captures provider/model/conversation only; the width is recorded by the host window.
+            PanelWidth = _agentPanelPreferences?.PanelWidth,
         };
         ScheduleSave();
     }
