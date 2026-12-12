@@ -68,3 +68,7 @@ Corte administrativo implementado; ver [evidência e preservações](evidencias-
 - Verificados 279 links locais/âncoras/capitalização em docs, entradas e tarefa. `git diff --check` passou. Essa verificação pertence à Task-R 1, anterior à consolidação da árvore; o leitor HTML foi posteriormente retirado.
 
 A suíte final passou também nos testes que haviam apresentado locks transitórios em rodada anterior; isso não elimina a limitação histórica de homologação concorrente prolongada. Os testes opt-in de MongoDB/modelos/contas, Linux nativo, diálogos, IME físico e leitor de tela **não foram homologados**. Permanecem em F01-E04 e nas fases de homologação aplicáveis; a fase 01 não é declarada integralmente concluída. A restauração do profiler não promete atomicidade entre comandos de rede. A UI ainda mostra o estado técnico do ticket (`Uncertain`) e a fixture visual também demonstra falha de repositório; esse polimento continua no recorte de UX.
+
+## Fechamento da fase 01 — 12/12/2026
+
+A [F01-T04](../../tasks/fase-01-v0.10.0/task-04-corrigir-e-fechar-base.md) substituiu o estado técnico do ticket por conexão, banco, estado localizado e início, e removeu o ponto duplicado da falha de leitura. A F01-E04 foi fechada na [rodada de fechamento](../MVP/fases/fase-01-v0.10.0.md#rodada-de-fechamento). Os registros acima conservam data e alcance da Task-R 1.

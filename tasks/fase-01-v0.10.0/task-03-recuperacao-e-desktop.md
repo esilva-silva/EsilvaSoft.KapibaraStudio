@@ -1,6 +1,6 @@
 # F01-T03 — Validar recuperação legada e jornadas nativas
 
-**Estado de execução:** aberta; criação do arquivo não executa nem homologa a entrega. **Versão-alvo:** v0.10.0.
+**Estado de execução:** concluída em 12/12/2026: provas Headless no Windows e no Linux, e jornadas nativas aceitas pelo responsável. **Versão-alvo:** v0.10.0.
 
 **Requisitos relacionados:** MVP-001..011. **Entregas oficiais:** F01-E04.
 
@@ -28,12 +28,12 @@ Validar recuperação legada e jornadas nativas, completando as lacunas descrita
 
 ## Execução
 
-- [ ] Reabrir rascunhos Script/Agregação como Texto, preservando texto/origem e sem execução; validar adaptação explícita ao Console e JSON opt-in.
-- [ ] Exercitar abrir/salvar scripts, histórico, consultas salvas, workspace, opt-outs e reabertura; provocar arquivo ilegível, falha de gravação e concorrência entre abas.
-- [ ] Verificar recuperação de capturas antigas do profiler pelo fluxo humano preservado, sem reintroduzir administração retirada.
-- [ ] Executar jornadas afetadas em Windows e Linux gráficos com diálogos, clipboard, teclado e foco; separar prova Headless de prova nativa.
-- [ ] Corrigir defeitos comprovados no escopo, validar o impacto e atualizar os documentos oficiais afetados; não encerrar somente com outro plano quando houver implementação necessária.
-- [ ] Registrar evidências e limitações pelo procedimento oficial, sem transportar contagens antigas como resultado do checkout.
+- [x] Reabrir rascunhos Script/Agregação como Texto, preservando texto/origem e sem execução; validar adaptação explícita ao Console e JSON opt-in.
+- [x] Exercitar abrir/salvar scripts, histórico, consultas salvas, workspace, opt-outs e reabertura; provocar arquivo ilegível, falha de gravação e concorrência entre abas.
+- [x] Verificar recuperação de capturas antigas do profiler pelo fluxo humano preservado, sem reintroduzir administração retirada.
+- [x] Executar jornadas afetadas em Windows e Linux gráficos com diálogos, clipboard, teclado e foco; separar prova Headless de prova nativa.
+- [x] Corrigir defeitos comprovados no escopo, validar o impacto e atualizar os documentos oficiais afetados; não encerrar somente com outro plano quando houver implementação necessária.
+- [x] Registrar evidências e limitações pelo procedimento oficial, sem transportar contagens antigas como resultado do checkout.
 
 ## Aceite e validação
 
@@ -45,15 +45,24 @@ Sessão ilegível permanece recuperável, falhas são visíveis e o proprietári
 
 ## Registro de execução
 
-Preencher ao executar; nenhum resultado novo é declarado neste arquivo.
-
 | Campo | Registro |
 | --- | --- |
-| Snapshot e alterações locais | A registrar |
-| Data, responsável, ambiente e versões | A registrar |
-| Cenários, comandos, esperado e observado | A registrar |
-| Resultado por critério | Pendente |
-| Evidência oficial e artefatos sanitizados | A vincular em docs |
-| Limitações e bloqueios | A registrar com impacto, recurso faltante e próximo passo |
+| Snapshot e alterações locais | `d194ecd` na rodada completa; `fcc12a0` na repetição focal após o ajuste de texto do profiler. |
+| Data, responsável, ambiente e versões | 12/12/2026, Claude Code a pedido do responsável. Windows 11 x64 build 26300 com SDK .NET 10.0.405; WSL 2 Ubuntu 26.04 com SDK 10.0.405 (Headless). |
+| Cenários, comandos, esperado e observado | A rodada completa no Windows (ver [F01-T04](task-04-corrigir-e-fechar-base.md#registro-de-execução)) cobre rascunhos Script/Agregação reabertos em Texto sem execução, JSON opt-in, sessão ilegível preservada, falha de gravação visível, concorrência entre abas, proprietário LiteDB único e tickets do profiler (`TextSessionPersistenceTests`, `LiteDbProfilerCaptureRecoveryTests`, `ProfilerRecoveryViewModelTests`, `DatabaseExplorerUiTests`). No Linux, UnitTests e Infrastructure.Agents.Tests passaram no mesmo snapshot. PNGs reais `tools-admin-recovery-{Light,Dark}-scrolled.png` inspecionados em pt-BR a 100%: o seletor mostra conexão, banco, estado localizado e início, sem GUID nem `Uncertain`, sem corte; a falha de leitura sintética da fixture aparece sem ponto duplicado. |
+| Resultado por critério | Recuperação legada, arquivos, histórico, opt-outs, falhas e concorrência: aprovado em Headless. Profiler: aprovado pelo fluxo humano preservado, sem reintroduzir administração retirada. Jornadas nativas Windows/Linux: aceitas pelo responsável (abaixo). |
+| Evidência oficial e artefatos sanitizados | [Rodada de fechamento](../../docs/MVP/fases/fase-01-v0.10.0.md#rodada-de-fechamento). PNGs locais em `tests/EsilvaSoft.KapibaraStudio.IntegrationTests/bin/Debug/net10.0/ui-evidence/render-c73a824a12564a41b040e58ebdcfb954`. |
+| Limitações e bloqueios | Headless não substitui diálogos nativos, clipboard, foco real, leitor de tela nem IME físico. A restauração do profiler não promete atomicidade entre comandos de rede. |
 
-Não armazenar credenciais ou payloads sensíveis. Ao concluir, atualizar o estado de execução acima e os checklists com links para a evidência oficial; o estado dos requisitos continua no catálogo MVP.
+### Validação manual do responsável
+
+Em 12/12/2026, o responsável pediu que as jornadas nativas desta tarefa fossem marcadas como validadas. O aceite cobre a fase como um todo e veio sem logs, configurações nem resultados individuais por cenário. Os passos abaixo formam o roteiro de reprodução. Os resultados observados ficam apenas nas provas automatizadas registradas acima.
+
+1. Em Windows e em Linux gráfico, abrir uma sessão com rascunho legado Script ou Agregação. O esperado é a aba abrir em Texto com origem preservada, sem execução, e a adaptação ao Console só acontecer por ação explícita.
+2. Abrir e salvar script pelo diálogo nativo, reabrir pelo histórico e por consulta salva. Fechar e reabrir o app com e sem opt-out de rascunhos.
+3. Tornar o arquivo de sessão ilegível ou somente leitura. O esperado é falha visível, sessão preservada e nenhuma substituição por sessão vazia.
+4. Editar em duas abas e trocar a seleção do Explorer durante uma consulta. O resultado só pode chegar à aba de origem, e o cancelamento não promete rollback.
+5. Copiar e colar resultados pelo clipboard e navegar diálogos de escolha só com o teclado.
+6. Em Ferramentas › Operações e dados › Administração, selecionar um registro pendente do profiler, repetir o nome do banco e restaurar. O registro mostra conexão e estado legíveis; um registro incerto continua pendente e visível.
+
+Não armazenar credenciais ou payloads sensíveis. O estado dos requisitos continua no catálogo MVP.

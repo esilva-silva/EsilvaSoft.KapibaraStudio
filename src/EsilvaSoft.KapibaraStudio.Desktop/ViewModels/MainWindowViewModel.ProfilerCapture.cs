@@ -1,4 +1,5 @@
 using System.Collections.ObjectModel;
+using System.Globalization;
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
 using EsilvaSoft.KapibaraStudio.Core;
@@ -7,10 +8,13 @@ namespace EsilvaSoft.KapibaraStudio.Desktop.ViewModels;
 
 public sealed partial class MainWindowViewModel
 {
-    public ObservableCollection<ProfilerCaptureTicket> PendingProfilerCaptures { get; } = [];
+    /// <summary>A pending recovery ticket with its localized label; the raw profile id and state never reach the UI.</summary>
+    public sealed record ProfilerCaptureChoice(ProfilerCaptureTicket Ticket, string Display);
+
+    public ObservableCollection<ProfilerCaptureChoice> PendingProfilerCaptures { get; } = [];
 
     [ObservableProperty]
-    private ProfilerCaptureTicket? _selectedProfilerCapture;
+    private ProfilerCaptureChoice? _selectedProfilerCapture;
 
     [ObservableProperty]
     private string _profilerConfirmation = string.Empty;
@@ -26,25 +30,26 @@ public sealed partial class MainWindowViewModel
         try
         {
             var pending = await _workspace.GetPendingProfilerCapturesAsync();
-            var selectedId = SelectedProfilerCapture?.Id;
+            var selectedId = SelectedProfilerCapture?.Ticket.Id;
             PendingProfilerCaptures.Clear();
             foreach (var ticket in pending)
-                PendingProfilerCaptures.Add(ticket);
-            SelectedProfilerCapture = PendingProfilerCaptures.FirstOrDefault(item => item.Id == selectedId)
+                PendingProfilerCaptures.Add(DescribeProfilerCapture(ticket));
+            SelectedProfilerCapture = PendingProfilerCaptures.FirstOrDefault(item => item.Ticket.Id == selectedId)
                 ?? PendingProfilerCaptures.FirstOrDefault();
             ProfilerCaptureWarning = pending.Count == 0 ? string.Empty
                 : F("profilerRecoveryPending", pending.Count);
         }
         catch (Exception exception)
         {
-            ProfilerCaptureWarning = F("profilerRecoveryReadFailed", exception.Message);
+            // The template already closes the sentence; a message ending in a period would read "..".
+            ProfilerCaptureWarning = F("profilerRecoveryReadFailed", exception.Message.TrimEnd().TrimEnd('.'));
         }
     }
 
     [RelayCommand]
     private async Task RestoreProfilerCaptureAsync()
     {
-        if (SelectedProfile is not { } profile || SelectedProfilerCapture is not { } ticket
+        if (SelectedProfile is not { } profile || SelectedProfilerCapture?.Ticket is not { } ticket
             || profile.Id != ticket.ProfileId || ticket.Database != ProfilerConfirmation?.Trim())
         {
             SetError(T("profilerCaptureConfirmRestore"));
@@ -61,8 +66,8 @@ public sealed partial class MainWindowViewModel
         await LoadProfilerCaptureRecoveryAsync();
         if (!completed)
         {
-            if (submitted && PendingProfilerCaptures.Any(item => item.Id == ticket.Id
-                    && item.State == ProfilerCaptureState.Uncertain))
+            if (submitted && PendingProfilerCaptures.Any(item => item.Ticket.Id == ticket.Id
+                    && item.Ticket.State == ProfilerCaptureState.Uncertain))
             {
                 if (ReferenceEquals(SelectedProfile, profile))
                     StatusMessage = T("profilerCaptureEffectUncertain");
@@ -77,6 +82,20 @@ public sealed partial class MainWindowViewModel
         await RecordProfilerAuditAsync(profile, ticket.Database, "profiler.capture.restore",
             F("profilerCaptureRestored", ticket.Database));
     }
+    internal ProfilerCaptureChoice DescribeProfilerCapture(ProfilerCaptureTicket ticket)
+    {
+        var profileName = Profiles.FirstOrDefault(item => item.Id == ticket.ProfileId)?.Name
+            ?? (SelectedProfile?.Id == ticket.ProfileId ? SelectedProfile.Name : T("profilerRecoveryUnknownProfile"));
+        var state = ticket.State switch
+        {
+            ProfilerCaptureState.Prepared => T("profilerRecoveryPrepared"),
+            ProfilerCaptureState.Active => T("profilerRecoveryActive"),
+            _ => T("profilerRecoveryUncertain")
+        };
+        return new ProfilerCaptureChoice(ticket, F("profilerRecoveryItem", profileName, ticket.Database, state,
+            ticket.StartedAtUtc.ToLocalTime().ToString("g", CultureInfo.InvariantCulture)));
+    }
+
     private async Task RecordProfilerAuditAsync(ConnectionProfile profile, string database, string action, string summary)
     {
         try

@@ -10,7 +10,7 @@
 
 ## Sequência e rastreabilidade
 
-As tarefas abaixo começam abertas; consulte cada arquivo para checklist, dependências e evidências. O número determina a ordem padrão; dependências explícitas determinam os gates. Preparação não equivale a aceite da fase.
+As quatro tarefas foram concluídas em 12/12/2026, com o registro em cada arquivo e o aceite do responsável na [fase oficial](../../docs/MVP/fases/fase-01-v0.10.0.md#rodada-de-fechamento). Consulte cada arquivo para checklist, dependências e evidências. O número determina a ordem padrão; dependências explícitas determinam os gates. Preparação não equivale a aceite da fase.
 
 | Tarefa | Entregas oficiais | Dependências de tarefa |
 | --- | --- | --- |
