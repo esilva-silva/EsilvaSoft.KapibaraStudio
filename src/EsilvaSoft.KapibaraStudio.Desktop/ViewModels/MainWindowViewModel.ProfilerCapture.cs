@@ -41,7 +41,8 @@ public sealed partial class MainWindowViewModel
         }
         catch (Exception exception)
         {
-            ProfilerCaptureWarning = F("profilerRecoveryReadFailed", exception.Message);
+            // The template already closes the sentence; a message ending in a period would read "..".
+            ProfilerCaptureWarning = F("profilerRecoveryReadFailed", exception.Message.TrimEnd().TrimEnd('.'));
         }
     }
 

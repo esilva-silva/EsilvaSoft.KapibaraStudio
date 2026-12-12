@@ -46,6 +46,7 @@ public sealed class ProfilerRecoveryViewModelTests
         var tickets = new RecoveryRepository { FailRead = true };
         var viewModel = Create(repository, tickets);
         Assert.That(viewModel.ProfilerCaptureWarning, Does.Contain("synthetic-corruption"));
+        Assert.That(viewModel.ProfilerCaptureWarning, Does.Not.Contain(".."));
         Assert.That(tickets.MutationCount, Is.Zero);
     }
 
@@ -79,7 +80,7 @@ public sealed class ProfilerRecoveryViewModelTests
         public bool FailRead { get; init; }
         public int MutationCount { get; private set; }
         public Task<IReadOnlyList<ProfilerCaptureTicket>> GetPendingAsync(CancellationToken cancellationToken = default) =>
-            FailRead ? Task.FromException<IReadOnlyList<ProfilerCaptureTicket>>(new InvalidDataException("synthetic-corruption"))
+            FailRead ? Task.FromException<IReadOnlyList<ProfilerCaptureTicket>>(new InvalidDataException("synthetic-corruption."))
                 : Task.FromResult<IReadOnlyList<ProfilerCaptureTicket>>([Ticket]);
         public Task CreateAsync(ProfilerCaptureTicket ticket, CancellationToken cancellationToken = default) { MutationCount++; throw new AssertionException("Unexpected create"); }
         public Task UpdateAsync(ProfilerCaptureTicket ticket, CancellationToken cancellationToken = default) { MutationCount++; throw new AssertionException("Unexpected update"); }
