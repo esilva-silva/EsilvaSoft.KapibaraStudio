@@ -152,8 +152,9 @@ public sealed class DatabaseExplorerUiTests
             var profilerTicket = new ProfilerCaptureTicket(ProfilerCaptureTicket.CurrentVersion, Guid.NewGuid(),
                 collection.Profile.Id, "loja", "synthetic-node", profilerStarted, profilerStarted.AddMinutes(10),
                 new ProfilerSettings(0, 100, 1m, null), new ProfilerSettings(1, 50, 0.5m, null), ProfilerCaptureState.Uncertain);
-            toolsModel.PendingProfilerCaptures.Add(profilerTicket);
-            toolsModel.SelectedProfilerCapture = profilerTicket;
+            var profilerChoice = toolsModel.DescribeProfilerCapture(profilerTicket);
+            toolsModel.PendingProfilerCaptures.Add(profilerChoice);
+            toolsModel.SelectedProfilerCapture = profilerChoice;
             toolsModel.ImportSourceDirectory = Path.Combine(Path.GetTempPath(), "sample-mflix-validation-package");
             toolsModel.ImportUseUpsert = true;
             toolsModel.ImportRestoreDefinitions = true;

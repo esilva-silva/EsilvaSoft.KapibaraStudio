@@ -15,8 +15,28 @@ public sealed class ProfilerRecoveryViewModelTests
         using var repository = new MemoryWorkspaceRepository();
         var tickets = new RecoveryRepository();
         var viewModel = Create(repository, tickets);
-        Assert.That(viewModel.PendingProfilerCaptures.Single(), Is.EqualTo(tickets.Ticket));
+        Assert.That(viewModel.PendingProfilerCaptures.Single().Ticket, Is.EqualTo(tickets.Ticket));
         Assert.That(viewModel.ProfilerCaptureWarning, Is.Not.Empty);
+    }
+
+    [Test]
+    public void RecoveryChoiceShowsConnectionNameAndLocalizedStateInsteadOfTechnicalValues()
+    {
+        using var repository = new MemoryWorkspaceRepository();
+        var tickets = new RecoveryRepository();
+        var viewModel = Create(repository, tickets);
+        var localization = LocalizationViewModel.Current;
+        var unloaded = viewModel.PendingProfilerCaptures.Single().Display;
+        Assert.That(unloaded, Does.Contain(localization.Resolve("profilerRecoveryUnknownProfile")));
+
+        viewModel.SelectedProfile = new(tickets.Ticket.ProfileId, "Produção leitura", "mongodb://localhost", "fixture");
+        var display = viewModel.DescribeProfilerCapture(tickets.Ticket).Display;
+        Assert.That(display, Does.Contain("Produção leitura"));
+        Assert.That(display, Does.Contain("fixture"));
+        Assert.That(display, Does.Contain(localization.Resolve("profilerRecoveryUncertain")));
+        Assert.That(display, Does.Not.Contain(tickets.Ticket.ProfileId.ToString()));
+        Assert.That(display, Does.Not.Contain(nameof(ProfilerCaptureState.Uncertain)));
+        Assert.That(tickets.MutationCount, Is.Zero);
     }
 
     [Test]
@@ -38,7 +58,7 @@ public sealed class ProfilerRecoveryViewModelTests
         viewModel.SelectedProfile = new(tickets.Ticket.ProfileId, "Original", "mongodb://localhost", "fixture");
         viewModel.ProfilerConfirmation = "another_database";
         await viewModel.RestoreProfilerCaptureCommand.ExecuteAsync(null);
-        Assert.That(viewModel.PendingProfilerCaptures.Single(), Is.EqualTo(tickets.Ticket));
+        Assert.That(viewModel.PendingProfilerCaptures.Single().Ticket, Is.EqualTo(tickets.Ticket));
         Assert.That(tickets.MutationCount, Is.Zero);
     }
 
