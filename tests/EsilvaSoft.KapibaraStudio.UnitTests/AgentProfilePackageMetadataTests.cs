@@ -71,6 +71,26 @@ public sealed class AgentProfilePackageMetadataTests
     }
 
     [Test]
+    public void ARecommendedWindowEqualToTheMaximumIsAcceptedAndBecomesTheProfileWindow()
+    {
+        // Nano v2: recomendado 2048 = máximo 2048, então o seletor escolhe 2048 sem passar do máximo; a queda ainda divide a janela.
+        var v2 = NanoProfile.Replace("\"maxLength\":1024", "\"maxLength\":2048", StringComparison.Ordinal)
+            .Replace("\"maxToolCallsPerTurn\":2", "\"maxToolCallsPerTurn\":3", StringComparison.Ordinal);
+        var metadata = Read(Package(v2, "\"recommendedContextTokens\":2048,\"maximumContextTokens\":2048"))!;
+        var profile = AgentModelProfiles.ForInstalledPackage("KapiCoder-Mongo-Agent-Nano-agent-nano-v2-ONNX-dml-int4-b32", metadata)!;
+        var budget = GpuBudgetResult.Of(new("GPU", 8L * 1024 * MiB, 0, 16L * 1024 * MiB));
+        var selection = AgentProfileSelector.Select([profile], budget, null);
+
+        Assert.Multiple(() =>
+        {
+            Assert.That((metadata.RecommendedContextTokens, metadata.MaximumContextTokens), Is.EqualTo(((int?)2048, (int?)2048)));
+            Assert.That((profile.MaxLength, profile.ExperimentalMaxLength, profile.MaxToolCallsPerTurn), Is.EqualTo((2048, 2048, 3)));
+            Assert.That(selection.ContextTokens, Is.EqualTo(2048));
+            Assert.That(AgentProfileSelector.NextAfterFailure(selection, [profile], budget, null).ContextTokens, Is.EqualTo(1024));
+        });
+    }
+
+    [Test]
     public void APackageThatNeverReasonsStillNeedsAClosedEmptyThinkSuffix()
     {
         // O runtime aplica o sufixo em todo passo de um pacote supported=false; sem os marcadores ele não fecharia o bloco.

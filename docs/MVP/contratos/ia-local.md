@@ -61,7 +61,7 @@ As fixtures versionadas em `tools/KapiLab.Tests/Fixtures/local-agent-qwen3-v1` c
 
 | Perfil | Repositório / pasta | Margem | `max_length` recomendado / experimental (mínimo) | Tokens novos | Tools por turno | Bytes por resultado | Raciocínio |
 | --- | --- | --- | --- | --- | --- | --- | --- |
-| Nano | `esilva/KapiCoder-Mongo-Agent-Nano-ONNX` / `dml-int4` | 0,4 GiB | 1024 / 2048 (512) | 192 | 2 | 768 | nenhum |
+| Nano | `esilva/KapiCoder-Mongo-Agent-Nano-ONNX` / `dml-int4` | 0,4 GiB | 1024 / 2048 (512) | 192 | 3 | 768 | nenhum |
 | Lite | `esilva/KapiCoder-Mongo-Agent-Lite-ONNX` / `dml-int4` | 1 GiB | 4096 / 8192 (2048) | 512 | 4 | 4096 | curto, ligável: padrão 256, teto 512, turno 1024 (do pacote) |
 | Standard INT4 (experimental) | repositório Standard / `dml-int4` | 2 GiB | 8192 / 16384 (4096) | 1024 | 12 | 6144 | do pacote |
 | Standard | repositório Standard / `dml-fp16` (`v0.2.0-preview`, `8924b7f…`) | 2 GiB | 8192 / 16384 (4096) | 1024 | 12 | 6144 | do pacote |

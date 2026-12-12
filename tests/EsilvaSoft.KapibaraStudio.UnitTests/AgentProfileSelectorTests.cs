@@ -17,7 +17,7 @@ public sealed class AgentProfileSelectorTests
     private static readonly long[] Margins = [(long)(0.4 * GiB), 1 * GiB, 2 * GiB, 2 * GiB];
     private static readonly int[] Windows = [1024, 4096, 8192, 8192];
     private static readonly int[] NewTokens = [192, 512, 1024, 1024];
-    private static readonly int[] ToolCalls = [2, 4, 12, 12];
+    private static readonly int[] ToolCalls = [3, 4, 12, 12];
     private static readonly int[] ExperimentalWindows = [2048, 8192, 16384, 16384];
     private static readonly int[] ResultBytes = [768, 4096, 6144, 6144];
 

@@ -184,7 +184,8 @@ public sealed class LocalAgentProviderProfileTests
     public async Task TheProfileToolCallLimitIsLowerThanThePackageLimit()
     {
         var runtime = new ScriptedRuntime()
-            .Then(Text(Call(ListDatabases))).Then(Text(Call(ListDatabases))).Then(Text(Call(ListDatabases)));
+            .Then(Text(Call(ListDatabases))).Then(Text(Call(ListDatabases))).Then(Text(Call(ListDatabases)))
+            .Then(Text(Call(ListDatabases)));
         await using var harness = new Harness(runtime, Free(2), Agent(AgentModelProfiles.Nano), AgentModelProfiles.Nano);
         await using var session = await harness.StartAsync();
 
@@ -192,7 +193,8 @@ public sealed class LocalAgentProviderProfileTests
 
         Assert.Multiple(() =>
         {
-            Assert.That(events.Count(item => item.Kind == AgentEventKind.ToolRequested), Is.EqualTo(2), "Nano: 2 chamadas por turno.");
+            Assert.That(events.Count(item => item.Kind == AgentEventKind.ToolRequested), Is.EqualTo(3),
+                "Nano: 3 chamadas por turno (contexto, schema e consulta), abaixo das 10 do pacote.");
             Assert.That(ErrorOf(events), Is.EqualTo("InvalidToolCallFormat"));
             Assert.That(events.Last().ToolCallRejection, Is.EqualTo(LocalToolCallRejection.CallLimit));
             Assert.That(runtime.Requests[0].MaxLength, Is.EqualTo(1024));
