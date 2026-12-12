@@ -198,8 +198,8 @@ public sealed partial class ConsoleMongoIntegrationTests
             Assert.That(bson["decimal"].ToString(), Is.EqualTo("1234567890.123456789"));
             Assert.That(bson["date"].BsonType, Is.EqualTo(BsonType.DateTime));
             var uuids = await runtime.ExecuteAsync(new(dev, "CompanyDb", """
-                db.Uuids.insertOne({_id: 1, s: UUID("00112233-4455-6677-8899-aabbccddeeff"), c: CGUUID("00112233-4455-6677-8899-AABBCCDDEEFF"), j: JUUID("00112233-4455-6677-8899-aabbccddeeff"), g: GUUID("00112233-4455-6677-8899-AABBCCDDEEFF"), texto: "CGUUID(\"00112233-4455-6677-8899-aabbccddeeff\")"});
-                db.Uuids.countDocuments({c: CGUUID("00112233-4455-6677-8899-aabbccddeeff")});
+                db.Uuids.insertOne({_id: 1, s: UUID("00112233-4455-6677-8899-aabbccddeeff"), c: CSUUID("00112233-4455-6677-8899-AABBCCDDEEFF"), j: JUUID("00112233-4455-6677-8899-aabbccddeeff"), g: GUUID("00112233-4455-6677-8899-AABBCCDDEEFF"), texto: "CSUUID(\"00112233-4455-6677-8899-aabbccddeeff\")"});
+                db.Uuids.countDocuments({c: CSUUID("00112233-4455-6677-8899-aabbccddeeff")});
                 db.Uuids.countDocuments({c: JUUID("00112233-4455-6677-8899-aabbccddeeff")});
                 db.Uuids.countDocuments({s: GUUID("00112233-4455-6677-8899-aabbccddeeff")});
                 """), (_, _) => Task.FromResult(true));

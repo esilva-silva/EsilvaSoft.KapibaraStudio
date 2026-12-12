@@ -124,7 +124,7 @@ public sealed class CompletionRanker
     private static IReadOnlyList<string> ConstructorTypes(string name) => name switch
     {
         "ObjectId" => ["objectId"],
-        "UUID" or "GUUID" or "CGUUID" or "JUUID" => ["uuid"],
+        "UUID" or "GUUID" or "CSUUID" or "CGUUID" or "JUUID" => ["uuid"],
         "ISODate" => ["date"],
         "Decimal128" or "NumberDecimal" => ["decimal"],
         "Long" or "NumberLong" => ["long"],

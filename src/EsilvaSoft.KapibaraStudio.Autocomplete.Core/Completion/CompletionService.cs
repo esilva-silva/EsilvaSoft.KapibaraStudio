@@ -158,7 +158,7 @@ public sealed class CompletionService
         types = name switch
         {
             "ObjectId" => new HashSet<string>(["objectId"], StringComparer.Ordinal),
-            "UUID" or "CGUUID" or "JUUID" or "GUUID" or "BinData" => new HashSet<string>(["uuid", "binData"], StringComparer.Ordinal),
+            "UUID" or "CSUUID" or "CGUUID" or "JUUID" or "GUUID" or "BinData" => new HashSet<string>(["uuid", "binData"], StringComparer.Ordinal),
             "NumberInt" => new HashSet<string>(["int"], StringComparer.Ordinal),
             "NumberLong" => new HashSet<string>(["long"], StringComparer.Ordinal),
             "NumberDecimal" => new HashSet<string>(["decimal"], StringComparer.Ordinal),

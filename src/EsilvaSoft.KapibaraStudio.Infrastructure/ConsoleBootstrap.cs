@@ -116,7 +116,7 @@ internal static class ConsoleBootstrap
         text = String(text);
         return parse(text.includes('UUID') || text.includes('ObjectId') || text.includes('Date') ? hostValue(hostUuidJson(text)) : text);
     }, stringify}));
-    for (const name of ['UUID', 'CGUUID', 'JUUID', 'GUUID']) {
+    for (const name of ['UUID', 'CSUUID', 'JUUID', 'GUUID', 'CGUUID']) {
         expose(name, function(value) {
             if (typeof value !== 'string') throw new Error(name + '(...) exige um texto com 32 dígitos hexadecimais, com ou sem hífens.');
             const binary = hostValue(hostUuid(name, value)).$binary;

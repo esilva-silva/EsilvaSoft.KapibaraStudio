@@ -138,7 +138,7 @@ public static class IdentifierRepresentationService
     // ----- Parsing -----
 
     /// <summary>
-    /// Accepts <c>ObjectId("…")</c>, 24 hexadecimal digits, <c>UUID("…")</c>/<c>CGUUID</c>/<c>JUUID</c>/<c>GUUID</c>,
+    /// Accepts <c>ObjectId("…")</c>, 24 hexadecimal digits, <c>UUID("…")</c>/<c>CSUUID</c>/<c>JUUID</c>/<c>GUUID</c>,
     /// a UUID with 32 digits (grouped or not) and canonical <c>$oid</c>/<c>$binary</c> wrappers. Wrappers and constructors
     /// carry the type explicitly and take priority; bare UUID text uses the configured UUID representation.
     /// The mode never rejects a valid explicit identifier, so existing data remains reachable in every mode.
@@ -235,7 +235,7 @@ public static class IdentifierRepresentationService
         IsObjectIdHex(hex) ? hex.ToLowerInvariant() : throw new FormatException($"\"{Shorten(hex)}\" não é um ObjectId válido. {ObjectIdHint}");
 
     private static FormatException Unrecognized(string text) =>
-        new($"\"{Shorten(text)}\" não é um identificador reconhecido. Use ObjectId(\"…\") ou 24 dígitos hexadecimais, UUID(\"…\")/CGUUID/JUUID/GUUID ou um UUID com 32 dígitos, com ou sem hífens.");
+        new($"\"{Shorten(text)}\" não é um identificador reconhecido. Use ObjectId(\"…\") ou 24 dígitos hexadecimais, UUID(\"…\")/CSUUID/JUUID/GUUID ou um UUID com 32 dígitos, com ou sem hífens.");
 
     private static ArgumentOutOfRangeException UnknownMode(IdentifierRepresentationMode mode) =>
         new(nameof(mode), mode, "Modo de identificador desconhecido.");

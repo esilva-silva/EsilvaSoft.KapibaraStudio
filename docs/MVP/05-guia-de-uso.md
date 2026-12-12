@@ -81,7 +81,7 @@ const values = {
 };
 ```
 
-NumberLong fora da precisão segura usa texto; não passar por Number JavaScript. UUID é Standard/subtype 4; CGUUID é C# legacy/subtype 3, JUUID é Java legacy/subtype 3, GUUID é alias Standard. A preferência de exibição não muda o significado do construtor. Legado de origem desconhecida permanece binário canônico; não adivinhar byte order. Valores inválidos devem falhar antes de acessar o servidor.
+NumberLong fora da precisão segura usa texto; não passar por Number JavaScript. UUID é Standard/subtype 4; CSUUID é C# legacy/subtype 3 (o nome anterior CGUUID continua aceito na entrada, mas a IDE exibe e gera CSUUID), JUUID é Java legacy/subtype 3, GUUID é alias Standard. A preferência de exibição não muda o significado do construtor. Legado de origem desconhecida permanece binário canônico; não adivinhar byte order. Valores inválidos devem falhar antes de acessar o servidor.
 
 Exemplo Extended JSON preserva inteiro longo:
 ```json

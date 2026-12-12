@@ -74,7 +74,7 @@ public sealed class ExtendedJsonPresentationTests
         Assert.That(BsonDocument.Parse(UuidCodec.RewriteConstructors(display)), Is.EqualTo(BsonDocument.Parse(Typed)));
         var expected = representation switch
         {
-            UuidRepresentation.CSharpLegacy => "\"csharp\": CGUUID(\"00112233-4455-6677-8899-AABBCCDDEEFF\")",
+            UuidRepresentation.CSharpLegacy => "\"csharp\": CSUUID(\"00112233-4455-6677-8899-AABBCCDDEEFF\")",
             UuidRepresentation.JavaLegacy => "\"java\": JUUID(\"" + Sample + "\")",
             UuidRepresentation.GoStandard => "\"standard\": GUUID(\"00112233-4455-6677-8899-AABBCCDDEEFF\")",
             _ => "\"python\": " + Binary("00112233445566778899aabbccddeeff", "03")
@@ -93,7 +93,7 @@ public sealed class ExtendedJsonPresentationTests
         yield return new TestCaseData("date", UuidRepresentation.Standard, "Date", "ISODate(\"2023-11-14T22:13:20.123Z\")");
         yield return new TestCaseData("standard", UuidRepresentation.Standard, "UUID", "UUID(\"" + Sample + "\")");
         yield return new TestCaseData("standard", UuidRepresentation.CSharpLegacy, "UUID", "UUID(\"" + Sample + "\")");
-        yield return new TestCaseData("csharp", UuidRepresentation.CSharpLegacy, "UUID C# legacy", "CGUUID(\"00112233-4455-6677-8899-AABBCCDDEEFF\")");
+        yield return new TestCaseData("csharp", UuidRepresentation.CSharpLegacy, "UUID C# legacy", "CSUUID(\"00112233-4455-6677-8899-AABBCCDDEEFF\")");
         yield return new TestCaseData("java", UuidRepresentation.JavaLegacy, "UUID Java legacy", "JUUID(\"" + Sample + "\")");
         yield return new TestCaseData("python", UuidRepresentation.Standard, "Binary 03 · UUID legado", "origem desconhecida · base64 \"" + python + "\"");
         yield return new TestCaseData("bytes", UuidRepresentation.Standard, "Binary 00", "2 bytes · base64 \"AQI=\"");

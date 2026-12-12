@@ -17,7 +17,7 @@ namespace EsilvaSoft.KapibaraStudio.IntegrationTests;
 public sealed class UuidPreferencesUiTests
 {
     private static readonly double[] Scales = [1, 1.5, 2];
-    private const string CSharpText = "CGUUID(\"00112233-4455-6677-8899-AABBCCDDEEFF\")";
+    private const string CSharpText = "CSUUID(\"00112233-4455-6677-8899-AABBCCDDEEFF\")";
 
     private static string Binary(string hex, string subType) =>
         "{\"$binary\":{\"base64\":\"" + Convert.ToBase64String(Convert.FromHexString(hex)) + "\",\"subType\":\"" + subType + "\"}}";
@@ -65,7 +65,7 @@ public sealed class UuidPreferencesUiTests
             string? copied = null;
             for (var i = 0; i < 100 && copied != tab.SelectedDocument!.DisplayJson; i++) { await Task.Delay(10); Dispatcher.UIThread.RunJobs(); copied = await clipboard.TryGetTextAsync(); }
             Assert.That(copied, Is.EqualTo(tab.SelectedDocument!.DisplayJson));
-            Assert.That(copied, Does.StartWith("{\"_id\":" + CSharpText + ",\"java\":CGUUID(\"44556677-2233-0011-FFEE-DDCCBBAA9988\")"));
+            Assert.That(copied, Does.StartWith("{\"_id\":" + CSharpText + ",\"java\":CSUUID(\"44556677-2233-0011-FFEE-DDCCBBAA9988\")"));
             var tree = view.GetVisualDescendants().OfType<TreeView>().Single();
             window.UpdateLayout(); Dispatcher.UIThread.RunJobs();
             Assert.That(tree.GetVisualDescendants().OfType<TextBlock>().Any(t => t.Text == "_id: " + CSharpText), Is.True);

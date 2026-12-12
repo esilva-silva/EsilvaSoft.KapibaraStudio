@@ -54,7 +54,7 @@ public sealed class ResultDocumentEditingTests
         {
             Assert.That(calls, Is.Empty, "Abrir ou cancelar a edição não consulta nem grava.");
             Assert.That(editor.Text, Is.EqualTo(document.FormattedJson));
-            Assert.That(editor.Text, Does.Contain("\"id\": CGUUID(\"00112233-4455-6677-8899-AABBCCDDEEFF\")"));
+            Assert.That(editor.Text, Does.Contain("\"id\": CSUUID(\"00112233-4455-6677-8899-AABBCCDDEEFF\")"));
             Assert.That(editor.Policy, Does.Contain("nada foi lido ou gravado ao abrir"));
             Assert.That((editor.CanApply, editor.ApplyLabel), Is.EqualTo((true, "Salvar…")));
             Assert.That(tab.IsRunning, Is.False);

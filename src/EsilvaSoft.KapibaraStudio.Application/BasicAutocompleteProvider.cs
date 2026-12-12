@@ -7,7 +7,7 @@ namespace EsilvaSoft.KapibaraStudio.Application;
 public static class BasicAutocompleteProvider
 {
     private static readonly Regex Word = new(@"[\p{L}_$][\p{L}\p{N}_$]*", RegexOptions.CultureInvariant, CompletionPrivacy.MatchTimeout);
-    private static readonly string[] Keywords = ["db", "getCollection", "getConnection", "ConnectionPool", "find", "findOne", "aggregate", "limit", "sort", "countDocuments", "insertOne", "updateOne", "deleteOne", "console", "const", "let", "function", "return", "ObjectId", "NumberLong", "NumberDecimal", "UUID", "CGUUID", "JUUID", "GUUID", "true", "false", "null"];
+    private static readonly string[] Keywords = ["db", "getCollection", "getConnection", "ConnectionPool", "find", "findOne", "aggregate", "limit", "sort", "countDocuments", "insertOne", "updateOne", "deleteOne", "console", "const", "let", "function", "return", "ObjectId", "NumberLong", "NumberDecimal", "UUID", "CSUUID", "JUUID", "GUUID", "true", "false", "null"];
 
     public static AutocompleteResult? GetCompletion(AutocompleteRequest request)
     {

@@ -85,8 +85,8 @@ public sealed class IdentifierModeTests
         yield return new TestCaseData("{\"$oid\":\"" + Hex + "\"}", UuidRepresentation.JavaLegacy, IdentifierKind.ObjectId, true, "ObjectId(\"" + Hex + "\")", objectId);
         yield return new TestCaseData("UUID(\"" + Sample + "\")", UuidRepresentation.CSharpLegacy, IdentifierKind.Uuid, true, "UUID(\"" + Sample + "\")", standard);
         yield return new TestCaseData(Sample, UuidRepresentation.Standard, IdentifierKind.Uuid, false, "UUID(\"" + Sample + "\")", standard);
-        yield return new TestCaseData(Sample.ToUpperInvariant().Replace("-", "", StringComparison.Ordinal), UuidRepresentation.CSharpLegacy, IdentifierKind.Uuid, false, "CGUUID(\"00112233-4455-6677-8899-AABBCCDDEEFF\")", csharp);
-        yield return new TestCaseData(Binary("33221100554477668899aabbccddeeff", "03"), UuidRepresentation.CSharpLegacy, IdentifierKind.Uuid, true, "CGUUID(\"00112233-4455-6677-8899-AABBCCDDEEFF\")", csharp);
+        yield return new TestCaseData(Sample.ToUpperInvariant().Replace("-", "", StringComparison.Ordinal), UuidRepresentation.CSharpLegacy, IdentifierKind.Uuid, false, "CSUUID(\"00112233-4455-6677-8899-AABBCCDDEEFF\")", csharp);
+        yield return new TestCaseData(Binary("33221100554477668899aabbccddeeff", "03"), UuidRepresentation.CSharpLegacy, IdentifierKind.Uuid, true, "CSUUID(\"00112233-4455-6677-8899-AABBCCDDEEFF\")", csharp);
     }
 
     [TestCaseSource(nameof(ParsedForms))]
@@ -204,7 +204,7 @@ public sealed class IdentifierModeTests
         Assert.Multiple(() =>
         {
             Assert.That(objectId, Does.Contain(".deleteMany({ _id: ObjectId(\"000000000000000000000000\") });").And.Not.Contain("UUID"));
-            Assert.That(uuid, Does.Contain(".updateMany({ _id: CGUUID(\"00000000-0000-4000-8000-000000000000\") }, ").And.Not.Contain("ObjectId"));
+            Assert.That(uuid, Does.Contain(".updateMany({ _id: CSUUID(\"00000000-0000-4000-8000-000000000000\") }, ").And.Not.Contain("ObjectId"));
             Assert.That(standard, Does.Contain("_id: ObjectId(\"000000000000000000000000\") /* ou JUUID(\"00000000-0000-4000-8000-000000000000\") */ }"));
             Assert.That(ExplorerScripts.Create(ExplorerScriptOperation.Delete, "db", "col"), Does.Contain("_id: ObjectId(\"000000000000000000000000\") /* ou UUID("));
             Assert.That(BsonDocument.Parse(IdentifierRepresentationService.RewriteConstructors("{\"_id\":" + IdentifierRepresentationService.ScriptIdentifierPlaceholder(Options(IdentifierRepresentationMode.UuidV4, UuidRepresentation.CSharpLegacy)) + "}"))["_id"].AsBsonBinaryData.SubType,

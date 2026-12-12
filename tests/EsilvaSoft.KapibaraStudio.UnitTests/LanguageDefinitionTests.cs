@@ -14,7 +14,7 @@ public sealed class LanguageDefinitionTests
     private const string PreviousOperators = "$eq $ne $gt $gte $lt $lte $in $nin $and $or $nor $not $exists $type $regex $options $expr $elemMatch $size $all $sum $avg $min $max $push $addToSet $first $last $cond $ifNull $set $unset $inc $mul $rename $setOnInsert $pull $pullAll $pop $each $slice $position $currentDate $jsonSchema $text $where";
     private const string PreviousStages = "$match $group $project $sort $limit $skip $lookup $unwind $facet $count $set $unset $addFields $replaceRoot $replaceWith $bucket $bucketAuto $merge $out $search $searchMeta $unionWith $sample $sortByCount $geoNear $setWindowFields $densify $fill $documents $graphLookup";
     private const string PreviousAtlas = "compound must mustNot should filter text autocomplete equals range near phrase regex wildcard exists embeddedDocument moreLikeThis queryString path query value index score minimumShouldMatch";
-    private const string PreviousTypes = "ObjectId ISODate NumberLong NumberInt NumberDecimal UUID CGUUID JUUID GUUID BinData Timestamp MinKey MaxKey Date RegExp Decimal128 Long Int32 Double Binary $oid $date $numberLong $numberInt $numberDecimal $numberDouble $binary $timestamp $minKey $maxKey $regularExpression $undefined $code $scope $dbPointer $symbol";
+    private const string PreviousTypes = "ObjectId ISODate NumberLong NumberInt NumberDecimal UUID CSUUID JUUID GUUID BinData Timestamp MinKey MaxKey Date RegExp Decimal128 Long Int32 Double Binary $oid $date $numberLong $numberInt $numberDecimal $numberDouble $binary $timestamp $minKey $maxKey $regularExpression $undefined $code $scope $dbPointer $symbol";
     private const string PreviousKeywords = "const let var async await if else for while do return try catch finally throw function new break continue switch case default of in this typeof instanceof void delete yield class extends true false null undefined";
 
     [Test]
@@ -47,7 +47,7 @@ public sealed class LanguageDefinitionTests
     public void LanguageCoversSuggestionsOfTheCurrentAutocomplete()
     {
         var names = LanguageDefinition.Default.Symbols.Select(symbol => symbol.Name).ToHashSet(StringComparer.Ordinal);
-        Assert.That(Words("db getCollection getConnection ConnectionPool find findOne aggregate limit sort countDocuments insertOne updateOne deleteOne console const let function return ObjectId NumberLong NumberDecimal UUID CGUUID JUUID GUUID true false null"),
+        Assert.That(Words("db getCollection getConnection ConnectionPool find findOne aggregate limit sort countDocuments insertOne updateOne deleteOne console const let function return ObjectId NumberLong NumberDecimal UUID CSUUID JUUID GUUID true false null"),
             Is.SubsetOf(names));
     }
 

@@ -16,7 +16,7 @@ public sealed class UuidCodecTests
     private static readonly object[] Fixtures =
     [
         new object[] { UuidRepresentation.Standard, "UUID", "00112233445566778899aabbccddeeff", (byte)4, "00112233-4455-6677-8899-aabbccddeeff" },
-        new object[] { UuidRepresentation.CSharpLegacy, "CGUUID", "33221100554477668899aabbccddeeff", (byte)3, "00112233-4455-6677-8899-AABBCCDDEEFF" },
+        new object[] { UuidRepresentation.CSharpLegacy, "CSUUID", "33221100554477668899aabbccddeeff", (byte)3, "00112233-4455-6677-8899-AABBCCDDEEFF" },
         new object[] { UuidRepresentation.JavaLegacy, "JUUID", "7766554433221100ffeeddccbbaa9988", (byte)3, "00112233-4455-6677-8899-aabbccddeeff" },
         new object[] { UuidRepresentation.GoStandard, "GUUID", "00112233445566778899aabbccddeeff", (byte)4, "00112233-4455-6677-8899-AABBCCDDEEFF" }
     ];
@@ -36,6 +36,23 @@ public sealed class UuidCodecTests
             Assert.That((byte)binary.SubType, Is.EqualTo(subType));
             Assert.That(display.Text, Does.Contain($"{constructor}(\"{text}\")").And.Not.Contain("$binary"));
             Assert.That(display.UnknownLegacyCount, Is.Zero);
+        });
+    }
+
+    [Test]
+    public void LegacyCGuuidNameIsStillAcceptedButDisplayedAsCsUuid()
+    {
+        // Drafts and history saved before the rename may contain CGUUID("…").
+        var filter = BsonDocument.Parse(UuidCodec.RewriteConstructors($"{{ \"customerId\": CGUUID(\"{Sample}\") }}"));
+        var binary = filter["customerId"].AsBsonBinaryData;
+        Assert.Multiple(() =>
+        {
+            Assert.That(UuidCodec.TryParseConstructor("CGUUID", out var representation), Is.True);
+            Assert.That(representation, Is.EqualTo(UuidRepresentation.CSharpLegacy));
+            Assert.That(Convert.ToHexStringLower(binary.Bytes), Is.EqualTo("33221100554477668899aabbccddeeff"));
+            Assert.That((byte)binary.SubType, Is.EqualTo(3));
+            Assert.That(UuidCodec.FormatForDisplay(filter.ToJson(Canonical), UuidRepresentation.CSharpLegacy).Text,
+                Does.Contain("CSUUID(\"00112233-4455-6677-8899-AABBCCDDEEFF\")").And.Not.Contain("CGUUID"));
         });
     }
 
@@ -69,7 +86,7 @@ public sealed class UuidCodecTests
         }
     }
 
-    [TestCase("{ \"a\": CGUUID(\"xyz\") }", "CGUUID(\"xyz\") não contém um UUID válido")]
+    [TestCase("{ \"a\": CSUUID(\"xyz\") }", "CSUUID(\"xyz\") não contém um UUID válido")]
     [TestCase("{ \"a\": UUID(\"0011\") }", "UUID(\"0011\") não contém um UUID válido")]
     [TestCase("{ \"a\": GUUID(\"{00112233-4455-6677-8899-aabbccddeeff}\") }", "não contém um UUID válido")]
     [TestCase("{ \"a\": JUUID(123) }", "JUUID(...) exige um único texto")]
@@ -82,9 +99,9 @@ public sealed class UuidCodecTests
     [Test]
     public void UuidLookingStringsRegexCommentsAndMemberAccessRemainUnchanged()
     {
-        const string json = """{ "a": "UUID(\"00112233-4455-6677-8899-aabbccddeeff\")", "b": 'CGUUID("00112233445566778899aabbccddeeff")', "c": "00112233-4455-6677-8899-aabbccddeeff", "r": /JUUID\("x"\)/ }""";
+        const string json = """{ "a": "UUID(\"00112233-4455-6677-8899-aabbccddeeff\")", "b": 'CSUUID("00112233445566778899aabbccddeeff")', "c": "00112233-4455-6677-8899-aabbccddeeff", "r": /JUUID\("x"\)/ }""";
         Assert.That(UuidCodec.RewriteConstructors(json), Is.SameAs(json));
-        Assert.That(UuidCodec.RewriteConstructors("// GUUID(\"bad\")\n/* CGUUID('bad') */ x.UUID(\"bad\")"), Is.EqualTo("// GUUID(\"bad\")\n/* CGUUID('bad') */ x.UUID(\"bad\")"));
+        Assert.That(UuidCodec.RewriteConstructors("// GUUID(\"bad\")\n/* CSUUID('bad') */ x.UUID(\"bad\")"), Is.EqualTo("// GUUID(\"bad\")\n/* CSUUID('bad') */ x.UUID(\"bad\")"));
         var document = BsonDocument.Parse(json);
         Assert.Multiple(() =>
         {
@@ -109,7 +126,7 @@ public sealed class UuidCodecTests
             Assert.That(UuidCodec.FormatForDisplay(standard, UuidRepresentation.GoStandard).Text, Is.EqualTo($"GUUID(\"{Sample.ToUpperInvariant()}\")"));
             Assert.That(UuidCodec.FormatForDisplay(legacyWithStandardOrder, UuidRepresentation.Standard), Is.EqualTo(new UuidDisplayText(legacyWithStandardOrder, 1)));
             Assert.That(UuidCodec.FormatForDisplay(legacyWithStandardOrder, UuidRepresentation.GoStandard), Is.EqualTo(new UuidDisplayText(legacyWithStandardOrder, 1)));
-            Assert.That(UuidCodec.FormatForDisplay(legacyWithStandardOrder, UuidRepresentation.CSharpLegacy).Text, Is.EqualTo("CGUUID(\"33221100-5544-7766-8899-AABBCCDDEEFF\")"));
+            Assert.That(UuidCodec.FormatForDisplay(legacyWithStandardOrder, UuidRepresentation.CSharpLegacy).Text, Is.EqualTo("CSUUID(\"33221100-5544-7766-8899-AABBCCDDEEFF\")"));
             Assert.That(BsonDocument.Parse("{\"v\":" + UuidCodec.RewriteConstructors($"UUID(\"{Sample}\")") + "}")["v"].AsBsonBinaryData.SubType, Is.EqualTo(BsonBinarySubType.UuidStandard));
             Assert.That(BsonDocument.Parse("{\"v\":" + UuidCodec.RewriteConstructors($"JUUID(\"{Sample}\")") + "}")["v"].AsBsonBinaryData.SubType, Is.EqualTo(BsonBinarySubType.UuidLegacy));
         });
@@ -133,7 +150,7 @@ public sealed class UuidCodecTests
         var java = UuidCodec.FormatForDisplay(json, UuidRepresentation.JavaLegacy);
         Assert.Multiple(() =>
         {
-            Assert.That(csharp.Text, Is.EqualTo("{ \"_id\" : { \"$oid\" : \"64b000000000000000000001\" }, \"s\" : UUID(\"00112233-4455-6677-8899-aabbccddeeff\"), \"items\" : [CGUUID(\"00112233-4455-6677-8899-AABBCCDDEEFF\"), CGUUID(\"44556677-2233-0011-FFEE-DDCCBBAA9988\"), { \"n\" : { \"$numberLong\" : \"9223372036854775807\" }, \"texto\" : \"ação UUID(\\\"x\\\")\" }] }"));
+            Assert.That(csharp.Text, Is.EqualTo("{ \"_id\" : { \"$oid\" : \"64b000000000000000000001\" }, \"s\" : UUID(\"00112233-4455-6677-8899-aabbccddeeff\"), \"items\" : [CSUUID(\"00112233-4455-6677-8899-AABBCCDDEEFF\"), CSUUID(\"44556677-2233-0011-FFEE-DDCCBBAA9988\"), { \"n\" : { \"$numberLong\" : \"9223372036854775807\" }, \"texto\" : \"ação UUID(\\\"x\\\")\" }] }"));
             // C# legacy bytes 33 22 11 00 55 44 77 66 | 88..ff read as Java reverse each half: 66 77 44 55 00 11 22 33 | ff..88.
             Assert.That(java.Text, Does.Contain("JUUID(\"66774455-0011-2233-ffee-ddccbbaa9988\"), JUUID(\"00112233-4455-6677-8899-aabbccddeeff\")"));
             Assert.That(UuidCodec.FormatForDisplay(json, UuidRepresentation.Standard).UnknownLegacyCount, Is.EqualTo(2));

@@ -21,7 +21,7 @@ public sealed class UuidConsoleTests
         string? filter = null;
         context.Mongo.Handler = (_, args) => { filter = ((MongoQuery)args[1]!).FilterJson; return Task.FromResult(new QueryPage([], TimeSpan.Zero, false)); };
         var result = await CreateRuntime(context).ExecuteAsync(new(profile, "db", $$"""
-            db.Customers.find({ s: UUID("{{Sample}}"), c: CGUUID("{{Sample}}"), j: JUUID("{{Sample}}"), g: GUUID("{{Sample.ToUpperInvariant()}}"), text: 'CGUUID("{{Sample}}")' });
+            db.Customers.find({ s: UUID("{{Sample}}"), c: CSUUID("{{Sample}}"), j: JUUID("{{Sample}}"), g: GUUID("{{Sample.ToUpperInvariant()}}"), text: 'CSUUID("{{Sample}}")' });
             typeof __hostUuid + "|" + typeof __hostUuidJson;
             EJSON.parse('{"v": JUUID("{{Sample}}"), "t": "UUID(\\"x\\")"}');
             """, SaveHistory: false), (_, _) => Task.FromResult(false));
@@ -34,7 +34,7 @@ public sealed class UuidConsoleTests
             AssertBinary(sent["c"], "33221100554477668899aabbccddeeff", BsonBinarySubType.UuidLegacy);
             AssertBinary(sent["j"], "7766554433221100ffeeddccbbaa9988", BsonBinarySubType.UuidLegacy);
             AssertBinary(sent["g"], "00112233445566778899aabbccddeeff", BsonBinarySubType.UuidStandard);
-            Assert.That(sent["text"].AsString, Is.EqualTo($"CGUUID(\"{Sample}\")"));
+            Assert.That(sent["text"].AsString, Is.EqualTo($"CSUUID(\"{Sample}\")"));
             Assert.That(result.Results[1].Json, Is.EqualTo("\"undefined|undefined\""));
             AssertBinary(parsed["v"], "7766554433221100ffeeddccbbaa9988", BsonBinarySubType.UuidLegacy);
             Assert.That(parsed["t"].AsString, Is.EqualTo("UUID(\"x\")"));
@@ -42,7 +42,7 @@ public sealed class UuidConsoleTests
     }
 
     [TestCase("db.Customers.find({ c: UUID() })", "UUID(...) exige um texto")]
-    [TestCase("db.Customers.find({ c: CGUUID(42) })", "CGUUID(...) exige um texto")]
+    [TestCase("db.Customers.find({ c: CSUUID(42) })", "CSUUID(...) exige um texto")]
     [TestCase("db.Customers.find({ c: JUUID('xyz') })", "JUUID(\"xyz\") não contém um UUID válido")]
     [TestCase("EJSON.parse('{\"v\": GUUID(\"bad\")}')", "GUUID(\"bad\") não contém um UUID válido")]
     public async Task InvalidConsoleUuidNeverReachesTheDatabase(string script, string message)

@@ -225,8 +225,8 @@ public sealed class ResultPanelTests
             Assert.That(tab.SelectedDocument!.Label, Is.EqualTo("Documento 2"));
             Assert.That(tab.SelectedResultNode, Is.SameAs(rendered));
             Assert.That((rendered.IsExpanded, client.IsExpanded), Is.EqualTo((true, true)));
-            Assert.That(client.Children.Single().Value, Is.EqualTo("CGUUID(\"00112233-4455-6677-8899-AABBCCDDEEFF\")"));
-            Assert.That(tab.Results, Does.Contain("\"id\": CGUUID(\"00112233-4455-6677-8899-AABBCCDDEEFF\")"));
+            Assert.That(client.Children.Single().Value, Is.EqualTo("CSUUID(\"00112233-4455-6677-8899-AABBCCDDEEFF\")"));
+            Assert.That(tab.Results, Does.Contain("\"id\": CSUUID(\"00112233-4455-6677-8899-AABBCCDDEEFF\")"));
             Assert.That(tab.SelectedDocument.Json, Does.Contain("\"subType\":\"03\""));
         });
     }

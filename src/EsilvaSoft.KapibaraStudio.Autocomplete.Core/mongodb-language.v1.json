@@ -98,7 +98,8 @@
     { "kind": "BsonConstructor", "dialects": ["Scripts"], "symbols": [
       { "name": "ObjectId", "detail": "ObjectId de 24 dígitos hexadecimais", "snippet": "ObjectId(\"${1:000000000000000000000000}\")" },
       { "name": "UUID", "detail": "UUID padrão (subtype 4)", "snippet": "UUID(\"${1:00000000-0000-0000-0000-000000000000}\")" },
-      { "name": "CGUUID", "detail": "UUID legado C#" },
+      { "name": "CSUUID", "detail": "UUID legado C#" },
+      { "name": "CGUUID", "detail": "Nome anterior de CSUUID, aceito por compatibilidade", "flags": ["Deprecated"] },
       { "name": "JUUID", "detail": "UUID legado Java" },
       { "name": "GUUID", "detail": "UUID Go/Standard" },
       { "name": "NumberLong", "detail": "Inteiro de 64 bits" },

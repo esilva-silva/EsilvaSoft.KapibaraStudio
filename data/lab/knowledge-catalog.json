@@ -1049,9 +1049,9 @@
       "flags": []
     },
     {
-      "id": "BsonConstructor/CGUUID",
+      "id": "BsonConstructor/CSUUID",
       "kind": "BsonConstructor",
-      "name": "CGUUID",
+      "name": "CSUUID",
       "category": "",
       "dialects": [
         "Console",
@@ -8731,7 +8731,7 @@
       "$undefined",
       "BinData",
       "Binary",
-      "CGUUID",
+      "CSUUID",
       "Date",
       "Decimal128",
       "Double",

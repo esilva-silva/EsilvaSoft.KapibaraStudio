@@ -15,7 +15,7 @@ public static class UuidCodec
     public static string Constructor(UuidRepresentation representation) => representation switch
     {
         UuidRepresentation.Standard => "UUID",
-        UuidRepresentation.CSharpLegacy => "CGUUID",
+        UuidRepresentation.CSharpLegacy => "CSUUID",
         UuidRepresentation.JavaLegacy => "JUUID",
         UuidRepresentation.GoStandard => "GUUID",
         _ => throw new ArgumentOutOfRangeException(nameof(representation), "Representação UUID desconhecida.")
@@ -34,8 +34,12 @@ public static class UuidCodec
         representation is UuidRepresentation.CSharpLegacy or UuidRepresentation.JavaLegacy ? (byte)3
         : Enum.IsDefined(representation) ? (byte)4 : throw new ArgumentOutOfRangeException(nameof(representation), "Representação UUID desconhecida.");
 
+    /// <summary>Former name of the C# legacy constructor; still accepted on input so saved drafts and history keep working, never produced.</summary>
+    public const string LegacyCSharpConstructorAlias = "CGUUID";
+
     public static bool TryParseConstructor(string name, out UuidRepresentation representation)
     {
+        if (string.Equals(name, LegacyCSharpConstructorAlias, StringComparison.Ordinal)) { representation = UuidRepresentation.CSharpLegacy; return true; }
         foreach (var candidate in All)
         {
             if (string.Equals(Constructor(candidate), name, StringComparison.Ordinal)) { representation = candidate; return true; }
@@ -121,8 +125,8 @@ public static class UuidCodec
         ExtendedJsonConstructorRewriter.Format(json, representation, objectIds: false);
 
     /// <summary>
-    /// Converts UUID("…"), CGUUID("…"), JUUID("…") and GUUID("…") written outside strings and comments into
-    /// Canonical Extended JSON. Text that only looks like a UUID remains a string.
+    /// Converts UUID("…"), CSUUID("…"), JUUID("…") and GUUID("…") written outside strings and comments into
+    /// Canonical Extended JSON. Text that only looks like a UUID remains a string. The legacy CGUUID("…") is also accepted.
     /// </summary>
     public static string RewriteConstructors(string text) => ExtendedJsonConstructorRewriter.Rewrite(text, objectIds: false);
 

@@ -117,7 +117,7 @@ public sealed class IdentifierModeWorkspaceTests
         await workspace.SetUuidRepresentationAsync(UuidRepresentation.CSharpLegacy);
         await workspace.SetIdentifierModeAsync(IdentifierRepresentationMode.Standard);
         preferences.Load(workspace.IdentifierMode);
-        Assert.That(preferences.UuidPreview.Single().Code, Is.EqualTo("CGUUID(\"0F8FAD5B-D9CB-469F-A165-70867728950E\")"));
+        Assert.That(preferences.UuidPreview.Single().Code, Is.EqualTo("CSUUID(\"0F8FAD5B-D9CB-469F-A165-70867728950E\")"));
     }
 
     [Test]
@@ -179,7 +179,7 @@ public sealed class IdentifierModeWorkspaceTests
         await workspace.SetProfileUuidRepresentationAsync(profile.Id, UuidRepresentation.CSharpLegacy);
         var node = new ExplorerNodeViewModel(context.Workspace, profile, "col", "db", "col");
         await workspace.SetIdentifierModeAsync(IdentifierRepresentationMode.UuidV4);
-        Assert.That(workspace.OpenScript(node, ExplorerScriptOperation.Delete).Text, Does.Contain("_id: CGUUID(\"00000000-0000-4000-8000-000000000000\")"));
+        Assert.That(workspace.OpenScript(node, ExplorerScriptOperation.Delete).Text, Does.Contain("_id: CSUUID(\"00000000-0000-4000-8000-000000000000\")"));
         await workspace.SetIdentifierModeAsync(IdentifierRepresentationMode.ObjectId);
         Assert.That(workspace.OpenScript(node, ExplorerScriptOperation.Update).Text, Does.Contain("_id: ObjectId(\"000000000000000000000000\") }").And.Not.Contain("UUID"));
 
@@ -204,7 +204,7 @@ public sealed class IdentifierModeWorkspaceTests
         workspace.BindActiveTab(profile, "db", "col");
         var display = new ResultDocumentViewModel(Mixed, 0, Options(IdentifierRepresentationMode.UuidV4, UuidRepresentation.CSharpLegacy)).DisplayJson;
         workspace.OpenDocumentInEditor(workspace.ActiveTab!, display);
-        Assert.That(workspace.ActiveTab!.Text, Does.Contain("ObjectId(").And.Contain("CGUUID("));
+        Assert.That(workspace.ActiveTab!.Text, Does.Contain("ObjectId(").And.Contain("CSUUID("));
         var runtime = new ConsoleRuntime(context.Repository, context.Repository, new SessionConnectionSecretStore(), new WorkspaceConsoleSession((IMongoWorkspaceService)context.Mongo), context.Repository, context.Repository);
         var result = await runtime.ExecuteAsync(new(profile, "db", workspace.ActiveTab.Text, SaveHistory: false), (_, _) => Task.FromResult(false));
         Assert.That(result.Error, Is.Null, result.Error);

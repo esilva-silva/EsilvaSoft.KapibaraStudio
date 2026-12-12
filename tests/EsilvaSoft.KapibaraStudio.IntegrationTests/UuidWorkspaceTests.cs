@@ -123,9 +123,9 @@ public sealed class UuidWorkspaceTests
         responses["a"].SetResult(new([CSharpLegacyDocument], TimeSpan.Zero, false)); await runA;
         Assert.Multiple(() =>
         {
-            Assert.That(renderedA.Count(text => text.Contains("CGUUID(\"00112233-4455-6677-8899-AABBCCDDEEFF\")", StringComparison.Ordinal)), Is.EqualTo(1));
+            Assert.That(renderedA.Count(text => text.Contains("CSUUID(\"00112233-4455-6677-8899-AABBCCDDEEFF\")", StringComparison.Ordinal)), Is.EqualTo(1));
             Assert.That(renderedA[^1], Does.Contain("JUUID(\"66774455-0011-2233-ffee-ddccbbaa9988\")"));
-            Assert.That(resultB, Does.Contain("JUUID(\"66774455-0011-2233-ffee-ddccbbaa9988\")").And.Not.Contain("CGUUID"));
+            Assert.That(resultB, Does.Contain("JUUID(\"66774455-0011-2233-ffee-ddccbbaa9988\")").And.Not.Contain("CSUUID"));
             Assert.That(b.Metrics, Does.Contain("UUID Java legacy"));
             Assert.That(b.SelectedDocument!.Fields.Single(field => field.Label.StartsWith("customerId", StringComparison.Ordinal)).Label, Is.EqualTo("customerId: JUUID(\"66774455-0011-2233-ffee-ddccbbaa9988\")"));
             Assert.That(b.SelectedDocument.Json, Is.EqualTo(CSharpLegacyDocument), "Os bytes originais permanecem a fonte canônica.");
@@ -153,20 +153,20 @@ public sealed class UuidWorkspaceTests
         tab.UuidPolicy = new UuidDisplayPolicy(UuidRepresentation.CSharpLegacy, null);
         await tab.ExecuteCommand.ExecuteAsync(null);
         var document = tab.SelectedDocument!;
-        const string expected = "CGUUID(\"00112233-4455-6677-8899-AABBCCDDEEFF\")";
+        const string expected = "CSUUID(\"00112233-4455-6677-8899-AABBCCDDEEFF\")";
         Assert.Multiple(() =>
         {
             Assert.That(document.DisplayJson, Is.EqualTo("{\"_id\":1,\"customerId\":" + expected + ",\"standard\":UUID(\"" + Sample + "\")}"));
             Assert.That(document.Fields[1].Label, Is.EqualTo("customerId: " + expected));
             Assert.That(document.Fields[1].Children, Is.Empty);
             Assert.That(tab.Results, Does.Contain(expected));
-            Assert.That(QueryResultExportSerializer.Serialize(tab.Documents), Does.Contain("$binary").And.Not.Contain("CGUUID"));
+            Assert.That(QueryResultExportSerializer.Serialize(tab.Documents), Does.Contain("$binary").And.Not.Contain("CSUUID"));
         });
         using var editor = await tab.CreateDocumentMutationAsync("Editar");
         Assert.That(editor.Text, Does.Contain(expected));
         await editor.ExecuteConfirmedAsync();
         Assert.That(BsonDocument.Parse(UuidCodec.RewriteConstructors(replaced!)), Is.EqualTo(BsonDocument.Parse(CSharpLegacyDocument)));
-        Assert.That(precondition, Does.Contain("$binary").And.Not.Contain("CGUUID"));
+        Assert.That(precondition, Does.Contain("$binary").And.Not.Contain("CSUUID"));
     }
 
     [Test]
@@ -237,7 +237,7 @@ public sealed class UuidWorkspaceTests
         using var synthetic = new SyntheticDirectory();
         var directory = synthetic.Path;
             var file = Path.Combine(directory, "collection-001.extended.json");
-            await File.WriteAllTextAsync(file, "[{\"_id\": 1, \"c\": CGUUID(\"" + Sample + "\"), \"texto\": \"JUUID('x')\"}, {\"_id\": 2, \"c\": " + Binary("33221100554477668899aabbccddeeff", "03") + "}]");
+            await File.WriteAllTextAsync(file, "[{\"_id\": 1, \"c\": CSUUID(\"" + Sample + "\"), \"texto\": \"JUUID('x')\"}, {\"_id\": 2, \"c\": " + Binary("33221100554477668899aabbccddeeff", "03") + "}]");
             var documents = await MongoWorkspaceService.ReadExportDocumentsAsync(new LocalMongoDatabaseExportFileAccess(), file, CancellationToken.None);
             Assert.That(documents[0]["c"], Is.EqualTo(documents[1]["c"]));
             Assert.That(documents[0]["c"].AsBsonBinaryData.SubType, Is.EqualTo(BsonBinarySubType.UuidLegacy));
