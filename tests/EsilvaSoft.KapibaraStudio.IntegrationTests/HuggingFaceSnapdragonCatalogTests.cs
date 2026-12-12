@@ -68,7 +68,7 @@ public sealed class HuggingFaceSnapdragonCatalogTests
             Assert.That(variant.Files, Has.Count.EqualTo(2));
             Assert.That(variant.Files[0].GitBlobSha1, Is.EqualTo(BlobHash));
             Assert.That(variant.Files[1].Sha256, Is.EqualTo(LfsHash));
-            Assert.That(source.RepositoryUrls, Has.Count.EqualTo(3), "Nano, Small and the agent; the pinned HTP folders reuse the first two repositories.");
+            Assert.That(source.RepositoryUrls, Has.Count.EqualTo(4), "Nano, Small and agent options A and B; the pinned HTP folders reuse the first two repositories.");
             Assert.That(handler.Requests, Does.Contain($"api/models/{repository}/revision/{revision}"));
             Assert.That(handler.Requests, Does.Contain($"api/models/{repository}/tree/{revision}/{Folder}?recursive=true"));
             Assert.That(handler.Requests.Any(path => path.Contains("/resolve/", StringComparison.Ordinal)), Is.False);

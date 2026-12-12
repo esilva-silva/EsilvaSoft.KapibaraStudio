@@ -16,5 +16,5 @@ public static class AgentModelPublications
     public const string OptionBRepository = "esilva/KapiCoder-Mongo-Agent-B-ONNX";
     public const string OptionBFolder = "dml-fp16";
     public const string OptionBTag = "v0.4.0-preview";
-    public const string OptionBRevision = "REVISION_B_PENDING";
+    public const string OptionBRevision = "b58f4fcf8bb9b525ca1c38602532333eb8d86869";
 }

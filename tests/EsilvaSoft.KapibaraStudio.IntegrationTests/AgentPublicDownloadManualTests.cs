@@ -6,12 +6,19 @@ using EsilvaSoft.KapibaraStudio.SystemAdapters;
 
 namespace EsilvaSoft.KapibaraStudio.IntegrationTests;
 
-/// <summary>Manual public Hub download of the local agent package pinned in <see cref="AgentModelPublications"/>.</summary>
+/// <summary>Manual public Hub download of the local agent packages (options A and B) pinned in <see cref="AgentModelPublications"/>.</summary>
 [TestFixture, NonParallelizable, Category("Integration"), Category("LocalModelIntegration")]
 public sealed class AgentPublicDownloadManualTests
 {
-    [Test, Explicit("Baixa cerca de 8,1 GB de pesos públicos reais; requer KAPI_PUBLIC_AGENT_DOWNLOAD_ROOT vazio e espaço livre."), CancelAfter(3_600_000)]
-    public async Task PublicAgentPackageDownloadsFromTheTagCommitAndIsRecognizedAsAnAgent()
+    private static readonly object[] Options =
+    [
+        new object[] { AgentModelPublications.Repository, AgentModelPublications.Revision, AgentModelPublications.Folder, "KapiCoder-Mongo-Agent-ONNX-dml-fp16" },
+        new object[] { AgentModelPublications.OptionBRepository, AgentModelPublications.OptionBRevision, AgentModelPublications.OptionBFolder, "KapiCoder-Mongo-Agent-B-ONNX-dml-fp16" }
+    ];
+
+    [Explicit("Baixa cerca de 8,1 GB de pesos públicos reais; requer KAPI_PUBLIC_AGENT_DOWNLOAD_ROOT vazio e espaço livre."), CancelAfter(3_600_000)]
+    [TestCaseSource(nameof(Options))]
+    public async Task PublicAgentPackageDownloadsFromTheTagCommitAndIsRecognizedAsAnAgent(string repositoryId, string revision, string folder, string installedFolder)
     {
         var configured = Environment.GetEnvironmentVariable("KAPI_PUBLIC_AGENT_DOWNLOAD_ROOT");
         Assert.That(configured, Is.Not.Null.And.Not.Empty, "Defina KAPI_PUBLIC_AGENT_DOWNLOAD_ROOT para um diretório vazio dedicado.");
@@ -22,13 +29,13 @@ public sealed class AgentPublicDownloadManualTests
         else Directory.CreateDirectory(root);
 
         var cancellationToken = TestContext.CurrentContext.CancellationToken;
-        var repository = HuggingFaceModelSource.DefaultRepositories.Single(item => item.Repository == AgentModelPublications.Repository);
+        var repository = HuggingFaceModelSource.DefaultRepositories.Single(item => item.Repository == repositoryId);
         using var source = new HuggingFaceModelSource(new RemoteModelStorage(), [repository]);
         var variant = (await source.ListAsync(cancellationToken)).Single();
         Assert.Multiple(() =>
         {
-            Assert.That(variant.Revision, Is.EqualTo(AgentModelPublications.Revision));
-            Assert.That(variant.Variant, Is.EqualTo(AgentModelPublications.Folder));
+            Assert.That(variant.Revision, Is.EqualTo(revision));
+            Assert.That(variant.Variant, Is.EqualTo(folder));
             Assert.That(variant.License, Is.EqualTo("apache-2.0"));
             Assert.That(variant.IsInstallable, Is.True);
         });
@@ -36,7 +43,7 @@ public sealed class AgentPublicDownloadManualTests
 
         var installed = await source.DownloadAsync(variant, root, null, cancellationToken);
 
-        Assert.That(installed, Is.EqualTo(Path.Combine(root, "KapiCoder-Mongo-Agent-ONNX-dml-fp16")));
+        Assert.That(installed, Is.EqualTo(Path.Combine(root, installedFolder)));
         await VerifyManifestAsync(installed);
         var catalog = new LocalModelCatalog(root, fileAccess: new LocalModelFileAccess());
         var validation = await catalog.ValidateAsync(installed);
