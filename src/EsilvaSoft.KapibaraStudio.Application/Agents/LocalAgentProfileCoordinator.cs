@@ -46,7 +46,10 @@ public sealed class LocalAgentProfileCoordinator(ILocalAiModelService models, IG
 
     public event EventHandler? PlanChanged;
 
-    /// <summary>Whether these preferences put the local agent under a DirectML profile.</summary>
+    /// <summary>
+    /// Whether these preferences put the local agent under a DirectML profile, by name alone: a known profile id or the
+    /// download folder of a profile. <see cref="IsProfileManagedAsync"/> also reads the agent package's metadata.
+    /// </summary>
     public static bool IsProfileManaged(AutocompleteSettings settings)
     {
         ArgumentNullException.ThrowIfNull(settings);
@@ -54,20 +57,38 @@ public sealed class LocalAgentProfileCoordinator(ILocalAiModelService models, IG
             || AgentModelProfiles.FindByInstallFolder(settings.ModelReference(LocalModelRole.Chat)) is not null;
     }
 
+    /// <summary>
+    /// <see cref="IsProfileManaged"/>, or the agent package declares a known profile in its <c>profile</c> block. Reading
+    /// the metadata never loads the model; an unreadable package is simply not profiled.
+    /// </summary>
+    public async Task<bool> IsProfileManagedAsync(AutocompleteSettings settings, CancellationToken cancellationToken = default)
+    {
+        ArgumentNullException.ThrowIfNull(settings);
+        if (IsProfileManaged(settings)) return true;
+        if (!settings.HasModelSelection(LocalModelRole.Chat)) return false;
+        try
+        {
+            var validation = await models.ValidateModelAsync(settings.ResolveModelPath(LocalModelRole.Chat, models.DefaultDirectory), cancellationToken)
+                .ConfigureAwait(false);
+            return validation.Validity == LocalModelValidity.Valid && AgentModelProfiles.FindForPackage(validation.Model?.Metadata?.AgentProfile) is not null;
+        }
+        catch (Exception exception) when (exception is not OperationCanceledException) { return false; }
+    }
+
     public async Task<LocalAgentProfilePlan> EvaluateAsync(AutocompleteSettings settings, CancellationToken cancellationToken = default)
     {
         ArgumentNullException.ThrowIfNull(settings);
-        if (!IsProfileManaged(settings)) return Publish(LocalAgentProfilePlan.Unprofiled, settings);
+        if (!await IsProfileManagedAsync(settings, cancellationToken).ConfigureAwait(false)) return Publish(LocalAgentProfilePlan.Unprofiled, settings);
         AgentProfileSelection? fallback;
         lock (_lock)
         {
             if (_fallbackFor is not null && _fallbackFor != settings) { _fallback = null; _fallbackFor = null; }
             fallback = _fallback;
         }
-        if (fallback is not null) return Publish(new(fallback, fallback.Profile?.InstallFolderName), settings);
+        if (fallback is not null) return Publish(new(fallback, fallback.Profile?.FolderName), settings);
         var (installed, budget, ram) = await GatherAsync(settings, cancellationToken).ConfigureAwait(false);
         var selection = AgentProfileSelector.Select(installed, budget, ram, settings.AgentProfile);
-        return Publish(new(selection, selection.Profile?.InstallFolderName), settings);
+        return Publish(new(selection, selection.Profile?.FolderName), settings);
     }
 
     /// <summary>
@@ -83,7 +104,7 @@ public sealed class LocalAgentProfileCoordinator(ILocalAiModelService models, IG
         var (installed, budget, ram) = await GatherAsync(settings, cancellationToken).ConfigureAwait(false);
         var next = AgentProfileSelector.NextAfterFailure(failed.Selection, installed, budget, ram);
         lock (_lock) { _fallback = next; _fallbackFor = settings; }
-        return Publish(new(next, next.Profile?.InstallFolderName), settings);
+        return Publish(new(next, next.Profile?.FolderName), settings);
     }
 
     private LocalAgentProfilePlan Publish(LocalAgentProfilePlan plan, AutocompleteSettings settings)
@@ -108,17 +129,26 @@ public sealed class LocalAgentProfileCoordinator(ILocalAiModelService models, IG
         return (installed, budget, memory?.GetAvailablePhysicalBytes());
     }
 
-    /// <summary>Valid agent packages in the models directory whose folder is the install folder of a profile.</summary>
+    /// <summary>
+    /// Valid agent packages in the models directory that serve a profile, by their metadata <c>profile</c> block or by
+    /// their download folder, each with the limits its package declares. One package per profile: the download folder
+    /// wins, then the configured agent folder, then the first folder by name.
+    /// </summary>
     private async Task<IReadOnlyCollection<AgentModelProfile>> InstalledProfilesAsync(AutocompleteSettings settings, CancellationToken cancellationToken)
     {
         var validations = await models.DiscoverModelsAsync(settings.ModelDirectory, cancellationToken).ConfigureAwait(false);
-        var installed = new HashSet<AgentModelProfile>();
+        var configured = settings.ModelReference(LocalModelRole.Chat);
+        var candidates = new List<AgentModelProfile>();
         foreach (var validation in validations)
         {
             if (validation.Validity != LocalModelValidity.Valid || validation.Model is not { } model || !LocalAgentProvider.CanServeAgent(model)) continue;
             var folder = Path.GetFileName(Path.TrimEndingDirectorySeparator(model.Path));
-            if (AgentModelProfiles.FindByInstallFolder(folder) is { } profile) installed.Add(profile);
+            if (AgentModelProfiles.ForInstalledPackage(folder, model.Metadata) is { } profile) candidates.Add(profile);
         }
-        return installed;
+        return candidates.GroupBy(profile => profile.Id, StringComparer.Ordinal)
+            .Select(group => group.OrderBy(profile => profile.PackageFolder is null ? 0
+                    : string.Equals(profile.FolderName, configured, StringComparison.OrdinalIgnoreCase) ? 1 : 2)
+                .ThenBy(profile => profile.FolderName, StringComparer.OrdinalIgnoreCase).First())
+            .ToArray();
     }
 }

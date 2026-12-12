@@ -29,11 +29,15 @@ public sealed record LocalModelMetadata
     public bool? SupportsRepositoryContext { get; init; }
     public int? RecommendedContextTokens { get; init; }
     public int? RecommendedCompletionTokens { get; init; }
+    /// <summary>Largest context the package supports (<c>maximumContextTokens</c>); null when undeclared.</summary>
+    public int? MaximumContextTokens { get; init; }
     public LocalModelGenerationDefaults Autocomplete { get; init; } = new();
     public LocalModelGenerationDefaults Chat { get; init; } = new();
     public LocalModelAgentMetadata? Agent { get; init; }
     public LocalModelReasoningMetadata? Reasoning { get; init; }
     public LocalModelAgentGeneration? AgentGeneration { get; init; }
+    /// <summary>DirectML agent profile block; null when absent or of another schema.</summary>
+    public LocalModelAgentProfileMetadata? AgentProfile { get; init; }
     public Version? MinimumGenAi { get; init; }
     /// <summary>Declaração de homologação CPU do pacote; ausente mantém reuso desligado no produto.</summary>
     public bool CpuPrefixCacheValidated { get; init; }

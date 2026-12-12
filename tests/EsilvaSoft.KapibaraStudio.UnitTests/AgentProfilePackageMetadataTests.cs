@@ -1,0 +1,155 @@
+using System.Text;
+using EsilvaSoft.KapibaraStudio.Infrastructure.LocalAi;
+using EsilvaSoft.KapibaraStudio.LocalAi.Core;
+
+namespace EsilvaSoft.KapibaraStudio.UnitTests;
+
+/// <summary>
+/// Plano Agent DirectML: os pacotes declaram os limites do perfil no bloco <c>profile</c> (schema
+/// <c>kapi-agent-profile-v1</c>) do kapibarastudio-model.json, e esses valores vencem a tabela embutida.
+/// </summary>
+[TestFixture]
+public sealed class AgentProfilePackageMetadataTests
+{
+    private const long MiB = 1024L * 1024;
+    private const string Root = "pkg";
+
+    private sealed class OneFile(string json) : ILocalModelFileAccess
+    {
+        private readonly byte[] _bytes = Encoding.UTF8.GetBytes(json);
+        public bool DirectoryExists(string path) => true;
+        public IReadOnlyList<string> EnumerateDirectories(string path) => [];
+        public string NormalizeDirectoryPath(string path) => path;
+        public string GetDirectoryName(string path) => Path.GetDirectoryName(path) ?? "";
+        public bool FileExists(string path) => Path.GetFileName(path) == LocalModelMetadata.FileName;
+        public long GetFileLength(string path) => _bytes.Length;
+        public IReadOnlyList<(string Path, long Length)> EnumerateTopLevelFiles(string path) => [];
+        public Stream OpenRead(string path) => new MemoryStream(_bytes, writable: false);
+    }
+
+    private const string Agent = """
+        "agent":{"promptFormat":"qwen3-chatml-tools-v1","chatTemplateFile":"chat_template.jinja","toolCallFormat":"qwen-hermes-json","toolSchemaVersion":"kapibara-tools-2026-10","maxToolCallsPerTurn":2,"maxToolResultBytes":768},
+        "generation":{"agent":{"maxAnswerTokensPerStep":192,"sampling":{"thinking":{"temperature":0.6,"topP":0.95,"topK":20},"nonThinking":{"temperature":0.7,"topP":0.8,"topK":20}}}}
+        """;
+
+    // Nano: reasoning.supported=false, toggle hard, sem a capability "reasoning".
+    private const string NanoReasoning = """
+        "reasoning":{"supported":false,"format":"qwen3-think","toggle":"hard","defaultEnabled":false,"startTokenId":151667,"endTokenId":151668,
+          "disabledGenerationSuffix":"<think>\n\n</think>\n\n","templateSha256":"51fa65c79bb57f058dc7ef8734884bd325fe9d45bb03a61bfef59785d3bc2da9"}
+        """;
+
+    private static string Package(string profile, string context = "\"recommendedContextTokens\":1024,\"maximumContextTokens\":2048") =>
+        "{\"name\":\"Nano\",\"capabilities\":[\"chat\",\"agent\",\"tools\"]," + context + "," + Agent + "," + NanoReasoning
+        + (profile.Length > 0 ? ",\"profile\":" + profile : "") + "}";
+
+    private const string NanoProfile = """
+        {"schema":"kapi-agent-profile-v1","id":"nano","variant":"dml-int4","executionProvider":"dml","targetHardware":"NVIDIA MX230 2 GB",
+         "minimumDedicatedVramMiB":2048,"reserveMarginMiB":400,"maxLength":1024,"experimentalMaxLength":2048,"maxNewTokensPerGeneration":192,
+         "maxToolCallsPerTurn":2,"maxToolResultBytes":768,"concurrentGenerations":1,"memoryTargetsMiB":{"vramDedicatedPeak":1400,"ramPrivatePeak":1200},
+         "measuredMemoryMiB":null,"homologatedContextTokens":null,"homologatedHardware":[],"measuredOn":[]}
+        """;
+
+    private static LocalModelMetadata? Read(string json) => LocalModelMetadataReader.Read(Root, new OneFile(json));
+
+    [Test]
+    public void TheNanoProfileBlockIsReadWithItsLimitsAndWithoutReasoning()
+    {
+        var metadata = Read(Package(NanoProfile))!;
+        var profile = metadata.AgentProfile!;
+        Assert.Multiple(() =>
+        {
+            Assert.That(metadata.Reasoning?.Supported, Is.False);
+            Assert.That(metadata.Capabilities!.Value.HasFlag(LocalModelCapabilities.Reasoning), Is.False);
+            Assert.That((metadata.RecommendedContextTokens, metadata.MaximumContextTokens), Is.EqualTo(((int?)1024, (int?)2048)));
+            Assert.That((profile.Id, profile.Variant, profile.MaxLength, profile.ExperimentalMaxLength), Is.EqualTo(("nano", "dml-int4", 1024, (int?)2048)));
+            Assert.That((profile.ReserveMarginMiB, profile.MaxNewTokensPerGeneration, profile.MaxToolCallsPerTurn, profile.MaxToolResultBytes),
+                Is.EqualTo(((int?)400, (int?)192, (int?)2, (int?)768)));
+            Assert.That((profile.VramPeakMiB, profile.RamPeakMiB, profile.MeasuredVramPeakMiB), Is.EqualTo(((int?)1400, (int?)1200, (int?)null)),
+                "Sem medição, vale o alvo planejado.");
+            Assert.That(profile.HomologatedContextTokens, Is.Null);
+        });
+    }
+
+    [Test]
+    public void AMeasuredPeakWinsOverThePlannedTarget()
+    {
+        var measured = NanoProfile.Replace("\"measuredMemoryMiB\":null", "\"measuredMemoryMiB\":{\"vramDedicatedPeak\":1250,\"ramPrivatePeak\":900}", StringComparison.Ordinal);
+        var profile = Read(Package(measured))!.AgentProfile!;
+        Assert.That((profile.VramPeakMiB, profile.RamPeakMiB), Is.EqualTo(((int?)1250, (int?)900)));
+    }
+
+    [Test]
+    public void AnotherSchemaIsIgnoredAndAMalformedLimitInvalidatesThePackage()
+    {
+        Assert.Multiple(() =>
+        {
+            Assert.That(Read(Package(NanoProfile.Replace("kapi-agent-profile-v1", "kapi-agent-profile-v9", StringComparison.Ordinal)))!.AgentProfile, Is.Null,
+                "Um pacote mais novo continua carregando como agente comum.");
+            Assert.That(Read(Package(""))!.AgentProfile, Is.Null);
+            Assert.Throws<InvalidDataException>(() => Read(Package(NanoProfile.Replace("\"maxLength\":1024", "\"maxLength\":\"1024\"", StringComparison.Ordinal))));
+            Assert.Throws<InvalidDataException>(() => Read(Package(NanoProfile.Replace("\"experimentalMaxLength\":2048", "\"experimentalMaxLength\":512", StringComparison.Ordinal))),
+                "O máximo experimental não fica abaixo do recomendado.");
+            Assert.Throws<InvalidDataException>(() => Read(Package(NanoProfile, "\"recommendedContextTokens\":4096,\"maximumContextTokens\":2048")));
+        });
+    }
+
+    [Test]
+    public void DeclaredLimitsWinOverTheBuiltInTableAndTheFolderIsKept()
+    {
+        var package = new LocalModelAgentProfileMetadata
+        {
+            Id = "lite", Variant = "dml-int4-b32", MaxLength = 4096, ExperimentalMaxLength = 8192, ReserveMarginMiB = 1024,
+            MaxNewTokensPerGeneration = 512, MaxToolCallsPerTurn = 4, MaxToolResultBytes = 4096, TargetVramPeakMiB = 4608, TargetRamPeakMiB = 2560,
+        };
+        var metadata = new LocalModelMetadata { AgentProfile = package };
+
+        var local = AgentModelProfiles.ForInstalledPackage("KapiCoder-Mongo-Agent-Lite-base-smoke-ONNX-dml-int4-b32", metadata)!;
+        var download = AgentModelProfiles.ForInstalledPackage(AgentModelProfiles.Lite.InstallFolderName, null)!;
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(local.Id, Is.EqualTo("lite"));
+            Assert.That(local.FolderName, Is.EqualTo("KapiCoder-Mongo-Agent-Lite-base-smoke-ONNX-dml-int4-b32"));
+            Assert.That(local.MarginBytes, Is.EqualTo(1024 * MiB));
+            Assert.That(local.MinimumVramBytes, Is.EqualTo(4608 * MiB), "O pico declarado vale na janela recomendada.");
+            Assert.That(local.MinimumRamBytes, Is.EqualTo(2560 * MiB));
+            Assert.That(local.MaxToolResultBytes, Is.EqualTo(4096));
+            Assert.That(download, Is.EqualTo(AgentModelProfiles.Lite), "Sem bloco profile, a pasta de download usa a tabela embutida.");
+            Assert.That(download.FolderName, Is.EqualTo(AgentModelProfiles.Lite.InstallFolderName));
+        });
+    }
+
+    [Test]
+    public void TheStandardIdIsResolvedByVariantAndUnknownIdsAreNotApplied()
+    {
+        static LocalModelAgentProfileMetadata Block(string id, string? variant) => new() { Id = id, Variant = variant, MaxLength = 4096 };
+        Assert.Multiple(() =>
+        {
+            Assert.That(AgentModelProfiles.FindForPackage(Block("standard", "dml-int4-b32")), Is.SameAs(AgentModelProfiles.StandardInt4));
+            Assert.That(AgentModelProfiles.FindForPackage(Block("standard", "dml-fp16")), Is.SameAs(AgentModelProfiles.StandardFp16));
+            Assert.That(AgentModelProfiles.FindForPackage(Block("nano", null)), Is.SameAs(AgentModelProfiles.Nano));
+            Assert.That(AgentModelProfiles.FindForPackage(Block("mega", null)), Is.Null);
+            var unknown = new LocalModelMetadata { AgentProfile = Block("mega", null) };
+            Assert.That(AgentModelProfiles.ForInstalledPackage(AgentModelProfiles.Nano.InstallFolderName, unknown), Is.EqualTo(AgentModelProfiles.Nano),
+                "Um bloco de perfil desconhecido não altera o perfil indicado pela pasta.");
+            Assert.That(AgentModelProfiles.ForInstalledPackage("outro-pacote", unknown), Is.Null);
+        });
+    }
+
+    [Test]
+    public void TheSelectorPicksTheInstalledPackageOfAProfileByIdWithItsOwnLimits()
+    {
+        var local = AgentModelProfiles.Lite.WithPackage(new() { Id = "lite", MaxLength = 4096, ReserveMarginMiB = 1024, TargetVramPeakMiB = 4608 }, "lite-export");
+        var budget = GpuBudgetResult.Of(new("GPU", 5500 * MiB, 0, 6144 * MiB));
+
+        var automatic = AgentProfileSelector.Select([local], budget, null);
+        var manual = AgentProfileSelector.Select([local], budget, null, "lite");
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(automatic.Profile, Is.SameAs(local));
+            Assert.That(automatic.ContextTokens, Is.EqualTo(2048), "4608 MiB + 1 GiB de margem não cabem em 5500 MiB a 4096 tokens.");
+            Assert.That(manual.Profile, Is.SameAs(local));
+        });
+    }
+}

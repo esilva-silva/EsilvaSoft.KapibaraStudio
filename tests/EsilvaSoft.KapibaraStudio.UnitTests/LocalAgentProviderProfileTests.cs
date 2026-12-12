@@ -27,17 +27,21 @@ public sealed class LocalAgentProviderProfileTests
     {
         public string DefaultDirectory => "models";
         public List<string> Validated { get; } = [];
+        /// <summary>Packages in other folders that declare a profile in their metadata <c>profile</c> block.</summary>
+        public Dictionary<string, LocalModelAgentProfileMetadata> Declared { get; } = new(StringComparer.OrdinalIgnoreCase);
 
         private LocalModelDefinition? Package(string folder)
         {
             var profile = installed.FirstOrDefault(item => string.Equals(item.InstallFolderName, folder, StringComparison.OrdinalIgnoreCase));
-            if (profile is null && folder != "custom-agent") return null;
-            return AgentModel(maxToolCalls: 10, maxResultBytes: 8192) with { Id = folder, Name = folder, Path = Path.Combine("models", folder) };
+            var declared = Declared.GetValueOrDefault(folder);
+            if (profile is null && declared is null && folder != "custom-agent") return null;
+            var model = AgentModel(maxToolCalls: 10, maxResultBytes: 8192) with { Id = folder, Name = folder, Path = Path.Combine("models", folder) };
+            return model with { Metadata = model.Metadata! with { AgentProfile = declared } };
         }
 
         public Task<IReadOnlyList<LocalModelValidation>> DiscoverAsync(CancellationToken cancellationToken = default) =>
-            Task.FromResult<IReadOnlyList<LocalModelValidation>>(installed
-                .Select(profile => new LocalModelValidation(Package(profile.InstallFolderName), new(LocalModelState.Available, "available"))).ToArray());
+            Task.FromResult<IReadOnlyList<LocalModelValidation>>(installed.Select(profile => profile.InstallFolderName).Concat(Declared.Keys)
+                .Select(folder => new LocalModelValidation(Package(folder), new(LocalModelState.Available, "available"))).ToArray());
 
         public Task<LocalModelValidation> ValidateAsync(string path, CancellationToken cancellationToken = default)
         {
@@ -134,15 +138,45 @@ public sealed class LocalAgentProviderProfileTests
         var first = runtime.Requests[0];
         using var tool = JsonDocument.Parse(runtime.Requests[1].ChatPrompt!.Messages.Single(message => message.Role == "tool").Content);
         var result = tool.RootElement.GetProperty("result").GetString()!;
+        var resultBytes = Encoding.UTF8.GetByteCount(result);
         Assert.Multiple(() =>
         {
             Assert.That(ErrorOf(events), Is.Null);
             Assert.That(first.MaxLength, Is.EqualTo(4096), "max_length do perfil antes do generator.");
             Assert.That(first.ContextTokens, Is.EqualTo(4096));
             Assert.That(first.MaximumTokens, Is.LessThanOrEqualTo(512));
-            Assert.That(Encoding.UTF8.GetByteCount(result), Is.LessThanOrEqualTo(2048), "O pacote aceita 8192; o perfil Lite, 2048.");
-            Assert.That(() => JsonDocument.Parse(result).Dispose(), Throws.Nothing, "Corte em fronteira de estrutura JSON.");
+            Assert.That(resultBytes, Is.InRange(4093, 4096), "O pacote aceita 8192; o perfil Lite, 4096, cortado por bytes UTF-8.");
+            Assert.That(data, Does.StartWith(result), "Mesmo formato dos dados de treino: prefixo do resultado, sem reestruturar o JSON.");
             Assert.That(tool.RootElement.GetProperty("truncated").GetBoolean(), Is.True);
+        });
+    }
+
+    [Test]
+    public async Task APackageDeclaringTheLiteProfileInItsMetadataIsRoutedAndItsOwnLimitsGovern()
+    {
+        const string folder = "KapiCoder-Mongo-Agent-Lite-local-ONNX-dml-int4-b32";
+        var runtime = new ScriptedRuntime().Then(Text(Call(ListDatabases))).Then(Text("Pronto."));
+        await using var harness = new Harness(runtime, Free(16), new AutocompleteSettings { ChatModel = folder });
+        harness.Catalog.Declared[folder] = new LocalModelAgentProfileMetadata
+        {
+            Id = "lite", Variant = "dml-int4-b32", MaxLength = 2048, ExperimentalMaxLength = 8192, MaxNewTokensPerGeneration = 300,
+            MaxToolCallsPerTurn = 3, MaxToolResultBytes = 1000, ReserveMarginMiB = 512, TargetVramPeakMiB = 4608, TargetRamPeakMiB = 2560,
+        };
+        await using var session = await harness.StartAsync();
+        var data = new string('x', 3000);
+
+        var events = await RunAsync(session, Turn(), data);
+
+        var first = runtime.Requests[0];
+        using var tool = JsonDocument.Parse(runtime.Requests[1].ChatPrompt!.Messages.Single(message => message.Role == "tool").Content);
+        Assert.Multiple(() =>
+        {
+            Assert.That(ErrorOf(events), Is.Null);
+            Assert.That(harness.Profiles.Current?.Profile?.Id, Is.EqualTo("lite"), "O bloco profile identifica o pacote fora da pasta de download.");
+            Assert.That(harness.Models.LoadedModel!.Path, Does.EndWith(folder));
+            Assert.That(first.MaxLength, Is.EqualTo(2048), "max_length vem do pacote, não da tabela embutida.");
+            Assert.That(first.MaximumTokens, Is.LessThanOrEqualTo(300));
+            Assert.That(tool.RootElement.GetProperty("result").GetString(), Has.Length.EqualTo(1000));
         });
     }
 

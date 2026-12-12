@@ -55,6 +55,11 @@ public sealed record AgentModelProfile
     public required long MinimumRamBytes { get; init; }
     /// <summary>Generator window (<c>max_length</c>): prompt plus new tokens, set before the generator is created.</summary>
     public required int MaxLength { get; init; }
+    /// <summary>
+    /// Largest window the package is trained for (Nano 2048, Lite 8192, Standard 16384). Never chosen on its own: the
+    /// recommended <see cref="MaxLength"/> stays the default until hardware measurement raises it.
+    /// </summary>
+    public required int ExperimentalMaxLength { get; init; }
     /// <summary>Smallest window the profile still serves; below it the selector moves to a lower profile.</summary>
     public required int MinimumContextTokens { get; init; }
     /// <summary>Ceiling of new tokens in one generation step, reasoning included.</summary>
@@ -67,6 +72,15 @@ public sealed record AgentModelProfile
     /// <summary>Per-generation reasoning cap for <see cref="AgentProfileReasoning.ShortSwitchable"/>; zero otherwise.</summary>
     public int ReasoningBudgetTokens { get; init; }
 
+    /// <summary>
+    /// Installed folder of a package that declared this profile in its metadata, when it differs from
+    /// <see cref="InstallFolderName"/> (for example a local export); null for the catalog entry.
+    /// </summary>
+    public string? PackageFolder { get; init; }
+
+    /// <summary>Folder the agent loads for this profile: the package's own folder, else the download folder.</summary>
+    public string FolderName => PackageFolder ?? InstallFolderName;
+
     /// <summary>Published at a pinned 40-hex commit; only published profiles are listed or selected.</summary>
     public bool IsPublished => AgentModelPublications.IsPinnedRevision(Revision);
 
@@ -78,6 +92,32 @@ public sealed record AgentModelProfile
 
     /// <summary>Estimated GPU memory at the full window of the profile, without the margin.</summary>
     public long MinimumVramBytes => EstimatedVramBytes(MaxLength);
+
+    /// <summary>
+    /// This profile with the limits a package declares in its <c>profile</c> block. Declared values win; what the package
+    /// leaves out keeps the built-in value. A declared GPU peak is taken at <c>maxLength</c>, so the weights estimate is
+    /// the peak minus that window's KV cache.
+    /// </summary>
+    public AgentModelProfile WithPackage(LocalModelAgentProfileMetadata? package, string folder)
+    {
+        ArgumentException.ThrowIfNullOrWhiteSpace(folder);
+        var profile = string.Equals(folder, InstallFolderName, StringComparison.OrdinalIgnoreCase) ? this : this with { PackageFolder = folder };
+        if (package is null) return profile;
+        var maxLength = package.MaxLength;
+        return profile with
+        {
+            MaxLength = maxLength,
+            ExperimentalMaxLength = package.ExperimentalMaxLength ?? Math.Max(maxLength, ExperimentalMaxLength),
+            MinimumContextTokens = Math.Min(MinimumContextTokens, maxLength),
+            MarginBytes = package.ReserveMarginMiB is { } margin ? margin * MiB : MarginBytes,
+            WeightsVramBytes = package.VramPeakMiB is { } peak ? Math.Max(0, peak * MiB - KvBytesPerToken * maxLength) : WeightsVramBytes,
+            MinimumRamBytes = package.RamPeakMiB is { } ram ? ram * MiB : MinimumRamBytes,
+            MaxNewTokens = package.MaxNewTokensPerGeneration ?? MaxNewTokens,
+            MaxToolCallsPerTurn = package.MaxToolCallsPerTurn ?? MaxToolCallsPerTurn,
+            MaxToolResultBytes = package.MaxToolResultBytes ?? MaxToolResultBytes,
+            HomologatedContextTokens = package.HomologatedContextTokens ?? maxLength,
+        };
+    }
 
     internal static long Gib(double value) => (long)(value * GiB);
     internal static long Mib(double value) => (long)(value * MiB);
@@ -101,7 +141,7 @@ public static class AgentModelProfiles
         Tag = AgentModelPublications.NanoTag, Revision = AgentModelPublications.NanoRevision,
         WeightsVramBytes = AgentModelProfile.Gib(0.9), KvBytesPerToken = QwenSmallKvBytesPerToken,
         MarginBytes = AgentModelProfile.Gib(0.4), MinimumRamBytes = AgentModelProfile.Gib(1.2),
-        MaxLength = 1024, MinimumContextTokens = 512, MaxNewTokens = 192, MaxToolCallsPerTurn = 2, MaxToolResultBytes = 768,
+        MaxLength = 1024, ExperimentalMaxLength = 2048, MinimumContextTokens = 512, MaxNewTokens = 192, MaxToolCallsPerTurn = 2, MaxToolResultBytes = 768,
         HomologatedContextTokens = 1024, Reasoning = AgentProfileReasoning.None,
     };
 
@@ -112,8 +152,10 @@ public static class AgentModelProfiles
         Tag = AgentModelPublications.LiteTag, Revision = AgentModelPublications.LiteRevision,
         WeightsVramBytes = AgentModelProfile.Gib(2.5), KvBytesPerToken = QwenSmallKvBytesPerToken,
         MarginBytes = AgentModelProfile.Gib(1), MinimumRamBytes = AgentModelProfile.Gib(2.5),
-        MaxLength = 4096, MinimumContextTokens = 2048, MaxNewTokens = 512, MaxToolCallsPerTurn = 4, MaxToolResultBytes = 2048,
-        HomologatedContextTokens = 4096, Reasoning = AgentProfileReasoning.ShortSwitchable, ReasoningBudgetTokens = 256,
+        MaxLength = 4096, ExperimentalMaxLength = 8192, MinimumContextTokens = 2048, MaxNewTokens = 512, MaxToolCallsPerTurn = 4,
+        MaxToolResultBytes = 4096, HomologatedContextTokens = 4096,
+        // The package declares the budget (default 256, maximum 512, turn 1024); the profile only caps it at that maximum.
+        Reasoning = AgentProfileReasoning.ShortSwitchable, ReasoningBudgetTokens = 512,
     };
 
     public static AgentModelProfile StandardInt4 { get; } = new()
@@ -123,7 +165,8 @@ public static class AgentModelProfiles
         Tag = AgentModelPublications.StandardInt4Tag, Revision = AgentModelPublications.StandardInt4Revision,
         WeightsVramBytes = AgentModelProfile.Gib(3.5), KvBytesPerToken = Qwen4BKvBytesPerToken,
         MarginBytes = AgentModelProfile.Gib(2), MinimumRamBytes = AgentModelProfile.Gib(4),
-        MaxLength = 8192, MinimumContextTokens = 4096, MaxNewTokens = 1024, MaxToolCallsPerTurn = 12, MaxToolResultBytes = 6144,
+        MaxLength = 8192, ExperimentalMaxLength = 16384, MinimumContextTokens = 4096, MaxNewTokens = 1024, MaxToolCallsPerTurn = 12,
+        MaxToolResultBytes = 6144,
         HomologatedContextTokens = 8192, Reasoning = AgentProfileReasoning.PackageDefined,
     };
 
@@ -134,7 +177,8 @@ public static class AgentModelProfiles
         Tag = AgentModelPublications.Tag, Revision = AgentModelPublications.Revision,
         WeightsVramBytes = AgentModelProfile.Gib(7.6), KvBytesPerToken = Qwen4BKvBytesPerToken,
         MarginBytes = AgentModelProfile.Gib(2), MinimumRamBytes = AgentModelProfile.Gib(4),
-        MaxLength = 8192, MinimumContextTokens = 4096, MaxNewTokens = 1024, MaxToolCallsPerTurn = 12, MaxToolResultBytes = 6144,
+        MaxLength = 8192, ExperimentalMaxLength = 16384, MinimumContextTokens = 4096, MaxNewTokens = 1024, MaxToolCallsPerTurn = 12,
+        MaxToolResultBytes = 6144,
         HomologatedContextTokens = 8192, Reasoning = AgentProfileReasoning.PackageDefined,
     };
 
@@ -146,6 +190,27 @@ public static class AgentModelProfiles
 
     public static AgentModelProfile? FindById(string? id) =>
         string.IsNullOrEmpty(id) ? null : All.FirstOrDefault(profile => string.Equals(profile.Id, id, StringComparison.Ordinal));
+
+    /// <summary>
+    /// The profile a package declares in its <c>profile</c> block: an exact id, or <c>standard</c> resolved by the variant
+    /// (<c>dml-int4…</c> is Standard INT4, anything else Standard FP16). Null for an unknown id.
+    /// </summary>
+    public static AgentModelProfile? FindForPackage(LocalModelAgentProfileMetadata? package) =>
+        package is null ? null
+            : FindById(package.Id) ?? (package.Id == "standard"
+                ? package.Variant?.StartsWith("dml-int4", StringComparison.OrdinalIgnoreCase) == true ? StandardInt4 : StandardFp16
+                : null);
+
+    /// <summary>
+    /// The profile of an installed agent package: from its metadata <c>profile</c> block when present, else from the
+    /// download folder name. The result carries the package's limits and folder (<see cref="AgentModelProfile.WithPackage"/>).
+    /// </summary>
+    public static AgentModelProfile? ForInstalledPackage(string folderName, LocalModelMetadata? metadata)
+    {
+        var declared = FindForPackage(metadata?.AgentProfile);
+        // A block naming an unknown profile is not applied to the profile the folder name suggests.
+        return (declared ?? FindByInstallFolder(folderName))?.WithPackage(declared is null ? null : metadata!.AgentProfile, folderName);
+    }
 
     /// <summary>The profile a downloaded package belongs to, by its install folder; null for any other package.</summary>
     public static AgentModelProfile? FindByInstallFolder(string? folderName) =>

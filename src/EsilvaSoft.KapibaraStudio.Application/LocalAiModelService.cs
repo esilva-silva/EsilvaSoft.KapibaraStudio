@@ -33,6 +33,9 @@ public sealed class LocalAiModelService(ILocalModelCatalog catalog, Func<ILocalM
     private readonly TimeProvider _clock = timeProvider ?? TimeProvider.System;
     private readonly CancellationTokenSource _shutdown = new();
     private readonly object _stateGate = new();
+    // Folders whose validated metadata declared a DirectML agent profile; lets the agent route to a profile package
+    // whose folder is not the download folder (a local export, for example).
+    private readonly System.Collections.Concurrent.ConcurrentDictionary<string, byte> _agentProfileFolders = new(StringComparer.OrdinalIgnoreCase);
     // Guarded by _gate.
     private ActiveModel? _loaded;
     private Task<ActiveModel>? _loading;
@@ -130,10 +133,29 @@ public sealed class LocalAiModelService(ILocalModelCatalog catalog, Func<ILocalM
     private string F(string key, string fallback, params object?[] arguments) =>
         string.Format(CultureInfo.InvariantCulture, L(key, fallback), arguments);
 
-    public Task<IReadOnlyList<LocalModelValidation>> DiscoverModelsAsync(string? directory = null, CancellationToken cancellationToken = default) =>
-        catalog.DiscoverAsync(string.IsNullOrWhiteSpace(directory) ? DefaultDirectory : directory, cancellationToken);
+    public async Task<IReadOnlyList<LocalModelValidation>> DiscoverModelsAsync(string? directory = null, CancellationToken cancellationToken = default)
+    {
+        var found = await catalog.DiscoverAsync(string.IsNullOrWhiteSpace(directory) ? DefaultDirectory : directory, cancellationToken).ConfigureAwait(false);
+        foreach (var validation in found) RememberAgentProfile(validation);
+        return found;
+    }
 
-    public Task<LocalModelValidation> ValidateModelAsync(string path, CancellationToken cancellationToken = default) => catalog.ValidateAsync(path, cancellationToken);
+    public async Task<LocalModelValidation> ValidateModelAsync(string path, CancellationToken cancellationToken = default)
+    {
+        var validation = await catalog.ValidateAsync(path, cancellationToken).ConfigureAwait(false);
+        RememberAgentProfile(validation);
+        return validation;
+    }
+
+    private void RememberAgentProfile(LocalModelValidation validation)
+    {
+        if (validation.Model is { Path: { Length: > 0 } path } model
+            && AgentModelProfiles.FindForPackage(model.Metadata?.AgentProfile) is not null)
+            _agentProfileFolders.TryAdd(Path.GetFileName(Path.TrimEndingDirectorySeparator(path)), 0);
+    }
+
+    private bool IsAgentProfileFolder(string folder) =>
+        folder.Length > 0 && (AgentModelProfiles.FindByInstallFolder(folder) is not null || _agentProfileFolders.ContainsKey(folder));
 
     public Task<IReadOnlyList<AiHardwareDevice>> GetAvailableHardwareAsync(CancellationToken cancellationToken = default) =>
         hardware?.GetAvailableHardwareAsync(cancellationToken)
@@ -677,8 +699,8 @@ public sealed class LocalAiModelService(ILocalModelCatalog catalog, Func<ILocalM
     /// </summary>
     private bool IsAgentProfileRoute(AutocompleteSettings settings) =>
         _configuredSettings is { } configured && settings.ChatModel.Length > 0
-        && AgentModelProfiles.FindByInstallFolder(settings.ChatModel) is not null
-        && (configured.AgentProfile.Length > 0 || AgentModelProfiles.FindByInstallFolder(configured.ModelReference(LocalModelRole.Chat)) is not null)
+        && IsAgentProfileFolder(settings.ChatModel)
+        && (configured.AgentProfile.Length > 0 || IsAgentProfileFolder(configured.ModelReference(LocalModelRole.Chat)))
         && settings with { ChatModel = configured.ChatModel } == configured;
 
     private bool IsCurrentChatOverride(ModelKey key, AutocompleteSettings settings) =>

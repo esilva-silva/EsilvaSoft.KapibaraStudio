@@ -108,7 +108,8 @@ public sealed class LocalAgentProvider : IAgentProvider
     private static async Task<LocalAgentProfilePlan> PlanAsync(LocalAgentProfileCoordinator? profiles, ILocalAiModelService models,
         AutocompleteSettings settings, CancellationToken cancellationToken)
     {
-        if (profiles is null || !LocalAgentProfileCoordinator.IsProfileManaged(settings)) return LocalAgentProfilePlan.Unprofiled;
+        if (profiles is null || !await profiles.IsProfileManagedAsync(settings, cancellationToken).ConfigureAwait(false))
+            return LocalAgentProfilePlan.Unprofiled;
         if (profiles.CurrentFor(settings) is { IsProfiled: true, FolderName: { } folder } current && current.IsAvailable
             && models.LoadedModel is { } loaded && string.Equals(FolderOf(loaded.Path), folder, StringComparison.OrdinalIgnoreCase))
             return current;

@@ -54,9 +54,9 @@ public static class AgentProfileSelector
         ArgumentNullException.ThrowIfNull(installed);
         ArgumentNullException.ThrowIfNull(budget);
         if (budget.Budget is not { } gpu) return AgentProfileSelection.Unavailable(AgentProfileUnavailableReason.DirectMlUnavailable, ram: availableRamBytes);
-        if (AgentModelProfiles.FindById(overrideId) is { } chosen)
+        if (AgentModelProfiles.FindById(overrideId) is { } catalogEntry)
         {
-            if (!installed.Contains(chosen))
+            if (Installed(installed, catalogEntry) is not { } chosen)
                 return AgentProfileSelection.Unavailable(AgentProfileUnavailableReason.OverrideNotInstalled, gpu, availableRamBytes);
             var context = LargestFittingContext(chosen, chosen.MaxLength, gpu, availableRamBytes);
             return new()
@@ -126,14 +126,21 @@ public static class AgentProfileSelector
         return null;
     }
 
-    /// <summary>Installed, non-experimental profiles from the largest to the smallest.</summary>
+    /// <summary>
+    /// Installed, non-experimental profiles from the largest to the smallest. Installed entries carry their package's
+    /// limits and folder, so they are matched to the catalog by id.
+    /// </summary>
     private static List<AgentModelProfile> Automatic(IReadOnlyCollection<AgentModelProfile> installed) =>
-        AgentModelProfiles.All.Reverse().Where(profile => !profile.IsExperimental && installed.Contains(profile)).ToList();
+        AgentModelProfiles.All.Reverse().Where(profile => !profile.IsExperimental)
+            .Select(profile => Installed(installed, profile)).OfType<AgentModelProfile>().ToList();
+
+    private static AgentModelProfile? Installed(IReadOnlyCollection<AgentModelProfile> installed, AgentModelProfile catalogEntry) =>
+        installed.FirstOrDefault(profile => string.Equals(profile.Id, catalogEntry.Id, StringComparison.Ordinal));
 
     private static int Rank(AgentModelProfile profile)
     {
         for (var index = 0; index < AgentModelProfiles.All.Count; index++)
-            if (ReferenceEquals(AgentModelProfiles.All[index], profile)) return index;
+            if (string.Equals(AgentModelProfiles.All[index].Id, profile.Id, StringComparison.Ordinal)) return index;
         return -1;
     }
 }

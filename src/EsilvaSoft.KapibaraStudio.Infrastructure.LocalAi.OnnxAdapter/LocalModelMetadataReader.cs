@@ -55,6 +55,11 @@ internal static class LocalModelMetadataReader
             throw new InvalidDataException();
         if (reasoning is { Supported: true }) VerifyTemplate(root, fileAccess, agent!, reasoning);
         var runtime = Object(json, "runtime");
+        var recommendedContext = Integer(json, "recommendedContextTokens", 64, AutocompleteSettings.AbsoluteContextMaximum);
+        var maximumContext = Integer(json, "maximumContextTokens", 64, AutocompleteSettings.AbsoluteContextMaximum);
+        if (maximumContext < recommendedContext) throw new InvalidDataException();
+        var profile = AgentProfile(json);
+        if (profile is not null && agent is null) throw new InvalidDataException();
         return new()
         {
             Name = Text(json, "name", 128),
@@ -67,11 +72,12 @@ internal static class LocalModelMetadataReader
             ContextContract = Text(json, "contextContract", 64),
             AgentContract = Text(json, "agentContract", 64),
             SupportsRepositoryContext = Boolean(json, "supportsRepositoryContext"),
-            RecommendedContextTokens = Integer(json, "recommendedContextTokens", 64, AutocompleteSettings.AbsoluteContextMaximum),
+            RecommendedContextTokens = recommendedContext,
+            MaximumContextTokens = maximumContext,
             RecommendedCompletionTokens = Integer(json, "recommendedCompletionTokens", 1, AutocompleteSettings.AbsoluteCompletionMaximum),
             Autocomplete = Generation(generation, "autocomplete", AutocompleteSettings.AbsoluteCompletionMaximum),
             Chat = Generation(generation, "chat", 1024),
-            Agent = agent, Reasoning = reasoning, AgentGeneration = agentGeneration,
+            Agent = agent, Reasoning = reasoning, AgentGeneration = agentGeneration, AgentProfile = profile,
             MinimumGenAi = minimumGenAi,
             CpuPrefixCacheValidated = runtime.ValueKind == JsonValueKind.Object && runtime.TryGetProperty("prefixCache", out var prefixMode)
                 && prefixMode.ValueKind == JsonValueKind.String && prefixMode.ValueEquals("reuse")
@@ -96,6 +102,41 @@ internal static class LocalModelMetadataReader
             Integer(value, "maxToolResultBytes", 1, 6144) ?? 6144,
             decoding);
     }
+
+    /// <summary>
+    /// The <c>profile</c> block of a DirectML agent package. Another schema is ignored (a newer package still loads as a
+    /// plain agent); a block of this schema with a malformed limit invalidates the package like any other limit.
+    /// </summary>
+    private static LocalModelAgentProfileMetadata? AgentProfile(JsonElement json)
+    {
+        var value = Object(json, "profile");
+        if (value.ValueKind == JsonValueKind.Undefined || Text(value, "schema", 64) != LocalModelAgentProfileMetadata.Schema) return null;
+        var id = RequiredText(value, "id", 64);
+        if (!id.All(character => char.IsAsciiLetterLower(character) || char.IsAsciiDigit(character) || character == '-'))
+            throw new InvalidDataException();
+        var maxLength = Integer(value, "maxLength", 256, AutocompleteSettings.AbsoluteContextMaximum) ?? throw new InvalidDataException();
+        var experimental = Integer(value, "experimentalMaxLength", maxLength, AutocompleteSettings.AbsoluteContextMaximum);
+        var targets = Object(value, "memoryTargetsMiB");
+        var measured = Object(value, "measuredMemoryMiB");
+        return new()
+        {
+            Id = id, Variant = Text(value, "variant", 64), ExecutionProvider = Text(value, "executionProvider", 32),
+            TargetHardware = Text(value, "targetHardware", 128),
+            MinimumDedicatedVramMiB = Integer(value, "minimumDedicatedVramMiB", 1, 1 << 20),
+            ReserveMarginMiB = Integer(value, "reserveMarginMiB", 0, 1 << 16),
+            MaxLength = maxLength, ExperimentalMaxLength = experimental,
+            MaxNewTokensPerGeneration = Integer(value, "maxNewTokensPerGeneration", 1, maxLength),
+            MaxToolCallsPerTurn = Integer(value, "maxToolCallsPerTurn", 1, 12),
+            MaxToolResultBytes = Integer(value, "maxToolResultBytes", 1, 6144),
+            ConcurrentGenerations = Integer(value, "concurrentGenerations", 1, 16),
+            TargetVramPeakMiB = MemoryPeak(targets, "vramDedicatedPeak"), TargetRamPeakMiB = MemoryPeak(targets, "ramPrivatePeak"),
+            MeasuredVramPeakMiB = MemoryPeak(measured, "vramDedicatedPeak"), MeasuredRamPeakMiB = MemoryPeak(measured, "ramPrivatePeak"),
+            HomologatedContextTokens = Integer(value, "homologatedContextTokens", 64, experimental ?? maxLength),
+        };
+    }
+
+    private static int? MemoryPeak(JsonElement block, string name) =>
+        block.ValueKind == JsonValueKind.Object ? Integer(block, name, 1, 1 << 20) : null;
 
     private static LocalModelReasoningMetadata? Reasoning(JsonElement json)
     {

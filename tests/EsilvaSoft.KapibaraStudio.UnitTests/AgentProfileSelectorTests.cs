@@ -18,7 +18,8 @@ public sealed class AgentProfileSelectorTests
     private static readonly int[] Windows = [1024, 4096, 8192, 8192];
     private static readonly int[] NewTokens = [192, 512, 1024, 1024];
     private static readonly int[] ToolCalls = [2, 4, 12, 12];
-    private static readonly int[] ResultBytes = [768, 2048, 6144, 6144];
+    private static readonly int[] ExperimentalWindows = [2048, 8192, 16384, 16384];
+    private static readonly int[] ResultBytes = [768, 4096, 6144, 6144];
 
     private static GpuBudgetResult Free(double gib, double dedicated = 16) =>
         GpuBudgetResult.Of(new("GPU de teste", (long)(gib * GiB), 0, (long)(dedicated * GiB)));
@@ -31,12 +32,14 @@ public sealed class AgentProfileSelectorTests
             Assert.That(Every.Select(profile => profile.Id), Is.EqualTo(Ids));
             Assert.That(Every.Select(profile => profile.MarginBytes), Is.EqualTo(Margins));
             Assert.That(Every.Select(profile => profile.MaxLength), Is.EqualTo(Windows));
+            Assert.That(Every.Select(profile => profile.ExperimentalMaxLength), Is.EqualTo(ExperimentalWindows),
+                "Janela máxima de treino; o padrão continua sendo a recomendada.");
             Assert.That(Every.Select(profile => profile.MaxNewTokens), Is.EqualTo(NewTokens));
             Assert.That(Every.Select(profile => profile.MaxToolCallsPerTurn), Is.EqualTo(ToolCalls));
             Assert.That(Every.Select(profile => profile.MaxToolResultBytes), Is.EqualTo(ResultBytes));
             Assert.That(AgentModelProfiles.Nano.Reasoning, Is.EqualTo(AgentProfileReasoning.None));
             Assert.That(AgentModelProfiles.Lite.Reasoning, Is.EqualTo(AgentProfileReasoning.ShortSwitchable));
-            Assert.That(AgentModelProfiles.Lite.ReasoningBudgetTokens, Is.EqualTo(256));
+            Assert.That(AgentModelProfiles.Lite.ReasoningBudgetTokens, Is.EqualTo(512), "Teto do perfil; o padrão 256 vem do pacote.");
             Assert.That(AgentModelProfiles.StandardFp16.InstallFolderName, Is.EqualTo("KapiCoder-Mongo-Agent-ONNX-dml-fp16"),
                 "A pasta instalada do Standard FP16 é a mesma do download publicado.");
             Assert.That(AgentModelProfiles.StandardInt4.InstallFolderName, Is.EqualTo("KapiCoder-Mongo-Agent-ONNX-dml-int4"));
