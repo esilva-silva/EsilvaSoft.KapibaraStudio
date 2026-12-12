@@ -80,7 +80,7 @@ Leitura de código, sem execução de testes nesta data.
 
 ### KS-US06 — Encontrar, baixar e escolher o modelo de cada papel
 
-- [KS-US06-T01 — Listar o repositório do agente no download](us-06-modelos-descoberta-e-download/task-01-repositorio-do-agente.md)
+- [KS-US06-T01 — Listar o repositório do agente no download](us-06-modelos-descoberta-e-download/task-01-repositorio-do-agente.md) — concluída em 11/12/2026
 - [KS-US06-T02 — Separar a escolha de modelo por papel](us-06-modelos-descoberta-e-download/task-02-papeis-autocomplete-e-agente.md)
 - [KS-US06-T03 — Avisar sobre adequação ao hardware](us-06-modelos-descoberta-e-download/task-03-recomendacao-por-hardware.md)
 - [KS-US06-T04 — Preservar versões instaladas e permitir voltar](us-06-modelos-descoberta-e-download/task-04-versoes-e-rollback.md)
@@ -117,13 +117,13 @@ Leitura de código, sem execução de testes nesta data.
 
 ### KS-US11 — Suportar outras famílias de modelo no agente local
 
-- [KS-US11-T01 — Introduzir a família de prompt do agente](us-11-familias-de-modelo-no-agente/task-01-familia-de-prompt.md)
+- [KS-US11-T01 — Introduzir a família de prompt do agente](us-11-familias-de-modelo-no-agente/task-01-familia-de-prompt.md) — concluída em 07/12/2026 (evidência sintética)
 - KS-US11-T02 — Goldens dos contratos das novas famílias (a criar com os contratos da Fase A do agent-v4)
 - KS-US11-T03 — Validar pacote real de cada família adotada (a criar com o export ONNX)
 
 ## Ordem e caminho crítico
 
-KS-US01 abre a árvore. KS-US02, KS-US03, KS-US05, KS-US07, KS-US08 e KS-US09 podem avançar com o pacote candidato atual, desde que a evidência o identifique como não qualificado. KS-US04 é condicional ao smoke de guidance. KS-US06 e o fechamento de KS-US10 dependem do pacote treinado e publicado (KT-US09 do repositório de modelos).
+KS-US01 abre a árvore. KS-US02, KS-US03, KS-US05, KS-US07, KS-US08 e KS-US09 podem avançar com o pacote candidato atual, desde que a evidência o identifique como não qualificado. KS-US04 é condicional ao smoke de guidance. KS-US06 e o fechamento de KS-US10 dependem do pacote treinado e publicado (KT-US09 do repositório de modelos). Em 11/12/2026, o agent-v2 `dml-fp16` (tag `v0.2.0-preview`, candidato não qualificado, só GPU DirectML) foi publicado, listado, baixado e respondeu no painel (KS-US06-T01); o pacote de agente CPU qualificado continua pendente.
 
 ## Correspondência com as tarefas da fase 02
 

@@ -1,6 +1,6 @@
 # KS-US06 — Encontrar, baixar e escolher o modelo de cada papel
 
-**Estado de execução:** aberta; criação desta pasta não executa nem homologa nenhuma entrega. **Versão-alvo:** v0.11.0.
+**Estado de execução:** aberta; KS-US06-T01 concluída em 11/12/2026 (agente publicado listado, baixado e usado no app); T02..T05 pendentes. **Versão-alvo:** v0.11.0.
 
 **Requisitos relacionados:** MVP-012, MVP-013. **Entregas oficiais:** F02-E05.
 
@@ -12,14 +12,14 @@
 
 ## Contexto verificado
 
-- `HuggingFaceModelSource.DefaultRepositories` lista Nano e Small; não há repositório do agente.
-- `AutocompleteSettingsViewModel` já tem `AgentModels` e `ChatModel` com a opção de seguir o modelo do autocomplete.
+- `HuggingFaceModelSource.DefaultRepositories` lista Nano e Small e, desde KS-US06-T01 (11/12/2026), por último o agente `esilva/KapiCoder-Mongo-Agent-ONNX` (`dml-fp16`, fixado na tag `v0.2.0-preview`). A listagem é paralela e usa `DualStackConnector` (IPv6/IPv4).
+- `AutocompleteSettingsViewModel` já tem `AgentModels` e `ChatModel` com a opção de seguir o modelo do autocomplete; um pacote só de agente, ao terminar de baixar, vira o modelo do agente sem mudar o do autocomplete.
 - Não existe recomendador por hardware; rollback por versão não foi verificado.
 - O orçamento do tier vem do pacote e vence a estimativa por hardware.
 
 ## Critérios de aceite
 
-- [ ] O pacote do agente publicado aparece no download, com testes usando handler falso.
+- [x] O pacote do agente publicado aparece no download, com testes usando handler falso. Evidência: [KS-US06-T01](task-01-repositorio-do-agente.md) e [contrato de IA local](../../../docs/MVP/contratos/ia-local.md).
 - [ ] Autocomplete e agente têm seleção própria, com um modelo carregado por vez.
 - [ ] O Studio avisa quando o hardware não comporta o pacote, sem trocar de modelo ou provider em silêncio.
 - [ ] Instalar nova versão não sobrescreve a anterior e permite voltar.
