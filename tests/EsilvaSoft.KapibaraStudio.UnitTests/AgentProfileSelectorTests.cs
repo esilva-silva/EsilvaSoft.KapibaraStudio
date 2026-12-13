@@ -15,10 +15,10 @@ public sealed class AgentProfileSelectorTests
     private static readonly AgentModelProfile[] NonExperimental = [AgentModelProfiles.Nano, AgentModelProfiles.Lite, AgentModelProfiles.StandardFp16];
     private static readonly string[] Ids = ["nano", "lite", "standard-int4", "standard-fp16"];
     private static readonly long[] Margins = [(long)(0.4 * GiB), 1 * GiB, 2 * GiB, 2 * GiB];
-    private static readonly int[] Windows = [1024, 4096, 8192, 8192];
+    private static readonly int[] Windows = [4096, 4096, 8192, 8192];
     private static readonly int[] NewTokens = [192, 512, 1024, 1024];
     private static readonly int[] ToolCalls = [3, 4, 12, 12];
-    private static readonly int[] ExperimentalWindows = [2048, 8192, 16384, 16384];
+    private static readonly int[] ExperimentalWindows = [4096, 8192, 16384, 16384];
     private static readonly int[] ResultBytes = [768, 4096, 6144, 6144];
 
     private static GpuBudgetResult Free(double gib, double dedicated = 16) =>
@@ -99,7 +99,8 @@ public sealed class AgentProfileSelectorTests
 
             var mx230 = AgentProfileSelector.Select(Every, Free(1.6, dedicated: 2), 6 * GiB);
             Assert.That(mx230.Profile, Is.SameAs(AgentModelProfiles.Nano));
-            Assert.That(mx230.ContextTokens, Is.EqualTo(1024));
+            // Nano: 0,9 GiB + 0,4 GiB de margem; o KV de 4096 (0,4375 GiB) não cabe em 1,6 GiB livres, o de 2048 (0,21875 GiB) cabe.
+            Assert.That(mx230.ContextTokens, Is.EqualTo(2048));
         });
     }
 
@@ -184,10 +185,11 @@ public sealed class AgentProfileSelectorTests
         {
             Assert.That(chain, Is.EqualTo(new (string?, int)[]
             {
-                ("standard-fp16", 8192), ("standard-fp16", 4096), ("lite", 4096), ("lite", 2048), ("nano", 1024), ("nano", 512), (null, 0),
+                ("standard-fp16", 8192), ("standard-fp16", 4096), ("lite", 4096), ("lite", 2048), ("nano", 4096), ("nano", 2048), ("nano", 1024),
+                ("nano", 512), (null, 0),
             }));
             Assert.That(selection.UnavailableReason, Is.EqualTo(AgentProfileUnavailableReason.InsufficientMemory));
-            Assert.That(selection.FailureSteps, Is.EqualTo(6));
+            Assert.That(selection.FailureSteps, Is.EqualTo(8));
         });
     }
 

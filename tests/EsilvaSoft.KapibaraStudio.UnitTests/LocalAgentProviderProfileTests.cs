@@ -197,7 +197,7 @@ public sealed class LocalAgentProviderProfileTests
                 "Nano: 3 chamadas por turno (contexto, schema e consulta), abaixo das 10 do pacote.");
             Assert.That(ErrorOf(events), Is.EqualTo("InvalidToolCallFormat"));
             Assert.That(events.Last().ToolCallRejection, Is.EqualTo(LocalToolCallRejection.CallLimit));
-            Assert.That(runtime.Requests[0].MaxLength, Is.EqualTo(1024));
+            Assert.That(runtime.Requests[0].MaxLength, Is.EqualTo(4096), "Janela do Nano: 4096, que cabe nos 2 GiB livres.");
             Assert.That(runtime.Requests[0].MaximumTokens, Is.LessThanOrEqualTo(192));
             Assert.That(runtime.Requests[0].ChatPrompt!.DisableReasoning, Is.True, "Nano não raciocina.");
         });
@@ -285,12 +285,14 @@ public sealed class LocalAgentProviderProfileTests
             .Then(new Step { Failure = oom })
             .Then(new Step { Failure = oom })
             .Then(new Step { Failure = oom })
+            .Then(new Step { Failure = oom })
+            .Then(new Step { Failure = oom })
             .Then(new Step { Failure = oom });
         await using var harness = new Harness(runtime, Free(16), Agent(AgentModelProfiles.Lite), AgentModelProfiles.Lite, AgentModelProfiles.Nano);
         await using var session = await harness.StartAsync();
         var observed = new List<(string? Error, int? Window)>();
 
-        for (var turn = 0; turn < 5; turn++)
+        for (var turn = 0; turn < 7; turn++)
         {
             var before = runtime.Requests.Count;
             var events = await RunAsync(session, Turn());
@@ -304,8 +306,9 @@ public sealed class LocalAgentProviderProfileTests
         {
             Assert.That(observed, Is.EqualTo(new (string?, int?)[]
             {
-                ("LocalProfileFallback", 4096), ("LocalProfileFallback", 2048), ("LocalProfileFallback", 1024), ("LocalGpuMemoryInsufficient", 512),
-                ("LocalGpuMemoryInsufficient", null),
+                // Lite 4096 e 2048; Nano 4096, 2048, 1024 e 512; depois, nada.
+                ("LocalProfileFallback", 4096), ("LocalProfileFallback", 2048), ("LocalProfileFallback", 4096), ("LocalProfileFallback", 2048),
+                ("LocalProfileFallback", 1024), ("LocalGpuMemoryInsufficient", 512), ("LocalGpuMemoryInsufficient", null),
             }));
             Assert.That(availability.Reason, Is.EqualTo(LocalAgentUnavailableReason.InsufficientGpuMemory), "Cadeia esgotada: agente desabilitado com motivo.");
         });
