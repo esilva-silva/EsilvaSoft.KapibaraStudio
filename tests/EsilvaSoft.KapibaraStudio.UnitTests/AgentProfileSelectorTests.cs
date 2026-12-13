@@ -22,6 +22,8 @@ public sealed class AgentProfileSelectorTests
     private static readonly int[] ResultBytes = [768, 4096, 6144, 6144];
     private static readonly int[] NanoMeasuredWindows = [512, 1024, 2048, 4096];
     private static readonly long[] NanoMeasuredPeaksMiB = [984, 1490, 3510, 7838];
+    private static readonly int[] LiteMeasuredWindows = [2048, 4096, 8192];
+    private static readonly long[] LiteMeasuredPeaksMiB = [3883 + 54, 9750 + 621, 15602 + 8003];
 
     private static GpuBudgetResult Free(double gib, double dedicated = 16) =>
         GpuBudgetResult.Of(new("GPU de teste", (long)(gib * GiB), 0, (long)(dedicated * GiB)));
@@ -89,14 +91,22 @@ public sealed class AgentProfileSelectorTests
     {
         Assert.Multiple(() =>
         {
-            var large = AgentProfileSelector.Select(Every, Free(16), 32 * GiB);
+            // Standard FP16 em 8192: pico medido de 49485 MiB (dedicada + compartilhada) + 2 GiB de margem.
+            var large = AgentProfileSelector.Select(Every, Free(52, dedicated: 64), 64 * GiB);
             Assert.That(large.Profile, Is.SameAs(AgentModelProfiles.StandardFp16));
             Assert.That(large.ContextTokens, Is.EqualTo(8192));
             Assert.That(large.FitsBudget && !large.Downgraded && !large.ReducedContext, Is.True);
 
+            // 16 GiB livres: Standard FP16 em 4096 pede 19143 MiB + 2 GiB e não cabe; Lite em 4096 pede 10371 MiB + 1 GiB.
+            var rx7800 = AgentProfileSelector.Select(Every, Free(16), 32 * GiB);
+            Assert.That(rx7800.Profile, Is.SameAs(AgentModelProfiles.Lite), "Standard INT4 experimental não é escolhido automaticamente.");
+            Assert.That(rx7800.ContextTokens, Is.EqualTo(4096));
+            Assert.That(rx7800.Downgraded, Is.True);
+
+            // Lite em 2048: 3937 MiB + 1 GiB de margem cabem em 5,5 GiB; em 4096, não.
             var rtx3060 = AgentProfileSelector.Select(Every, Free(5.5, dedicated: 6), 16 * GiB);
-            Assert.That(rtx3060.Profile, Is.SameAs(AgentModelProfiles.Lite), "Standard INT4 experimental não é escolhido automaticamente.");
-            Assert.That(rtx3060.ContextTokens, Is.EqualTo(4096));
+            Assert.That(rtx3060.Profile, Is.SameAs(AgentModelProfiles.Lite));
+            Assert.That(rtx3060.ContextTokens, Is.EqualTo(2048));
             Assert.That(rtx3060.Downgraded, Is.True);
 
             var mx230 = AgentProfileSelector.Select(Every, Free(1.6, dedicated: 2), 6 * GiB);
@@ -132,10 +142,27 @@ public sealed class AgentProfileSelectorTests
     }
 
     [Test]
+    public void LiteAndStandardEstimateTheirMeasuredDedicatedPlusSharedPeaks()
+    {
+        const long MiB = 1024L * 1024;
+        Assert.Multiple(() =>
+        {
+            Assert.That(LiteMeasuredWindows.Select(AgentModelProfiles.Lite.EstimatedVramBytes),
+                Is.EqualTo(LiteMeasuredPeaksMiB.Select(peak => peak * MiB)), "D48, Lite v1 INT4 b32.");
+            Assert.That(AgentModelProfiles.StandardInt4.EstimatedVramBytes(4096), Is.EqualTo((13588 + 983) * MiB));
+            Assert.That(AgentModelProfiles.StandardFp16.EstimatedVramBytes(4096), Is.EqualTo((15882 + 3261) * MiB));
+            Assert.That(AgentModelProfiles.StandardFp16.EstimatedVramBytes(8192), Is.EqualTo((16006 + 33479) * MiB),
+                "Em 8192 a dedicada para no teto da placa e o excedente transborda para a compartilhada: não cabe em 16 GB.");
+            Assert.That(AgentModelProfiles.StandardInt4.EstimatedVramBytes(2048), Is.EqualTo((13588 + 983) * MiB),
+                "Abaixo da menor medição vale o menor pico medido.");
+        });
+    }
+
+    [Test]
     public void AProfileReducesItsContextBeforeALowerProfileIsConsidered()
     {
-        // Standard FP16: 7,6 GiB + KV de 8192 (1,125 GiB) + 2 GiB de margem = 10,725 GiB; com 4096, 10,1625 GiB.
-        var selection = AgentProfileSelector.Select(NonExperimental, Free(10.5), 32 * GiB);
+        // Standard FP16: 49485 MiB + 2 GiB de margem em 8192 não cabem em 24 GiB; 19143 MiB + 2 GiB em 4096, sim.
+        var selection = AgentProfileSelector.Select(NonExperimental, Free(24, dedicated: 24), 32 * GiB);
         Assert.Multiple(() =>
         {
             Assert.That(selection.Profile, Is.SameAs(AgentModelProfiles.StandardFp16));
@@ -184,23 +211,25 @@ public sealed class AgentProfileSelectorTests
             Assert.That(tooLarge.FitsBudget, Is.False);
             Assert.That(tooLarge.ContextTokens, Is.EqualTo(8192));
 
-            var experimental = AgentProfileSelector.Select(Every, Free(16), 16 * GiB, "standard-int4");
+            // Standard INT4 em 4096: 14571 MiB + 2 GiB de margem cabem em 17 GiB livres.
+            var experimental = AgentProfileSelector.Select(Every, Free(17, dedicated: 24), 16 * GiB, "standard-int4");
             Assert.That(experimental.Profile, Is.SameAs(AgentModelProfiles.StandardInt4));
             Assert.That(experimental.FitsBudget, Is.True);
+            Assert.That(experimental.ContextTokens, Is.EqualTo(4096));
 
             var missing = AgentProfileSelector.Select([AgentModelProfiles.Nano], Free(16), 16 * GiB, "lite");
             Assert.That(missing.UnavailableReason, Is.EqualTo(AgentProfileUnavailableReason.OverrideNotInstalled));
 
             var unknown = AgentProfileSelector.Select(NonExperimental, Free(16), 32 * GiB, "huge");
             Assert.That(unknown.IsOverride, Is.False, "Identificador desconhecido equivale a Automático.");
-            Assert.That(unknown.Profile, Is.SameAs(AgentModelProfiles.StandardFp16));
+            Assert.That(unknown.Profile, Is.SameAs(AgentProfileSelector.Select(NonExperimental, Free(16), 32 * GiB).Profile));
         });
     }
 
     [Test]
     public void FailuresWalkTheChainFromSmallerContextToLowerProfilesAndFinallyDisableTheAgent()
     {
-        var budget = Free(16);
+        var budget = Free(52, dedicated: 64);
         var selection = AgentProfileSelector.Select(NonExperimental, budget, 32 * GiB);
         var chain = new List<(string?, int)> { (selection.Profile?.Id, selection.ContextTokens) };
         while (selection.IsAvailable)

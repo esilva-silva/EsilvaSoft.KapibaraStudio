@@ -19,7 +19,7 @@ public enum AgentProfileReasoning
     PackageDefined,
 }
 
-/// <summary>Dedicated GPU peak measured on hardware for one generator window, weights and runtime buffers included.</summary>
+/// <summary>GPU peak measured on hardware for one generator window (dedicated plus shared), weights and buffers included.</summary>
 public readonly record struct AgentVramPeak(int ContextTokens, long VramBytes);
 
 /// <summary>
@@ -55,7 +55,8 @@ public sealed record AgentModelProfile
     /// <summary>KV cache cost of one token of context (FP16 keys and values over every layer).</summary>
     public required long KvBytesPerToken { get; init; }
     /// <summary>
-    /// Dedicated GPU peaks measured per window, in ascending window order; empty when the profile was not measured.
+    /// GPU peaks measured per window, in ascending window order; empty when the profile was not measured. Each peak is
+    /// dedicated plus shared memory: what spills to shared memory did not fit the dedicated budget either.
     /// When present they replace <see cref="WeightsVramBytes"/> + <see cref="KvBytesPerToken"/> in the estimate.
     /// </summary>
     public IReadOnlyList<AgentVramPeak> MeasuredVramPeaks { get; init; } = [];
@@ -171,7 +172,8 @@ public static class AgentModelProfiles
         Repository = AgentModelPublications.NanoRepository, Folder = AgentModelPublications.NanoFolder,
         Tag = AgentModelPublications.NanoTag, Revision = AgentModelPublications.NanoRevision,
         WeightsVramBytes = AgentModelProfile.Gib(0.9), KvBytesPerToken = QwenSmallKvBytesPerToken,
-        // D61 (GenAI 0.18.0, RX 7800 XT, processo novo, cenário longo enchendo a janela), Nano v1 INT4 b32.
+        // D61 (GenAI 0.18.0, RX 7800 XT, processo novo, cenário longo enchendo a janela), Nano v1 INT4 b32; compartilhada
+        // desprezível (59 MiB em 4096).
         MeasuredVramPeaks = [new(512, AgentModelProfile.Mib(984)), new(1024, AgentModelProfile.Mib(1490)),
             new(2048, AgentModelProfile.Mib(3510)), new(4096, AgentModelProfile.Mib(7838))],
         MarginBytes = AgentModelProfile.Gib(0.4), MinimumRamBytes = AgentModelProfile.Gib(1.2),
@@ -185,6 +187,9 @@ public static class AgentModelProfiles
         Repository = AgentModelPublications.LiteRepository, Folder = AgentModelPublications.LiteFolder,
         Tag = AgentModelPublications.LiteTag, Revision = AgentModelPublications.LiteRevision,
         WeightsVramBytes = AgentModelProfile.Gib(2.5), KvBytesPerToken = QwenSmallKvBytesPerToken,
+        // D48, Lite v1 INT4 b32, dedicada + compartilhada (a receita INT4 ainda pode mudar; o pico do pacote reescala).
+        MeasuredVramPeaks = [new(2048, AgentModelProfile.Mib(3883 + 54)), new(4096, AgentModelProfile.Mib(9750 + 621)),
+            new(8192, AgentModelProfile.Mib(15602 + 8003))],
         MarginBytes = AgentModelProfile.Gib(1), MinimumRamBytes = AgentModelProfile.Gib(2.5),
         MaxLength = 4096, ExperimentalMaxLength = 8192, MinimumContextTokens = 2048, MaxNewTokens = 512, MaxToolCallsPerTurn = 4,
         MaxToolResultBytes = 4096, HomologatedContextTokens = 4096,
@@ -198,6 +203,8 @@ public static class AgentModelProfiles
         Repository = AgentModelPublications.Repository, Folder = AgentModelPublications.StandardInt4Folder,
         Tag = AgentModelPublications.StandardInt4Tag, Revision = AgentModelPublications.StandardInt4Revision,
         WeightsVramBytes = AgentModelProfile.Gib(3.5), KvBytesPerToken = Qwen4BKvBytesPerToken,
+        // D61/D52, Standard INT4 b32, dedicada + compartilhada: em 8192 o excedente transborda para a compartilhada.
+        MeasuredVramPeaks = [new(4096, AgentModelProfile.Mib(13588 + 983)), new(8192, AgentModelProfile.Mib(16016 + 27975))],
         MarginBytes = AgentModelProfile.Gib(2), MinimumRamBytes = AgentModelProfile.Gib(4),
         MaxLength = 8192, ExperimentalMaxLength = 16384, MinimumContextTokens = 4096, MaxNewTokens = 1024, MaxToolCallsPerTurn = 12,
         MaxToolResultBytes = 6144,
@@ -210,6 +217,8 @@ public static class AgentModelProfiles
         Repository = AgentModelPublications.Repository, Folder = AgentModelPublications.Folder,
         Tag = AgentModelPublications.Tag, Revision = AgentModelPublications.Revision,
         WeightsVramBytes = AgentModelProfile.Gib(7.6), KvBytesPerToken = Qwen4BKvBytesPerToken,
+        // D61/D52, Standard FP16, dedicada + compartilhada: em 8192 o excedente transborda para a compartilhada.
+        MeasuredVramPeaks = [new(4096, AgentModelProfile.Mib(15882 + 3261)), new(8192, AgentModelProfile.Mib(16006 + 33479))],
         MarginBytes = AgentModelProfile.Gib(2), MinimumRamBytes = AgentModelProfile.Gib(4),
         MaxLength = 8192, ExperimentalMaxLength = 16384, MinimumContextTokens = 4096, MaxNewTokens = 1024, MaxToolCallsPerTurn = 12,
         MaxToolResultBytes = 6144,

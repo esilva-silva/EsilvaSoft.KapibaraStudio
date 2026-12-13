@@ -226,8 +226,8 @@ public sealed class LocalAgentProviderProfileTests
     public async Task AutomaticRoutesTheAgentToTheLargestInstalledProfileThatFits()
     {
         var runtime = new ScriptedRuntime().Then(Text("Pronto."));
-        // The preferences point at Standard, but 5.5 GiB free only hold Lite.
-        await using var harness = new Harness(runtime, Free(5.5), Agent(AgentModelProfiles.StandardFp16),
+        // The preferences point at Standard, but 12 GiB free only hold Lite (Standard FP16 needs 19143 MiB + 2 GiB at 4096).
+        await using var harness = new Harness(runtime, Free(12), Agent(AgentModelProfiles.StandardFp16),
             AgentModelProfiles.StandardFp16, AgentModelProfiles.Lite);
         await using var session = await harness.StartAsync();
         var availability = await harness.Provider.GetAvailabilityAsync();
