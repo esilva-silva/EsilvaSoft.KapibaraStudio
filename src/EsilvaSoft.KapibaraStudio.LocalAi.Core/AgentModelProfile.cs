@@ -19,6 +19,9 @@ public enum AgentProfileReasoning
     PackageDefined,
 }
 
+/// <summary>Dedicated GPU peak measured on hardware for one generator window, weights and runtime buffers included.</summary>
+public readonly record struct AgentVramPeak(int ContextTokens, long VramBytes);
+
 /// <summary>
 /// One DirectML variant of the local agent (plan "Agent DirectML", Parte B): where it is published, what it needs from
 /// the GPU and the limits the runtime applies to every turn. A profile without a pinned 40-hex revision is not published
@@ -26,7 +29,9 @@ public enum AgentProfileReasoning
 /// </summary>
 /// <remarks>
 /// Memory figures are planning estimates (weights + KV of <see cref="MaxLength"/> tokens in FP16) until the model
-/// repository measures each package on hardware (A6); they are a floor for the selector, not a homologation.
+/// repository measures each package on hardware (A6); they are a floor for the selector, not a homologation. A profile
+/// with <see cref="MeasuredVramPeaks"/> uses the measured peaks instead: the DirectML prefill grows faster than the KV
+/// cache (D61), so the linear estimate underestimates large windows.
 /// </remarks>
 public sealed record AgentModelProfile
 {
@@ -49,6 +54,11 @@ public sealed record AgentModelProfile
     public required long WeightsVramBytes { get; init; }
     /// <summary>KV cache cost of one token of context (FP16 keys and values over every layer).</summary>
     public required long KvBytesPerToken { get; init; }
+    /// <summary>
+    /// Dedicated GPU peaks measured per window, in ascending window order; empty when the profile was not measured.
+    /// When present they replace <see cref="WeightsVramBytes"/> + <see cref="KvBytesPerToken"/> in the estimate.
+    /// </summary>
+    public IReadOnlyList<AgentVramPeak> MeasuredVramPeaks { get; init; } = [];
     /// <summary>Free budget kept beyond the estimate: 0.4/1/2 GiB for Nano/Lite/Standard.</summary>
     public required long MarginBytes { get; init; }
     /// <summary>Available physical memory the process needs besides the GPU, for tokenizer, host buffers and paging.</summary>
@@ -87,16 +97,30 @@ public sealed record AgentModelProfile
     /// <summary>Folder the download installs into: repository name, a dash and the variant folder.</summary>
     public string InstallFolderName => Repository[(Repository.IndexOf('/') + 1)..] + "-" + Folder;
 
-    /// <summary>Estimated GPU memory for a window of <paramref name="contextTokens"/>, without the margin.</summary>
-    public long EstimatedVramBytes(int contextTokens) => WeightsVramBytes + KvBytesPerToken * Math.Max(0, contextTokens);
+    /// <summary>
+    /// Estimated GPU memory for a window of <paramref name="contextTokens"/>, without the margin. With measured peaks:
+    /// the peak of the smallest measured window that covers it; beyond the largest one, that peak grown quadratically
+    /// (the prefill attention scores are L×L). Without them: weights plus the KV cache of the window.
+    /// </summary>
+    public long EstimatedVramBytes(int contextTokens)
+    {
+        var tokens = Math.Max(0, contextTokens);
+        if (MeasuredVramPeaks.Count == 0) return WeightsVramBytes + KvBytesPerToken * tokens;
+        foreach (var peak in MeasuredVramPeaks)
+            if (peak.ContextTokens >= tokens) return peak.VramBytes;
+        var largest = MeasuredVramPeaks[^1];
+        var ratio = (double)tokens / largest.ContextTokens;
+        return (long)Math.Ceiling(largest.VramBytes * ratio * ratio);
+    }
 
     /// <summary>Estimated GPU memory at the full window of the profile, without the margin.</summary>
     public long MinimumVramBytes => EstimatedVramBytes(MaxLength);
 
     /// <summary>
     /// This profile with the limits a package declares in its <c>profile</c> block. Declared values win; what the package
-    /// leaves out keeps the built-in value. A declared GPU peak is taken at <c>maxLength</c>, so the weights estimate is
-    /// the peak minus that window's KV cache.
+    /// leaves out keeps the built-in value. A declared GPU peak is taken at <c>maxLength</c>: with measured peaks per
+    /// window, every peak is scaled so the one at <c>maxLength</c> matches it; otherwise the weights estimate is the peak
+    /// minus that window's KV cache.
     /// </summary>
     public AgentModelProfile WithPackage(LocalModelAgentProfileMetadata? package, string folder)
     {
@@ -104,8 +128,15 @@ public sealed record AgentModelProfile
         var profile = string.Equals(folder, InstallFolderName, StringComparison.OrdinalIgnoreCase) ? this : this with { PackageFolder = folder };
         if (package is null) return profile;
         var maxLength = package.MaxLength;
+        var peaks = MeasuredVramPeaks;
+        if (package.VramPeakMiB is { } declared && peaks.Count > 0)
+        {
+            var scale = (double)(declared * MiB) / EstimatedVramBytes(maxLength);
+            peaks = [.. peaks.Select(peak => peak with { VramBytes = (long)Math.Ceiling(peak.VramBytes * scale) })];
+        }
         return profile with
         {
+            MeasuredVramPeaks = peaks,
             MaxLength = maxLength,
             ExperimentalMaxLength = package.ExperimentalMaxLength ?? Math.Max(maxLength, ExperimentalMaxLength),
             MinimumContextTokens = Math.Min(MinimumContextTokens, maxLength),
@@ -140,6 +171,9 @@ public static class AgentModelProfiles
         Repository = AgentModelPublications.NanoRepository, Folder = AgentModelPublications.NanoFolder,
         Tag = AgentModelPublications.NanoTag, Revision = AgentModelPublications.NanoRevision,
         WeightsVramBytes = AgentModelProfile.Gib(0.9), KvBytesPerToken = QwenSmallKvBytesPerToken,
+        // D61 (GenAI 0.18.0, RX 7800 XT, processo novo, cenário longo enchendo a janela), Nano v1 INT4 b32.
+        MeasuredVramPeaks = [new(512, AgentModelProfile.Mib(984)), new(1024, AgentModelProfile.Mib(1490)),
+            new(2048, AgentModelProfile.Mib(3510)), new(4096, AgentModelProfile.Mib(7838))],
         MarginBytes = AgentModelProfile.Gib(0.4), MinimumRamBytes = AgentModelProfile.Gib(1.2),
         MaxLength = 4096, ExperimentalMaxLength = 4096, MinimumContextTokens = 512, MaxNewTokens = 192, MaxToolCallsPerTurn = 3, MaxToolResultBytes = 768,
         HomologatedContextTokens = 1024, Reasoning = AgentProfileReasoning.None,

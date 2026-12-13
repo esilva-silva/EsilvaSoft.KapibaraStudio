@@ -20,6 +20,8 @@ public sealed class AgentProfileSelectorTests
     private static readonly int[] ToolCalls = [3, 4, 12, 12];
     private static readonly int[] ExperimentalWindows = [4096, 8192, 16384, 16384];
     private static readonly int[] ResultBytes = [768, 4096, 6144, 6144];
+    private static readonly int[] NanoMeasuredWindows = [512, 1024, 2048, 4096];
+    private static readonly long[] NanoMeasuredPeaksMiB = [984, 1490, 3510, 7838];
 
     private static GpuBudgetResult Free(double gib, double dedicated = 16) =>
         GpuBudgetResult.Of(new("GPU de teste", (long)(gib * GiB), 0, (long)(dedicated * GiB)));
@@ -99,8 +101,33 @@ public sealed class AgentProfileSelectorTests
 
             var mx230 = AgentProfileSelector.Select(Every, Free(1.6, dedicated: 2), 6 * GiB);
             Assert.That(mx230.Profile, Is.SameAs(AgentModelProfiles.Nano));
-            // Nano: 0,9 GiB + 0,4 GiB de margem; o KV de 4096 (0,4375 GiB) não cabe em 1,6 GiB livres, o de 2048 (0,21875 GiB) cabe.
-            Assert.That(mx230.ContextTokens, Is.EqualTo(2048));
+            // Picos medidos do Nano (D61) + 0,4 GiB de margem: 1024 pede 1490 MiB + margem (1,86 GiB) e não cabe em 1,6 GiB;
+            // 512 pede 984 MiB + margem (1,36 GiB) e cabe.
+            Assert.That(mx230.ContextTokens, Is.EqualTo(512));
+        });
+    }
+
+    [Test]
+    public void NanoEstimatesTheMeasuredPeakOfEachWindowInsteadOfAWeightsPlusKvLine()
+    {
+        const long MiB = 1024L * 1024;
+        var nano = AgentModelProfiles.Nano;
+        Assert.Multiple(() =>
+        {
+            Assert.That(NanoMeasuredWindows.Select(nano.EstimatedVramBytes),
+                Is.EqualTo(NanoMeasuredPeaksMiB.Select(peak => peak * MiB)), "Picos D61 do Nano v1 INT4 b32.");
+            Assert.That(nano.EstimatedVramBytes(1500), Is.EqualTo(3510 * MiB), "Janela entre medições usa o pico da medição maior.");
+            Assert.That(nano.EstimatedVramBytes(8192), Is.EqualTo(4 * 7838 * MiB), "Acima da maior medição, cresce de forma quadrática.");
+            Assert.That(nano.MinimumVramBytes, Is.EqualTo(7838 * MiB), "A tela de perfis mostra o pico da janela recomendada.");
+
+            Assert.That(AgentProfileSelector.Select([nano], Free(8.5), 16 * GiB).ContextTokens, Is.EqualTo(4096),
+                "7838 MiB + 0,4 GiB de margem cabem em 8,5 GiB livres.");
+            Assert.That(AgentProfileSelector.Select([nano], Free(8), 16 * GiB).ContextTokens, Is.EqualTo(2048),
+                "Em 8 GiB livres a janela 4096 não cabe; a queda para 2048 libera mais da metade do pico.");
+
+            var package = nano.WithPackage(new() { Id = "nano", MaxLength = 4096, MeasuredVramPeakMiB = 3919 }, nano.InstallFolderName);
+            Assert.That(package.EstimatedVramBytes(4096), Is.EqualTo(3919 * MiB), "O pico declarado pelo pacote vale em maxLength.");
+            Assert.That(package.EstimatedVramBytes(2048), Is.EqualTo(1755 * MiB), "As outras janelas seguem a mesma proporção.");
         });
     }
 
