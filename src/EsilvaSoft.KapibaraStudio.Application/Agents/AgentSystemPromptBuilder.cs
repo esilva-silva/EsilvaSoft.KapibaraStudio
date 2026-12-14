@@ -104,7 +104,7 @@ public static class AgentSystemPromptBuilder
         return builder.ToString();
     }
 
-    private static string DescribeMode(AgentTurnPlan plan) => plan.Mode switch
+    internal static string DescribeMode(AgentTurnPlan plan) => plan.Mode switch
     {
         AgentOperationMode.Planning =>
             "Planejamento. Não edite nada; investigue e responda com um plano em texto, passo a passo.",

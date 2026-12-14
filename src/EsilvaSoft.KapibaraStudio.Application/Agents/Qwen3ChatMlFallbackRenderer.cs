@@ -56,6 +56,11 @@ public static class Qwen3ChatMlFallbackRenderer
             else throw new ArgumentException("Role inválido.");
         }
         if (prompt.AddGenerationPrompt) output.Append("<|im_start|>assistant\n");
+        if (prompt.OpenReasoning)
+        {
+            if (!prompt.AddGenerationPrompt || prompt.DisableReasoning) throw new ArgumentException("Prefixo incompatível.");
+            output.Append("<think>\n");
+        }
         if (prompt.DisableReasoning)
         {
             if (!prompt.AddGenerationPrompt || disabledReasoningSuffix is null) throw new ArgumentException("Sufixo de raciocínio indisponível.");

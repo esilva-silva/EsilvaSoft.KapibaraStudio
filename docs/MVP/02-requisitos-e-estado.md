@@ -26,6 +26,8 @@ Em 13/12/2026, MVP-011 a MVP-014 passaram a compartilhar a [janela de Preferênc
 
 ## Fontes de evidência e limites
 
+MVP-013 inclui a orientação de proposta revisável para consultas em aba anexada e a recuperação de argumentos inválidos ([MVP-D21](08-decisoes-vigentes.md)). A qualidade da consulta depende do pacote e dos campos autorizados no turno. Consulte a [validação da fase](fases/fase-02-v0.11.0.md#evidências-existentes-e-pendências).
+
 A [baseline de validação](09-baseline-de-validacao.md) registra o aceite funcional de gestão/transferência, tools e conexão MongoDB; as provas de prompt/catálogo/cache; os ciclos Linux; as falhas de teardown e os limites de cada ambiente. Os procedimentos cotidianos estão no [guia](05-guia-de-uso.md), e entradas/autorizações nos [contratos](contratos/tools-agentes.md). As evidências recentes de cortes estão no [TODO de remoção](../Remover/TODO.md).
 
 Não reabrir aceite funcional Copilot sem regressão demonstrada; completar seus cenários residuais. Suíte verde isolada não explica a intermitência histórica LiteDB. Não inferir Linux nativo de Windows, WSL, contêiner ou Headless.

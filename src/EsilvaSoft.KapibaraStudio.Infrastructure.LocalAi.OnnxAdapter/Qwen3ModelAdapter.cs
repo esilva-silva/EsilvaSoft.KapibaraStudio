@@ -120,6 +120,12 @@ internal sealed class Qwen3ChatPromptFormatter(
             if (json.RootElement.ValueKind != JsonValueKind.Array) throw new InvalidDataException();
         var messages = JsonSerializer.Serialize(prompt.Messages.Select(message => new { role = message.Role, content = message.Content }));
         var rendered = tokenizer.ApplyChatTemplate(template, messages, tools, prompt.AddGenerationPrompt);
+        if (prompt.OpenReasoning)
+        {
+            if (!prompt.AddGenerationPrompt || prompt.DisableReasoning || reasoningStartTokenId is null)
+                throw new InvalidDataException();
+            rendered += "<think>\n";
+        }
         if (prompt.DisableReasoning)
         {
             if (!prompt.AddGenerationPrompt || disabledReasoningSuffix is null) throw new InvalidDataException();

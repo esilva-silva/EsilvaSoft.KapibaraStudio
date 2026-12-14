@@ -54,7 +54,7 @@ public sealed class LocalAgentProviderModelIntegrationTests
         public LocalAgentProvider Provider { get; }
         public AnnouncedToolsRegistry Tools { get; }
 
-        public static async Task<RealAgent> StartAsync()
+        public static async Task<RealAgent> StartAsync(bool lite = false)
         {
             var path = Environment.GetEnvironmentVariable(AgentModelVariable);
             if (string.IsNullOrEmpty(path)) Assert.Ignore(AgentModelVariable + " não definido: sem pacote de agente real.");
@@ -72,7 +72,9 @@ public sealed class LocalAgentProviderModelIntegrationTests
                 ModelPath = path!, Acceleration = acceleration, AiTimeoutMilliseconds = 60_000,
                 ContextTokens = validation.Model!.Metadata?.RecommendedContextTokens ?? 8192,
             });
-            var tools = new AnnouncedToolsRegistry(ListDatabases, ListCollections);
+            var tools = new AnnouncedToolsRegistry(ListDatabases, ListCollections, AgentProductToolNames.ProposeFileEdit,
+                AgentProductToolNames.GetQueryResults, AgentProductToolNames.GetWorkspaceContext);
+            if (lite) Assert.That(validation.Model.Metadata?.AgentProfile?.Id, Is.EqualTo("lite"));
             var provider = new LocalAgentProvider(models, autocomplete, tools);
             var availability = await provider.GetAvailabilityAsync();
             Assert.That(availability.Capabilities.ToolCalling, Is.True, "O pacote não é servido como agente: " + availability.Reason);
@@ -88,6 +90,67 @@ public sealed class LocalAgentProviderModelIntegrationTests
             AgentProposalHandling.Disabled, false, AgentConfirmationCategories.None),
         Permissions = new AgentProviderPermissions { ProviderId = LocalAgentProvider.Id },
     };
+
+    [Test, Explicit("Requer Lite INT4 em KAPI_AGENT_MODEL e GPU."), Category("LocalModelIntegration")]
+    public async Task LiteProposesAnAggregateForTheAttachedUntitledTab()
+    {
+        await using var agent = await RealAgent.StartAsync(lite: true);
+        await using var session = await agent.Provider.CreateSessionAsync(new(LocalAgentProvider.Id), CancellationToken.None);
+        using var limit = new CancellationTokenSource(AgentTurnLimit);
+        const string buffer = "db.getCollection(\"Products\").find({}).limit(100)";
+        var plan = new AgentTurnPlan(AgentOperationMode.Agent, [], [], [],
+            [AgentProductToolNames.GetWorkspaceContext, AgentProductToolNames.GetQueryResults, AgentProductToolNames.ProposeFileEdit],
+            AgentProposalHandling.ReviewRequired, false, AgentConfirmationCategories.None);
+        var request = AgentTurn("preciso de um aggregate que retorne, id, nome e preço unitario", false) with
+        {
+            Plan = plan, SystemPrompt = AgentSystemPromptBuilder.Build(new(plan)),
+            Reasoning = new(true, 512), SamplingSeed = 42,
+            WorkspaceContext = new(DateTimeOffset.UtcNow, TabId: "tab-1", DocumentVersion: 1, BufferText: buffer),
+            Attachments = [new(AgentAttachmentKind.ActiveFile, "Sem título", null, buffer, buffer.Length, "synthetic")],
+        };
+        var host = AgentSessionId.New();
+        string? code = null;
+        var read = false;
+        await foreach (var item in session.RunTurnAsync(request, limit.Token))
+        {
+            if (item.Kind is AgentEventKind.ReasoningStarted or AgentEventKind.ReasoningCompleted or AgentEventKind.MessageStarted or AgentEventKind.AgentError)
+                TestContext.Progress.WriteLine($"{item.Kind} {item.ReasoningTokens} {item.ToolCallRejection}");
+            Assert.That(item.Kind, Is.Not.EqualTo(AgentEventKind.AgentError), item.Text);
+            if (item.Kind != AgentEventKind.ToolRequested) continue;
+            TestContext.Progress.WriteLine(item.ToolName);
+            string? data = null;
+            switch (item.ToolName)
+            {
+                case AgentProductToolNames.GetWorkspaceContext:
+                    data = """{"workspaceFolder":null,"activeFile":null,"tab":{"connectionInScope":true,"database":"CakeShop","collection":"Products"}}""";
+                    break;
+                case AgentProductToolNames.GetQueryResults:
+                    read = true;
+                    data = System.Text.Json.JsonSerializer.Serialize(new
+                    {
+                        available = true, executionId = Guid.Empty, tabId = "tab-1", resultIndex = 0, resultSetCount = 1,
+                        results = new List<string> { """{"_id":1,"CompanyInfo":{"Name":"Empresa"},"ProductData":{"Name":"Bolo","UnitPrice":{"$numberDecimal":"45.90"}}}""" },
+                        hasMore = false, truncated = false, sourceTruncated = false,
+                    });
+                    break;
+                case AgentProductToolNames.ProposeFileEdit:
+                    if (AgentToolRegistry.TryParseProposalArguments(item.ArgumentsJson, out _, out var active, out var edits,
+                        out var content) && active)
+                    {
+                        Assert.That(read, Is.True);
+                        code = content ?? edits!.Single().NewText;
+                        data = """{"status":"registered"}""";
+                    }
+                    break;
+            }
+            await session.SubmitToolResultAsync(new(host, request.TurnId, item.ToolCallId!.Value,
+                data is null ? AgentToolResultStatus.Failed : AgentToolResultStatus.Succeeded,
+                data, data is null ? "InvalidArguments" : null), limit.Token);
+        }
+        Assert.That(code, Is.Not.Null, "Nenhuma proposta válida para a aba.");
+        Assert.That(code, Does.Contain("aggregate").And.Contain("$project").And.Contain("_id")
+            .And.Contain("$ProductData.Name").And.Contain("$ProductData.UnitPrice").And.Not.Contain("CompanyInfo"));
+    }
 
     [Test, Explicit("Requer pacote de agente ONNX real em KAPI_AGENT_MODEL; sem ele permanece ignorado."), Category("LocalModelIntegration")]
     public async Task RealAgentCallsTwoDistinctMetadataToolsInTheSameTurn()

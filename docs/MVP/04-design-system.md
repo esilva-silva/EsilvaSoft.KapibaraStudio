@@ -12,6 +12,8 @@ O seletor de modelo do compositor local mostra os pacotes compatíveis com varia
 
 Quando a mensagem de disponibilidade do agente precisa de rolagem vertical, a barra ocupa uma coluna própria e o texto quebra linhas dentro da área restante.
 
+O raciocínio identificado pelo provedor permanece no bloco próprio, separado da resposta do agente. Consultas propostas no modo Agente usam a revisão de alterações da aba de origem, inclusive em abas sem título.
+
 ## Preferências
 
 A janela modal de Preferências tem tamanho preferencial de 1120 × 760, mínimo de 740 × 460 e margens de 20 na proprietária. A lateral mede 240 ou 200 abaixo de 980 de largura. A busca fica acima da navegação rolável. O painel de detalhes tem cabeçalho, rolagem própria e rodapé fixo. Cada categoria preserva sua rolagem durante a visita.

@@ -28,6 +28,8 @@ Em 11/12/2026, o responsável declarou a Fase 02 aceita e pediu o registro como 
 
 ## Evidências existentes e pendências
 
+Em 14/12/2026, a [MVP-D21](../08-decisoes-vigentes.md) acrescentou orientação de proposta na aba anexada e recuperação de argumentos inválidos. O cenário explícito `LiteProposesAnAggregateForTheAttachedUntitledTab` usa o pacote Lite INT4 instalado, orçamento de 512 tokens e respostas sintéticas de ferramentas. Na GPU, uma rodada inicial terminou em `InvalidEnvelope`. Com abertura explícita do raciocínio, houve eventos separados de raciocínio e mensagem, mas sem proposta válida nessa rodada. As tentativas posteriores com o prompt compacto travaram durante a inferência. A proposta completa no modelo real e no painel continua pendente. Nenhum desses testes executa a consulta no MongoDB.
+
 A [rodada de 16/11/2026](fase-02-evidencias-cpu-2026-11-16.md) verificou os manifestos do Nano v4 e Small v4, mediu TTFT e RAM com quatro sessões, exercitou a jornada nativa do autocomplete no Windows e aprovou três provas de cancelamento com Nano. Ambos os modelos passaram os 16 casos do corpus de regressão após as correções. Continuam abertos a homologação da qualidade, os cenários com agente CPU e a validação em Linux nativo.
 
 Em 17/11/2026, a Fase 05 repetiu a regressão e mediu 24 lacunas sintéticas novas com os mesmos pesos. O pipeline explícito do editor acertou 21 no Nano e 20 no Small. Os erros incluíram inversão da projeção nos dois modelos. [Protocolo, resultados e limites da rodada](../../../tasks/fase-05-v0.14.0/task-05-correcoes-e-consolidacao.md#qualidade-do-autocomplete-cpu-em-casos-novos)

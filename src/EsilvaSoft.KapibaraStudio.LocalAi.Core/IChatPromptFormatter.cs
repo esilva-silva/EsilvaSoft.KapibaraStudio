@@ -4,7 +4,11 @@ namespace EsilvaSoft.KapibaraStudio.LocalAi.Core;
 public sealed record ModelChatMessage(string Role, string Content);
 
 public sealed record ModelChatPrompt(IReadOnlyList<ModelChatMessage> Messages, string? ToolsJson = null,
-    bool AddGenerationPrompt = true, bool DisableReasoning = false);
+    bool AddGenerationPrompt = true, bool DisableReasoning = false)
+{
+    /// <summary>Open the reasoning block in the generation prefix for switchable Lite packages.</summary>
+    public bool OpenReasoning { get; init; }
+}
 
 /// <summary>Owned by the loaded runtime and used only inside the generation lease.</summary>
 public interface IChatPromptFormatter

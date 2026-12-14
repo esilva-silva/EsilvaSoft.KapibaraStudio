@@ -112,7 +112,13 @@ internal sealed class AnnouncedToolsRegistry(params string[] names) : IAgentTool
         providerId == LocalAgentProvider.Id ? _tools : [];
     public AgentToolDescriptor? FindDescriptor(string? name) => _tools.FirstOrDefault(tool => tool.Name == name);
     public string? GetInputSchemaJson(string? name) => FindDescriptor(name) is null ? null :
-        name == AgentProductToolNames.ListCollections ? CollectionSchema : Schema;
+        name switch
+        {
+            AgentProductToolNames.ListCollections => CollectionSchema,
+            AgentProductToolNames.ProposeFileEdit or AgentProductToolNames.GetQueryResults or AgentProductToolNames.GetWorkspaceContext
+                => AgentToolRegistry.CatalogInputSchemaJson(name),
+            _ => Schema,
+        };
     public string? GetInProcessInputSchemaJson(string providerId, string? name) => GetInputSchemaJson(name);
     public string? GetOutputSchemaJson(string? name) => null;
     public Task<AgentToolInvocationResult> InvokeAsync(AgentPrincipal? principal, AgentInvocationContext? invocationContext,

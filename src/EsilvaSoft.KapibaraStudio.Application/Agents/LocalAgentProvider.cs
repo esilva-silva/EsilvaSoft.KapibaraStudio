@@ -343,6 +343,11 @@ public sealed class LocalAgentProvider : IAgentProvider
                 yield break;
             }
 
+            var canEditBuffer = request.Plan is { Mode: AgentOperationMode.Agent, ProposalHandling: AgentProposalHandling.ReviewRequired }
+                && allowedTools.Any(tool => tool.Name == AgentProductToolNames.ProposeFileEdit)
+                && request.Permissions is { DataSending.ActiveFile: true, EditProposals.ActiveFile: true }
+                && AgentActiveFileAttachmentAttestation.MatchesCapturedBuffer(request);
+            var instructions = LocalAgentPromptBuilder.TurnInstructions(request, canEditBuffer);
             using var cts = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
             if (!_turns.TryAdd(request.TurnId, cts)) throw new InvalidOperationException("Turno duplicado nesta sessão.");
             // Sessão de geração do turno: os passos pedem ao runtime que reaproveite o KV do prefixo comum em vez de
@@ -379,6 +384,8 @@ public sealed class LocalAgentProvider : IAgentProvider
                 var contextTokens = profile is null ? settings.ContextTokens : plan.Selection.ContextTokens;
                 var toolCalls = 0;
                 var invalidFormatRetries = 0;
+                JsonElement? rejectedProposal = null;
+                var answerOnly = false;
                 var answerTokens = Math.Clamp(metadata?.AgentGeneration?.MaxAnswerTokensPerStep ?? DefaultTokens, 1, 2048);
                 var completed = false;
                 var step = 0;
@@ -396,11 +403,18 @@ public sealed class LocalAgentProvider : IAgentProvider
                     }
                     var maxTokensPerStep = Math.Clamp(answerTokens + stepBudget, answerTokens, 8192);
                     if (profile is not null) maxTokensPerStep = Math.Min(maxTokensPerStep, profile.MaxNewTokens);
-                    var stepMessages = LocalAgentPromptBuilder.BuildMessages(request.SystemPrompt, userContent, _history);
-                    var chatPrompt = new ModelChatPrompt(stepMessages, toolsJson, AddGenerationPrompt: true,
+                    var stepMessages = LocalAgentPromptBuilder.BuildMessages(answerOnly
+                        ? "Responda em pt-BR. A proposta falhou. Não chame ferramentas. Explique a falha e forneça o código no chat, sem afirmar que editou."
+                        : instructions, userContent, _history);
+                    var chatPrompt = new ModelChatPrompt(stepMessages, answerOnly ? "[]" : toolsJson, AddGenerationPrompt: true,
                         // A package declaring the think protocol gets the closed empty block whenever the step does not
                         // reason, also when it never reasons (supported=false): that is the prompt it was trained on.
-                        DisableReasoning: metadata?.Reasoning is not null && stepBudget == 0);
+                        DisableReasoning: metadata?.Reasoning is not null && stepBudget == 0)
+                    {
+                        OpenReasoning = request.Reasoning?.Enabled == true && stepBudget > 0 &&
+                            metadata?.AgentProfile?.Id == AgentModelProfiles.Lite.Id
+                            && metadata.Reasoning?.Toggle == "hard",
+                    };
                     var sampling = stepBudget > 0 ? metadata?.AgentGeneration?.Thinking : metadata?.AgentGeneration?.NonThinking;
                     var generation = new ModelGenerationRequest("", "", contextTokens, maxTokensPerStep, RequireFullContext: true)
                     {
@@ -430,7 +444,7 @@ public sealed class LocalAgentProvider : IAgentProvider
                     // Modelos que sempre pensam (toggle "none", p.ex. Qwen3-*-Thinking-2507): o template já termina o prompt de geração
                     // com "<think>\n", então o token de abertura nunca aparece no stream e só o de fechamento chega. O passo começa em
                     // raciocínio; um "<think>" que ainda venha antes do primeiro token é tratado como a mesma abertura.
-                    if (stepBudget > 0 && metadata?.Reasoning?.Toggle == "none")
+                    if (chatPrompt.OpenReasoning || stepBudget > 0 && metadata?.Reasoning?.Toggle == "none")
                     {
                         inReasoning = true;
                         yield return new(AgentEventKind.ReasoningStarted);
@@ -475,7 +489,7 @@ public sealed class LocalAgentProvider : IAgentProvider
                         if (reasoning?.StartTokenId is { } startId && chunk.TokenId == startId)
                         {
                             if (inReasoning && stepReasoningTokens == 0 && reasoningText.Length == 0) continue;
-                            if (!reasoningEnabled)
+                            if (stepBudget == 0)
                             {
                                 yield return new(AgentEventKind.AgentError, "LocalReasoningUnavailable");
                                 yield break;
@@ -603,11 +617,19 @@ public sealed class LocalAgentProvider : IAgentProvider
                     yield return new(AgentEventKind.MessageCompleted, MessageId: messageId);
                     if (parser.ToolName is { } requestedName)
                     {
-                        if (!request.Plan.ProductTools.Contains(requestedName, StringComparer.Ordinal) ||
+                        if (answerOnly || !request.Plan.ProductTools.Contains(requestedName, StringComparer.Ordinal) ||
                             !allowedTools.Any(tool => string.Equals(tool.Name, requestedName, StringComparison.Ordinal)))
                         {
                             yield return ToolCallFailed(LocalToolCallRejection.OutsideTurnPlan);
                             yield break;
+                        }
+                        var proposal = requestedName == AgentProductToolNames.ProposeFileEdit;
+                        if (proposal && rejectedProposal is { } previous &&
+                            JsonElement.DeepEquals(previous, JsonSerializer.Deserialize<JsonElement>(parser.ArgumentsJson!)))
+                        {
+                            // Do not dispatch or audit a second identical invalid call.
+                            answerOnly = true;
+                            continue;
                         }
                         if (toolCalls >= maxToolCalls)
                         {
@@ -626,6 +648,17 @@ public sealed class LocalAgentProvider : IAgentProvider
                         try { toolResult = await pending.Task.WaitAsync(cts.Token).ConfigureAwait(false); }
                         catch (OperationCanceledException) when (cts.IsCancellationRequested) { yield break; }
                         finally { _pendingResults.TryRemove(callId, out _); }
+                        if (proposal && request.Mode == AgentOperationMode.Agent &&
+                            toolResult.Status is AgentToolResultStatus.Failed or AgentToolResultStatus.Denied)
+                        {
+                            if (toolResult is { Status: AgentToolResultStatus.Failed, ErrorCode: "InvalidArguments" }
+                                && rejectedProposal is null && toolCalls < maxToolCalls)
+                            {
+                                rejectedProposal = JsonSerializer.Deserialize<JsonElement>(parser.ArgumentsJson!);
+                                toolResult = toolResult with { SafeMessage = ProposalHint(rejectedProposal.Value, canEditBuffer) };
+                            }
+                            else answerOnly = true;
+                        }
                         var response = LocalAgentPromptBuilder.BuildToolResponse(toolResult, maxToolResultBytes);
                         _history.Add(new ModelChatMessage("tool", response));
                         if (toolResult.Status is AgentToolResultStatus.Cancelled) yield break;
@@ -655,6 +688,18 @@ public sealed class LocalAgentProvider : IAgentProvider
                 await generationSession.CancelAsync().ConfigureAwait(false);
                 if (gateAcquired) _conversationGate.Release();
             }
+        }
+
+        private static string ProposalHint(JsonElement arguments, bool canEditBuffer)
+        {
+            var hasPath = arguments.TryGetProperty("path", out var path);
+            var hasTarget = arguments.TryGetProperty("target", out var target);
+            var destination = canEditBuffer ? "Para a aba use target=active_buffer sem path."
+                : "Use apenas um destino autorizado: path relativo ou target=active_buffer com anexo.";
+            if (hasPath == hasTarget || (hasTarget && (target.ValueKind != JsonValueKind.String || !target.ValueEquals("active_buffer")))
+                || (hasPath && (path.ValueKind != JsonValueKind.String || string.IsNullOrWhiteSpace(path.GetString()))))
+                return destination + " Informe também new_content ou edits.";
+            return "Envie somente new_content (texto completo) ou edits (lista de objetos old_text e new_text), sem campos extras. " + destination;
         }
 
         private static AgentProviderEvent ToolCallFailed(LocalToolCallRejection rejection) =>

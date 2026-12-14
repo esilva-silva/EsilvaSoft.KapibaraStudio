@@ -89,6 +89,119 @@ public sealed class LocalAgentProviderToolLoopTests
 
     private static IReadOnlyList<ModelChatMessage> Messages(ModelGenerationRequest request) => request.ChatPrompt!.Messages;
 
+    private const string Edit = AgentProductToolNames.ProposeFileEdit;
+
+    private static AgentTurnRequest AttachedQuery()
+    {
+        const string query = "db.Products.find({})";
+        var request = Turn("Preciso de um aggregate", Edit);
+        return request with
+        {
+            Plan = request.Plan! with { ProposalHandling = AgentProposalHandling.ReviewRequired },
+            WorkspaceContext = new(DateTimeOffset.UtcNow, TabId: request.TabId, DocumentVersion: 1, BufferText: query),
+            Attachments = [new(AgentAttachmentKind.ActiveFile, "Sem título", null, query, query.Length, "synthetic")],
+        };
+    }
+
+    [Test]
+    public async Task CorrectedAggregateRegistersForReviewAgainstTheOriginalUntitledBuffer()
+    {
+        const string aggregate = """
+            db.Products.aggregate([{ $project: { _id: 0, id: "$_id", nome: "$ProductData.Name", preco: "$ProductData.UnitPrice" } }])
+            """;
+        using var rig = new AgentSessionToolsTestRig();
+        var request = AttachedQuery();
+        rig.Workspace.Context = request.WorkspaceContext!;
+        rig.BindPlan(AgentModePolicy.Plan(AgentOperationMode.Agent, rig.Permissions, new AgentPlatformFacts(true, true)));
+        var runtime = new ScriptedRuntime().Then(Text(Call(Edit, "{}")))
+            .Then(Text(Call(Edit, JsonSerializer.Serialize(new { target = "active_buffer", new_content = aggregate }))))
+            .Then(Text("Confira a proposta."));
+        await using var harness = new Harness(runtime, AgentModel(maxResultBytes: 512), Edit);
+        await using var session = await harness.StartAsync();
+        await foreach (var item in session.RunTurnAsync(request, CancellationToken.None))
+        {
+            Assert.That(item.Kind, Is.Not.EqualTo(AgentEventKind.AgentError));
+            if (item.Kind != AgentEventKind.ToolRequested) continue;
+            var result = await rig.CallRawAsync(item.ToolName!, item.ArgumentsJson!);
+            await session.SubmitToolResultAsync(new(AgentSessionId.New(), request.TurnId, item.ToolCallId!.Value,
+                result.Succeeded ? AgentToolResultStatus.Succeeded : AgentToolResultStatus.Failed,
+                result.StructuredContentJson, result.ErrorCode), CancellationToken.None);
+        }
+        var proposal = rig.Sink.Proposals.Single();
+        Assert.That(proposal.TabId, Is.EqualTo(request.TabId));
+        Assert.That(proposal.TargetPath, Is.Null);
+        Assert.That(proposal.ProposedText, Is.EqualTo(aggregate));
+        Assert.That(rig.Workspace.Context.BufferText, Is.EqualTo(request.Attachments.Single().Content));
+    }
+
+    [Test]
+    public async Task FullDesktopPromptStillGivesTheModelTheActiveBufferContract()
+    {
+        var runtime = new ScriptedRuntime().Then(Text("ok"));
+        await using var harness = new Harness(runtime, null, Edit, AgentProductToolNames.GetQueryResults);
+        await using var session = await harness.StartAsync();
+        var request = AttachedQuery();
+        var plan = request.Plan! with { ProductTools = [Edit, AgentProductToolNames.GetQueryResults] };
+        await RunAsync(session, request with { Plan = plan, SystemPrompt = AgentSystemPromptBuilder.Build(new(plan)) });
+        var prompt = Messages(runtime.Requests.Single())[0].Content;
+        Assert.That(prompt, Does.Contain("active_buffer").And.Contain("get_query_results").And.Contain("new_content"));
+        Assert.That(System.Text.Encoding.UTF8.GetByteCount(prompt), Is.LessThanOrEqualTo(2048));
+    }
+
+    [Test]
+    public async Task OnlyTheAuthorizedAndMatchingAttachmentGetsTheDefaultReviewInstruction()
+    {
+        var runtime = new ScriptedRuntime().Then(Text("ok")).Then(Text("ok")).Then(Text("ok")).Then(Text("ok"));
+        await using var harness = new Harness(runtime, null, Edit);
+        await using var session = await harness.StartAsync();
+        var request = AttachedQuery();
+        await RunAsync(session, request);
+        await RunAsync(session, AttachedQuery() with { Attachments = [] });
+        await RunAsync(session, AttachedQuery() with { DocumentVersion = 2 });
+        await RunAsync(session, AttachedQuery() with
+        {
+            Permissions = request.Permissions! with { EditProposals = new() { ActiveFile = false } }
+        });
+        Assert.That(Messages(runtime.Requests[0])[0].Content, Does.Contain("active_buffer").And.Contain("revisão"));
+        foreach (var step in runtime.Requests.Skip(1))
+            Assert.That(Messages(step)[0].Content, Does.Not.Contain("active_buffer").And.Contain("no chat"));
+    }
+
+    [TestCase("{}")]
+    [TestCase("""{"target":42,"new_content":"oculto"}""")]
+    [TestCase("""{"target":"active_buffer","path":"oculto","edits":[]}""")]
+    public async Task InvalidProposalGetsOneSafeCorrectionForTheAttachedBuffer(string invalid)
+    {
+        const string valid = """{"target":"active_buffer","new_content":"db.Products.aggregate([])"}""";
+        var runtime = new ScriptedRuntime().Then(Text(Call(Edit, invalid))).Then(Text(Call(Edit, valid))).Then(Text("Revise."));
+        await using var harness = new Harness(runtime, AgentModel(maxResultBytes: 512), Edit);
+        await using var session = await harness.StartAsync();
+        var request = AttachedQuery();
+        var events = await RunAsync(session, request, call => call.ArgumentsJson == valid
+            ? Result(request, call, "registered")
+            : new(AgentSessionId.New(), request.TurnId, call.ToolCallId!.Value, AgentToolResultStatus.Failed, ErrorCode: "InvalidArguments"));
+        var feedback = Messages(runtime.Requests[1]).Single(m => m.Role == "tool").Content;
+        Assert.That(feedback, Does.Contain("InvalidArguments").And.Contain("active_buffer").And.Not.Contain("oculto"));
+        Assert.That(events.Count(e => e.Kind == AgentEventKind.ToolRequested), Is.EqualTo(2));
+        Assert.That(events[^1].Kind, Is.EqualTo(AgentEventKind.MessageCompleted));
+    }
+
+    [TestCase("""{"path":"x","target":"active_buffer"}""", 1)]
+    [TestCase("""{"target":"active_buffer","edits":[]}""", 2)]
+    public async Task RepeatedOrUncorrectedProposalFallsBackToChatWithoutMoreDispatches(string retry, int calls)
+    {
+        var runtime = new ScriptedRuntime().Then(Text(Call(Edit, """{"target":"active_buffer", "path":"x"}""")))
+            .Then(Text(Call(Edit, retry))).Then(Text("db.Products.aggregate([])"));
+        await using var harness = new Harness(runtime, AgentModel(maxToolCalls: 4), Edit);
+        await using var session = await harness.StartAsync();
+        var request = AttachedQuery();
+        var events = await RunAsync(session, request, call => new(AgentSessionId.New(), request.TurnId, call.ToolCallId!.Value,
+            AgentToolResultStatus.Failed, ErrorCode: "InvalidArguments"));
+        Assert.That(events.Count(e => e.Kind == AgentEventKind.ToolRequested), Is.EqualTo(calls));
+        Assert.That(runtime.Requests[2].ChatPrompt!.ToolsJson, Is.EqualTo("[]"));
+        Assert.That(events.Any(e => e.Kind == AgentEventKind.MessageDelta && e.Text == "db.Products.aggregate([])"), Is.True);
+    }
+
     [Test]
     public async Task AToolCallIsRequestedItsResultIsFedBackAndTheAnswerCompletesTheTurn()
     {
@@ -206,6 +319,23 @@ public sealed class LocalAgentProviderToolLoopTests
             Assert.That(string.Concat(replay.Select(message => message.Content)), Does.Not.Contain("pensando"),
                 "Raciocínio de turnos anteriores não é reenviado ao modelo.");
         });
+    }
+
+    [Test]
+    public async Task LiteStartsInReasoningOnlyWhenEnabledAndKeepsItOutOfTheNextTurn()
+    {
+        var model = AgentModel();
+        model = model with { Metadata = model.Metadata! with { AgentProfile = new() { Id = "lite", MaxLength = 4096 } } };
+        var runtime = new ScriptedRuntime().Then(Text("privado"), Token(ThinkEnd), Text("resposta")).Then(Text("outra"));
+        await using var harness = new Harness(runtime, model);
+        await using var session = await harness.StartAsync();
+        var events = await RunAsync(session, Turn() with { Reasoning = new(true) });
+        await RunAsync(session, Turn() with { Reasoning = new(false) });
+        Assert.That(Qwen3ChatMlFallbackRenderer.Render(runtime.Requests[0].ChatPrompt!), Does.EndWith("<think>\n"));
+        Assert.That(events.Single(e => e.Kind == AgentEventKind.ReasoningDelta).Text, Is.EqualTo("privado"));
+        Assert.That(events.Single(e => e.Kind == AgentEventKind.MessageDelta).Text, Is.EqualTo("resposta"));
+        Assert.That(Qwen3ChatMlFallbackRenderer.Render(runtime.Requests[1].ChatPrompt!),
+            Does.Not.Contain("privado").And.EndWith(Qwen3ChatMlFallbackRenderer.DisabledReasoningSuffix));
     }
 
     [Test]

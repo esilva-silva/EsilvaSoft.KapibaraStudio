@@ -337,7 +337,7 @@ public sealed partial class AgentToolRegistry : IAgentToolRegistry
               ":" + kind + "\"," + schema[1..]
             : null;
 
-    private static string? CatalogInputSchemaJson(string? name) =>
+    internal static string? CatalogInputSchemaJson(string? name) =>
         name switch
         {
             ListConnectionsToolName => ListConnectionsInputSchema,

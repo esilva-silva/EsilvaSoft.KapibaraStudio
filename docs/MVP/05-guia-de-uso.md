@@ -58,6 +58,10 @@ Rascunhos antigos de Script/mongosh e Agregação abrem como Texto, com aviso de
 
 ## Sugestões e agentes
 
+No modo **Agente** da IA local, anexe o conteúdo da aba e permita propostas de edição para receber uma consulta para revisão, mesmo em uma aba sem título. Para ver só o código, peça uma resposta no chat. Confira o destino e os campos antes de aplicar. A proposta não salva nem executa a consulta.
+
+O texto de um `find({})` pode não revelar os campos. Se quiser compartilhá-los, forneça um exemplo sem dados sensíveis ou autorize a ferramenta de resultados da última execução humana da aba. O agente também pode usar o schema já armazenado, conforme as permissões. A ferramenta de contexto da aba fornece metadados e não inclui os resultados.
+
 Ctrl+Espaço abre autocomplete determinístico. Tab aceita ghost e Escape descarta. Ctrl+; solicita IA local explicitamente, se habilitada e com pacote compatível; revise antes de aceitar. Para incluir a entrada JSON no pedido de autocomplete, habilite a fonte do painel e marque a opção de incluir entrada JSON no contexto da IA local. Sem modelo, edição e autocomplete normal continuam disponíveis.
 
 Quando o cursor está no meio de um operador ou método reconhecido no Console, a prévia de IA pode conter só a parte que falta entre os caracteres existentes. Tab insere a prévia no cursor.
