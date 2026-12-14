@@ -71,7 +71,8 @@ public sealed class HuggingFaceKapiCoderCatalogTests
             Assert.That(variants[1].HintKey, Is.EqualTo("remoteHintCpuInt8Alternative"));
             Assert.That(variants[2].HintKey, Is.EqualTo("remoteHintDirectMlFp16"));
             Assert.That(variants[2].Hint, Does.Contain("experimental"));
-            Assert.That(handler.Requests, Has.Count.EqualTo(10), "Only metadata is requested; unavailable pinned publications must not hide the default exports.");
+            // Ten metadata requests plus the pinned Lite and Nano profile repositories, which this fake hub does not serve.
+            Assert.That(handler.Requests, Has.Count.EqualTo(12), "Only metadata is requested; unavailable pinned publications must not hide the default exports.");
         });
         foreach (var variant in variants)
         {
