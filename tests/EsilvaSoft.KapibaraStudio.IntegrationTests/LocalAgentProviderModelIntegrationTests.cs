@@ -4,6 +4,7 @@ using EsilvaSoft.KapibaraStudio.Application;
 using EsilvaSoft.KapibaraStudio.Application.Agents;
 using EsilvaSoft.KapibaraStudio.Core;
 using EsilvaSoft.KapibaraStudio.Core.Agents;
+using EsilvaSoft.KapibaraStudio.Desktop.Agents;
 using EsilvaSoft.KapibaraStudio.Infrastructure.LocalAi;
 using EsilvaSoft.KapibaraStudio.Testing;
 using EsilvaSoft.KapibaraStudio.UnitTests;
@@ -36,6 +37,17 @@ public sealed class LocalAgentProviderModelIntegrationTests
     private const string ListCollections = "list_collections";
     private static readonly TimeSpan AgentTurnLimit = TimeSpan.FromMinutes(10);
 
+    private sealed class ModelStages : IAutocompleteDiagnostics
+    {
+        private readonly System.Diagnostics.Stopwatch _elapsed = System.Diagnostics.Stopwatch.StartNew();
+
+        public void Record(string eventName, string? detail = null, TimeSpan? duration = null)
+        {
+            // Only report stage names. Details can contain local paths or model input.
+            TestContext.Progress.WriteLine($"{_elapsed.Elapsed.TotalSeconds:F2}s {eventName}");
+        }
+    }
+
     /// <summary>
     /// Pacote de agente real apontado por <c>KAPI_AGENT_MODEL</c>; <c>KAPI_AGENT_DEVICE</c> (cpu, gpu ou auto) escolhe o
     /// hardware. O registry só anuncia metadados; os testes devolvem resultados sintéticos, sem MongoDB.
@@ -65,7 +77,9 @@ public sealed class LocalAgentProviderModelIntegrationTests
             var catalog = new LocalModelCatalog(fileAccess: new LocalModelFileAccess(), workspacePaths: new LocalWorkspacePathResolver());
             var validation = await catalog.ValidateAsync(path!);
             Assert.That(validation.Model, Is.Not.Null, "O pacote apontado não é válido: " + validation.Status.Message);
-            var models = new LocalAiModelService(catalog, () => new OnnxLocalModelRuntime(fileAccess: new LocalModelFileAccess()));
+            var stages = lite ? new ModelStages() : null;
+            var models = new LocalAiModelService(catalog,
+                () => new OnnxLocalModelRuntime(stages, fileAccess: new LocalModelFileAccess()), diagnostics: stages);
             var autocomplete = new AutocompleteService(models);
             await autocomplete.ConfigureAsync(new AutocompleteSettings
             {
@@ -91,25 +105,64 @@ public sealed class LocalAgentProviderModelIntegrationTests
         Permissions = new AgentProviderPermissions { ProviderId = LocalAgentProvider.Id },
     };
 
-    [Test, Explicit("Requer Lite INT4 em KAPI_AGENT_MODEL e GPU."), Category("LocalModelIntegration")]
-    public async Task LiteProposesAnAggregateForTheAttachedUntitledTab()
+    private static AgentTurnRequest AttachedQuery()
     {
-        await using var agent = await RealAgent.StartAsync(lite: true);
-        await using var session = await agent.Provider.CreateSessionAsync(new(LocalAgentProvider.Id), CancellationToken.None);
-        using var limit = new CancellationTokenSource(AgentTurnLimit);
         const string buffer = "db.getCollection(\"Products\").find({}).limit(100)";
         var plan = new AgentTurnPlan(AgentOperationMode.Agent, [], [], [],
             [AgentProductToolNames.GetWorkspaceContext, AgentProductToolNames.GetQueryResults, AgentProductToolNames.ProposeFileEdit],
             AgentProposalHandling.ReviewRequired, false, AgentConfirmationCategories.None);
-        var request = AgentTurn("preciso de um aggregate que retorne, id, nome e preço unitario", false) with
+        return AgentTurn("preciso de um aggregate que retorne, id, nome e preço unitario", false) with
         {
+            ConversationId = Guid.NewGuid(),
             Plan = plan, SystemPrompt = AgentSystemPromptBuilder.Build(new(plan)),
             Reasoning = new(true, 512), SamplingSeed = 42,
             WorkspaceContext = new(DateTimeOffset.UtcNow, TabId: "tab-1", DocumentVersion: 1, BufferText: buffer),
             Attachments = [new(AgentAttachmentKind.ActiveFile, "Sem título", null, buffer, buffer.Length, "synthetic")],
         };
+    }
+
+    [Test]
+    public Task LocalProposalRequiresTheMatchingUntitledTabAndWaitsForReview() =>
+        OnDesktopAsync(CheckLocalProposalAsync);
+
+    private static Task<bool> OnDesktopAsync(Func<Task> check) =>
+        Avalonia.Headless.HeadlessUnitTestSession.GetOrStartForAssembly(typeof(IntegrationUiTestApp).Assembly)
+            .Dispatch(async () => { await check(); return true; }, CancellationToken.None);
+
+    private static async Task CheckLocalProposalAsync()
+    {
+        var request = AttachedQuery();
+        var store = new AgentEditProposalStore(post => post());
+        using var resolver = store.AttachTextResolver((_, tab) => tab == request.TabId ? request.WorkspaceContext!.BufferText : null);
+        var entries = new List<AgentEditProposalEntry>();
+        store.ProposalAdded += (_, entry) => entries.Add(entry);
+        var rig = new AgentProposalModeSnapshotTests.ProposalRig(AgentOperationMode.Agent, request.ConversationId!.Value,
+            store, request.WorkspaceContext!, request);
+        var invalid = await rig.InvokeAsync("{}");
+        Assert.That(invalid.ErrorCode, Is.EqualTo("InvalidArguments"));
+        var result = await rig.InvokeAsync("""{"target":"active_buffer","new_content":"db.Products.aggregate([])"}""");
+        Assert.That(result.Succeeded, Is.True, result.ErrorCode);
+        Assert.That(entries.Single().Status, Is.EqualTo(AgentEditProposalStatus.Registered));
+        Assert.That(entries.Single().Proposal.TabId, Is.EqualTo(request.TabId));
+    }
+
+    [Test, Explicit("Requer Lite INT4 em KAPI_AGENT_MODEL e GPU."), Category("LocalModelIntegration")]
+    public Task LiteProposesAnAggregateForTheAttachedUntitledTab() =>
+        OnDesktopAsync(CheckLiteProposalAsync);
+
+    private static async Task CheckLiteProposalAsync()
+    {
+        await using var agent = await RealAgent.StartAsync(lite: true);
+        await using var session = await agent.Provider.CreateSessionAsync(new(LocalAgentProvider.Id), CancellationToken.None);
+        using var limit = new CancellationTokenSource(AgentTurnLimit);
+        var request = AttachedQuery();
+        var store = new AgentEditProposalStore(post => post());
+        using var resolver = store.AttachTextResolver((_, tab) => tab == request.TabId ? request.WorkspaceContext!.BufferText : null);
+        var entries = new List<AgentEditProposalEntry>();
+        store.ProposalAdded += (_, entry) => entries.Add(entry);
+        var rig = new AgentProposalModeSnapshotTests.ProposalRig(AgentOperationMode.Agent, request.ConversationId!.Value,
+            store, request.WorkspaceContext!, request);
         var host = AgentSessionId.New();
-        string? code = null;
         var read = false;
         await foreach (var item in session.RunTurnAsync(request, limit.Token))
         {
@@ -119,6 +172,7 @@ public sealed class LocalAgentProviderModelIntegrationTests
             if (item.Kind != AgentEventKind.ToolRequested) continue;
             TestContext.Progress.WriteLine(item.ToolName);
             string? data = null;
+            string? error = null;
             switch (item.ToolName)
             {
                 case AgentProductToolNames.GetWorkspaceContext:
@@ -134,20 +188,24 @@ public sealed class LocalAgentProviderModelIntegrationTests
                     });
                     break;
                 case AgentProductToolNames.ProposeFileEdit:
-                    if (AgentToolRegistry.TryParseProposalArguments(item.ArgumentsJson, out _, out var active, out var edits,
-                        out var content) && active)
-                    {
-                        Assert.That(read, Is.True);
-                        code = content ?? edits!.Single().NewText;
-                        data = """{"status":"registered"}""";
-                    }
+                    var proposal = await rig.InvokeAsync(item.ArgumentsJson!);
+                    if (proposal.Succeeded) Assert.That(read, Is.True);
+                    data = proposal.StructuredContentJson;
+                    error = proposal.ErrorCode;
                     break;
             }
             await session.SubmitToolResultAsync(new(host, request.TurnId, item.ToolCallId!.Value,
                 data is null ? AgentToolResultStatus.Failed : AgentToolResultStatus.Succeeded,
-                data, data is null ? "InvalidArguments" : null), limit.Token);
+                data, error), limit.Token);
         }
-        Assert.That(code, Is.Not.Null, "Nenhuma proposta válida para a aba.");
+        Assert.That(entries, Has.Count.EqualTo(1), "Esperada uma proposta válida para a aba.");
+        var entry = entries.Single();
+        Assert.That(entry.Status, Is.EqualTo(AgentEditProposalStatus.Registered));
+        Assert.That(entry.Proposal.TabId, Is.EqualTo(request.TabId));
+        Assert.That(entry.Proposal.TargetPath, Is.Null);
+        Assert.That(entry.Proposal.OriginalText, Is.EqualTo(request.WorkspaceContext!.BufferText));
+        var code = entry.Proposal.ProposedText;
+        Assert.That(code, Does.Contain("Products"));
         Assert.That(code, Does.Contain("aggregate").And.Contain("$project").And.Contain("_id")
             .And.Contain("$ProductData.Name").And.Contain("$ProductData.UnitPrice").And.Not.Contain("CompanyInfo"));
     }

@@ -382,7 +382,7 @@ public sealed partial class AgentToolRegistry
         }
     }
 
-    internal static bool TryParseProposalArguments(string? json, out string? path, out bool activeBuffer,
+    private static bool TryParseProposalArguments(string? json, out string? path, out bool activeBuffer,
         out IReadOnlyList<(string OldText, string NewText)>? edits, out string? newContent)
     {
         path = null;

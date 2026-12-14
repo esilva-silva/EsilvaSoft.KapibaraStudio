@@ -118,7 +118,7 @@ public sealed class AgentProposalModeSnapshotTests
             return true;
         }, CancellationToken.None);
 
-    private sealed class ProposalRig : AgentSessionToolDoubles
+    internal sealed class ProposalRig : AgentSessionToolDoubles
     {
         private readonly Guid _session = Guid.NewGuid();
         private readonly Guid _turn = Guid.NewGuid();
@@ -127,22 +127,25 @@ public sealed class AgentProposalModeSnapshotTests
         private readonly ThrowingMetadataSource _metadata = new();
         public int MetadataCalls => _metadata.Calls;
 
-        public ProposalRig(AgentOperationMode mode, Guid conversation, AgentEditProposalStore store, AgentWorkspaceContext snapshot)
+        private readonly string _provider;
+
+        public ProposalRig(AgentOperationMode mode, Guid conversation, AgentEditProposalStore store, AgentWorkspaceContext snapshot,
+            AgentTurnRequest? localTurn = null)
         {
-            const string provider = AgentProviderIds.GitHubCopilotSubscription;
-            var permissions = AgentProviderPermissions.Default(provider) with
+            _provider = localTurn is null ? AgentProviderIds.GitHubCopilotSubscription : LocalAgentProvider.Id;
+            var permissions = localTurn?.Permissions ?? AgentProviderPermissions.Default(_provider) with
             {
                 ExternalDestinationConsentAt = DateTimeOffset.UtcNow,
                 DataSending = new AgentDataSendingPermissions { ActiveFile = true },
                 EditProposals = new AgentEditProposalPermissions { ActiveFile = true }
             };
-            var plan = AgentModePolicy.Plan(mode, permissions, new AgentPlatformFacts(false, true, false));
+            var plan = localTurn?.Plan ?? AgentModePolicy.Plan(mode, permissions, new AgentPlatformFacts(false, true, false));
             var scopes = new AgentNativeChatTurnScopeRegistry();
-            Assert.That(scopes.Register(new(_session, _turn, provider, plan, permissions, snapshot)
+            Assert.That(scopes.Register(new(_session, _turn, _provider, plan, permissions, snapshot)
             {
                 ConversationId = conversation,
-                ActiveFileAttachmentResolved = true,
-                ActiveFileAttachmentMatchesSnapshot = true
+                ActiveFileAttachmentResolved = localTurn is null || AgentActiveFileAttachmentAttestation.HasActiveFileAttachment(localTurn),
+                ActiveFileAttachmentMatchesSnapshot = localTurn is null || AgentActiveFileAttachmentAttestation.MatchesCapturedBuffer(localTurn)
             }), Is.True);
             var policies = new MapPolicies();
             policies.Set(_principal.Id, 1, []);
@@ -157,11 +160,14 @@ public sealed class AgentProposalModeSnapshotTests
                 });
         }
 
-        public Task<AgentToolInvocationResult> InvokeAsync() => _registry.InvokeAsync(_principal,
-            new AgentInvocationContext(AgentProviderIds.GitHubCopilotSubscription, null, _session, _turn),
-            AgentOutputDestination.ProviderExternal(AgentProviderIds.GitHubCopilotSubscription),
+        public Task<AgentToolInvocationResult> InvokeAsync() =>
+            InvokeAsync(JsonSerializer.Serialize(new { target = "active_buffer", new_content = BufferHost.Proposed }));
+
+        public Task<AgentToolInvocationResult> InvokeAsync(string arguments) => _registry.InvokeAsync(_principal,
+            new AgentInvocationContext(_provider, null, _session, _turn),
+            _provider == LocalAgentProvider.Id ? AgentOutputDestination.Local() : AgentOutputDestination.ProviderExternal(_provider),
             AgentToolOutputScopes.For(AgentToolRegistry.ProposeFileEditToolName), AgentToolRegistry.ProposeFileEditToolName,
-            JsonSerializer.Serialize(new { target = "active_buffer", new_content = BufferHost.Proposed }));
+            arguments);
     }
 
     private sealed class NoProfiles : IConnectionProfileRepository

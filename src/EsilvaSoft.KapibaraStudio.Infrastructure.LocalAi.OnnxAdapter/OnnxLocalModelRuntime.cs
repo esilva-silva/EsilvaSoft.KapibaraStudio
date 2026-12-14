@@ -77,7 +77,9 @@ public sealed class OnnxLocalModelRuntime(IAutocompleteDiagnostics? diagnostics 
                 ? parsedContext
                 : LocalModelDefinition.ConservativeContextLength;
         }
+        diagnostics?.Record("provider.devices.detecting");
         var devices = hardware is null ? OnnxHardwareProbe.Detect() : await hardware.GetAvailableHardwareAsync(cancellationToken).ConfigureAwait(false);
+        diagnostics?.Record("provider.devices.detected");
         if (model.IsHtpPipeline) OnnxHardwareProbe.RequireHtpPlatform();
         var plan = AiProviderSelector.Plan(settings, devices, model);
         _plan = plan;

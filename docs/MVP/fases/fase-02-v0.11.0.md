@@ -38,6 +38,18 @@ Os [contratos de IA local](../contratos/ia-local.md) definem prompt, contexto, E
 
 Perfis DirectML do agente (11/12/2026, posterior ao aceite): o Studio passou a escolher entre os perfis Nano, Lite, Standard e Standard INT4 experimental pelo orçamento DXGI da GPU, com cadeia de recuo, limites por perfil e descarga do agente após 5 min ociosos ou sob pressão de memória ([MVP-D18](../08-decisoes-vigentes.md), [contrato](../contratos/ia-local.md#perfis-directml-do-agente-mvp-d18)). A entrega tem testes unitários com DXGI falso e PNGs Headless das preferências. Em 13/12/2026 Nano e Lite foram publicados com revisões fixadas e o seletor passou aos picos de memória medidos na RX 7800 XT; falta a revisão do Standard INT4 e a homologação em MX230, RTX 3060 e RX 7800 XT. Este registro não amplia o aceite da fase.
 
+### Diagnóstico do Lite INT4 em 14/12/2026
+
+No teste isolado, a detecção terminou em 0,43 s e o último evento foi `provider.model.creating`, antes de `provider.model.created` ou do primeiro token. O processo foi interrompido após 55 s. Uma chamada independente a `D3D12CreateDevice` no adaptador padrão, sem ONNX, modelo ou Studio, também não retornou em 12 s. Isso reproduz um bloqueio na inicialização gráfica do ambiente. Não foi possível atribuí-lo a uma versão do driver, à VRAM ou ao pacote. Após o encerramento dos executores, o Windows ainda manteve threads e DLLs de teste retidas.
+
+Depois de reiniciar o Windows, na raiz do repositório, execute no PowerShell com o pacote já instalado. O teste usa dados sintéticos, o modelo local e o registro de propostas do desktop. Ele exige uma proposta pendente de revisão na aba original, com a coleção e os caminhos corretos. Não conecta ao MongoDB.
+
+```powershell
+$env:KAPI_AGENT_MODEL = Join-Path $env:LOCALAPPDATA 'EsilvaSoft\KapibaraStudio\Models\KapiCoder-Mongo-Agent-Lite-ONNX-dml-int4'
+$env:KAPI_AGENT_DEVICE = 'gpu'
+dotnet test tests/EsilvaSoft.KapibaraStudio.IntegrationTests -c Release -p:RestoreLockedMode=true --filter "FullyQualifiedName=EsilvaSoft.KapibaraStudio.IntegrationTests.LocalAgentProviderModelIntegrationTests.LiteProposesAnAggregateForTheAttachedUntitledTab" --logger "console;verbosity=normal" --blame-hang-timeout 2m --blame-hang-dump-type none
+```
+
 ## Critério de saída
 
 Digitar não infere. Ctrl+; produz prévia da origem capturada; Tab aceita com Undo, Escape descarta sem inserir ponto e vírgula. Sem modelo, editor/autocomplete normal funcionam. Agente completa ciclo real permitido e nega tool proibida; operações independentes preservam cancelamento/contexto, retenção e liberação segura. Resultados atendem limites previamente fixados, ou ficam falhos/pendentes.
