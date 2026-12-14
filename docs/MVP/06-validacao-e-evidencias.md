@@ -35,6 +35,19 @@ Benchmarks e latência/alocação são ferramentas manuais, nunca CI/release; fe
 
 Perfis DirectML do agente ([MVP-D18](08-decisoes-vigentes.md)): testes unitários cobrem a tabela de limites, o seletor e a cadeia de recuo. Também cobrem o casamento DXGI por LUID com enumeração falsa, a leitura do bloco `profile` do pacote, o limite de bytes do resultado de tool no formato dos dados de treino, a descarga ociosa e por pressão com concorrência, e as preferências. A renderização tem PNGs Headless da escolha de perfil nos dois temas. Nada disso substitui orçamento DXGI real, pacotes publicados nem homologação em GPU de 2, 6 e 16 GB.
 
+## Preferências unificadas em 13 e 14/12/2026
+
+MVP-011 a MVP-014, F05-T04 e [MVP-D19](08-decisoes-vigentes.md). Checkout `10e6d21` com alterações locais de Preferências, Windows 10.0.26300, SDK 10.0.405 e runtime 10.0.16. Restore bloqueado por versão e build com `-p:UsedAvaloniaProducts=`. Testes Avalonia Headless com provedores e modelos simulados, sessões em diretórios temporários e nenhuma instalação de pesos.
+
+- A execução focada `preferences.trx` passou nos 43 casos selecionados. Incluiu busca sem abrir o chat nem acessar credenciais, permissões do provedor selecionado, retorno do foco à engrenagem, manutenção da conversa e da rolagem, falha de gravação, Salvar/Descartar/Cancelar e cancelamento do download pela barra após fechar. Incluiu também as guardas de `UnitSystemBoundaryIntegrationTests` e `RealModelHubAccessIsConfinedToExplicitLocalModelTests`.
+- `PreferencesWindowTests` exercitou as oito páginas nos temas claro e escuro, em pt-BR, en, es e zh-CN. As áreas de referência foram 960 × 620, 1366 × 768 e 1920 × 1080, com escalas de 100%, 150% e 200%. A modal respeitou o limite de 1120 × 760 e a margem da proprietária. Foram gerados 100 PNGs `prefs-*.png` em `ui-evidence/render-*` na saída de IntegrationTests. A matriz completa de capturas é de Aparência e rascunhos. As demais páginas têm capturas em pt-BR, nos dois temas e nas duas menores áreas de referência a 100%.
+- A inspeção das miniaturas e de amostras em tamanho real mostrou rótulos quebrando na lateral menor, prévias de identificadores em uma ou duas colunas e rodapé acessível. O aviso de gravação anterior ao teste do modelo foi levado ao rodapé. A orientação sobre instalação de pacote foi reposicionada em Modelos de IA.
+- Na primeira execução da solução, `ADocumentOfANewerFormatIsIsolatedInsteadOfDowngraded` falhou na limpeza do diretório temporário por bloqueio de `WORKSPACE-LOG.DB.tmp`. O caso passou na execução focada. Não houve alteração no repositório LiteDB nem no teste.
+- A repetição da solução em 13/12 (`preferences-final.trx` por projeto) terminou sem falhas. O resumo do `dotnet test` registrou 3.936 aprovados e 20 ignorados em UnitTests, 403 aprovados em Infrastructure.Agents.Tests e 1.211 aprovados e 20 ignorados em IntegrationTests. Testes explícitos com serviços ou modelos reais ficaram fora do recorte.
+- Após a revisão dos textos de Hardware e Modelos, o build passou sem avisos ou erros. Em 14/12 os 44 testes focados passaram (`preferences-reviewed.trx`), incluindo o caso novo de persistência de tema, idioma e fonte ao descartar alterações de IA. Foram reinspecionadas capturas das duas páginas revisadas.
+
+Continuam pendentes os ensaios nativos de teclado, leitor de tela e seletores de pasta em Windows/Linux. Essas capturas não comprovam autenticação, inferência, GPU ou MongoDB reais.
+
 ## Baseline e regressões
 
 Não copiar contagens históricas como resultado do checkout. Reusar testes existentes e adicionar casos significativos de comportamento/falha quando necessários. Não ajustar asserções/goldens para esconder regressões.

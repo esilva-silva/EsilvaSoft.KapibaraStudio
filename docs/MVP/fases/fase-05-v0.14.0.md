@@ -10,6 +10,8 @@
 
 Consolidar evidência real Windows/Linux e corrigir defeitos do recorte escolhido.
 
+Na jornada de desktop e acessibilidade da F05-T04, verificar também as [Preferências unificadas](../05-guia-de-uso.md#preferências) da MVP-D19. Incluir os dois pontos de entrada, busca, navegação por teclado, confirmação de alterações pendentes e retorno do foco. A renderização Headless não encerra a validação nativa.
+
 O responsável autorizou o início com as [provas nativas da Fase 04 pendentes para execução manual](fase-04-v0.13.0.md#pendências-manuais-do-responsável). A matriz da F05-T01 registra as evidências disponíveis e as dependências que continuam abertas.
 
 ## Entregas TODO

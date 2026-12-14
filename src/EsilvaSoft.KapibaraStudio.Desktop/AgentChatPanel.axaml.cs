@@ -89,7 +89,7 @@ public partial class AgentChatPanel : UserControl
     public AgentApprovalWindow? OpenApprovalWindow { get; private set; }
 
     /// <summary>The settings dialog currently open from this panel, if any.</summary>
-    public AgentSettingsWindow? OpenSettingsWindow { get; private set; }
+    public PreferencesWindow? OpenSettingsWindow { get; private set; }
 
     /// <summary>The permissions dialog currently open from the chat panel, if any.</summary>
     public AgentPermissionsWindow? OpenPermissionsWindow { get; private set; }
@@ -507,63 +507,25 @@ public partial class AgentChatPanel : UserControl
 
     private async Task ShowSettingsAsync()
     {
-        if (_viewModel is null || OpenSettingsWindow is not null)
-        {
-            return;
-        }
-
-        var window = new AgentSettingsWindow { DataContext = _viewModel.CreateSettingsViewModel() };
-        window.PermissionsRequested += async (_, _) => await ShowPermissionsAsync(window);
-        OpenSettingsWindow = window;
+        if (_viewModel is null || OpenSettingsWindow is not null ||
+            TopLevel.GetTopLevel(this) is not MainWindow owner) return;
         try
         {
-            if (TopLevel.GetTopLevel(this) is Window owner && owner.IsVisible)
-            {
-                await window.ShowDialog(owner);
-            }
-            else
-            {
-                var closed = new TaskCompletionSource();
-                window.Closed += (_, _) => closed.TrySetResult();
-                window.Show();
-                await closed.Task;
-            }
+            OpenSettingsWindow = owner.ShowPreferences(PreferencesSection.Providers);
+            if (OpenSettingsWindow is null) return;
+            var completion = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+            OpenSettingsWindow.Closed += (_, _) => completion.TrySetResult();
+            await completion.Task;
         }
-        catch (Exception)
+        catch (Exception ex)
         {
-            // Nothing changed; the chat keeps its previous provider state.
+            await Dialogs.ChooseAsync(owner, LocalizationViewModel.Current.Resolve("openFailed"),
+                DesktopOperationErrorMessages.Describe(ex), LocalizationViewModel.Current.Resolve("close"));
         }
         finally
         {
             OpenSettingsWindow = null;
-            _viewModel?.ReloadProviders();
             ConfigureButton.Focus();
-        }
-    }
-
-    private async Task ShowPermissionsAsync(Window settingsOwner)
-    {
-        if (_viewModel is null || settingsOwner.DataContext is not AgentSettingsViewModel settings ||
-            settings.SelectedProvider is not { } selected)
-        {
-            return;
-        }
-
-        var permissions = _viewModel.CreatePermissionsViewModel(selected.ProviderId);
-        var window = new AgentPermissionsWindow { DataContext = permissions };
-        permissions.Saved = _viewModel.OnPermissionsSaved;
-        try
-        {
-            await window.ShowDialog(settingsOwner);
-        }
-        catch (Exception)
-        {
-            // Provider settings remain open; the failed permissions operation is reported in its own window.
-        }
-        finally
-        {
-            permissions.Saved = null;
-            settingsOwner.Activate();
         }
     }
 }

@@ -11,46 +11,15 @@ namespace EsilvaSoft.KapibaraStudio.Desktop;
 /// Provider settings. Opening it lists capabilities only; it never starts authentication or runs a CLI. The global
 /// sign-out confirmation and "Copy command" are view concerns; every account operation lives in the ViewModel.
 /// </summary>
-public partial class AgentSettingsWindow : Window
+public partial class ProvidersPage : UserControl
 {
-    public event EventHandler? PermissionsRequested;
-    public AgentSettingsWindow()
+    public ProvidersPage()
     {
         InitializeComponent();
-        AddHandler(KeyDownEvent, (_, e) =>
-        {
-            if (e.Key == Key.Escape)
-            {
-                e.Handled = true;
-                Close();
-            }
-        }, RoutingStrategies.Tunnel);
-        Opened += (_, _) =>
-        {
-            if (ProviderList.IsVisible)
-            {
-                ProviderList.Focus();
-            }
-            else
-            {
-                CloseButton.Focus();
-            }
-        };
         DataContextChanged += (_, _) =>
         {
             if (DataContext is AgentSettingsViewModel model)
-            {
-                model.ConfirmSignOut ??= ConfirmSignOutAsync;
-            }
-        };
-        // The typed key never outlives the window; closing also ends any wait for the CLI window (which stays open).
-        Closed += (_, _) =>
-        {
-            if (DataContext is AgentSettingsViewModel model)
-            {
-                model.ApiKey = "";
-                model.Dispose();
-            }
+                model.ConfirmSignOut = ConfirmSignOutAsync;
         };
     }
 
@@ -63,15 +32,8 @@ public partial class AgentSettingsWindow : Window
         OpenSignOutConfirmation = dialog;
         try
         {
-            if (IsVisible)
-            {
-                return await dialog.ShowDialog<bool>(this) && dialog.Confirmed;
-            }
-
-            var closed = new TaskCompletionSource<bool>();
-            dialog.Closed += (_, _) => closed.TrySetResult(dialog.Confirmed);
-            dialog.Show();
-            return await closed.Task;
+            return TopLevel.GetTopLevel(this) is Window owner &&
+                await dialog.ShowDialog<bool>(owner) && dialog.Confirmed;
         }
         finally
         {
@@ -87,7 +49,7 @@ public partial class AgentSettingsWindow : Window
     {
         try
         {
-            if (DataContext is AgentSettingsViewModel { ManualCommand: { Length: > 0 } command } && Clipboard is { } clipboard)
+            if (DataContext is AgentSettingsViewModel { ManualCommand: { Length: > 0 } command } && TopLevel.GetTopLevel(this)?.Clipboard is { } clipboard)
             {
                 await clipboard.SetTextAsync(command);
             }
@@ -98,7 +60,25 @@ public partial class AgentSettingsWindow : Window
         }
     }
 
-    private void CloseDialog(object? sender, RoutedEventArgs e) => Close();
-
-    private void OpenPermissions(object? sender, RoutedEventArgs e) => PermissionsRequested?.Invoke(this, EventArgs.Empty);
+    private async void OpenPermissions(object? sender, RoutedEventArgs e)
+    {
+        if (TopLevel.GetTopLevel(this) is not PreferencesWindow owner ||
+            DataContext is not AgentSettingsViewModel { SelectedProvider: { } selected } model) return;
+        try
+        {
+            var permissions = owner.Model.Workspace.CreateProviderPermissions(selected);
+            var dialog = new AgentPermissionsWindow
+            {
+                DataContext = permissions, Width = Math.Min(700, owner.Bounds.Width - 32),
+                Height = Math.Min(720, owner.Bounds.Height - 32)
+            };
+            await dialog.ShowDialog(owner);
+        }
+        catch (Exception)
+        {
+            model.StatusText = LocalizationViewModel.Current.Resolve("agentPermissionsUnavailable");
+            model.IsStatusError = true;
+        }
+        finally { PermissionsButton.Focus(); }
+    }
 }

@@ -89,7 +89,7 @@ public sealed class IdentifierPreferencesUiTests
                     }
             window.SetRenderScaling(1);
 
-            var preferences = window.ShowPreferences()!;
+            var preferences = window.ShowPreferences(PreferencesSection.Identifiers)!;
             Dispatcher.UIThread.RunJobs();
             var panel = preferences.GetVisualDescendants().OfType<IdentifierModePanel>().Single();
             var uuidPanel = preferences.GetVisualDescendants().OfType<UuidRepresentationPanel>().Single();
@@ -130,6 +130,7 @@ public sealed class IdentifierPreferencesUiTests
             }
             preferences.SetRenderScaling(1);
             preferences.KeyPress(Key.Escape, RawInputModifiers.None, PhysicalKey.Escape, null);
+            for (var i = 0; i < 100 && preferences.IsVisible; i++) { Dispatcher.UIThread.RunJobs(); await Task.Delay(5); }
             Assert.That(preferences.IsVisible, Is.False);
             Assert.That((await context.Repository.LoadSessionAsync()).Preferences.IdentifierMode, Is.EqualTo(IdentifierRepresentationMode.UuidV4));
             typeof(MainWindow).GetField("_allowClose", System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Instance)!.SetValue(window, true);

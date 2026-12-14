@@ -22,6 +22,8 @@ Baseline documental em 06/11/2026, com os quinze requisitos, os aceites específ
 | MVP-014 | Copilot com runtime oficial, conversas, propostas e permissões existentes. | Implementado | Fase 03 aceita pelo responsável em 16/11/2026. [Registro da fase](fases/fase-03-v0.12.0.md#rodada-de-implementação). |
 | MVP-015 | Atualizar Windows/Linux preservando instalação e dados conforme modo. | Parcial | Seleção/integridade/download Windows e pacotes Linux têm evidências parciais; ciclo completo/recuperação pendentes. |
 
+Em 13/12/2026, MVP-011 a MVP-014 passaram a compartilhar a [janela de Preferências](05-guia-de-uso.md#preferências), com navegação por tarefa e busca por ajuste (MVP-D19). Os formatos de sessão e de permissões permanecem os mesmos. A [validação da interface](06-validacao-e-evidencias.md) distingue os ensaios Headless da homologação nativa.
+
 ## Fontes de evidência e limites
 
 A [baseline de validação](09-baseline-de-validacao.md) registra o aceite funcional de gestão/transferência, tools e conexão MongoDB; as provas de prompt/catálogo/cache; os ciclos Linux; as falhas de teardown e os limites de cada ambiente. Os procedimentos cotidianos estão no [guia](05-guia-de-uso.md), e entradas/autorizações nos [contratos](contratos/tools-agentes.md). As evidências recentes de cortes estão no [TODO de remoção](../Remover/TODO.md).

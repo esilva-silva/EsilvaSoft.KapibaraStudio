@@ -1,0 +1,16 @@
+<UserControl xmlns="https://github.com/avaloniaui" xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:vm="using:EsilvaSoft.KapibaraStudio.Desktop.ViewModels" xmlns:local="using:EsilvaSoft.KapibaraStudio.Desktop"
+             x:Class="EsilvaSoft.KapibaraStudio.Desktop.GeneralPage" x:DataType="vm:PreferencesViewModel" x:CompileBindings="True">
+  <StackPanel Spacing="8">
+    <local:PreferenceRow Tag="language" Label="{local:Loc Key=language}" Hint="{local:Loc Key=prefLanguageHint}">
+      <ComboBox Width="212" ItemsSource="{Binding Workspace.Languages}" SelectedItem="{Binding Language}" AutomationProperties.Name="{Binding Workspace.Localization.LanguageLabel}"/>
+    </local:PreferenceRow>
+    <local:PreferenceRow Tag="theme" Label="{local:Loc Key=theme}" Hint="{local:Loc Key=prefThemeHint}">
+      <ComboBox Width="212" ItemsSource="{Binding Workspace.ThemeOptions}" SelectedItem="{Binding Theme}" AutomationProperties.Name="{Binding Workspace.Localization.ThemeLabel}">
+        <ComboBox.ItemTemplate>
+          <DataTemplate x:DataType="vm:WorkspaceThemeOption"><TextBlock Text="{Binding Label}"/></DataTemplate>
+        </ComboBox.ItemTemplate>
+      </ComboBox>
+    </local:PreferenceRow>
+  </StackPanel>
+</UserControl>

@@ -35,7 +35,7 @@ public sealed class ModelDownloadUiTests
                 remote: remote, directories: new LocalModelDirectoryService());
             preferences.Load(new AutocompleteSettings { ModelDirectory = models });
             var previousLanguage = LocalizationViewModel.Current.Language;
-            var window = new AutocompleteSettingsWindow { DataContext = preferences };
+            var window = PreferencesTestHost.Create(PreferencesSection.Models, preferences);
             try
             {
                 LocalizationViewModel.Current.Language = "pt-BR";
@@ -77,7 +77,7 @@ public sealed class ModelDownloadUiTests
             var preferences = new AutocompleteSettingsViewModel(new AutocompleteService(), new LocalModelCatalog(models, fileAccess: new LocalModelFileAccess()), _ => Task.CompletedTask,
                 remote: remote, directories: new LocalModelDirectoryService());
             preferences.Load(new AutocompleteSettings { ModelDirectory = models });
-            var window = new AutocompleteSettingsWindow { DataContext = preferences };
+            var window = PreferencesTestHost.Create(PreferencesSection.Models, preferences);
             window.Show();
             await WaitUntil(() => preferences.RemoteModels.Count == 3);
             Assert.That(preferences.SelectedRemoteModel!.Variant.IsInstallable, Is.True, "An installable variant is preferred even if listed after informational models.");
@@ -109,7 +109,7 @@ public sealed class ModelDownloadUiTests
             var preferences = new AutocompleteSettingsViewModel(new AutocompleteService(), new SingleModelCatalog(autocompleteOnly), _ => Task.CompletedTask);
             preferences.Load(new AutocompleteSettings { SelectedModel = "so-autocomplete", ChatModel = "" });
             var previousLanguage = LocalizationViewModel.Current.Language;
-            var window = new AutocompleteSettingsWindow { DataContext = preferences };
+            var window = PreferencesTestHost.Create(PreferencesSection.LocalAgent, preferences);
             try
             {
                 LocalizationViewModel.Current.Language = "pt-BR";
@@ -156,10 +156,10 @@ public sealed class ModelDownloadUiTests
             Task.FromResult(new LocalModelValidation(model, new(LocalModelState.Available, "available")));
     }
 
-    private static void RenderPublished(AutocompleteSettingsWindow window, Button download) =>
+    private static void RenderPublished(PreferencesWindow window, Button download) =>
         RenderCatalog(window, download, "kapicoder-catalog", expectedEnabled: false);
 
-    private static void RenderCatalog(AutocompleteSettingsWindow window, Button download, string prefix, bool expectedEnabled)
+    private static void RenderCatalog(PreferencesWindow window, Button download, string prefix, bool expectedEnabled)
     {
         var directory = UiEvidenceDirectory.Current();
         Directory.CreateDirectory(directory);
@@ -195,7 +195,7 @@ public sealed class ModelDownloadUiTests
                 var preferences = new AutocompleteSettingsViewModel(new AutocompleteService(), new LocalModelCatalog(models, fileAccess: new LocalModelFileAccess()), _ => Task.CompletedTask,
                     remote: remote, operations: operations, directories: new LocalModelDirectoryService());
                 preferences.Load(new AutocompleteSettings { ModelDirectory = models });
-                var window = new AutocompleteSettingsWindow { DataContext = preferences };
+                var window = PreferencesTestHost.Create(PreferencesSection.Models, preferences);
                 window.Show();
                 await WaitUntil(() => preferences.RemoteModels.Count == 4);
                 Assert.That(preferences.RemoteModels.Select(option => option.Title), Is.EqualTo(ControlledRemoteModels.Titles));
@@ -239,12 +239,16 @@ public sealed class ModelDownloadUiTests
                 Assert.That(preferences.SelectedRemoteModelCardUrl, Is.EqualTo(new Uri("https://huggingface.co/esilva/SlopCoder-Mongo-1.5B-full")));
                 var second = preferences.DownloadModelCommand.ExecuteAsync(null);
                 await WaitUntil(() => operations.ActiveOperations.Count == 1);
+                await preferences.ApplyCommand.ExecuteAsync(null);
+                window.Close();
+                Dispatcher.UIThread.RunJobs();
+                Assert.That(window.IsVisible, Is.False);
+                Assert.That(preferences.IsDownloadingModel, Is.True, "Downloads outlive Preferences.");
                 operations.Cancel(operations.ActiveOperations[0].Id);
                 await second;
                 Assert.That(preferences.DownloadStatus, Does.Contain("cancelado"));
                 Assert.That(preferences.RemoteModels[2].IsInstalled, Is.False);
                 Assert.That(operations.LastCompleted?.Status, Is.EqualTo(ApplicationOperationStatus.Cancelled));
-                window.Close();
             }
             finally
             {
@@ -254,7 +258,7 @@ public sealed class ModelDownloadUiTests
         }, CancellationToken.None);
     }
 
-    private static void Render(AutocompleteSettingsWindow window, Button cancel)
+    private static void Render(PreferencesWindow window, Button cancel)
     {
         var directory = UiEvidenceDirectory.Current();
         Directory.CreateDirectory(directory);

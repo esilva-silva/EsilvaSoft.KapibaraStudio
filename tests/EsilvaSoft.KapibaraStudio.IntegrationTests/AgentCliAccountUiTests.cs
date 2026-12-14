@@ -55,7 +55,7 @@ public sealed class AgentCliAccountUiTests
                     configuration.ExecutablePath = path;
                     return Task.CompletedTask;
                 });
-            var window = new AgentSettingsWindow { DataContext = settings };
+            var window = PreferencesTestHost.Create(PreferencesSection.Providers, providers: settings);
             window.Show();
             try
             {
@@ -67,14 +67,14 @@ public sealed class AgentCliAccountUiTests
                     window.Height = size.Height;
                     Avalonia.Application.Current!.RequestedThemeVariant = theme;
                     await PumpAsync(() => true);
-                    var section = window.FindControl<StackPanel>("CopilotCliPathSection")!;
-                    window.FindControl<TextBox>("CopilotCliPathInput")!.BringIntoView();
+                    var section = window.ActivePage.FindControl<StackPanel>("CopilotCliPathSection")!;
+                    window.ActivePage.FindControl<TextBox>("CopilotCliPathInput")!.BringIntoView();
                     await PumpAsync(() => true);
                     Assert.That(section.IsVisible, Is.True);
-                    Assert.That(window.FindControl<TextBox>("CopilotCliPathInput")!.Bounds.Width, Is.GreaterThan(100));
+                    Assert.That(window.ActivePage.FindControl<TextBox>("CopilotCliPathInput")!.Bounds.Width, Is.GreaterThan(100));
                     Save(window, $"agent-copilot-path-{theme}-{size.Width}.png");
-                    var saveButton = window.FindControl<Button>("SaveCopilotCliPathButton")!;
-                    window.FindControl<Button>("AutomaticCopilotCliPathButton")!.BringIntoView();
+                    var saveButton = window.ActivePage.FindControl<Button>("SaveCopilotCliPathButton")!;
+                    window.ActivePage.FindControl<Button>("AutomaticCopilotCliPathButton")!.BringIntoView();
                     await PumpAsync(() => true);
                     var origin = saveButton.TranslatePoint(new Point(), window)!.Value;
                     Assert.That(origin.Y + saveButton.Bounds.Height, Is.LessThan(window.ClientSize.Height));
@@ -284,8 +284,8 @@ public sealed class AgentCliAccountUiTests
             {
                 Avalonia.Application.Current!.RequestedThemeVariant = theme;
                 var signOut = settings.SignOutCommand.ExecuteAsync(null);
-                await PumpAsync(() => window.OpenSignOutConfirmation is { IsVisible: true });
-                var dialog = window.OpenSignOutConfirmation!;
+                await PumpAsync(() => ((ProvidersPage)window.ActivePage).OpenSignOutConfirmation is { IsVisible: true });
+                var dialog = ((ProvidersPage)window.ActivePage).OpenSignOutConfirmation!;
                 await PumpAsync(() => dialog.FindControl<Button>("CancelButton")!.IsFocused);
                 Assert.Multiple(() =>
                 {
@@ -300,13 +300,13 @@ public sealed class AgentCliAccountUiTests
                 Assert.That(accounts.SignOuts, Is.Zero);
                 Assert.That(settings.IsCliSignedIn, Is.True);
                 Assert.That(settings.StatusText, Does.Contain("cancelado"));
-                await PumpAsync(() => window.FindControl<Button>("SignOutButton")!.IsFocused, 2000);
+                await PumpAsync(() => window.ActivePage.FindControl<Button>("SignOutButton")!.IsFocused, 2000);
             }
 
             // Explicit confirmation is the only path to the (scripted) global sign-out.
             var confirmed = settings.SignOutCommand.ExecuteAsync(null);
-            await PumpAsync(() => window.OpenSignOutConfirmation is { IsVisible: true });
-            window.OpenSignOutConfirmation!.FindControl<Button>("ConfirmButton")!
+            await PumpAsync(() => ((ProvidersPage)window.ActivePage).OpenSignOutConfirmation is { IsVisible: true });
+            ((ProvidersPage)window.ActivePage).OpenSignOutConfirmation!.FindControl<Button>("ConfirmButton")!
                 .RaiseEvent(new Avalonia.Interactivity.RoutedEventArgs(Button.ClickEvent));
             await confirmed;
             Assert.That(accounts.SignOuts, Is.EqualTo(1));
@@ -499,7 +499,7 @@ public sealed class AgentCliAccountUiTests
         ? @"C:\Projetos\workspace-sintetico\consultas"
         : "/home/teste/workspace-sintetico/consultas";
 
-    private static async Task<(AgentSettingsWindow Window, AgentSettingsViewModel Settings, FakeCliAccountManager Accounts, Task? Pending)>
+    private static async Task<(PreferencesWindow Window, AgentSettingsViewModel Settings, FakeCliAccountManager Accounts, Task? Pending)>
         BuildSettingsAsync(string state, double width, double height, AgentCliProviderProfile? profile = null, bool copilot = false,
             AgentAccountStatus? statusOverride = null)
     {
@@ -562,7 +562,7 @@ public sealed class AgentCliAccountUiTests
         }
 
         var settings = new AgentSettingsViewModel(catalog, new RecordingCredentialSetup(), FakeCliAccountManager.ProviderId, accounts);
-        var window = new AgentSettingsWindow { DataContext = settings, Width = width, Height = height };
+        var window = PreferencesTestHost.Create(PreferencesSection.Providers, providers: settings, width: width, height: height);
         window.Show();
         await PumpAsync(() => true);
         Assert.That(accounts.Checks, Is.Zero, "Abrir as configurações não executa a CLI.");
@@ -591,27 +591,27 @@ public sealed class AgentCliAccountUiTests
         new(AgentAccountInstallState.Installed, "2.1.268", auth,
             BlockingSource: "credential-source-canary", ExecutablePath: FakeCliAccountManager.FakeExecutablePath);
 
-    private static void AssertSettingsVisuals(AgentSettingsWindow window, AgentSettingsViewModel settings, string state)
+    private static void AssertSettingsVisuals(PreferencesWindow window, AgentSettingsViewModel settings, string state)
     {
-        var signIn = window.FindControl<Button>("SignInButton")!;
+        var signIn = window.ActivePage.FindControl<Button>("SignInButton")!;
         Assert.Multiple(() =>
         {
-            Assert.That(window.FindControl<StackPanel>("CliSection")!.IsVisible, Is.True, state);
+            Assert.That(window.ActivePage.FindControl<StackPanel>("CliSection")!.IsVisible, Is.True, state);
             Assert.That(signIn.Content, Is.EqualTo("Entrar pelo Claude Code…"));
             Assert.That(signIn.Bounds.Height, Is.GreaterThanOrEqualTo(28));
-            Assert.That(window.FindControl<TextBlock>("CliInstallText")!.Text, Is.EqualTo(settings.CliInstallText));
-            Assert.That(window.FindControl<Border>("SelectedModeChip")!.IsVisible, Is.True);
-            Assert.That(window.FindControl<StackPanel>("ManualCommandPanel")!.IsVisible, Is.EqualTo(state == "no-terminal"));
-            Assert.That(window.FindControl<Button>("StopWaitingButton")!.IsVisible, Is.EqualTo(state == "waiting"));
+            Assert.That(window.ActivePage.FindControl<TextBlock>("CliInstallText")!.Text, Is.EqualTo(settings.CliInstallText));
+            Assert.That(window.ActivePage.FindControl<Border>("SelectedModeChip")!.IsVisible, Is.True);
+            Assert.That(window.ActivePage.FindControl<StackPanel>("ManualCommandPanel")!.IsVisible, Is.EqualTo(state == "no-terminal"));
+            Assert.That(window.ActivePage.FindControl<Button>("StopWaitingButton")!.IsVisible, Is.EqualTo(state == "waiting"));
             Assert.That(window.FindControl<ProgressBar>("BusyIndicator")!.IsVisible, Is.EqualTo(state == "waiting"));
-            Assert.That(window.FindControl<TextBlock>("UserRulesNotice")!.IsVisible, Is.EqualTo(state == "subscription"));
-            Assert.That(window.FindControl<Border>("CliAuthNotice")!.IsVisible, Is.EqualTo(settings.HasCliAuthExplanation));
+            Assert.That(window.ActivePage.FindControl<TextBlock>("UserRulesNotice")!.IsVisible, Is.EqualTo(state == "subscription"));
+            Assert.That(window.ActivePage.FindControl<Border>("CliAuthNotice")!.IsVisible, Is.EqualTo(settings.HasCliAuthExplanation));
         });
     }
 
     private static void ScrollTo(Window window, bool top)
     {
-        var scroll = window.GetVisualDescendants().OfType<ScrollViewer>().First();
+        var scroll = window.FindControl<ScrollViewer>("PageScroll")!;
         if (top)
         {
             scroll.ScrollToHome();

@@ -158,7 +158,7 @@ public sealed class AgentChatHostTests
                     Capture(window, $"agent-catalog-chat-{theme}-{width}-{scale}.png");
                     window.Close();
                 }
-                var settingsWindow = new AgentSettingsWindow { DataContext = chat.CreateSettingsViewModel() };
+                var settingsWindow = PreferencesTestHost.Create(PreferencesSection.Providers, providers: chat.CreateSettingsViewModel());
                 settingsWindow.Show();
                 Capture(settingsWindow, $"agent-catalog-settings-{theme}.png");
                 settingsWindow.Close();

@@ -161,10 +161,7 @@ public sealed class LocalizationUiTests
                             DataContext = new DocumentMutationViewModel(languageContext.Workspace, ConnectionProfile.Create("Visual", "mongodb://localhost", "db"), "db", "collection",
                                 new ResultDocumentViewModel("{\"_id\":{\"$oid\":\"66e3bd5b3bc3f54c840d73ac\"},\"name\":\"CJK\"}", 0), "Editar")
                         }),
-                        ("autocomplete", new AutocompleteSettingsWindow
-                        {
-                            DataContext = CreateAutocompletePreferences()
-                        }),
+                        ("autocomplete", PreferencesTestHost.Create(PreferencesSection.Autocomplete, CreateAutocompletePreferences())),
                         ("tools", new WorkspaceToolsWindow { DataContext = new MainWindowViewModel(languageContext.Workspace, autoLoadCollections: false) }),
                         ("main", mainWorkspaceWindow)
                     };

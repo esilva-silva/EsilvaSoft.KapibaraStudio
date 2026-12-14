@@ -6,6 +6,29 @@ Cadastre um perfil, escolha conexão e conecte. Confirme banco/destino no cabeç
 
 Use abas separadas para trabalhos independentes. O Console pode referenciar conexões cadastradas pelo contrato existente; confirme cada destino antes de uma escrita.
 
+## Preferências
+
+Abra **··· → Preferências** para ajustar o Studio. A engrenagem do painel **Agente IA** abre a mesma janela em **Provedores de IA**, com o provedor do chat selecionado. A seleção nessa página serve para configurar o provedor e preserva a conversa em andamento.
+
+Use **Ctrl+F** e procure, por exemplo, `UUID`, `fonte`, `GPU` ou `tokens`. A busca ignora maiúsculas e acentos. Clique no resultado ou pressione **Enter** para abrir o primeiro. **Esc** limpa a busca e, com a busca vazia, solicita o fechamento.
+
+| Categoria | O que ajustar |
+| --- | --- |
+| Geral | Idioma e tema, também disponíveis na barra superior. |
+| Aparência e rascunhos | Fonte do editor e recuperação geral ou da conexão da aba ativa. |
+| Identificadores | Modo de exibição e prévias de ObjectId e UUID, sem regravar dados. |
+| Autocomplete | Dicionário, sugestões, contexto e uso de IA por atalho. |
+| Agente local | Habilitação, modelo, perfil DirectML e tempo ocioso. |
+| Modelos de IA | Diretório, pacotes, modelo do autocomplete, downloads, estado e teste. |
+| Hardware e desempenho | Aceleração, perfis de memória, tokens e tempo ocioso do autocomplete. |
+| Provedores de IA | Disponibilidade, conta, CLI, teste de conexão e permissões por provedor. |
+
+As três primeiras categorias têm efeito imediato. **Salvar** aplica em conjunto as alterações de autocomplete, agente local, modelos e hardware. Você pode mudar de página antes de salvar. Ao fechar com alterações pendentes, **Descartar** abandona essas edições e **Cancelar** mantém a janela aberta. **Testar modelo** salva esses ajustes antes do teste. **Testar conexão** verifica o provedor sem enviar um prompt.
+
+O Studio verifica os pacotes locais e o hardware ao entrar em Agente local, Modelos de IA ou Hardware e desempenho. A lista remota é solicitada em Modelos de IA quando há uma fonte configurada. Para iniciar um download, clique em **Baixar**. Depois de fechar Preferências, acompanhe ou cancele o download na barra de estado.
+
+Em Provedores de IA, escolha o provedor e abra **Permissões**. O login e a autorização para enviar dados são decisões separadas. A janela de permissões mantém seus próprios controles de consentimento e gravação.
+
 ## Console e resultados
 
 O Console é o modo principal. F5 executa o script inteiro; Ctrl+Enter executa seleção ou statement identificado pelo parser. Não há fallback para executar tudo quando a identificação falha. Variáveis vivem dentro da execução atual; inclua declarações necessárias na seleção.

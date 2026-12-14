@@ -23,11 +23,11 @@ public sealed class AiPrivacySettingsUiTests
             using var workspace = new WorkspaceViewModel(context.Workspace, context.Repository, new CompletionServiceFake());
             var preferences = workspace.AutocompletePreferences;
             preferences.Load(new AutocompleteSettings());
-            var window = new AutocompleteSettingsWindow { DataContext = preferences };
+            var window = PreferencesTestHost.Create(PreferencesSection.Hardware, preferences);
             window.Show();
             try
             {
-                var field = window.FindControl<NumericUpDown>("ModelIdleTimeoutBox")!;
+                var field = window.ActivePage.FindControl<NumericUpDown>("ModelIdleTimeoutBox")!;
                 Assert.That(field.Value, Is.EqualTo(10));
                 field.Value = 25;
                 Assert.That(preferences.Snapshot().ModelIdleTimeoutMinutes, Is.EqualTo(25));
@@ -38,15 +38,14 @@ public sealed class AiPrivacySettingsUiTests
                     Avalonia.Application.Current!.RequestedThemeVariant = theme;
                     window.Width = size.Width; window.Height = size.Height; window.SetRenderScaling(scale);
                     window.UpdateLayout(); Dispatcher.UIThread.RunJobs();
-                    var scroll = window.GetVisualDescendants().OfType<ScrollViewer>()
-                        .First(candidate => candidate.Content is StackPanel);
+                    var scroll = window.FindControl<ScrollViewer>("PageScroll")!;
                     scroll.Offset = new Vector(0, Math.Max(0, scroll.Extent.Height - scroll.Viewport.Height));
                     window.UpdateLayout(); Dispatcher.UIThread.RunJobs();
                     Assert.That(field.IsEffectivelyVisible, Is.True);
                     Save(window, $"local-ai-idle-{theme}-{size.Width}-{scale}.png");
                 }
             }
-            finally { window.Close(); }
+            finally { preferences.ModelIdleTimeoutMinutes = 10; window.Close(); }
             await Task.CompletedTask;
             return true;
         }, CancellationToken.None);
@@ -64,7 +63,7 @@ public sealed class AiPrivacySettingsUiTests
             using var workspace = new WorkspaceViewModel(context.Workspace, context.Repository, new CompletionServiceFake());
             var preferences = workspace.AutocompletePreferences;
             preferences.Load(new AutocompleteSettings { LocalAiContextEnabled = true, IncludeInputJsonInLocalAiContext = true });
-            var window = new AutocompleteSettingsWindow { DataContext = preferences, Width = 660, Height = 680 };
+            var window = PreferencesTestHost.Create(PreferencesSection.Autocomplete, preferences, width: 660, height: 680);
             window.Show();
             try
             {

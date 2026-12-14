@@ -880,7 +880,7 @@ public sealed class AgentChatUiTests
             {
                 var settings = new AgentSettingsViewModel(catalog, credentials, "ext");
                 settings.ApiKey = "sk-test-CANARY";
-                var window = new AgentSettingsWindow { DataContext = settings, Width = width, Height = height };
+                var window = PreferencesTestHost.Create(PreferencesSection.Providers, providers: settings, width: width, height: height);
                 window.Show();
                 foreach (var theme in Themes)
                 {
@@ -888,7 +888,7 @@ public sealed class AgentChatUiTests
                     await PumpAsync(() => true);
                     if (name == "providers")
                     {
-                        var input = window.FindControl<TextBox>("ApiKeyInput")!;
+                        var input = window.ActivePage.FindControl<TextBox>("ApiKeyInput")!;
                         Assert.That(input.PasswordChar, Is.EqualTo('•'));
                     }
 

@@ -142,12 +142,11 @@ public sealed partial class AutocompleteSettingsViewModel
                 ?? AiHardwareTiers.Presets[0];
         }
         finally { _selectingDetectedProfile = false; }
-        ApplyRecommendedBudget();
     }
 
     private void ApplyRecommendedBudget()
     {
-        if (_loading || SelectedHardwareProfile is not { } profile) return;
+        if (_loading || _selectingDetectedProfile || SelectedHardwareProfile is not { } profile) return;
         var recommendation = AiHardwareTiers.Recommendation(AiHardwareTiers.For(profile.MemoryBytes));
         var model = SelectedModelOption?.Model;
         var maximumCompletion = Math.Min(ProductCompletionMaximum, model?.AutocompleteMaximumTokens ?? UnknownModelCompletionMaximum);

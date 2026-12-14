@@ -1,0 +1,75 @@
+<UserControl xmlns="https://github.com/avaloniaui" xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:vm="using:EsilvaSoft.KapibaraStudio.Desktop.ViewModels" xmlns:local="using:EsilvaSoft.KapibaraStudio.Desktop"
+             x:Class="EsilvaSoft.KapibaraStudio.Desktop.ModelsPage" x:DataType="vm:AutocompleteSettingsViewModel" x:CompileBindings="True">
+  <StackPanel Spacing="8" IsEnabled="{Binding !IsBusy}">
+    <TextBlock Tag="modelsDirectory" FontWeight="SemiBold" TextWrapping="Wrap" Text="{local:Loc Key=modelsDirectory}"/>
+    <TextBox Text="{Binding ModelDirectory}" PlaceholderText="{Binding DefaultDirectory}" AutomationProperties.Name="{local:Loc Key=modelsDirectory}"/>
+    <WrapPanel>
+      <Button Margin="0,0,8,4" Content="{local:Loc Key=browse}" Click="ChooseModelsDirectory"/>
+      <Button Margin="0,0,8,4" Content="{local:Loc Key=openFolder}" Click="OpenModelsDirectory" ToolTip.Tip="{local:Loc Key=openModelsFolderTip}" AutomationProperties.Name="{local:Loc Key=openModelsDirectoryAccessible}"/>
+    </WrapPanel>
+    <TextBlock Text="{local:Loc Key=modelsDirectoryNote}" Classes="metadata" TextWrapping="Wrap"/>
+    <Separator/>
+    <TextBlock Text="{local:Loc Key=localModelSection}" Classes="section-title" Margin="0,12,0,0"/>
+    <TextBlock Text="{local:Loc Key=localModelSectionNote}" Classes="metadata" TextWrapping="Wrap"/>
+    <TextBlock Tag="model" FontWeight="SemiBold" TextWrapping="Wrap" Text="{local:Loc Key=model}"/>
+    <ComboBox ItemsSource="{Binding Models}" SelectedItem="{Binding SelectedModelOption}" PlaceholderText="{local:Loc Key=noModelSelected}" HorizontalAlignment="Stretch" ToolTip.Tip="{Binding SelectedModelOption.Title, FallbackValue={x:Null}}" AutomationProperties.Name="{local:Loc Key=model}">
+      <ComboBox.ItemTemplate>
+        <DataTemplate x:DataType="vm:LocalModelOption">
+          <StackPanel Spacing="1">
+            <TextBlock Text="{Binding Title}" TextTrimming="CharacterEllipsis"/>
+            <TextBlock Text="{Binding Subtitle}" Classes="metadata" TextTrimming="CharacterEllipsis" IsVisible="{Binding HasSubtitle}"/>
+          </StackPanel>
+        </DataTemplate>
+      </ComboBox.ItemTemplate>
+      <ComboBox.SelectionBoxItemTemplate>
+        <DataTemplate x:DataType="vm:LocalModelOption">
+          <TextBlock Text="{Binding Title}" TextTrimming="CharacterEllipsis"/>
+        </DataTemplate>
+      </ComboBox.SelectionBoxItemTemplate>
+    </ComboBox>
+    <WrapPanel>
+      <Button Margin="0,0,8,4" Content="{local:Loc Key=update}" Command="{Binding RefreshModelsCommand}"/>
+      <Button Margin="0,0,8,4" Content="{local:Loc Key=otherFolder}" Click="ChooseExternalModel" AutomationProperties.Name="{local:Loc Key=externalModelFolder}"/>
+    </WrapPanel>
+    <TextBlock Text="{Binding ModelDetails}" Classes="metadata" TextWrapping="Wrap" IsVisible="{Binding HasModelDetails}"/>
+    <TextBlock Text="{Binding ModelDiagnostics}" Classes="metadata" TextWrapping="Wrap" IsVisible="{Binding HasModelDiagnostics}"/>
+    <Separator IsVisible="{Binding HasRemoteSource}"/>
+    <TextBlock Tag="downloadModel" FontWeight="SemiBold" TextWrapping="Wrap" Text="{local:Loc Key=downloadModel}" IsVisible="{Binding HasRemoteSource}"/>
+    <ComboBox IsVisible="{Binding HasRemoteSource}" ItemsSource="{Binding RemoteModels}" SelectedItem="{Binding SelectedRemoteModel}" PlaceholderText="{Binding RemoteModelsPlaceholder}" HorizontalAlignment="Stretch" ToolTip.Tip="{Binding SelectedRemoteModel.Title, FallbackValue={x:Null}}" AutomationProperties.Name="{local:Loc Key=downloadModel}">
+      <ComboBox.ItemTemplate>
+        <DataTemplate x:DataType="vm:RemoteModelOption">
+          <StackPanel Spacing="1">
+            <TextBlock Text="{Binding Title}" TextTrimming="CharacterEllipsis"/>
+            <TextBlock Text="{Binding Subtitle}" Classes="metadata" TextTrimming="CharacterEllipsis"/>
+          </StackPanel>
+        </DataTemplate>
+      </ComboBox.ItemTemplate>
+      <ComboBox.SelectionBoxItemTemplate>
+        <DataTemplate x:DataType="vm:RemoteModelOption">
+          <TextBlock Text="{Binding Title}" TextTrimming="CharacterEllipsis"/>
+        </DataTemplate>
+      </ComboBox.SelectionBoxItemTemplate>
+    </ComboBox>
+    <WrapPanel IsVisible="{Binding HasRemoteSource}">
+      <Button Margin="0,0,8,4" Content="{local:Loc Key=download}" Command="{Binding DownloadModelCommand}" IsVisible="{Binding !IsDownloadingModel}" ToolTip.Tip="{local:Loc Key=downloadTip}" AutomationProperties.Name="{local:Loc Key=downloadModel}"/>
+      <Button Margin="0,0,8,4" Content="{local:Loc Key=cancel}" Command="{Binding DownloadModelCancelCommand}" IsVisible="{Binding IsDownloadingModel}" AutomationProperties.Name="{local:Loc Key=cancelDownload}"/>
+      <Button Margin="0,0,8,4" Content="{local:Loc Key=updateList}" Command="{Binding LoadRemoteModelsCommand}" IsEnabled="{Binding !IsDownloadingModel}" AutomationProperties.Name="{local:Loc Key=refreshDownloadModels}"/>
+    </WrapPanel>
+    <TextBlock Text="{Binding SelectedRemoteModel.Subtitle, FallbackValue=''}" Classes="metadata" TextWrapping="Wrap" IsVisible="{Binding HasSelectedRemoteModel}"/>
+    <Grid ColumnDefinitions="*,Auto" ColumnSpacing="8" IsVisible="{Binding IsDownloadingModel}">
+      <ProgressBar MinWidth="0" Height="6" Minimum="0" Maximum="100" Value="{Binding DownloadProgress}" VerticalAlignment="Center" AutomationProperties.Name="{local:Loc Key=downloadProgress}"/>
+      <TextBlock Grid.Column="1" Text="{Binding DownloadPercent}" Classes="metadata" VerticalAlignment="Center"/>
+    </Grid>
+    <TextBlock Text="{Binding RemoteModelDetails}" Classes="metadata" TextWrapping="Wrap" IsVisible="{Binding HasRemoteModelDetails}"/>
+    <HyperlinkButton Content="{local:Loc Key=modelDetailsHuggingFace}" NavigateUri="{Binding SelectedRemoteModelCardUrl}" IsVisible="{Binding HasSelectedRemoteModel}" Padding="0" AutomationProperties.Name="{local:Loc Key=modelDetailsHuggingFace}"/>
+    <TextBlock Text="{Binding DownloadStatus}" TextWrapping="Wrap" IsVisible="{Binding HasDownloadStatus}" AutomationProperties.Name="{local:Loc Key=modelDownloadStatus}"/>
+    <TextBlock Text="{Binding RemoteSourceNotice}" Classes="metadata" TextWrapping="Wrap" IsVisible="{Binding HasRemoteSource}"/>
+    <Separator/>
+    <TextBlock Text="{local:Loc Key=inlineHint}" Classes="metadata" TextWrapping="Wrap"/>
+    <TextBlock Tag="modelState" Text="{local:Loc Key=modelState}" Classes="section-title"/>
+    <TextBlock Text="{Binding Status}" TextWrapping="Wrap" AutomationProperties.Name="{local:Loc Key=modelState}"/>
+    <TextBlock Text="{local:Loc Key=testResult}" Classes="section-title" IsVisible="{Binding HasTestReport}"/>
+    <SelectableTextBlock Text="{Binding TestReport}" TextWrapping="Wrap" IsVisible="{Binding HasTestReport}" AutomationProperties.Name="{local:Loc Key=modelTestResult}"/>
+  </StackPanel>
+</UserControl>

@@ -164,6 +164,8 @@ public sealed partial class AutocompleteSettingsViewModel(IAutocompleteService s
             LoadAgentProfile(settings);
         }
         finally { _loading = false; }
+        BeginEditing();
+        OperationStatus = "";
         UpdateModelDetails();
         OnPropertyChanged(nameof(ChatModel));
         RefreshStatus();
@@ -213,7 +215,7 @@ public sealed partial class AutocompleteSettingsViewModel(IAutocompleteService s
         if (CanAgentFollowAutocomplete) ChatModel = "";
     }
 
-    /// <summary>Scans the directory and detects hardware when the window opens; the loaded model is not touched.</summary>
+    /// <summary>Scans the directory and detects hardware on the first visit to a local model or hardware page; the loaded model is not touched.</summary>
     public Task OpenedAsync() => Task.WhenAll(RefreshModelsCommand.ExecuteAsync(null), DetectHardwareCommand.ExecuteAsync(null));
 
     public void RefreshLanguage()
@@ -222,9 +224,13 @@ public sealed partial class AutocompleteSettingsViewModel(IAutocompleteService s
         foreach (var option in AgentModels) option.RefreshLanguage();
         foreach (var option in RemoteModels) option.RefreshLanguage();
         RefreshAgentProfileLanguage();
-        OnPropertyChanged(nameof(HardwareOptions));
-        OnPropertyChanged(nameof(ModelDetails));
-        OnPropertyChanged(nameof(Status));
+        RefreshHardwareLabels();
+        OnPropertyChanged(nameof(HardwareProfileSummary));
+        OnPropertyChanged(nameof(RemoteSourceNotice));
+        OnPropertyChanged(nameof(RemoteModelDetails));
+        UpdateModelDetails();
+        RefreshStatus();
+        RefreshTokenBudget();
         OnPropertyChanged(nameof(OperationStatus));
         OnPropertyChanged(nameof(DetectedHardware));
     }
@@ -303,7 +309,7 @@ public sealed partial class AutocompleteSettingsViewModel(IAutocompleteService s
             OnPropertyChanged(nameof(ChatModel));
             UpdateModelDetails();
             RefreshStatus();
-            ApplyRecommendedBudget();
+            // Re-reading the catalog must not reset token edits.
             RefreshTokenBudget();
             var invalid = found.Where(candidate => candidate.Model is null).ToArray();
             ModelDiagnostics = invalid.Length == 0 ? string.Empty
@@ -315,14 +321,16 @@ public sealed partial class AutocompleteSettingsViewModel(IAutocompleteService s
         catch (Exception) { OperationStatus = T("readModelsFailed"); }
     }
 
-    [RelayCommand]
-    private async Task DetectHardwareAsync(CancellationToken cancellationToken)
+    private string? _hardwareStateKey = "modelHardwareNotQueried";
+
+    private void RefreshHardwareLabels()
     {
-        if (models is null) { DetectedHardware = T("hardwareDetectionUnavailable"); return; }
-        DetectedHardware = T("queryingOnnx");
-        try { _hardware = await models.GetAvailableHardwareAsync(cancellationToken); }
-        catch (OperationCanceledException) { return; }
-        catch (Exception) { DetectedHardware = T("onnxRuntimeFailed"); return; }
+        HardwareOptions[0].Label = T("hardwareAuto");
+        if (_hardwareStateKey is not null)
+        {
+            DetectedHardware = T(_hardwareStateKey);
+            return;
+        }
         foreach (var option in HardwareOptions.Where(option => option.Mode != AiAccelerationMode.Auto))
         {
             var device = _hardware.FirstOrDefault(device => device.Kind == option.Mode && device.IsAvailable);
@@ -330,17 +338,55 @@ public sealed partial class AutocompleteSettingsViewModel(IAutocompleteService s
             option.Label = device is null ? LocalAiStatusFormatter.HardwareLabel(option.Mode, LocalizationViewModel.Current.Resolve) + " — " + T("unavailable") : LocalAiStatusFormatter.DeviceLine(device, LocalizationViewModel.Current.Resolve);
         }
         DetectedHardware = string.Join("\n", _hardware.Select(device => LocalAiStatusFormatter.DeviceLine(device, LocalizationViewModel.Current.Resolve)));
+    }
+
+    [RelayCommand]
+    private async Task DetectHardwareAsync(CancellationToken cancellationToken)
+    {
+        if (models is null) { DetectedHardware = T(_hardwareStateKey = "hardwareDetectionUnavailable"); return; }
+        DetectedHardware = T(_hardwareStateKey = "queryingOnnx");
+        try { _hardware = await models.GetAvailableHardwareAsync(cancellationToken); }
+        catch (OperationCanceledException) { return; }
+        catch (Exception) { DetectedHardware = T(_hardwareStateKey = "onnxRuntimeFailed"); return; }
+        _hardwareStateKey = null;
+        RefreshHardwareLabels();
         SelectDetectedProfile();
         // GPU exports are marked only after the runtime reported which devices exist.
         RefreshInstalledRemoteModels();
         RefreshStatus();
     }
 
+    // Compare editable fields only. Discovery, validation and progress are not edits.
+    private object? _savedFields;
+    private object EditableFields() => new
+    {
+        Enabled, AiCompletionEnabled, HardwareIndex, ModelDirectory, Reference = SelectedModelOption?.Reference,
+        External = SelectedModelOption?.IsExternal, ChatEnabled, ChatModel, ContextTokensText, MaximumTokensText,
+        ModelIdleTimeoutMinutes, AgentModelIdleTimeoutMinutes, DelayMilliseconds, UseDictionary,
+        UseInputPanelContext, UseResultPanelContext, UseEditorContext, IncrementalTab, CompletionAutoOpenOnTrigger,
+        CompletionEnterAccepts, Profile = SelectedAgentProfile?.Id, Profiles = SnapshotHardwareProfiles(),
+        Hardware = _hardwareProfileLocked ? SelectedHardwareProfile?.Name : null
+    };
+
+    internal bool HasPendingChanges => _savedFields is not null && !_savedFields.Equals(EditableFields());
+    internal void BeginEditing() => _savedFields = EditableFields();
+    internal void DiscardEdits() => Load(_loaded);
+
+    private async Task PersistAsync()
+    {
+        var settings = Snapshot();
+        var fields = EditableFields();
+        await save(settings);
+        _loaded = settings;
+        _savedFields = fields;
+        OnPropertyChanged(nameof(HasPendingChanges));
+    }
+
     [RelayCommand]
     private async Task ApplyAsync()
     {
         IsBusy = true;
-        try { await save(Snapshot()); OperationStatus = T("autocompleteSaved"); RefreshStatus(); }
+        try { await PersistAsync(); OperationStatus = T("autocompleteSaved"); RefreshStatus(); }
         catch (ArgumentException ex) { OperationStatus = ex.Message; }
         catch (Exception) { OperationStatus = T("autocompleteNotSaved"); }
         finally { IsBusy = false; }
@@ -352,7 +398,7 @@ public sealed partial class AutocompleteSettingsViewModel(IAutocompleteService s
         IsBusy = true;
         try
         {
-            await save(Snapshot());
+            await PersistAsync();
             OperationStatus = T("testingModel");
             TestReport = "";
             var report = await service.RunModelTestAsync(cancellationToken);

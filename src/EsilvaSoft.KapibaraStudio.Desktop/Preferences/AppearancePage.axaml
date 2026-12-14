@@ -1,0 +1,19 @@
+<UserControl xmlns="https://github.com/avaloniaui" xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:vm="using:EsilvaSoft.KapibaraStudio.Desktop.ViewModels" xmlns:local="using:EsilvaSoft.KapibaraStudio.Desktop"
+             x:Class="EsilvaSoft.KapibaraStudio.Desktop.AppearancePage" x:DataType="vm:WorkspaceViewModel" x:CompileBindings="True">
+  <StackPanel Spacing="8">
+    <local:PreferenceRow Tag="prefFont" Label="{local:Loc Key=prefFont}" Hint="{local:Loc Key=prefFontHint}">
+      <NumericUpDown Width="144" Minimum="12" Maximum="20" Value="{Binding CodeFontSize}" AutomationProperties.Name="{local:Loc Key=editorFontSize}"/>
+    </local:PreferenceRow>
+    <local:PreferenceRow Tag="recoverDrafts" Label="{local:Loc Key=recoverDrafts}" Hint="{local:Loc Key=prefRecoverHint}">
+      <ToggleSwitch OnContent="" OffContent="" IsChecked="{Binding RecoverDrafts}" AutomationProperties.Name="{local:Loc Key=recoverDrafts}"/>
+    </local:PreferenceRow>
+    <local:PreferenceRow Tag="recoverConnectionDrafts" Label="{local:Loc Key=recoverConnectionDrafts}" Hint="{local:Loc Key=prefProfileHint}">
+      <ToggleSwitch OnContent="" OffContent="" IsChecked="{Binding RecoverActiveProfile}" AutomationProperties.Name="{local:Loc Key=recoverConnectionDrafts}" IsEnabled="{Binding CanSetProfileRecovery}"/>
+    </local:PreferenceRow>
+    <TextBlock Classes="metadata" Text="{local:Loc Key=prefNoProfile}" IsVisible="{Binding !CanSetProfileRecovery}" TextWrapping="Wrap"/>
+    <Border Classes="card" Padding="12" Margin="0,8">
+      <TextBlock Tag="draftsSensitiveNote" Classes="metadata" Text="{local:Loc Key=draftsSensitiveNote}" TextWrapping="Wrap"/>
+    </Border>
+  </StackPanel>
+</UserControl>

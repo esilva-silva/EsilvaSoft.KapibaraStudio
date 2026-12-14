@@ -1,0 +1,121 @@
+<Window xmlns="https://github.com/avaloniaui" xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        xmlns:vm="using:EsilvaSoft.KapibaraStudio.Desktop.ViewModels" xmlns:local="using:EsilvaSoft.KapibaraStudio.Desktop"
+        x:Class="EsilvaSoft.KapibaraStudio.Desktop.PreferencesWindow" x:DataType="vm:PreferencesViewModel" x:CompileBindings="True"
+        Title="{local:Loc Key=preferencesTitle}" Width="1120" Height="760" MinWidth="740" MinHeight="460" WindowStartupLocation="CenterOwner">
+  <Window.Resources>
+    <local:PreferenceIconConverter x:Key="PreferenceIcon"/>
+  </Window.Resources>
+  <Window.Styles>
+    <Style Selector="local|PreferenceRow">
+      <Setter Property="Template">
+        <ControlTemplate>
+          <Border Padding="0,8,0,16" BorderThickness="0,0,0,1" BorderBrush="{DynamicResource DividerBrush}" Background="{TemplateBinding Background}">
+            <Grid ColumnDefinitions="*,Auto" RowDefinitions="Auto,Auto">
+              <StackPanel VerticalAlignment="Center" Spacing="4">
+                <TextBlock Text="{TemplateBinding Label}" FontWeight="SemiBold" TextWrapping="Wrap"/>
+                <TextBlock Text="{TemplateBinding Hint}" Classes="metadata" TextWrapping="Wrap"
+                           IsVisible="{Binding Hint, RelativeSource={RelativeSource TemplatedParent}, Converter={x:Static StringConverters.IsNotNullOrEmpty}}"/>
+              </StackPanel>
+              <ContentPresenter x:Name="EditorHost" Grid.Column="1" Content="{TemplateBinding Content}" VerticalAlignment="Center"/>
+            </Grid>
+          </Border>
+        </ControlTemplate>
+      </Setter>
+    </Style>
+    <Style Selector="Button.category">
+      <Setter Property="HorizontalAlignment" Value="Stretch"/>
+      <Setter Property="HorizontalContentAlignment" Value="Stretch"/>
+      <Setter Property="MinHeight" Value="40"/>
+      <Setter Property="Padding" Value="8,6"/>
+      <Setter Property="CornerRadius" Value="4"/>
+    </Style>
+    <Style Selector="Button.category.active">
+      <Setter Property="Background" Value="{DynamicResource SelectionBrush}"/>
+      <Setter Property="FontWeight" Value="SemiBold"/>
+    </Style>
+    <Style Selector="TextBlock.error"><Setter Property="Foreground" Value="{DynamicResource ErrorBrush}"/></Style>
+    <Style Selector="TextBlock.pending"><Setter Property="Foreground" Value="{DynamicResource WarningBrush}"/></Style>
+    <Style Selector="TextBlock.match">
+      <Setter Property="Background" Value="{DynamicResource SelectionBrush}"/>
+    </Style>
+    <Style Selector=":is(TemplatedControl).match">
+      <Setter Property="Background" Value="{DynamicResource SelectionBrush}"/>
+    </Style>
+  </Window.Styles>
+  <Grid ColumnDefinitions="240,*" x:Name="LayoutRoot">
+    <Border Background="{DynamicResource PanelBackground}" BorderBrush="{DynamicResource DividerBrush}" BorderThickness="0,0,1,0">
+      <Grid RowDefinitions="Auto,*" Margin="12,20,8,12" RowSpacing="8">
+        <Grid Margin="4,0,8,0">
+          <TextBox x:Name="SearchBox" Text="{Binding Search, Mode=TwoWay}" PlaceholderText="{local:Loc Key=prefSearch}"
+                   AutomationProperties.Name="{local:Loc Key=prefSearch}" Padding="32,6,32,6" MinHeight="36"/>
+          <Path Classes="command-icon" Data="M 15,15 L 21,21 M 17,10 A 7,7 0 1 1 3,10 A 7,7 0 1 1 17,10"
+                HorizontalAlignment="Left" Margin="10,0" IsHitTestVisible="False" Stroke="{DynamicResource SecondaryText}"/>
+          <Button Classes="quiet" HorizontalAlignment="Right" Margin="2" Content="×" Padding="6,0" MinWidth="28" MinHeight="28"
+                  IsVisible="{Binding HasSearch}" Click="ClearSearch" AutomationProperties.Name="{local:Loc Key=prefClear}"/>
+        </Grid>
+        <ScrollViewer Grid.Row="1" HorizontalScrollBarVisibility="Disabled">
+          <StackPanel Margin="0,0,8,0">
+            <ItemsControl x:Name="Navigation" ItemsSource="{Binding Links}">
+              <ItemsControl.ItemTemplate>
+                <DataTemplate x:DataType="vm:PreferenceLink">
+                  <StackPanel>
+                    <TextBlock Text="{Binding Group}" IsVisible="{Binding ShowGroup}" Classes="metadata" FontWeight="SemiBold"
+                               Margin="8,16,0,6" TextWrapping="Wrap"/>
+                    <Button Classes="quiet category" Classes.active="{Binding Selected}" Click="SelectLink" AutomationProperties.Name="{Binding Label}">
+                      <Grid ColumnDefinitions="20,*" ColumnSpacing="8">
+                        <Path Classes="command-icon" Data="{Binding Section, Converter={StaticResource PreferenceIcon}}" HorizontalAlignment="Center"/>
+                        <TextBlock Grid.Column="1" Text="{Binding Label}" TextWrapping="Wrap" VerticalAlignment="Center"/>
+                      </Grid>
+                    </Button>
+                  </StackPanel>
+                </DataTemplate>
+              </ItemsControl.ItemTemplate>
+            </ItemsControl>
+            <StackPanel IsVisible="{Binding NoMatches}" Margin="8,16" Spacing="12">
+              <TextBlock Text="{local:Loc Key=prefEmpty}" TextWrapping="Wrap" AutomationProperties.LiveSetting="Polite"/>
+              <Button Content="{local:Loc Key=prefClear}" Click="ClearSearch"/>
+            </StackPanel>
+          </StackPanel>
+        </ScrollViewer>
+      </Grid>
+    </Border>
+    <Grid Grid.Column="1" RowDefinitions="Auto,*,Auto">
+      <Border BorderBrush="{DynamicResource DividerBrush}" BorderThickness="0,0,0,1" Margin="24,0" Padding="0,20,0,16">
+        <Grid ColumnDefinitions="Auto,*" ColumnSpacing="12">
+          <Path Classes="command-icon" Width="24" Height="24" Data="{Binding Section, Converter={StaticResource PreferenceIcon}}" Stroke="{DynamicResource AccentBrush}"/>
+          <StackPanel Grid.Column="1" Spacing="4">
+            <TextBlock Text="{Binding Title}" Classes="section-title" TextWrapping="Wrap"/>
+            <TextBlock Text="{Binding Description}" Classes="muted" TextWrapping="Wrap"/>
+          </StackPanel>
+        </Grid>
+      </Border>
+      <ScrollViewer Grid.Row="1" x:Name="PageScroll" HorizontalScrollBarVisibility="Disabled" Margin="24,0,4,0"
+                    VerticalScrollBarVisibility="Auto" AutomationProperties.Name="{Binding Title}">
+        <ContentControl x:Name="PageHost" Margin="0,12,20,16" HorizontalContentAlignment="Stretch" VerticalContentAlignment="Top"/>
+      </ScrollViewer>
+      <Border Grid.Row="2" BorderBrush="{DynamicResource DividerBrush}" BorderThickness="0,1,0,0" Padding="24,12">
+        <StackPanel Spacing="8">
+          <Grid x:Name="ProviderStatus" x:DataType="vm:AgentSettingsViewModel" ColumnDefinitions="Auto,*" ColumnSpacing="8" IsVisible="False">
+            <ProgressBar x:Name="BusyIndicator" IsIndeterminate="{Binding ShowProgress}" IsVisible="{Binding ShowProgress}" Width="48"/>
+            <StackPanel Grid.Column="1">
+              <TextBlock x:Name="ProgressLine" Text="{Binding ProgressText}" IsVisible="{Binding ShowProgress}" TextWrapping="Wrap" MaxLines="3" AutomationProperties.LiveSetting="Polite"/>
+              <TextBlock x:Name="StatusLine" Text="{Binding StatusText}" Classes.error="{Binding IsStatusError}" TextWrapping="Wrap" MaxLines="3" AutomationProperties.LiveSetting="Polite"/>
+            </StackPanel>
+          </Grid>
+          <TextBlock Classes="metadata" Text="{local:Loc Key=prefTestHint}" IsVisible="{Binding IsModels}" TextWrapping="Wrap"/>
+          <TextBlock Text="{Binding Local.OperationStatus}" ToolTip.Tip="{Binding Local.OperationStatus}" IsVisible="{Binding IsLocal}"
+                     TextWrapping="Wrap" MaxLines="3" TextTrimming="CharacterEllipsis" AutomationProperties.LiveSetting="Polite"/>
+          <Grid ColumnDefinitions="*,Auto" ColumnSpacing="12">
+            <TextBlock Text="{Binding SaveHint}" Classes="metadata" Classes.pending="{Binding HasChanges}" TextWrapping="Wrap" VerticalAlignment="Center"/>
+            <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="8">
+              <Button x:Name="CloseButton" Content="{local:Loc Key=close}" Click="CloseDialog" ToolTip.Tip="{local:Loc Key=closeEsc}"/>
+              <Button x:Name="TestModel" Content="{local:Loc Key=testModel}" IsVisible="{Binding IsModels}" Command="{Binding Local.TestCommand}" IsEnabled="{Binding !Local.IsBusy}"
+                      ToolTip.Tip="{local:Loc Key=prefTestHint}" AutomationProperties.HelpText="{local:Loc Key=prefTestHint}"/>
+              <Button Classes="primary" Content="{local:Loc Key=save}" IsVisible="{Binding IsLocal}" Command="{Binding Local.ApplyCommand}" IsEnabled="{Binding !Local.IsBusy}"/>
+            </StackPanel>
+          </Grid>
+        </StackPanel>
+      </Border>
+    </Grid>
+  </Grid>
+</Window>

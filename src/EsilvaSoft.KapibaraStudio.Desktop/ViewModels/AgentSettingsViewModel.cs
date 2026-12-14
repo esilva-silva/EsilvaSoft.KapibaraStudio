@@ -318,6 +318,8 @@ public sealed partial class AgentSettingsViewModel : ObservableObject, IDisposab
 
     private bool _reloading;
 
+    internal void RefreshLanguage() => Reload(SelectedProvider?.ProviderId);
+
     private void Reload(string? providerId)
     {
         _reloading = true;

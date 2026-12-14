@@ -83,6 +83,31 @@ public sealed partial class WorkspaceViewModel : IAgentChatHost
         OnPanelPreferencesChanged();
     }
 
+    internal AgentSettingsViewModel CreateProviderSettings()
+    {
+        if (_agentChat is not null) return _agentChat.CreateSettingsViewModel();
+        var services = _agentChatServices?.GetServices() ?? AgentChatServices.Unavailable;
+        return new(services.Catalog, services.Credentials, _agentPanelPreferences?.SelectedProviderId,
+            services.AccountManager, services.CliAccountPresentation, services.Availability,
+            () => WorkspaceFolder, services.CopilotCliConfiguration, SaveCopilotCliExecutablePathAsync);
+    }
+
+    internal AgentPermissionsViewModel CreateProviderPermissions(AgentProviderOption provider)
+    {
+        var services = _agentChatServices?.GetServices() ?? AgentChatServices.Unavailable;
+        return new(services.Permissions, services.Conversations, provider.ProviderId, provider.Presentation.DisplayName,
+            WorkspaceFolder, ListConnections(), services.McpChannels?.ProductToolsAvailable == true ||
+            provider.Presentation.SupportsToolCalling, services.Clock)
+        {
+            Saved = stored => _agentChat?.OnPermissionsSaved(stored),
+            EraseHistory = id => _agentChat is { } chat
+                ? chat.EraseProviderHistoryAsync(id)
+                : AgentChatViewModel.EraseStoredHistoryAsync(services, id, CancellationToken.None)
+        };
+    }
+
+    internal void RefreshProviderSettings() => _agentChat?.ReloadProvidersIfChanged();
+
     private AgentChatViewModel EnsureAgentChat()
     {
         if (_agentChat is not null)

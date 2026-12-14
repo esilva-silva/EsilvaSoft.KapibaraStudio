@@ -9,19 +9,20 @@
       <Setter Property="Foreground" Value="{DynamicResource ErrorBrush}" />
     </Style>
   </UserControl.Styles>
-  <StackPanel Spacing="6">
-    <TextBlock Text="{Binding Title}" FontWeight="SemiBold" />
-    <ComboBox x:Name="ModeChoice" ItemsSource="{Binding Choices}" SelectedItem="{Binding SelectedChoice}" AutomationProperties.Name="{Binding Title}">
-      <ComboBox.ItemTemplate>
-        <DataTemplate x:DataType="vm:IdentifierModeChoice">
-          <TextBlock Text="{Binding Label}" />
-        </DataTemplate>
-      </ComboBox.ItemTemplate>
-    </ComboBox>
+  <StackPanel Spacing="8">
+    <local:PreferenceRow Label="{Binding Title}">
+      <ComboBox Width="320" x:Name="ModeChoice" ItemsSource="{Binding Choices}" SelectedItem="{Binding SelectedChoice}" AutomationProperties.Name="{Binding Title}">
+        <ComboBox.ItemTemplate>
+          <DataTemplate x:DataType="vm:IdentifierModeChoice">
+            <TextBlock Text="{Binding Label}" />
+          </DataTemplate>
+        </ComboBox.ItemTemplate>
+      </ComboBox>
+    </local:PreferenceRow>
     <TextBlock x:Name="ModeDescription" Text="{Binding Description}" TextWrapping="Wrap" />
     <TextBlock Text="{local:Loc Key=selectedModePreview}" Classes="metadata" />
     <Border Classes="card" Padding="10,6">
-      <StackPanel Spacing="4">
+      <Grid x:Name="Examples" ColumnDefinitions="*,*" RowDefinitions="Auto,Auto" ColumnSpacing="16" RowSpacing="8">
         <StackPanel x:Name="ObjectIdSection" Spacing="2" IsVisible="{Binding IsObjectIdPreviewVisible}">
           <TextBlock Text="ObjectId" FontWeight="SemiBold" Margin="0,4,0,0" />
           <ItemsControl ItemsSource="{Binding ObjectIdPreview}" AutomationProperties.Name="{local:Loc Key=objectIdPreview}">
@@ -36,7 +37,7 @@
             </ItemsControl.ItemTemplate>
           </ItemsControl>
         </StackPanel>
-        <StackPanel x:Name="UuidSection" Spacing="2" IsVisible="{Binding IsUuidPreviewVisible}">
+        <StackPanel Grid.Column="1" x:Name="UuidSection" Spacing="2" IsVisible="{Binding IsUuidPreviewVisible}">
           <TextBlock Text="UUID" FontWeight="SemiBold" Margin="0,4,0,0" />
           <ItemsControl ItemsSource="{Binding UuidPreview}" AutomationProperties.Name="{local:Loc Key=uuidPreview}">
             <ItemsControl.ItemTemplate>
@@ -50,7 +51,7 @@
             </ItemsControl.ItemTemplate>
           </ItemsControl>
         </StackPanel>
-      </StackPanel>
+      </Grid>
     </Border>
     <TextBlock Text="{local:Loc Key=identifierInvariant}" Classes="metadata" TextWrapping="Wrap" />
     <TextBlock x:Name="IdentifierStatus" Text="{Binding Status}" Classes="identifier-status" Classes.error="{Binding HasError}" TextWrapping="Wrap" IsVisible="{Binding Status, Converter={x:Static StringConverters.IsNotNullOrEmpty}}" />

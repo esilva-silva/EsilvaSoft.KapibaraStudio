@@ -1,0 +1,39 @@
+<UserControl xmlns="https://github.com/avaloniaui" xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:vm="using:EsilvaSoft.KapibaraStudio.Desktop.ViewModels" xmlns:local="using:EsilvaSoft.KapibaraStudio.Desktop"
+             x:Class="EsilvaSoft.KapibaraStudio.Desktop.AutocompletePage" x:DataType="vm:AutocompleteSettingsViewModel" x:CompileBindings="True">
+  <StackPanel Spacing="8" IsEnabled="{Binding !IsBusy}">
+    <local:PreferenceRow Tag="enableAutocomplete" Label="{local:Loc Key=enableAutocomplete}">
+      <ToggleSwitch OnContent="" OffContent="" IsChecked="{Binding Enabled}" AutomationProperties.Name="{local:Loc Key=enableAutocomplete}"/>
+    </local:PreferenceRow>
+    <local:PreferenceRow Tag="useLocalDictionary" Label="{local:Loc Key=useLocalDictionary}">
+      <ToggleSwitch OnContent="" OffContent="" IsChecked="{Binding UseDictionary}" AutomationProperties.Name="{local:Loc Key=useLocalDictionary}"/>
+    </local:PreferenceRow>
+    <local:PreferenceRow Tag="inlineDelay" Label="{local:Loc Key=inlineDelay}">
+      <NumericUpDown Minimum="50" Maximum="2000" Value="{Binding DelayMilliseconds}" Width="144" ToolTip.Tip="{local:Loc Key=inlineDelayTip}" AutomationProperties.Name="{local:Loc Key=inlineDelay}"/>
+    </local:PreferenceRow>
+    <local:PreferenceRow Tag="acceptPartialTab" Label="{local:Loc Key=acceptPartialTab}">
+      <ToggleSwitch OnContent="" OffContent="" IsChecked="{Binding IncrementalTab}" AutomationProperties.Name="{local:Loc Key=acceptPartialTab}"/>
+    </local:PreferenceRow>
+    <local:PreferenceRow Tag="openOnTrigger" Label="{local:Loc Key=openOnTrigger}">
+      <ToggleSwitch OnContent="" OffContent="" IsChecked="{Binding CompletionAutoOpenOnTrigger}" AutomationProperties.Name="{local:Loc Key=openOnTriggerAccessible}"/>
+    </local:PreferenceRow>
+    <local:PreferenceRow Tag="enterAccepts" Label="{local:Loc Key=enterAccepts}">
+      <ToggleSwitch OnContent="" OffContent="" IsChecked="{Binding CompletionEnterAccepts}" AutomationProperties.Name="{local:Loc Key=enterAccepts}"/>
+    </local:PreferenceRow>
+    <local:PreferenceRow Tag="useResultFields" Label="{local:Loc Key=useResultFields}">
+      <ToggleSwitch OnContent="" OffContent="" IsChecked="{Binding UseResultPanelContext}" AutomationProperties.Name="{local:Loc Key=useResultFields}"/>
+    </local:PreferenceRow>
+    <local:PreferenceRow Tag="useEditorHistoryContext" Label="{local:Loc Key=useEditorHistoryContext}" Hint="{local:Loc Key=sharedContextNote}">
+      <ToggleSwitch OnContent="" OffContent="" IsChecked="{Binding UseEditorContext}" AutomationProperties.Name="{local:Loc Key=useEditorHistoryContext}"/>
+    </local:PreferenceRow>
+
+    <TextBlock Text="{local:Loc Key=aiAutocompleteSection}" Classes="section-title" Margin="0,12,0,0"/>
+    <local:PreferenceRow Tag="enableAiAutocomplete" Label="{local:Loc Key=enableAiAutocomplete}" Hint="{local:Loc Key=aiAutocompleteNote}">
+      <ToggleSwitch OnContent="" OffContent="" IsChecked="{Binding AiCompletionEnabled}" AutomationProperties.Name="{local:Loc Key=enableAiAutocomplete}"/>
+    </local:PreferenceRow>
+    <local:PreferenceRow Tag="useInputContext" Label="{local:Loc Key=useInputContext}">
+      <ToggleSwitch OnContent="" OffContent="" IsChecked="{Binding UseInputPanelContext}" AutomationProperties.Name="{local:Loc Key=useInputContext}" IsEnabled="{Binding AiCompletionEnabled}"/>
+    </local:PreferenceRow>
+    <TextBlock Text="{local:Loc Key=localProcessingNote}" Classes="metadata" TextWrapping="Wrap"/>
+  </StackPanel>
+</UserControl>

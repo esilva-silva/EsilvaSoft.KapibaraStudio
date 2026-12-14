@@ -539,7 +539,7 @@ public sealed partial class AgentChatViewModel
     }
 
     /// <summary>Erases persisted and in-flight copies without letting cancelled turns recreate the deleted history.</summary>
-    private async Task<int> EraseProviderHistoryAsync(string providerId)
+    internal async Task<int> EraseProviderHistoryAsync(string providerId)
     {
         var erased = _conversations.Values.Where(c => c.ProviderId == providerId).ToArray();
         foreach (var conversation in erased)
@@ -555,44 +555,7 @@ public sealed partial class AgentChatViewModel
             conversation.SaveGate.Release();
         }
 
-        if (string.Equals(providerId, AgentProviderIds.GitHubCopilotSubscription, StringComparison.Ordinal))
-        {
-            var providerSessionIds = erased.Select(static conversation => conversation.ProviderSessionId)
-                .Where(static id => !string.IsNullOrWhiteSpace(id)).Cast<string>().ToHashSet(StringComparer.Ordinal);
-            if (_services.Conversations is { } copilotRepository)
-            {
-                var summaries = await copilotRepository.ListAsync(providerId, _lifetime.Token);
-                if (!summaries.Succeeded || summaries.Value is null)
-                    throw new InvalidOperationException("CopilotHistoryReadFailed");
-                foreach (var summary in summaries.Value)
-                {
-                    if (summary.State != AgentConversationSummaryState.Readable)
-                        throw new InvalidOperationException("CopilotHistoryContainsUnreadableSession");
-                    var loadedConversation = erased.FirstOrDefault(c => c.Id == summary.Id);
-                    if (loadedConversation is not null) continue;
-                    var stored = await copilotRepository.GetAsync(summary.Id, _lifetime.Token);
-                    if (!stored.Succeeded || stored.Value is null)
-                        throw new InvalidOperationException("CopilotHistoryReadFailed");
-                    if (!string.IsNullOrWhiteSpace(stored.Value.ProviderSessionId))
-                        providerSessionIds.Add(stored.Value.ProviderSessionId);
-                }
-            }
-
-            foreach (var conversation in erased) await CloseSessionAsync(conversation);
-            foreach (var conversation in erased)
-                providerSessionIds.UnionWith(conversation.VolatileProviderSessionIds);
-            foreach (var sessionId in providerSessionIds)
-                await DeleteNativeProviderSessionAsync(providerId, sessionId, _lifetime.Token);
-        }
-
-        var erasedCount = 0;
-        if (_services.Conversations is { } repository)
-        {
-            var result = await repository.DeleteAllAsync(providerId, _lifetime.Token);
-            if (!result.Succeeded)
-                throw new InvalidOperationException("AgentHistoryEraseFailed:" + SafeCode(result.ErrorCode ?? result.Status.ToString()));
-            erasedCount = result.Value;
-        }
+        var erasedCount = await EraseStoredHistoryAsync(_services, providerId, _lifetime.Token, erased, CloseSessionAsync);
 
         foreach (var conversation in erased)
         {
@@ -606,6 +569,55 @@ public sealed partial class AgentChatViewModel
 
         _history = [.. _history.Where(item => item.Summary.ProviderId != providerId)];
         ApplyHistoryFilter();
+        return erasedCount;
+    }
+
+    // Preferences can open before the first chat. Preserve native Copilot cleanup in both paths.
+    internal static async Task<int> EraseStoredHistoryAsync(Agents.AgentChatServices services, string providerId,
+        CancellationToken cancellationToken, AgentChatConversation[]? loaded = null, Func<AgentChatConversation, Task>? closeSession = null)
+    {
+        var erased = loaded ?? [];
+        if (string.Equals(providerId, AgentProviderIds.GitHubCopilotSubscription, StringComparison.Ordinal))
+        {
+            var providerSessionIds = erased.Select(static conversation => conversation.ProviderSessionId)
+                .Where(static id => !string.IsNullOrWhiteSpace(id)).Cast<string>().ToHashSet(StringComparer.Ordinal);
+            if (services.Conversations is { } copilotRepository)
+            {
+                var summaries = await copilotRepository.ListAsync(providerId, cancellationToken);
+                if (!summaries.Succeeded || summaries.Value is null)
+                    throw new InvalidOperationException("CopilotHistoryReadFailed");
+                foreach (var summary in summaries.Value)
+                {
+                    if (summary.State != AgentConversationSummaryState.Readable)
+                        throw new InvalidOperationException("CopilotHistoryContainsUnreadableSession");
+                    var loadedConversation = erased.FirstOrDefault(c => c.Id == summary.Id);
+                    if (loadedConversation is not null) continue;
+                    var stored = await copilotRepository.GetAsync(summary.Id, cancellationToken);
+                    if (!stored.Succeeded || stored.Value is null)
+                        throw new InvalidOperationException("CopilotHistoryReadFailed");
+                    if (!string.IsNullOrWhiteSpace(stored.Value.ProviderSessionId))
+                        providerSessionIds.Add(stored.Value.ProviderSessionId);
+                }
+            }
+
+            if (closeSession is not null)
+                foreach (var conversation in erased) await closeSession(conversation);
+            foreach (var conversation in erased)
+                providerSessionIds.UnionWith(conversation.VolatileProviderSessionIds);
+            foreach (var sessionId in providerSessionIds)
+                await (services.Runtime ?? throw new InvalidOperationException("ProviderSessionCleanupUnavailable"))
+                    .DeleteProviderSessionAsync(providerId, sessionId, cancellationToken);
+        }
+
+        var erasedCount = 0;
+        if (services.Conversations is { } repository)
+        {
+            var result = await repository.DeleteAllAsync(providerId, cancellationToken);
+            if (!result.Succeeded)
+                throw new InvalidOperationException("AgentHistoryEraseFailed:" + SafeCode(result.ErrorCode ?? result.Status.ToString()));
+            erasedCount = result.Value;
+        }
+
         return erasedCount;
     }
 

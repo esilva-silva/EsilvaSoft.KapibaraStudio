@@ -139,7 +139,7 @@ public sealed class AutocompleteUiTests
             Assert.That(preview.IsVisible, Is.False);
             Assert.That(editor.Text, Is.EqualTo("db.orders."));
             window.SetRenderScaling(1);
-            var preferences = new AutocompleteSettingsWindow { DataContext = workspace.AutocompletePreferences };
+            var preferences = PreferencesTestHost.Create(PreferencesSection.Autocomplete, workspace.AutocompletePreferences);
             preferences.Show(window);
             foreach (var theme in new[] { ThemeVariant.Light, ThemeVariant.Dark })
                 foreach (var size in new[] { new Size(520, 420), new Size(660, 680), new Size(900, 760) })
@@ -152,6 +152,7 @@ public sealed class AutocompleteUiTests
                         frame!.Save(Path.Combine(directory, $"autocomplete-settings-{theme}-{size.Width}-{scale}.png"), new Avalonia.Media.Imaging.PngBitmapEncoderOptions());
                     }
             preferences.KeyPress(Key.Escape, RawInputModifiers.None, PhysicalKey.Escape, null);
+            for (var i = 0; i < 100 && preferences.IsVisible; i++) { Dispatcher.UIThread.RunJobs(); await Task.Delay(5); }
             Assert.That(preferences.IsVisible, Is.False);
             typeof(MainWindow).GetField("_allowClose", System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Instance)!.SetValue(window, true);
             window.Close(); return true;
@@ -168,12 +169,12 @@ public sealed class AutocompleteUiTests
             var service = new CompletionServiceFake();
             using var workspace = new WorkspaceViewModel(context.Workspace, context.Repository, service, new CompletionCatalogFake());
             var preferences = workspace.AutocompletePreferences;
-            var window = new AutocompleteSettingsWindow { DataContext = preferences, Width = 660, Height = 680 };
+            var window = PreferencesTestHost.Create(PreferencesSection.Autocomplete, preferences, width: 660, height: 680);
             window.Show();
             window.UpdateLayout(); Dispatcher.UIThread.RunJobs();
             var texts = window.GetVisualDescendants().OfType<TextBlock>().Select(block => block.Text).ToArray();
-            Assert.That(texts, Does.Contain("Autocomplete").And.Contain("Autocomplete com IA (Ctrl+;)").And.Contain("Modelo local"));
-            var boxes = window.GetVisualDescendants().OfType<CheckBox>().Select(box => box.Content as string).ToArray();
+            Assert.That(texts, Does.Contain("Autocomplete").And.Contain("Autocomplete com IA (Ctrl+;)"));
+            var boxes = window.GetVisualDescendants().OfType<ToggleSwitch>().Select(Avalonia.Automation.AutomationProperties.GetName).ToArray();
             Assert.That(boxes, Does.Contain("Habilitar autocomplete").And.Contain("Habilitar autocomplete com IA"));
             Assert.That(boxes, Has.None.EqualTo("Usar IA local nas sugestões automáticas"), "A IA não participa mais da digitação.");
             Assert.That(boxes, Has.None.EqualTo("Sugerir automaticamente após uma pausa na digitação"), "O ghost do autocomplete normal é sempre ligado.");
@@ -183,8 +184,8 @@ public sealed class AutocompleteUiTests
             // Turning the AI off disables only its context option and never the normal autocomplete.
             preferences.AiCompletionEnabled = false;
             window.UpdateLayout(); Dispatcher.UIThread.RunJobs();
-            var inputContext = window.GetVisualDescendants().OfType<CheckBox>().Single(box => (string?)box.Content == "Usar contexto do Input");
-            var normal = window.GetVisualDescendants().OfType<CheckBox>().Single(box => (string?)box.Content == "Habilitar autocomplete");
+            var inputContext = window.GetVisualDescendants().OfType<ToggleSwitch>().Single(box => Avalonia.Automation.AutomationProperties.GetName(box) == "Usar contexto do Input");
+            var normal = window.GetVisualDescendants().OfType<ToggleSwitch>().Single(box => Avalonia.Automation.AutomationProperties.GetName(box) == "Habilitar autocomplete");
             Assert.That((inputContext.IsEffectivelyEnabled, normal.IsEffectivelyEnabled, normal.IsChecked), Is.EqualTo((false, true, (bool?)true)));
             Assert.That(preferences.Snapshot().AiCompletionEnabledValue, Is.False);
             var directory = UiEvidenceDirectory.Current(); Directory.CreateDirectory(directory);
@@ -195,6 +196,10 @@ public sealed class AutocompleteUiTests
                 using var frame = window.CaptureRenderedFrame();
                 frame!.Save(Path.Combine(directory, $"autocomplete-settings-sections-{theme}.png"), new Avalonia.Media.Imaging.PngBitmapEncoderOptions());
             }
+            preferences.AiCompletionEnabled = true;
+            window.Navigate(PreferencesSection.Models);
+            window.UpdateLayout(); Dispatcher.UIThread.RunJobs();
+            Assert.That(window.GetVisualDescendants().OfType<TextBlock>().Select(t => t.Text), Does.Contain("Modelo local"));
             window.Close();
             await Task.CompletedTask;
             return true;
@@ -218,12 +223,12 @@ public sealed class AutocompleteUiTests
                 value => { saved = value; return Task.CompletedTask; });
             preferences.Load(new AutocompleteSettings { ModelDirectory = models.Path, SelectedModel = "Small", ChatModel = "Small", ContextTokens = 2048, MaximumCompletionTokens = 32,
                 SelectedHardwareProfile = AiHardwareTiers.Presets.Single(profile => profile.Name.StartsWith("Muito alto (", StringComparison.Ordinal)).Name });
-            var window = new AutocompleteSettingsWindow { DataContext = preferences, Width = 660, Height = 680 };
+            var window = PreferencesTestHost.Create(PreferencesSection.Hardware, preferences, width: 660, height: 680);
             window.Show();
             // The Opened handler refreshes the models and detects hardware asynchronously, as in the app.
             for (var pass = 0; pass < 40; pass++) { await Task.Delay(25); window.UpdateLayout(); Dispatcher.UIThread.RunJobs(); }
-            var contextBox = window.FindControl<ComboBox>("ContextTokenBox")!;
-            var maximumBox = window.FindControl<ComboBox>("MaximumTokenBox")!;
+            var contextBox = window.ActivePage.FindControl<ComboBox>("ContextTokenBox")!;
+            var maximumBox = window.ActivePage.FindControl<ComboBox>("MaximumTokenBox")!;
 
             Assert.That(preferences.SelectedModelOption?.Reference, Is.EqualTo("Small"));
             Assert.That((preferences.ContextTokensText, preferences.MaximumTokensText), Is.EqualTo(("2048", "32")));
@@ -249,11 +254,11 @@ public sealed class AutocompleteUiTests
             // Keep the visual contract independent of the host/container memory limit (Linux CI can expose less RAM).
             // Hardware detection is covered separately; this test exercises the token controls with a stable tier.
             preferences.SelectedHardwareProfile = preferences.HardwareProfiles.Single(profile => profile.Name.StartsWith("Alto (", StringComparison.Ordinal));
-            var window = new AutocompleteSettingsWindow { DataContext = preferences, Width = 660, Height = 680 };
+            var window = PreferencesTestHost.Create(PreferencesSection.Hardware, preferences, width: 660, height: 680);
             window.Show(); window.UpdateLayout(); Dispatcher.UIThread.RunJobs();
 
-            var contextBox = window.FindControl<ComboBox>("ContextTokenBox")!;
-            var maximumBox = window.FindControl<ComboBox>("MaximumTokenBox")!;
+            var contextBox = window.ActivePage.FindControl<ComboBox>("ContextTokenBox")!;
+            var maximumBox = window.ActivePage.FindControl<ComboBox>("MaximumTokenBox")!;
             Assert.That(contextBox.IsEditable, Is.True);
             Assert.That(maximumBox.IsEditable, Is.True);
             Assert.That(contextBox.ItemsSource, Does.Contain("2048"));
@@ -304,11 +309,11 @@ public sealed class AutocompleteUiTests
             var preferences = new AutocompleteSettingsViewModel(new CompletionServiceFake(), catalog: null,
                 settings => { saved = settings; return Task.CompletedTask; });
             preferences.Load(new AutocompleteSettings { AgentProfile = AgentModelProfiles.Lite.Id });
-            var window = new AutocompleteSettingsWindow { DataContext = preferences, Width = 660, Height = 680 };
+            var window = PreferencesTestHost.Create(PreferencesSection.LocalAgent, preferences, width: 660, height: 680);
             window.Show(); window.UpdateLayout(); Dispatcher.UIThread.RunJobs();
 
-            var profileBox = window.FindControl<ComboBox>("AgentProfileBox")!;
-            var idleBox = window.FindControl<NumericUpDown>("AgentModelIdleTimeoutBox")!;
+            var profileBox = window.ActivePage.FindControl<ComboBox>("AgentProfileBox")!;
+            var idleBox = window.ActivePage.FindControl<NumericUpDown>("AgentModelIdleTimeoutBox")!;
             Assert.That(Avalonia.Automation.AutomationProperties.GetName(profileBox), Is.EqualTo("Perfil do agente (DirectML)"));
             Assert.That(profileBox.Focusable && profileBox.IsTabStop, Is.True, "O perfil precisa de caminho por teclado.");
             Assert.That(profileBox.SelectedItem, Is.SameAs(preferences.SelectedAgentProfile));

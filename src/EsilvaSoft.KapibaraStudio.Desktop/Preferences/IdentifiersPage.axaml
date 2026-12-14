@@ -1,0 +1,9 @@
+<UserControl xmlns="https://github.com/avaloniaui" xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:vm="using:EsilvaSoft.KapibaraStudio.Desktop.ViewModels" xmlns:local="using:EsilvaSoft.KapibaraStudio.Desktop"
+             x:Class="EsilvaSoft.KapibaraStudio.Desktop.IdentifiersPage" x:DataType="vm:WorkspaceViewModel" x:CompileBindings="True">
+  <StackPanel Spacing="8">
+    <local:IdentifierModePanel Tag="identifierModeTitle" DataContext="{Binding IdentifierPreferences}"/>
+    <Separator Margin="0,8"/>
+    <local:UuidRepresentationPanel Tag="uuidBsonTitle" DataContext="{Binding UuidPreferences}"/>
+  </StackPanel>
+</UserControl>

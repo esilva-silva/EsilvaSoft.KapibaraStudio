@@ -270,7 +270,8 @@ public sealed partial class AgentChatViewModel
         return new AgentPermissionsViewModel(
             _services.Permissions, _services.Conversations, provider?.ProviderId ?? "",
             provider?.Presentation.DisplayName ?? "", _host.WorkspaceFolder, _host.ListConnections(),
-            ProductToolsAvailable, _services.Clock, section)
+            _services.McpChannels?.ProductToolsAvailable == true || provider?.Presentation.SupportsToolCalling == true,
+            _services.Clock, section)
         {
             Saved = OnPermissionsSaved,
             EraseHistory = EraseProviderHistoryAsync,

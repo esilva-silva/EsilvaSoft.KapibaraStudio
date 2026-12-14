@@ -10,6 +10,14 @@ Painel Agente IA fica à direita, largura inicial 380, mínima 320 e máxima 560
 
 Quando a mensagem de disponibilidade do agente precisa de rolagem vertical, a barra ocupa uma coluna própria e o texto quebra linhas dentro da área restante.
 
+## Preferências
+
+A janela modal de Preferências tem tamanho preferencial de 1120 × 760, mínimo de 740 × 460 e margens de 20 na proprietária. A lateral mede 240 ou 200 abaixo de 980 de largura. A busca fica acima da navegação rolável. O painel de detalhes tem cabeçalho, rolagem própria e rodapé fixo. Cada categoria preserva sua rolagem durante a visita.
+
+Use ícones vetoriais, seleção com fundo e peso de texto, títulos de 16, rótulos de 13 e descrições de 12. Nas linhas simples, alinhe o controle à direita. Abaixo de 560 de largura útil da linha, coloque campos sob o rótulo e mantenha interruptores ao lado. A prévia conjunta de ObjectId e UUID usa duas colunas a partir de 680 de área disponível.
+
+O menu abre Geral. A engrenagem do chat abre Provedores de IA. Ctrl+F foca a busca, Enter abre o primeiro resultado e Esc limpa a busca antes de solicitar o fechamento. A saída com edições pendentes de autocomplete ou IA local oferece Salvar, Descartar e Cancelar. Consulte o [guia](05-guia-de-uso.md#preferências).
+
 ## Hierarquia, tema e localização
 
 Usar recursos semânticos dinâmicos, temas claro/escuro e estados distinguíveis por texto/ícone, além de cor. Tipografia do painel: Inter 13, metadados 12, título 16 e código 14, respeitando fallback CJK. Código, ghost text, seleção e diagnóstico preservam contraste e a geometria do texto; referência mínima de contraste textual 4,5:1.

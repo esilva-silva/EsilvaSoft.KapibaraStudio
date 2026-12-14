@@ -1,0 +1,46 @@
+<UserControl xmlns="https://github.com/avaloniaui" xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:vm="using:EsilvaSoft.KapibaraStudio.Desktop.ViewModels" xmlns:local="using:EsilvaSoft.KapibaraStudio.Desktop"
+             x:Class="EsilvaSoft.KapibaraStudio.Desktop.HardwarePage" x:DataType="vm:AutocompleteSettingsViewModel" x:CompileBindings="True">
+  <StackPanel Spacing="8" IsEnabled="{Binding !IsBusy}">
+    <local:PreferenceRow Tag="hardware" Label="{local:Loc Key=hardware}">
+      <ComboBox Width="320" ItemsSource="{Binding HardwareOptions}" SelectedIndex="{Binding HardwareIndex}" HorizontalAlignment="Stretch" AutomationProperties.Name="{local:Loc Key=localAiHardware}">
+        <ComboBox.ItemTemplate>
+          <DataTemplate x:DataType="vm:HardwareOption">
+            <TextBlock Text="{Binding Label}" TextTrimming="CharacterEllipsis"/>
+          </DataTemplate>
+        </ComboBox.ItemTemplate>
+        <ComboBox.Styles>
+          <Style Selector="ComboBoxItem" x:DataType="vm:HardwareOption">
+            <Setter Property="IsEnabled" Value="{Binding IsAvailable}"/>
+          </Style>
+        </ComboBox.Styles>
+      </ComboBox>
+    </local:PreferenceRow>
+    <TextBlock Tag="detected" FontWeight="SemiBold" TextWrapping="Wrap" Text="{local:Loc Key=detected}"/>
+    <TextBlock Text="{Binding DetectedHardware}" Classes="metadata" TextWrapping="Wrap"/>
+    <TextBlock Text="{local:Loc Key=hardwareDetectionNote}" Classes="metadata" TextWrapping="Wrap"/>
+    <local:PreferenceRow Tag="estimationProfile" Label="{local:Loc Key=estimationProfile}">
+      <ComboBox Width="320" ItemsSource="{Binding HardwareProfiles}" SelectedItem="{Binding SelectedHardwareProfile}" PlaceholderText="{local:Loc Key=useDetectedHardware}" AutomationProperties.Name="{local:Loc Key=hardwareProfile}"/>
+    </local:PreferenceRow>
+    <TextBlock Text="{Binding HardwareProfileSummary}" Classes="metadata" TextWrapping="Wrap"/>
+    <WrapPanel>
+      <TextBox Margin="0,0,8,4" Width="124" Text="{Binding HardwareProfileVendor}" PlaceholderText="{local:Loc Key=vendor}" AutomationProperties.Name="{local:Loc Key=vendor}"/>
+      <TextBox Margin="0,0,8,4" Tag="gpuProfile" Width="160" Text="{Binding HardwareProfileName}" PlaceholderText="{local:Loc Key=gpuProfile}" AutomationProperties.Name="{local:Loc Key=gpuProfile}"/>
+      <TextBox Margin="0,0,8,4" Tag="gpuMemory" Text="{Binding HardwareProfileMemoryGiB}" PlaceholderText="GiB" Width="70" AutomationProperties.Name="{local:Loc Key=gpuMemory}"/>
+      <Button Content="{local:Loc Key=add}" Command="{Binding AddHardwareProfileCommand}" AutomationProperties.Name="{local:Loc Key=addHardwareProfile}"/>
+    </WrapPanel>
+    <Button Content="{local:Loc Key=removeSelectedProfile}" Command="{Binding RemoveHardwareProfileCommand}" IsVisible="{Binding HasSelectedHardwareProfile}" HorizontalAlignment="Left"/>
+    <TextBlock Text="{local:Loc Key=hardwareMemoryNote}" Classes="metadata" TextWrapping="Wrap"/>
+    <Separator/>
+    <local:PreferenceRow Tag="contextTokens" Label="{local:Loc Key=contextTokens}">
+      <ComboBox x:Name="ContextTokenBox" Width="176" ItemsSource="{Binding ContextTokenSuggestions}" Text="{Binding ContextTokensText, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}" IsEditable="True" PlaceholderText="{local:Loc Key=typeOrSelect}" SelectionChanged="TokenSuggestionChanged" LostFocus="TokenEditorLostFocus" AutomationProperties.Name="{local:Loc Key=contextTokens}"/>
+    </local:PreferenceRow>
+    <local:PreferenceRow Tag="maximumGeneratedTokens" Label="{local:Loc Key=maximumGeneratedTokens}">
+      <ComboBox x:Name="MaximumTokenBox" Width="176" ItemsSource="{Binding MaximumTokenSuggestions}" Text="{Binding MaximumTokensText, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}" IsEditable="True" PlaceholderText="{local:Loc Key=typeOrSelect}" SelectionChanged="TokenSuggestionChanged" LostFocus="TokenEditorLostFocus" AutomationProperties.Name="{local:Loc Key=maximumGeneratedTokens}"/>
+    </local:PreferenceRow>
+    <TextBlock Text="{Binding TokenBudgetWarning}" Classes="warning" TextWrapping="Wrap" IsVisible="{Binding HasTokenBudgetWarning}" AutomationProperties.Name="{local:Loc Key=tokenBudgetValidation}"/>
+    <local:PreferenceRow Tag="modelIdleTimeout" Label="{local:Loc Key=modelIdleTimeout}" Hint="{local:Loc Key=modelIdleTimeoutHint}">
+      <NumericUpDown Width="144" x:Name="ModelIdleTimeoutBox" Value="{Binding ModelIdleTimeoutMinutes}" Minimum="1" Maximum="1440" Increment="1" FormatString="0" AutomationProperties.Name="{local:Loc Key=modelIdleTimeout}"/>
+    </local:PreferenceRow>
+  </StackPanel>
+</UserControl>

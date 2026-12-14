@@ -46,7 +46,7 @@ public sealed class KapiCoderPublicDownloadManualTests
             preferences.Load(new AutocompleteSettings { ModelDirectory = root });
             var previousLanguage = LocalizationViewModel.Current.Language;
             var previousTheme = Avalonia.Application.Current!.RequestedThemeVariant;
-            var window = new AutocompleteSettingsWindow { DataContext = preferences, Width = 900, Height = 760 };
+            var window = PreferencesTestHost.Create(PreferencesSection.Models, preferences, width: 900, height: 760);
             try
             {
                 LocalizationViewModel.Current.Language = "pt-BR";

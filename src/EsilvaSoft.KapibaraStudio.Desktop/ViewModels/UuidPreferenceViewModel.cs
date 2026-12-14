@@ -27,7 +27,15 @@ public sealed partial class UuidPreferenceViewModel : ObservableObject
         Load(allowInherit ? null : inherited());
     }
 
-    public string Title { get; }
+    public string Title { get; private set; }
+
+    internal void RefreshLanguage()
+    {
+        Title = T("uuidBsonTitle");
+        OnPropertyChanged(nameof(Title));
+        RefreshPreview();
+        if (!HasError && Status.Length > 0) Status = T("uuidPreferenceSaved");
+    }
     public ObservableCollection<UuidRepresentationChoice> Choices { get; } = [];
     public ObservableCollection<UuidPreviewRow> Preview { get; } = [];
     [ObservableProperty] private UuidRepresentationChoice? _selectedChoice;

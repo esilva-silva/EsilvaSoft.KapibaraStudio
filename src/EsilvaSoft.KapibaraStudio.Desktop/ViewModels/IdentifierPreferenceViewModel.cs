@@ -36,6 +36,22 @@ public sealed partial class IdentifierPreferenceViewModel : ObservableObject
     public IdentifierRepresentationMode Mode => SelectedChoice?.Value ?? IdentifierRepresentationMode.Standard;
     public Task ApplyTask { get; private set; } = Task.CompletedTask;
 
+    internal void RefreshLanguage()
+    {
+        var mode = Mode;
+        _loading = true;
+        try
+        {
+            Choices.Clear();
+            foreach (var value in IdentifierRepresentationService.All) Choices.Add(new(value, ChoiceLabel(value)));
+            SelectedChoice = Choices.First(item => item.Value == mode);
+        }
+        finally { _loading = false; }
+        OnPropertyChanged(nameof(Title));
+        RefreshPreview();
+        if (!HasError && Status.Length > 0) Status = T("identifierSaved");
+    }
+
     public void Load(IdentifierRepresentationMode mode)
     {
         _loading = true;

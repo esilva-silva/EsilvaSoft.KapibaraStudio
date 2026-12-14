@@ -41,7 +41,7 @@ public sealed class SnapdragonPublicDownloadManualTests
             using var cancellation = token.Register(() => Dispatcher.UIThread.Post(() => preferences.DownloadModelCancelCommand.Execute(null)));
             preferences.Load(new AutocompleteSettings { ModelDirectory = root, SelectedModel = "KapiCoder-Mongo-Nano-ONNX-cpu-int4" });
             var previousTheme = Avalonia.Application.Current!.RequestedThemeVariant;
-            var window = new AutocompleteSettingsWindow { DataContext = preferences, Width = 900, Height = 760 };
+            var window = PreferencesTestHost.Create(PreferencesSection.Models, preferences, width: 900, height: 760);
             window.Show();
             try
             {
