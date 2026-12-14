@@ -197,8 +197,8 @@ public sealed class LocalAgentProviderProfileTests
                 "Nano: 3 chamadas por turno (contexto, schema e consulta), abaixo das 10 do pacote.");
             Assert.That(ErrorOf(events), Is.EqualTo("InvalidToolCallFormat"));
             Assert.That(events.Last().ToolCallRejection, Is.EqualTo(LocalToolCallRejection.CallLimit));
-            Assert.That(runtime.Requests[0].MaxLength, Is.EqualTo(1024),
-                "Com 2 GiB livres o pico medido do Nano em 4096 e 2048 não cabe; 1024 (1490 MiB + margem) cabe.");
+            Assert.That(runtime.Requests[0].MaxLength, Is.EqualTo(512),
+                "Com 2 GiB livres só a janela 512 do Nano cabe (1303 MiB + margem); 1024 pede 1887 MiB + margem.");
             Assert.That(runtime.Requests[0].MaximumTokens, Is.LessThanOrEqualTo(192));
             Assert.That(runtime.Requests[0].ChatPrompt!.DisableReasoning, Is.True, "Nano não raciocina.");
         });

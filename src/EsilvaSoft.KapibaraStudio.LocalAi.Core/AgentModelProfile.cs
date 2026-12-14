@@ -175,10 +175,10 @@ public static class AgentModelProfiles
         Repository = AgentModelPublications.NanoRepository, Folder = AgentModelPublications.NanoFolder,
         Tag = AgentModelPublications.NanoTag, Revision = AgentModelPublications.NanoRevision,
         WeightsVramBytes = AgentModelProfile.Gib(0.9), KvBytesPerToken = QwenSmallKvBytesPerToken,
-        // D61 (GenAI 0.18.0, RX 7800 XT, processo novo, cenário longo enchendo a janela), Nano v1 INT4 b32; compartilhada
-        // desprezível (59 MiB em 4096).
-        MeasuredVramPeaks = [new(512, AgentModelProfile.Mib(984)), new(1024, AgentModelProfile.Mib(1490)),
-            new(2048, AgentModelProfile.Mib(3510)), new(4096, AgentModelProfile.Mib(7838))],
+        // GenAI 0.18.0, RX 7800 XT, processo novo, cenário longo enchendo a janela: agent-nano-v2 INT4 k_quant (pacote de
+        // publicação, decisão de 13/12/2026), dedicada + compartilhada.
+        MeasuredVramPeaks = [new(512, AgentModelProfile.Mib(993 + 310)), new(1024, AgentModelProfile.Mib(1498 + 389)),
+            new(2048, AgentModelProfile.Mib(3518 + 52)), new(4096, AgentModelProfile.Mib(7848 + 59))],
         MarginBytes = AgentModelProfile.Gib(0.4), MinimumRamBytes = AgentModelProfile.Gib(1.2),
         MaxLength = 4096, ExperimentalMaxLength = 4096, MinimumContextTokens = 512, MaxNewTokens = 192, MaxToolCallsPerTurn = 3, MaxToolResultBytes = 768,
         HomologatedContextTokens = 1024, Reasoning = AgentProfileReasoning.None,
