@@ -273,7 +273,7 @@ public sealed partial class AutocompleteSettingsViewModel(IAutocompleteService s
         OperationStatus = F("searchingModels", directory);
         try
         {
-            var found = catalog is not null ? await catalog.DiscoverAsync(directory, cancellationToken) : await models!.DiscoverModelsAsync(directory, cancellationToken);
+            var found = await DiscoverPackagesAsync(directory, cancellationToken);
             var selected = SelectedModelOption;
             var external = selected is { IsExternal: true } && Validate(selected.Reference) is { } validation ? await validation : null;
             if (generation != _refreshGeneration) return;
@@ -287,8 +287,7 @@ public sealed partial class AutocompleteSettingsViewModel(IAutocompleteService s
                              definition.Capabilities.HasFlag(LocalModelCapabilities.Autocomplete)))
                     Models.Add(new(FolderOf(model.Path), false, model));
                 AgentModels.Clear();
-                foreach (var model in found.Where(candidate => candidate.Model is { } definition && Application.Agents.LocalAgentProvider.CanServeAgent(definition)))
-                    AgentModels.Add(new LocalModelOption(FolderOf(model.Path), false, model));
+                foreach (var option in AgentPackages(found)) AgentModels.Add(option);
                 if (_chatModel.Length > 0 && !AgentModels.Any(option => string.Equals(option.Reference, _chatModel, PathComparison)))
                 {
                     var unavailable = found.FirstOrDefault(candidate => string.Equals(FolderOf(candidate.Path), _chatModel, PathComparison));
@@ -367,6 +366,35 @@ public sealed partial class AutocompleteSettingsViewModel(IAutocompleteService s
         CompletionEnterAccepts, Profile = SelectedAgentProfile?.Id, Profiles = SnapshotHardwareProfiles(),
         Hardware = _hardwareProfileLocked ? SelectedHardwareProfile?.Name : null
     };
+
+    private Task<IReadOnlyList<LocalModelValidation>> DiscoverPackagesAsync(string directory, CancellationToken token) =>
+        catalog is not null ? catalog.DiscoverAsync(directory, token) : models!.DiscoverModelsAsync(directory, token);
+
+    private static IEnumerable<LocalModelOption> AgentPackages(IEnumerable<LocalModelValidation> found) =>
+        found.Where(candidate => candidate.Validity == LocalModelValidity.Valid && candidate.Model is { } definition &&
+                Application.Agents.LocalAgentProvider.CanServeAgent(definition))
+            .Select(candidate => new LocalModelOption(FolderOf(candidate.Path), false, candidate));
+
+    internal bool HasModelCatalog => catalog is not null || models is not null;
+    internal AutocompleteSettings SavedSettings => _loaded;
+
+    internal async Task<LocalModelOption[]> DiscoverAgentPackagesAsync(CancellationToken token)
+    {
+        var directory = string.IsNullOrWhiteSpace(_loaded.ModelDirectory) ? DefaultDirectory : _loaded.ModelDirectory.Trim();
+        return AgentPackages(await DiscoverPackagesAsync(directory, token)).ToArray();
+    }
+
+    internal async Task SelectAgentPackageAsync(LocalModelOption package, bool automatic, CancellationToken token)
+    {
+        var saved = _loaded;
+        var current = (await DiscoverAgentPackagesAsync(token)).FirstOrDefault(item =>
+            string.Equals(item.Reference, package.Reference, PathComparison));
+        if (current is null || saved != _loaded || HasPendingChanges) throw new InvalidOperationException();
+        var profile = AgentModelProfiles.ForInstalledPackage(current.Reference, current.Model!.Metadata);
+        var next = saved with { ChatModel = current.Reference, AgentProfile = automatic ? "" : profile?.Id ?? "" };
+        await save(next);
+        Load(next);
+    }
 
     internal bool HasPendingChanges => _savedFields is not null && !_savedFields.Equals(EditableFields());
     internal void BeginEditing() => _savedFields = EditableFields();

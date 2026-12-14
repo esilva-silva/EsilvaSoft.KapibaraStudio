@@ -75,6 +75,9 @@ public sealed partial class AgentChatConversation : ObservableObject
 
     internal string? SessionModelId { get; set; }
 
+    internal string? SessionPackage { get; set; }
+    internal List<LocalAgentExchange> LocalHistory { get; } = [];
+
     /// <summary>Retention captured when the runtime session started; never persisted with conversation history.</summary>
     internal bool? SessionPersistsProviderState { get; set; }
 

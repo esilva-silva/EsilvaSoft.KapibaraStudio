@@ -28,6 +28,8 @@ public sealed partial class AgentChatViewModel
 
         /// <summary>Provider of the reviewed package that started this turn (fixed for the turn).</summary>
         public string ProviderId { get; init; } = "";
+        public string? LocalQuestion { get; init; }
+        public string? LocalPackage { get; init; }
 
         public bool PersistProviderSession { get; init; } = true;
 
@@ -75,7 +77,7 @@ public sealed partial class AgentChatViewModel
     }
 
     /// <summary>Completion of the running turn, for hosts and tests; null when idle.</summary>
-    private bool CanSend() => !string.IsNullOrWhiteSpace(ComposerText) && IsIdle && IsProviderUsable && HasEligibleCopilotModel &&
+    private bool CanSend() => !string.IsNullOrWhiteSpace(ComposerText) && IsIdle && IsProviderUsable && IsLocalChoiceReady && HasEligibleCopilotModel &&
         SelectedProvider is { } provider &&
         (CurrentPermissions is { IsWellFormed: true } || !provider.IsExternal) && SendBlock == AgentSendBlock.None;
 
@@ -120,6 +122,8 @@ public sealed partial class AgentChatViewModel
         var run = new TurnRun(turnId, CancellationTokenSource.CreateLinkedTokenSource(_lifetime.Token))
         {
             ProviderId = provider.ProviderId,
+            LocalQuestion = UsesLocalPicker ? message : null,
+            LocalPackage = UsesLocalPicker ? _localSettings!.SavedSettings.ChatModel : null,
             PersistProviderSession = permissions.KeepHistory,
             PersistReasoning = string.Equals(provider.ProviderId, LocalAgentProvider.Id, StringComparison.Ordinal) &&
                 PersistReasoning && permissions.KeepHistory,
@@ -220,6 +224,8 @@ public sealed partial class AgentChatViewModel
                 NotifyCommands();
             }
             _ = SaveConversationAsync(run.Conversation);
+            OnPropertyChanged(nameof(CanChangeModel));
+            if (run.ErrorCode is "LocalProfileFallback" or "LocalGpuMemoryInsufficient") await RefreshLocalModelsAsync();
         }
     }
 
@@ -230,7 +236,7 @@ public sealed partial class AgentChatViewModel
         var terminalEventReceived = false;
         try
         {
-            var sessionId = await EnsureSessionAsync(runtime, run.Conversation, providerId, modelId, workingDirectory,
+            var sessionId = await EnsureSessionAsync(runtime, run.Conversation, providerId, modelId, run.LocalPackage, workingDirectory,
                 run.PersistProviderSession, newCopilotReservation, run.Cancellation.Token);
             run.SessionId = sessionId;
             run.Conversation.SessionId = sessionId;
@@ -299,11 +305,11 @@ public sealed partial class AgentChatViewModel
     }
 
     private async Task<AgentSessionId> EnsureSessionAsync(
-        IAgentRuntime runtime, AgentChatConversation conversation, string providerId, string? modelId, string? workingDirectory,
+        IAgentRuntime runtime, AgentChatConversation conversation, string providerId, string? modelId, string? localPackage, string? workingDirectory,
         bool persistProviderSession, bool newCopilotReservation, CancellationToken cancellationToken)
     {
         if (conversation.SessionId is { } existing && conversation.SessionProviderId == providerId &&
-            conversation.SessionModelId == modelId &&
+            conversation.SessionModelId == modelId && conversation.SessionPackage == localPackage &&
             (!string.Equals(providerId, AgentProviderIds.GitHubCopilotSubscription, StringComparison.Ordinal) ||
                 conversation.SessionPersistsProviderState == persistProviderSession) &&
             !(workingDirectory is null && conversation.SessionWorkingDirectory is not null))
@@ -321,6 +327,7 @@ public sealed partial class AgentChatViewModel
             ReservedProviderSessionId = persistProviderSession && string.Equals(providerId, AgentProviderIds.GitHubCopilotSubscription,
                 StringComparison.Ordinal) ? conversation.ProviderSessionId : null,
             ConversationId = conversation.Id,
+            LocalHistory = localPackage is null ? [] : conversation.LocalHistory.ToArray(),
             Mode = conversation.Mode,
             PersistProviderSession = persistProviderSession,
             ProviderSessionObserver = update => AgentUiDispatch.Post(() =>
@@ -350,6 +357,7 @@ public sealed partial class AgentChatViewModel
         RefreshReadScope();
         conversation.SessionProviderId = providerId;
         conversation.SessionModelId = modelId;
+        conversation.SessionPackage = localPackage;
         conversation.SessionPersistsProviderState = persistProviderSession;
         return created;
     }
@@ -562,6 +570,13 @@ public sealed partial class AgentChatViewModel
             AgentTurnOutcome.Failed => AgentChatState.Failed,
             _ => AgentChatState.OutcomeUnknown,
         };
+        if (outcome == AgentTurnOutcome.Completed && run.LocalQuestion is { } question &&
+            run.Messages.Values.LastOrDefault() is { Content.Length: > 0 } answer)
+        {
+            var history = run.Conversation.LocalHistory;
+            history.Add(new(question, answer.Content));
+            if (history.Count > 16) history.RemoveAt(0);
+        }
         run.Conversation.TurnState = state;
         run.Conversation.TurnDetail = run.ErrorCode;
         if (ReferenceEquals(ActiveConversation, run.Conversation)) { StatusDetail = run.ErrorCode; State = state; }
@@ -607,6 +622,7 @@ public sealed partial class AgentChatViewModel
         conversation.SessionId = null;
         conversation.SessionProviderId = null;
         conversation.SessionModelId = null;
+        conversation.SessionPackage = null;
         conversation.SessionPersistsProviderState = null;
         conversation.SessionWorkingDirectory = null;
         conversation.HasSessionWorkingDirectory = false;

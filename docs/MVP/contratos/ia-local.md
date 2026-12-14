@@ -1,5 +1,11 @@
 # Contratos de IA local e avaliação
 
+## Troca no painel do agente local
+
+O painel e as Preferências usam a mesma descoberta de pacotes válidos para o agente. A referência persistida é a pasta em `ChatModel`. A seleção manual sincroniza `AgentProfile` com o perfil reconhecido ou limpa o perfil para pacote sem perfil. Automático usa um pacote com perfil e limpa a escolha fixa. Entre pacotes de um mesmo perfil, a pasta configurada tem prioridade. Permanecem os limites do pacote e os avisos de redução de contexto ou perfil. Uma pasta explícita ausente impede envio pelo painel até a correção.
+
+A troca preserva a conversa e cria uma sessão de inferência no próximo envio quando muda o pacote. Somente pares completos de pergunta e resposta em memória da mesma conversa local podem passar à sessão substituta. São considerados os 16 pares mais recentes, com limite conservador de bytes e validação de marcadores. Não reenviar anexos, raciocínio, registros de ferramentas, turnos interrompidos ou conteúdo restaurado do disco por esse mecanismo.
+
 IA local é opcional. Digitação não carrega modelo nem gera inferência; `Ctrl+;` solicita autocomplete explicitamente. O agente usa envio humano e o [catálogo seguro](tools-agentes.md). Sem modelo, editor, consultas e sugestões determinísticas continuam funcionando.
 
 No Console JavaScript com `editor-context-v2` e contexto do editor habilitado, o pós-processamento de `Ctrl+;` pode reparar uma lacuna dentro de um identificador do catálogo. O lexer verifica a posição e a inserção conserva tanto o prefixo quanto o sufixo do documento. Se vários nomes do catálogo se encaixam, o trecho gerado deve identificar um deles pelo eco da parte direita. A regra opera sobre a prévia em memória.

@@ -31,6 +31,10 @@ public partial class AgentChatPanel : UserControl
     public AgentChatPanel()
     {
         InitializeComponent();
+        ModelSelector.DropDownOpened += (_, _) =>
+        {
+            if (DataContext is AgentChatViewModel chat) _ = chat.RefreshLocalModelsAsync(checkForChanges: true);
+        };
         Composer.AddHandler(KeyDownEvent, OnComposerKeyDown, RoutingStrategies.Tunnel);
         DataContextChanged += (_, _) => Attach(DataContext as AgentChatViewModel);
         SizeChanged += (_, _) => UpdateRegionLimits();

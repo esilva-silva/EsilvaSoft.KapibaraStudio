@@ -183,7 +183,10 @@ public sealed class LocalAgentProvider : IAgentProvider
             !string.Equals(options.ModelId, availability.Model?.Id, StringComparison.Ordinal) &&
             !string.Equals(options.ModelId, availability.Model?.Name, StringComparison.Ordinal))
             throw new ArgumentException("O modelo local é escolhido nas preferências de IA, não pela sessão.", nameof(options));
-        return new Session(_models, _autocomplete, _tools, availability.Model!, _profiles);
+        var session = new Session(_models, _autocomplete, _tools, availability.Model!, _profiles);
+        session.RestoreHistory(options.LocalHistory, availability.Plan.Selection.ContextTokens > 0
+            ? availability.Plan.Selection.ContextTokens : _autocomplete.Settings.ContextTokens);
+        return session;
     }
 
     private static LocalModelUnavailableException Unavailable(LocalAgentUnavailableReason reason) => reason switch
@@ -211,6 +214,22 @@ public sealed class LocalAgentProvider : IAgentProvider
         private readonly SemaphoreSlim _conversationGate = new(1, 1);
         private readonly List<ModelChatMessage> _history = [];
         private int _disposed;
+
+        public void RestoreHistory(IReadOnlyList<LocalAgentExchange> exchanges, int contextTokens)
+        {
+            // Keep only recent complete pairs. Leave room for the system prompt, tools and the next request.
+            var remaining = contextTokens / 2;
+            foreach (var exchange in exchanges.TakeLast(16).Reverse())
+            {
+                var question = LocalAgentPromptBuilder.BuildUserContent(exchange.Question, null, []);
+                if (question is null || string.IsNullOrWhiteSpace(exchange.Answer) ||
+                    CompletionOutputProcessor.ContainsReservedOrSensitiveText(exchange.Answer)) continue;
+                remaining -= Encoding.UTF8.GetByteCount(question) + Encoding.UTF8.GetByteCount(exchange.Answer);
+                if (remaining < 0) break;
+                _history.Insert(0, new ModelChatMessage("assistant", exchange.Answer));
+                _history.Insert(0, new ModelChatMessage("user", question));
+            }
+        }
 
         public bool SupportsReasoning => selectedModel.Metadata?.Reasoning is { Supported: true } &&
             selectedModel.Capabilities.HasFlag(LocalModelCapabilities.Reasoning);

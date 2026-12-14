@@ -348,7 +348,18 @@
         <ComboBox HorizontalAlignment="Stretch" x:Name="ModeSelector" ItemsSource="{Binding Modes}" SelectedItem="{Binding SelectedMode}" IsEnabled="{Binding IsIdle}" AutomationProperties.Name="{local:Loc Key=agentModeOperation}" ToolTip.Tip="{Binding SelectedModeHint}">
           <ComboBox.ItemTemplate><DataTemplate x:DataType="vm:AgentModeOption"><TextBlock Text="{Binding Label}" TextTrimming="CharacterEllipsis" ToolTip.Tip="{Binding Hint}"/></DataTemplate></ComboBox.ItemTemplate>
         </ComboBox>
-          <ComboBox Grid.Column="1" x:Name="ModelSelector" ItemsSource="{Binding Models}" SelectedItem="{Binding SelectedModel}" IsVisible="{Binding HasModels}" IsEnabled="{Binding CanChangeProvider}" AutomationProperties.Name="{local:Loc Key=agentModel}" AutomationProperties.HelpText="{Binding SelectedModel}" ToolTip.Tip="{Binding SelectedModel}" />
+          <ComboBox Grid.Column="1" x:Name="ModelSelector" ItemsSource="{Binding ModelChoices}" SelectedItem="{Binding ModelChoice}" IsVisible="{Binding HasModels}" IsEnabled="{Binding CanChangeModel}" AutomationProperties.Name="{local:Loc Key=agentModel}" AutomationProperties.HelpText="{Binding ModelHint}" ToolTip.Tip="{Binding ModelHint}" HorizontalAlignment="Stretch" PlaceholderText="{local:Loc Key=agentModel}">
+            <ComboBox.ItemTemplate>
+              <DataTemplate x:DataType="x:String">
+                <TextBlock Text="{Binding}" MaxWidth="420" TextWrapping="Wrap" />
+              </DataTemplate>
+            </ComboBox.ItemTemplate>
+            <ComboBox.SelectionBoxItemTemplate>
+              <DataTemplate x:DataType="x:String">
+                <TextBlock Text="{Binding $parent[ComboBox].((vm:AgentChatViewModel)DataContext).ModelCaption}" TextTrimming="CharacterEllipsis" />
+              </DataTemplate>
+            </ComboBox.SelectionBoxItemTemplate>
+          </ComboBox>
           <Button Grid.Column="2" x:Name="UsageButton" Content="{local:Loc Key=agentUsage}" Padding="8,3" MinHeight="28" ToolTip.Tip="{local:Loc Key=agentUsage}"
                   AutomationProperties.Name="{local:Loc Key=agentUsage}">
             <Button.Flyout><Flyout><Border Width="300" MaxHeight="320" Padding="10" Background="{DynamicResource PanelBackground}">
@@ -358,6 +369,7 @@
             </Border></Flyout></Button.Flyout>
           </Button>
         </Grid>
+        <TextBlock Classes="metadata" TextWrapping="Wrap" Text="{Binding ModelNotice}" IsVisible="{Binding HasModelNotice}" />
         <Grid RowDefinitions="Auto,Auto" ColumnDefinitions="*,Auto" RowSpacing="4" ColumnSpacing="8"
               IsVisible="{Binding IsReasoningOptionVisible}">
           <CheckBox Grid.ColumnSpan="2" x:Name="ReasoningToggle" Content="{local:Loc Key=agentReasoningToggle}" IsChecked="{Binding ReasoningEnabled}"

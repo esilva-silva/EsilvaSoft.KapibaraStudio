@@ -65,11 +65,14 @@ public sealed partial class AgentChatViewModel : ObservableObject, IAsyncDisposa
     /// <param name="services">Chat services; missing pieces make the corresponding feature unavailable.</param>
     /// <param name="host">The workspace: context capture (UI thread), connections, editors and preferences.</param>
     /// <param name="preferences">Panel state restored from the workspace session (provider, model, mode, conversation).</param>
-    public AgentChatViewModel(AgentChatServices services, IAgentChatHost host, AgentPanelPreferences? preferences = null)
+    /// <param name="localSettings">Shared preferences and installed package catalog for the local agent.</param>
+    public AgentChatViewModel(AgentChatServices services, IAgentChatHost host, AgentPanelPreferences? preferences = null,
+        AutocompleteSettingsViewModel? localSettings = null)
     {
         ArgumentNullException.ThrowIfNull(services);
         ArgumentNullException.ThrowIfNull(host);
         _services = services;
+        _localSettings = localSettings is { HasModelCatalog: true } ? localSettings : null;
         WorkspaceFilePicker = new AgentWorkspaceFilePickerViewModel(services.PathProbe, services.FileCatalog);
         _host = host;
         _initialPreferences = preferences;
@@ -173,7 +176,7 @@ public sealed partial class AgentChatViewModel : ObservableObject, IAsyncDisposa
 
     [ObservableProperty] private bool _isRefreshingProviders;
 
-    public bool HasModels => Models.Count > 0;
+    public bool HasModels => UsesLocalPicker || Models.Count > 0;
 
     public bool IsExternalDestination => SelectedProvider?.IsExternal == true;
 
@@ -262,7 +265,7 @@ public sealed partial class AgentChatViewModel : ObservableObject, IAsyncDisposa
 
     public bool IsIdle => !IsBusy;
 
-    public bool CanChangeProvider => IsIdle && IsFeatureAvailable;
+    public bool CanChangeProvider => IsIdle && IsFeatureAvailable && !_changingPackage;
 
     /// <summary>Completion of the visible conversation's running turn, for hosts and tests; null when idle.</summary>
     public Task? CurrentTurnCompletion => ActiveConversation.Turn?.Completion;
@@ -611,6 +614,7 @@ public sealed partial class AgentChatViewModel : ObservableObject, IAsyncDisposa
         finally
         {
             _updatingModelCatalog = false;
+            NotifyModelChoices();
             OnPropertyChanged(nameof(StatusText));
             OnPropertyChanged(nameof(StatusSummary));
             SendCommand.NotifyCanExecuteChanged();
@@ -632,8 +636,10 @@ public sealed partial class AgentChatViewModel : ObservableObject, IAsyncDisposa
             return;
         }
 
+        if (UsesLocalPicker) _catalogReady = false;
         LoadModels(null);
         OnProviderSwitched(oldValue);
+        if (UsesLocalPicker) _ = RefreshLocalModelsAsync();
         RefreshSendBlock();
         RefreshAutomaticChips();
         UpdateIdleState();
@@ -651,26 +657,7 @@ public sealed partial class AgentChatViewModel : ObservableObject, IAsyncDisposa
         {
             return;
         }
-        var reasoning = _reasoningPreferences.GetValueOrDefault(provider.ProviderId);
-        _loadingProviderReasoningPreference = true;
-        try
-        {
-            // Uma preferência salva com outro pacote não desliga o raciocínio de um pacote que sempre pensa.
-            ReasoningEnabled = IsReasoningAlwaysOn || (reasoning?.Enabled ?? provider.Presentation.ReasoningDefaultEnabled);
-            var budgetOptions = ReasoningBudgets;
-            var preferredBudget = reasoning?.BudgetTokens ?? provider.Presentation.ReasoningDefaultBudgetTokens ?? 512;
-            SelectedReasoningBudget = budgetOptions.Count == 0 ? 512 : budgetOptions.OrderBy(value => Math.Abs(value - preferredBudget)).First();
-            PersistReasoning = reasoning?.Persist ?? false;
-            ReasoningRetentionDays = reasoning?.RetentionDays ?? 7;
-        }
-        finally
-        {
-            _loadingProviderReasoningPreference = false;
-        }
-        OnPropertyChanged(nameof(ReasoningEnabled));
-        OnPropertyChanged(nameof(SelectedReasoningBudget));
-        OnPropertyChanged(nameof(IsReasoningOptionVisible));
-        OnPropertyChanged(nameof(IsReasoningRetentionVisible));
+        RestoreReasoning(provider);
 
         _ = EnsurePermissionsAsync(provider.ProviderId);
         var conversation = ActiveConversation;
@@ -700,8 +687,35 @@ public sealed partial class AgentChatViewModel : ObservableObject, IAsyncDisposa
         OnPropertyChanged(nameof(UsageDetails));
     }
 
+    private void RestoreReasoning(AgentProviderOption provider)
+    {
+        var reasoning = _reasoningPreferences.GetValueOrDefault(provider.ProviderId);
+        _loadingProviderReasoningPreference = true;
+        try
+        {
+            // Uma preferência salva com outro pacote não desliga o raciocínio de um pacote que sempre pensa.
+            ReasoningEnabled = IsReasoningAlwaysOn || (reasoning?.Enabled ?? provider.Presentation.ReasoningDefaultEnabled);
+            var budgetOptions = ReasoningBudgets;
+            var preferredBudget = reasoning?.BudgetTokens ?? provider.Presentation.ReasoningDefaultBudgetTokens ?? 512;
+            SelectedReasoningBudget = budgetOptions.Count == 0 ? 512 : budgetOptions.OrderBy(value => Math.Abs(value - preferredBudget)).First();
+            PersistReasoning = reasoning?.Persist ?? false;
+            ReasoningRetentionDays = reasoning?.RetentionDays ?? 7;
+        }
+        finally
+        {
+            _loadingProviderReasoningPreference = false;
+        }
+        OnPropertyChanged(nameof(ReasoningEnabled));
+        OnPropertyChanged(nameof(SelectedReasoningBudget));
+        OnPropertyChanged(nameof(IsReasoningOptionVisible));
+        OnPropertyChanged(nameof(IsReasoningRetentionVisible));
+    }
+
     partial void OnSelectedModelChanged(string? value)
     {
+        OnPropertyChanged(nameof(ModelChoice));
+        OnPropertyChanged(nameof(ModelCaption));
+        OnPropertyChanged(nameof(ModelHint));
         ScheduleContextMeasurement();
         if (!_updatingModelCatalog && IsCopilotSubscriptionSelected && value is not null && Models.Contains(value))
             _copilotModelChoiceRequired = false;
@@ -834,6 +848,7 @@ public sealed partial class AgentChatViewModel : ObservableObject, IAsyncDisposa
 
     private void NotifyCommands()
     {
+        OnPropertyChanged(nameof(CanChangeModel));
         SendCommand.NotifyCanExecuteChanged();
         CancelTurnCommand.NotifyCanExecuteChanged();
         ConfigureCommand.NotifyCanExecuteChanged();
@@ -933,6 +948,7 @@ public sealed partial class AgentChatViewModel : ObservableObject, IAsyncDisposa
         }
 
         ReloadProviders();
+        if (!failed && UsesLocalPicker) await RefreshLocalModelsAsync();
         if (failed)
         {
             StatusDetail = Text.Resolve("agentRefreshFailed");
@@ -956,6 +972,7 @@ public sealed partial class AgentChatViewModel : ObservableObject, IAsyncDisposa
         void RefreshLocalizedState()
         {
             if (_disposed) return;
+            RebuildLocalChoices();
             foreach (var mode in Modes) mode.RefreshLocalizedText();
             foreach (var conversation in _conversations.Values)
                 foreach (var tool in conversation.Items.OfType<AgentToolCallItem>()) tool.RefreshLocalizedText();

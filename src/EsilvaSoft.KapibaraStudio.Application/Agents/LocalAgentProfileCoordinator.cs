@@ -131,8 +131,8 @@ public sealed class LocalAgentProfileCoordinator(ILocalAiModelService models, IG
 
     /// <summary>
     /// Valid agent packages in the models directory that serve a profile, by their metadata <c>profile</c> block or by
-    /// their download folder, each with the limits its package declares. One package per profile: the download folder
-    /// wins, then the configured agent folder, then the first folder by name.
+    /// their download folder, each with the limits its package declares. One package per profile: the configured agent folder
+    /// wins, then the download folder, then the first folder by name.
     /// </summary>
     private async Task<IReadOnlyCollection<AgentModelProfile>> InstalledProfilesAsync(AutocompleteSettings settings, CancellationToken cancellationToken)
     {
@@ -146,8 +146,9 @@ public sealed class LocalAgentProfileCoordinator(ILocalAiModelService models, IG
             if (AgentModelProfiles.ForInstalledPackage(folder, model.Metadata) is { } profile) candidates.Add(profile);
         }
         return candidates.GroupBy(profile => profile.Id, StringComparer.Ordinal)
-            .Select(group => group.OrderBy(profile => profile.PackageFolder is null ? 0
-                    : string.Equals(profile.FolderName, configured, StringComparison.OrdinalIgnoreCase) ? 1 : 2)
+            .Select(group => group.OrderBy(profile => string.Equals(profile.FolderName, configured,
+                    OperatingSystem.IsWindows() ? StringComparison.OrdinalIgnoreCase : StringComparison.Ordinal) ? 0
+                    : profile.PackageFolder is null ? 1 : 2)
                 .ThenBy(profile => profile.FolderName, StringComparer.OrdinalIgnoreCase).First())
             .ToArray();
     }

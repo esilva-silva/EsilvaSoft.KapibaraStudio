@@ -129,17 +129,34 @@ public sealed partial class WorkspaceViewModel : ObservableObject, IDisposable
             new WorkspaceCompletionProfileResolver(() => Profiles));
         TraditionalCompletion = new TraditionalCompletionProvider(completionService);
         InlinePreemptiveCompletion = new TraditionalPreemptiveCompletionProvider(completionService);
-        AutocompletePreferences = new(AutocompleteService, modelCatalog, async settings =>
-        {
-            var previous = _autocompleteSettings;
-            _autocompleteSettings = settings;
-            try { await SaveSessionAsync(); }
-            catch { _autocompleteSettings = previous; throw; }
-            await AutocompleteService.ConfigureAsync(settings);
-        }, localModels, remoteModels, workspace.Operations, modelDirectories, directoryLauncher);
+        AutocompletePreferences = new(AutocompleteService, modelCatalog, ApplyAutocompleteSettingsAsync, localModels, remoteModels, workspace.Operations, modelDirectories, directoryLauncher);
         Roots.CollectionChanged += (_, _) => OnPropertyChanged(nameof(HasNoConnections));
         UuidPreferences = new(LocalizationViewModel.Current.Resolve("uuidBsonTitle"), allowInherit: false, () => UuidRepresentation, value => SetUuidRepresentationAsync(value ?? UuidRepresentation.Standard));
         IdentifierPreferences = new(() => UuidRepresentation, SetIdentifierModeAsync);
+    }
+
+    private readonly SemaphoreSlim _autocompleteSaveGate = new(1, 1);
+
+    private async Task ApplyAutocompleteSettingsAsync(AutocompleteSettings settings)
+    {
+        await _autocompleteSaveGate.WaitAsync();
+        try
+        {
+            var previous = _autocompleteSettings;
+            try
+            {
+                await AutocompleteService.ConfigureAsync(settings);
+                _autocompleteSettings = settings;
+                await SaveSessionAsync();
+            }
+            catch
+            {
+                _autocompleteSettings = previous;
+                await AutocompleteService.ConfigureAsync(previous);
+                throw;
+            }
+        }
+        finally { _autocompleteSaveGate.Release(); }
     }
 
     public async Task InitializeAsync()

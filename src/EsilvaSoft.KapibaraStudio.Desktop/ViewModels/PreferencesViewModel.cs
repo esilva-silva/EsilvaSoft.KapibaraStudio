@@ -214,7 +214,7 @@ public sealed partial class PreferencesViewModel : ObservableObject, IDisposable
         {
             _providers.ApiKey = "";
             _providers.Dispose();
-            Workspace.RefreshProviderSettings();
         }
+        Workspace.RefreshProviderSettings();
     }
 }

@@ -6,6 +6,13 @@ Implementação e validação são dimensões distintas. Um requisito só fecha 
 
 Registrar: ID MVP e entrega da fase, commit/snapshot e alterações locais relevantes, data, SO/RID, versões do servidor/runtime/CLI/modelo/pacote quando aplicáveis, fixture, comando/procedimento, esperado, observado, resultado (aprovado/pendente/falhou/não aplicável justificado), artefatos sanitizados e limites. Não guardar credenciais/payloads sensíveis na evidência.
 
+## MVP-013 — seletor local no painel (14/12/2026)
+
+Base `ce7a7f6` com alterações locais de MVP-D20 em Windows x64, SDK .NET 10.0.405. Restore travado e build Release com `-p:UsedAvaloniaProducts=` aprovados. A instância aberta bloqueou a saída Debug. Em Release, `dotnet test` com `--no-build --no-restore` registrou 3.937 testes unitários aprovados e 20 ignorados. Após os ajustes finais do seletor, 90 testes de integração selecionados passaram, incluindo as guardas de fronteira e de acesso ao hub. Relatórios locais em TestResults, `picker-unit.trx` e `picker-final.trx`.
+
+- `AgentLocalPickerTests` validou a troca, o bloqueio durante envio e gravação, a continuidade da conversa com runtime simulado, a recuperação após falha e a reabertura com LiteDB temporário. Nos PNGs `local-picker-*.png` em ui-evidence, foram inspecionados pt-BR a 100% nas larguras 320 e 560 em escuro e 380 em claro, além de 320 em escuro em inglês a 150%, espanhol a 200% e chinês a 100%. A variante Nano ficou distinguível. Em inglês a 150%, a precisão abrevia com reticências. O aviso de histórico indisponível pertence à simulação sem repositório de conversas.
+- Em execuções explícitas locais, `InstalledPackagesAreRoutedByFolderWithoutLoadingWeights` confirmou a pasta efetiva dos quatro pacotes instalados. Separadamente, `RealAgentModelAnswersATurnWithoutTools` com `KAPI_AGENT_MODEL` apontando para cada pacote concluiu um turno offline com Nano e Lite DirectML INT4, Agent e Agent B DirectML FP16. Sem downloads. Esses ensaios não cobrem a troca entre gerações reais na mesma conversa, ferramentas com MongoDB, Linux ou leitor de tela.
+
 ## Camadas
 
 | Camada | Deve provar |

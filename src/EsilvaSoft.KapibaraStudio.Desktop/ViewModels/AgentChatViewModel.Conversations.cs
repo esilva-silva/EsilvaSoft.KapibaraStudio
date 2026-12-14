@@ -43,6 +43,7 @@ public sealed partial class AgentChatViewModel
             await OpenConversationAsync(conversationId, restoring: true);
         }
 
+        await RefreshLocalModelsAsync();
         StartAutomaticAvailabilityCheck();
     }
 
@@ -184,6 +185,7 @@ public sealed partial class AgentChatViewModel
         RefreshSendBlock();
         RefreshAutomaticChips();
         UpdateIdleState();
+        if (UsesLocalPicker && !_catalogReady) _ = RefreshLocalModelsAsync();
         _host.OnPanelPreferencesChanged();
     }
 

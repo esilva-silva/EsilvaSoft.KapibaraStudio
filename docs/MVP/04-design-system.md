@@ -8,6 +8,8 @@ Janela inicial 1440×900, mínima 960×620; Explorer inicial 260, ajustável 200
 
 Painel Agente IA fica à direita, largura inicial 380, mínima 320 e máxima 560; preserva pelo menos 690 para a área de abas. Para acoplar, o Explorer cede largura temporariamente (até 200, sem alterar a largura salva, devolvida ao recolher o painel); só sem espaço mesmo assim o painel ocupa superfície própria com retorno explícito ao editor. Restaurar a sessão nunca abre o painel sobre as consultas: em janela estreita demais para acoplar, ele inicia recolhido e a superfície própria abre apenas por ação explícita. Não restaurar assistente por aba nem criar chat separado de workflow. Opção de provider que o pacote não permite alterar permanece visível, no estado efetivo e bloqueada, com o motivo em dica exibida também com o controle desabilitado; é o caso de Raciocínio em modelo local que sempre raciocina. Código de erro ou de indisponibilidade do agente local sempre tem mensagem legível nos quatro idiomas; o código cru só aparece como complemento.
 
+O seletor de modelo do compositor local mostra os pacotes compatíveis com variante e aceleração. A dica identifica a escolha completa. Um aviso indica perfil fixo e a opção Automático retorna à seleção por memória. Bloquear a troca durante turnos locais e durante a aplicação. Se falhar, restaurar a seleção anterior e mostrar o erro junto do seletor.
+
 Quando a mensagem de disponibilidade do agente precisa de rolagem vertical, a barra ocupa uma coluna própria e o texto quebra linhas dentro da área restante.
 
 ## Preferências

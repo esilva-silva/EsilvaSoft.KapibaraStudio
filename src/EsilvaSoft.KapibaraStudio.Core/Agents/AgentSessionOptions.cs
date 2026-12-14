@@ -25,6 +25,9 @@ public sealed record AgentSessionOptions(string ProviderId, string? ModelId = nu
     /// <summary>Workspace-global conversation this session serves.</summary>
     public Guid? ConversationId { get; init; }
 
+    /// <summary>Completed text exchanges for a replacement local session only. Never attachments, tools or reasoning.</summary>
+    public IReadOnlyList<LocalAgentExchange> LocalHistory { get; init; } = [];
+
     /// <summary>
     /// Default mode of the session (e.g. for a provider that fixes something at session start). The mode of a turn is
     /// always <see cref="AgentTurnRequest.Plan"/>.<see cref="AgentTurnPlan.Mode"/> when a plan is present: it prevails
@@ -47,3 +50,5 @@ public sealed record AgentSessionOptions(string ProviderId, string? ModelId = nu
     /// </summary>
     public Action<AgentProviderSessionUpdate>? ProviderSessionObserver { get; init; }
 }
+
+public sealed record LocalAgentExchange(string Question, string Answer);

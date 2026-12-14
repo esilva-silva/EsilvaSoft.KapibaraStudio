@@ -106,7 +106,11 @@ public sealed partial class WorkspaceViewModel : IAgentChatHost
         };
     }
 
-    internal void RefreshProviderSettings() => _agentChat?.ReloadProvidersIfChanged();
+    internal void RefreshProviderSettings()
+    {
+        _agentChat?.ReloadProvidersIfChanged();
+        if (_agentChat is { } chat) _ = chat.RefreshLocalModelsAsync();
+    }
 
     private AgentChatViewModel EnsureAgentChat()
     {
@@ -117,7 +121,7 @@ public sealed partial class WorkspaceViewModel : IAgentChatHost
         }
 
         var services = _agentChatServices?.GetServices() ?? AgentChatServices.Unavailable;
-        _agentChat = new AgentChatViewModel(services, this, _agentPanelPreferences);
+        _agentChat = new AgentChatViewModel(services, this, _agentPanelPreferences, AutocompletePreferences);
         return _agentChat;
     }
 
