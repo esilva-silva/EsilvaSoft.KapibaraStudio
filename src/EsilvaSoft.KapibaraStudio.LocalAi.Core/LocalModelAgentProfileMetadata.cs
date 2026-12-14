@@ -30,12 +30,23 @@ public sealed record LocalModelAgentProfileMetadata
     /// <summary>Planned peaks (<c>memoryTargetsMiB</c>): dedicated GPU memory and private RAM.</summary>
     public int? TargetVramPeakMiB { get; init; }
     public int? TargetRamPeakMiB { get; init; }
-    /// <summary>Measured peaks (<c>measuredMemoryMiB</c>); null until the package is measured on hardware.</summary>
+    /// <summary>
+    /// Measured peaks (<c>measuredMemoryMiB</c>) at <see cref="MeasuredContextTokens"/>; null until the package is
+    /// measured on hardware. Dedicated and shared GPU memory come apart (<c>vramDedicatedPeak</c>, <c>vramSharedPeak</c>).
+    /// </summary>
     public int? MeasuredVramPeakMiB { get; init; }
+    public int? MeasuredVramSharedPeakMiB { get; init; }
     public int? MeasuredRamPeakMiB { get; init; }
+    /// <summary>Window of the measured peaks (<c>contextTokens</c>); <see cref="MaxLength"/> when omitted.</summary>
+    public int? MeasuredContextTokens { get; init; }
+    /// <summary>
+    /// Measured GPU peaks per window (<c>byContext</c>), dedicated plus shared, in ascending window order; empty when the
+    /// package measured a single window. When present they replace the built-in table of the profile.
+    /// </summary>
+    public IReadOnlyList<AgentVramPeak> MeasuredVramPeaksByContext { get; init; } = [];
     public int? HomologatedContextTokens { get; init; }
 
-    /// <summary>Measured peak when known, otherwise the planned one.</summary>
-    public int? VramPeakMiB => MeasuredVramPeakMiB ?? TargetVramPeakMiB;
+    /// <summary>Measured peak (dedicated plus shared) when known, otherwise the planned one.</summary>
+    public int? VramPeakMiB => MeasuredVramPeakMiB + (MeasuredVramSharedPeakMiB ?? 0) ?? TargetVramPeakMiB;
     public int? RamPeakMiB => MeasuredRamPeakMiB ?? TargetRamPeakMiB;
 }

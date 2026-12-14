@@ -23,7 +23,7 @@ public sealed class AgentProfileSelectorTests
     private static readonly int[] NanoMeasuredWindows = [512, 1024, 2048, 4096];
     private static readonly long[] NanoMeasuredPeaksMiB = [984, 1490, 3510, 7838];
     private static readonly int[] LiteMeasuredWindows = [2048, 4096, 8192];
-    private static readonly long[] LiteMeasuredPeaksMiB = [3883 + 54, 9750 + 621, 15602 + 8003];
+    private static readonly long[] LiteMeasuredPeaksMiB = [4054 + 974, 10948 + 331, 15935 + 8899];
 
     private static GpuBudgetResult Free(double gib, double dedicated = 16) =>
         GpuBudgetResult.Of(new("GPU de teste", (long)(gib * GiB), 0, (long)(dedicated * GiB)));
@@ -97,16 +97,20 @@ public sealed class AgentProfileSelectorTests
             Assert.That(large.ContextTokens, Is.EqualTo(8192));
             Assert.That(large.FitsBudget && !large.Downgraded && !large.ReducedContext, Is.True);
 
-            // 16 GiB livres: Standard FP16 em 4096 pede 19143 MiB + 2 GiB e não cabe; Lite em 4096 pede 10371 MiB + 1 GiB.
+            // 16 GiB livres: Standard FP16 em 4096 pede 19143 MiB + 2 GiB e não cabe; Lite em 4096 pede 11279 MiB + 1 GiB.
             var rx7800 = AgentProfileSelector.Select(Every, Free(16), 32 * GiB);
             Assert.That(rx7800.Profile, Is.SameAs(AgentModelProfiles.Lite), "Standard INT4 experimental não é escolhido automaticamente.");
             Assert.That(rx7800.ContextTokens, Is.EqualTo(4096));
             Assert.That(rx7800.Downgraded, Is.True);
 
-            // Lite em 2048: 3937 MiB + 1 GiB de margem cabem em 5,5 GiB; em 4096, não.
+            // Lite em 2048 pede 5028 MiB + 1 GiB e não cabe em 5,5 GiB; o Nano em 2048 (3510 MiB + 0,4 GiB) cabe.
             var rtx3060 = AgentProfileSelector.Select(Every, Free(5.5, dedicated: 6), 16 * GiB);
-            Assert.That(rtx3060.Profile, Is.SameAs(AgentModelProfiles.Lite));
+            Assert.That(rtx3060.Profile, Is.SameAs(AgentModelProfiles.Nano));
             Assert.That(rtx3060.ContextTokens, Is.EqualTo(2048));
+
+            // Com 6 GiB livres o Lite em 2048 já cabe.
+            var six = AgentProfileSelector.Select(Every, Free(6, dedicated: 8), 16 * GiB);
+            Assert.That((six.Profile?.Id, six.ContextTokens), Is.EqualTo(((string?)"lite", 2048)));
             Assert.That(rtx3060.Downgraded, Is.True);
 
             var mx230 = AgentProfileSelector.Select(Every, Free(1.6, dedicated: 2), 6 * GiB);
@@ -148,7 +152,7 @@ public sealed class AgentProfileSelectorTests
         Assert.Multiple(() =>
         {
             Assert.That(LiteMeasuredWindows.Select(AgentModelProfiles.Lite.EstimatedVramBytes),
-                Is.EqualTo(LiteMeasuredPeaksMiB.Select(peak => peak * MiB)), "D48, Lite v1 INT4 b32.");
+                Is.EqualTo(LiteMeasuredPeaksMiB.Select(peak => peak * MiB)), "D86, Lite v1 INT4 k_quant_mixed.");
             Assert.That(AgentModelProfiles.StandardInt4.EstimatedVramBytes(4096), Is.EqualTo((13588 + 983) * MiB));
             Assert.That(AgentModelProfiles.StandardFp16.EstimatedVramBytes(4096), Is.EqualTo((15882 + 3261) * MiB));
             Assert.That(AgentModelProfiles.StandardFp16.EstimatedVramBytes(8192), Is.EqualTo((16006 + 33479) * MiB),

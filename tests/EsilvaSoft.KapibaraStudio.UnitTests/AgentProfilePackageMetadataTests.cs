@@ -113,6 +113,49 @@ public sealed class AgentProfilePackageMetadataTests
     }
 
     [Test]
+    public void TheRepackagedMeasurementAddsSharedToDedicatedMemoryAndItsWindowsReplaceTheBuiltInTable()
+    {
+        // Formato dos pacotes reempacotados: pico na janela contextTokens, compartilhada à parte e picos por janela em byContext.
+        var measured = NanoProfile.Replace("\"measuredMemoryMiB\":null", """
+            "measuredMemoryMiB":{"contextTokens":4096,"vramDedicatedPeak":7848,"vramSharedPeak":59,"ramPrivatePeak":9200,
+              "byContext":{"4096":{"vramDedicatedPeak":7848,"vramSharedPeak":59},"512":{"vramDedicatedPeak":993,"vramSharedPeak":310},
+                "2048":{"vramDedicatedPeak":3518,"vramSharedPeak":52},"1024":{"vramDedicatedPeak":1498,"vramSharedPeak":389}}}
+            """, StringComparison.Ordinal);
+        var metadata = Read(Package(measured))!;
+        var block = metadata.AgentProfile!;
+        var profile = AgentModelProfiles.ForInstalledPackage("KapiCoder-Mongo-Agent-Nano-agent-nano-v2-ONNX-dml-int4-kq", metadata)!;
+        Assert.Multiple(() =>
+        {
+            Assert.That((block.MeasuredVramPeakMiB, block.MeasuredVramSharedPeakMiB, block.MeasuredContextTokens), Is.EqualTo(((int?)7848, (int?)59, (int?)4096)));
+            Assert.That(block.VramPeakMiB, Is.EqualTo(7848 + 59), "O seletor soma dedicada e compartilhada.");
+            Assert.That(block.MeasuredVramPeaksByContext.Select(peak => (peak.ContextTokens, peak.VramBytes / MiB)),
+                Is.EqualTo(new[] { (512, 993L + 310), (1024, 1498L + 389), (2048, 3518L + 52), (4096, 7848L + 59) }), "Em ordem de janela.");
+            Assert.That(profile.EstimatedVramBytes(1024), Is.EqualTo((1498 + 389) * MiB), "byContext substitui a tabela embutida, sem reescalar.");
+            Assert.That(profile.EstimatedVramBytes(512), Is.EqualTo((993 + 310) * MiB));
+            Assert.Throws<InvalidDataException>(() => Read(Package(measured.Replace("\"512\":", "\"meio\":", StringComparison.Ordinal))),
+                "Chave de byContext que não é janela invalida o pacote.");
+            Assert.Throws<InvalidDataException>(() => Read(Package(measured.Replace("\"512\":{\"vramDedicatedPeak\":993,", "\"512\":{", StringComparison.Ordinal))),
+                "Janela sem pico dedicado invalida o pacote.");
+        });
+    }
+
+    [Test]
+    public void ASinglePeakMeasuredAtAnotherWindowScalesTheBuiltInTableAtThatWindow()
+    {
+        var lite = AgentModelProfiles.Lite;
+        var package = lite.WithPackage(new()
+        {
+            Id = "lite", MaxLength = 4096, MeasuredContextTokens = 2048, MeasuredVramPeakMiB = 2000, MeasuredVramSharedPeakMiB = 514,
+        }, "lite-export");
+        Assert.Multiple(() =>
+        {
+            Assert.That(package.EstimatedVramBytes(2048), Is.EqualTo(2514 * MiB), "O pico declarado vale na janela em que foi medido.");
+            Assert.That(package.EstimatedVramBytes(4096), Is.EqualTo((long)Math.Ceiling(lite.EstimatedVramBytes(4096) * (2514.0 / 5028))),
+                "As outras janelas seguem a mesma proporção.");
+        });
+    }
+
+    [Test]
     public void AnotherSchemaIsIgnoredAndAMalformedLimitInvalidatesThePackage()
     {
         Assert.Multiple(() =>

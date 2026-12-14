@@ -130,13 +130,43 @@ internal static class LocalModelMetadataReader
             MaxToolResultBytes = Integer(value, "maxToolResultBytes", 1, 6144),
             ConcurrentGenerations = Integer(value, "concurrentGenerations", 1, 16),
             TargetVramPeakMiB = MemoryPeak(targets, "vramDedicatedPeak"), TargetRamPeakMiB = MemoryPeak(targets, "ramPrivatePeak"),
-            MeasuredVramPeakMiB = MemoryPeak(measured, "vramDedicatedPeak"), MeasuredRamPeakMiB = MemoryPeak(measured, "ramPrivatePeak"),
+            MeasuredVramPeakMiB = MemoryPeak(measured, "vramDedicatedPeak"), MeasuredVramSharedPeakMiB = MemorySharedPeak(measured),
+            MeasuredRamPeakMiB = MemoryPeak(measured, "ramPrivatePeak"),
+            MeasuredContextTokens = measured.ValueKind == JsonValueKind.Object
+                ? Integer(measured, "contextTokens", 64, AutocompleteSettings.AbsoluteContextMaximum) : null,
+            MeasuredVramPeaksByContext = PeaksByContext(measured),
             HomologatedContextTokens = Integer(value, "homologatedContextTokens", 64, experimental ?? maxLength),
         };
     }
 
     private static int? MemoryPeak(JsonElement block, string name) =>
         block.ValueKind == JsonValueKind.Object ? Integer(block, name, 1, 1 << 20) : null;
+
+    /// <summary>Shared GPU memory may legitimately be zero, unlike the other peaks.</summary>
+    private static int? MemorySharedPeak(JsonElement block) =>
+        block.ValueKind == JsonValueKind.Object ? Integer(block, "vramSharedPeak", 0, 1 << 20) : null;
+
+    /// <summary>
+    /// <c>measuredMemoryMiB.byContext</c>: window → peaks, as dedicated plus shared GPU memory per window in ascending
+    /// order. A key that is not a window or an entry without a dedicated peak invalidates the package.
+    /// </summary>
+    private static List<AgentVramPeak> PeaksByContext(JsonElement measured)
+    {
+        var byContext = measured.ValueKind == JsonValueKind.Object ? Object(measured, "byContext") : default;
+        var peaks = new List<AgentVramPeak>();
+        if (byContext.ValueKind != JsonValueKind.Object) return peaks;
+        foreach (var entry in byContext.EnumerateObject())
+        {
+            if (!int.TryParse(entry.Name, System.Globalization.NumberStyles.None, System.Globalization.CultureInfo.InvariantCulture, out var window)
+                || window < 64 || window > AutocompleteSettings.AbsoluteContextMaximum || entry.Value.ValueKind != JsonValueKind.Object)
+                throw new InvalidDataException();
+            var dedicated = MemoryPeak(entry.Value, "vramDedicatedPeak") ?? throw new InvalidDataException();
+            peaks.Add(new(window, (dedicated + (MemorySharedPeak(entry.Value) ?? 0)) * 1024L * 1024));
+        }
+        if (peaks.Select(peak => peak.ContextTokens).Distinct().Count() != peaks.Count) throw new InvalidDataException();
+        peaks.Sort((left, right) => left.ContextTokens.CompareTo(right.ContextTokens));
+        return peaks;
+    }
 
     private static LocalModelReasoningMetadata? Reasoning(JsonElement json)
     {

@@ -119,9 +119,10 @@ public sealed record AgentModelProfile
 
     /// <summary>
     /// This profile with the limits a package declares in its <c>profile</c> block. Declared values win; what the package
-    /// leaves out keeps the built-in value. A declared GPU peak is taken at <c>maxLength</c>: with measured peaks per
-    /// window, every peak is scaled so the one at <c>maxLength</c> matches it; otherwise the weights estimate is the peak
-    /// minus that window's KV cache.
+    /// leaves out keeps the built-in value. Measured peaks per window (<c>byContext</c>) replace the built-in table. A
+    /// single declared GPU peak is taken at its measured window (else <c>maxLength</c>): with a built-in table, every
+    /// peak is scaled so the one at that window matches it; otherwise the weights estimate is the peak minus that
+    /// window's KV cache.
     /// </summary>
     public AgentModelProfile WithPackage(LocalModelAgentProfileMetadata? package, string folder)
     {
@@ -129,10 +130,12 @@ public sealed record AgentModelProfile
         var profile = string.Equals(folder, InstallFolderName, StringComparison.OrdinalIgnoreCase) ? this : this with { PackageFolder = folder };
         if (package is null) return profile;
         var maxLength = package.MaxLength;
+        var peakWindow = package.MeasuredVramPeakMiB is null ? maxLength : package.MeasuredContextTokens ?? maxLength;
         var peaks = MeasuredVramPeaks;
-        if (package.VramPeakMiB is { } declared && peaks.Count > 0)
+        if (package.MeasuredVramPeaksByContext.Count > 0) peaks = package.MeasuredVramPeaksByContext;
+        else if (package.VramPeakMiB is { } declared && peaks.Count > 0)
         {
-            var scale = (double)(declared * MiB) / EstimatedVramBytes(maxLength);
+            var scale = (double)(declared * MiB) / EstimatedVramBytes(peakWindow);
             peaks = [.. peaks.Select(peak => peak with { VramBytes = (long)Math.Ceiling(peak.VramBytes * scale) })];
         }
         return profile with
@@ -142,7 +145,7 @@ public sealed record AgentModelProfile
             ExperimentalMaxLength = package.ExperimentalMaxLength ?? Math.Max(maxLength, ExperimentalMaxLength),
             MinimumContextTokens = Math.Min(MinimumContextTokens, maxLength),
             MarginBytes = package.ReserveMarginMiB is { } margin ? margin * MiB : MarginBytes,
-            WeightsVramBytes = package.VramPeakMiB is { } peak ? Math.Max(0, peak * MiB - KvBytesPerToken * maxLength) : WeightsVramBytes,
+            WeightsVramBytes = package.VramPeakMiB is { } peak ? Math.Max(0, peak * MiB - KvBytesPerToken * peakWindow) : WeightsVramBytes,
             MinimumRamBytes = package.RamPeakMiB is { } ram ? ram * MiB : MinimumRamBytes,
             MaxNewTokens = package.MaxNewTokensPerGeneration ?? MaxNewTokens,
             MaxToolCallsPerTurn = package.MaxToolCallsPerTurn ?? MaxToolCallsPerTurn,
@@ -187,9 +190,9 @@ public static class AgentModelProfiles
         Repository = AgentModelPublications.LiteRepository, Folder = AgentModelPublications.LiteFolder,
         Tag = AgentModelPublications.LiteTag, Revision = AgentModelPublications.LiteRevision,
         WeightsVramBytes = AgentModelProfile.Gib(2.5), KvBytesPerToken = QwenSmallKvBytesPerToken,
-        // D48, Lite v1 INT4 b32, dedicada + compartilhada (a receita INT4 ainda pode mudar; o pico do pacote reescala).
-        MeasuredVramPeaks = [new(2048, AgentModelProfile.Mib(3883 + 54)), new(4096, AgentModelProfile.Mib(9750 + 621)),
-            new(8192, AgentModelProfile.Mib(15602 + 8003))],
+        // D86, Lite v1 INT4 k_quant_mixed (receita de publicação, decisão de 13/12/2026), dedicada + compartilhada.
+        MeasuredVramPeaks = [new(2048, AgentModelProfile.Mib(4054 + 974)), new(4096, AgentModelProfile.Mib(10948 + 331)),
+            new(8192, AgentModelProfile.Mib(15935 + 8899))],
         MarginBytes = AgentModelProfile.Gib(1), MinimumRamBytes = AgentModelProfile.Gib(2.5),
         MaxLength = 4096, ExperimentalMaxLength = 8192, MinimumContextTokens = 2048, MaxNewTokens = 512, MaxToolCallsPerTurn = 4,
         MaxToolResultBytes = 4096, HomologatedContextTokens = 4096,
