@@ -118,8 +118,8 @@ public sealed class LocalAgentProvider : IAgentProvider
 
     /// <summary>Preferences with the agent folder replaced by the plan's profile package, when they differ.</summary>
     private static AutocompleteSettings EffectiveSettings(AutocompleteSettings settings, LocalAgentProfilePlan plan) =>
-        plan is { IsProfiled: true, FolderName: { } folder } && !string.Equals(settings.ModelReference(LocalModelRole.Chat), folder, StringComparison.Ordinal)
-            ? settings with { ChatModel = folder }
+        plan is { IsProfiled: true, FolderName: { } folder }
+            ? settings with { ChatModel = folder, DewRoute = plan.Selection.DewRoute }
             : settings;
 
     private static string FolderOf(string path) => Path.GetFileName(Path.TrimEndingDirectorySeparator(path));
@@ -411,6 +411,7 @@ public sealed class LocalAgentProvider : IAgentProvider
                         // reason, also when it never reasons (supported=false): that is the prompt it was trained on.
                         DisableReasoning: metadata?.Reasoning is not null && stepBudget == 0)
                     {
+                        PreviousMessages = settings.DewRoute is null ? 0 : historyStart,
                         OpenReasoning = request.Reasoning?.Enabled == true && stepBudget > 0 &&
                             metadata?.AgentProfile?.Id == AgentModelProfiles.Lite.Id
                             && metadata.Reasoning?.Toggle == "hard",
@@ -455,6 +456,7 @@ public sealed class LocalAgentProvider : IAgentProvider
                     int? reusedTokens = null;
                     string? generationFailure = null;
                     var profileFailed = false;
+                    var emitted = false;
                     var stream = models.StreamAsync(LocalModelRole.Chat, settings,
                         activeModel => SamePackage(activeModel, model) ? generation
                             : throw new LocalModelUnavailableException("O modelo selecionado mudou durante o turno."),
@@ -471,7 +473,8 @@ public sealed class LocalAgentProvider : IAgentProvider
                         catch (LocalModelUnavailableException overflow) when (overflow.UnavailableReason == LocalModelUnavailableReason.ContextOverflow)
                         { generationFailure = "LocalContextExhausted"; break; }
                         // Load or generation failure of a profile package (out of GPU memory, for example): next fallback step.
-                        catch (LocalModelUnavailableException runtime) when (plan.IsProfiled && runtime.UnavailableReason == LocalModelUnavailableReason.RuntimeFailure)
+                        catch (LocalModelUnavailableException runtime) when (plan.IsProfiled && (runtime.UnavailableReason == LocalModelUnavailableReason.RuntimeFailure
+                            || settings.DewRoute is not null && runtime.UnavailableReason == LocalModelUnavailableReason.ProviderUnavailable))
                         { generationFailure = "LocalGenerationFailure"; profileFailed = true; break; }
                         catch (Exception exception) when (exception is not OperationCanceledException)
                         { generationFailure = "LocalGenerationFailure"; break; }
@@ -479,6 +482,7 @@ public sealed class LocalAgentProvider : IAgentProvider
                         if (generationFailure is not null) break;
 
                         if (!moved) break;
+                        emitted = true;
                         var chunk = enumerator.Current;
                         if (request.ReportLocalGenerationUsage)
                         {
@@ -569,7 +573,20 @@ public sealed class LocalAgentProvider : IAgentProvider
                         if (inReasoning)
                             yield return ReasoningCompleted(stepReasoningTokens, Stopwatch.GetElapsedTime(reasoningStart), truncated: false,
                                 cancelled ? AgentTurnOutcome.Cancelled : AgentTurnOutcome.Failed);
-                        if (profileFailed && profiles is not null)
+                        // Retry only the unstarted generation. Completed tool calls and their results stay in history.
+                        if (!cancelled && settings.DewRoute is not null && profiles is not null
+                            && (profileFailed || generationFailure == "LocalContextExhausted"))
+                        {
+                            var next = await profiles.ReportFailureAsync(plan, configured, !profileFailed, cts.Token).ConfigureAwait(false);
+                            if (!emitted && next.IsAvailable && next != plan)
+                            {
+                                plan = next;
+                                settings = EffectiveSettings(configured, plan);
+                                contextTokens = plan.Selection.ContextTokens;
+                                continue;
+                            }
+                        }
+                        else if (profileFailed && profiles is not null)
                         {
                             // Falha → contexto menor → perfil inferior → agente indisponível. The next turn uses the next step;
                             // this one ends here instead of retrying a package that has just failed.
@@ -659,7 +676,8 @@ public sealed class LocalAgentProvider : IAgentProvider
                             }
                             else answerOnly = true;
                         }
-                        var response = LocalAgentPromptBuilder.BuildToolResponse(toolResult, maxToolResultBytes);
+                        var resultLimit = settings.DewRoute is null ? maxToolResultBytes : Math.Min(maxToolResultBytes, contextTokens / 2);
+                        var response = LocalAgentPromptBuilder.BuildToolResponse(toolResult, resultLimit);
                         _history.Add(new ModelChatMessage("tool", response));
                         if (toolResult.Status is AgentToolResultStatus.Cancelled) yield break;
                         continue;

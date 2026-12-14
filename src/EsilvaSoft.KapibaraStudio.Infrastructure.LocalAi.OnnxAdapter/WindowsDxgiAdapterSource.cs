@@ -47,10 +47,13 @@ internal sealed class WindowsDxgiAdapterSource : IDxgiAdapterSource
         if (adapter.GetDesc1(out var description) < 0) throw new InvalidOperationException("DXGI adapter description failed.");
         var luid = (ulong)(uint)description.LuidLowPart | (ulong)(uint)description.LuidHighPart << 32;
         var info = new DxgiAdapterInfo(index, luid, description.Description ?? "", checked((long)(ulong)description.DedicatedVideoMemory),
-            (description.Flags & DxgiAdapterFlagSoftware) != 0);
+            (description.Flags & DxgiAdapterFlagSoftware) != 0)
+        { VendorId = description.VendorId, DeviceId = description.DeviceId };
         // IDXGIAdapter3 needs Windows 10; the cast performs QueryInterface and fails on older systems.
         if (adapterObject is IDXGIAdapter3 adapter3 && adapter3.QueryVideoMemoryInfo(0, MemorySegmentGroupLocal, out var memory) >= 0)
             info = info with { BudgetBytes = ToBytes(memory.Budget), CurrentUsageBytes = ToBytes(memory.CurrentUsage) };
+        if (adapterObject is IDXGIAdapter3 shared && shared.QueryVideoMemoryInfo(0, 1, out var nonLocal) >= 0)
+            info = info with { NonLocalUsageBytes = ToBytes(nonLocal.CurrentUsage) };
         return info;
     }
 

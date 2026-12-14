@@ -21,6 +21,8 @@ public enum GpuBudgetUnavailableReason
 public sealed record GpuMemoryBudget(string AdapterName, long BudgetBytes, long CurrentUsageBytes, long DedicatedBytes)
 {
     /// <summary>What a new model can still use without exceeding the OS budget.</summary>
+    public string? DeviceKey { get; init; }
+    public bool IsIntegrated { get; init; }
     public long AvailableBytes => Math.Max(0, BudgetBytes - CurrentUsageBytes);
 
     /// <summary>
@@ -40,6 +42,9 @@ public sealed record GpuBudgetResult(GpuMemoryBudget? Budget, GpuBudgetUnavailab
 /// <summary>Reads the live video memory budget of the adapter DirectML runs on.</summary>
 public interface IGpuMemoryBudgetProbe
 {
+    Task<IReadOnlyList<GpuMemoryBudget>> QueryAllAsync(CancellationToken cancellationToken = default) =>
+        Task.FromResult<IReadOnlyList<GpuMemoryBudget>>([]);
+
     Task<GpuBudgetResult> QueryAsync(CancellationToken cancellationToken = default);
 }
 

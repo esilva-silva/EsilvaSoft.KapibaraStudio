@@ -22,7 +22,7 @@ public sealed record LocalAgentProfilePlan(AgentProfileSelection Selection, stri
 /// Gathers what <see cref="AgentProfileSelector"/> needs (installed profile packages, the DirectML budget from DXGI and
 /// the available memory) and remembers fallbacks after failures until the preferences change. Evaluation happens before
 /// the agent model is loaded; a loaded model keeps its plan. It never loads a model, opens a network connection or
-/// chooses CPU.
+/// changes the saved device preference.
 /// </summary>
 public sealed class LocalAgentProfileCoordinator(ILocalAiModelService models, IGpuMemoryBudgetProbe? gpu = null, ISystemMemoryProbe? memory = null)
 {
@@ -88,6 +88,9 @@ public sealed class LocalAgentProfileCoordinator(ILocalAiModelService models, IG
         if (fallback is not null) return Publish(new(fallback, fallback.Profile?.FolderName), settings);
         var (installed, budget, ram) = await GatherAsync(settings, cancellationToken).ConfigureAwait(false);
         var selection = AgentProfileSelector.Select(installed, budget, ram, settings.AgentProfile);
+        if (installed.FirstOrDefault(p => p.IsDew12) is { } dew &&
+            (selection.Profile?.IsDew12 == true || !selection.IsAvailable && settings.AgentProfile is "" or "nano"))
+            selection = AgentProfileSelector.SelectDew(dew, await DevicesAsync(settings, cancellationToken).ConfigureAwait(false), ram, settings.DewDevice);
         return Publish(new(selection, selection.Profile?.FolderName), settings);
     }
 
@@ -95,17 +98,34 @@ public sealed class LocalAgentProfileCoordinator(ILocalAiModelService models, IG
     /// Records that <paramref name="failed"/> could not load or generate and returns the next step of the chain (smaller
     /// context, lower profile, or unavailable). The fallback lasts until the preferences change.
     /// </summary>
+    public Task<LocalAgentProfilePlan> ReportFailureAsync(LocalAgentProfilePlan failed, AutocompleteSettings settings,
+        CancellationToken cancellationToken = default) => ReportFailureAsync(failed, settings, false, cancellationToken);
+
     public async Task<LocalAgentProfilePlan> ReportFailureAsync(LocalAgentProfilePlan failed, AutocompleteSettings settings,
-        CancellationToken cancellationToken = default)
+        bool overflow, CancellationToken cancellationToken)
     {
         ArgumentNullException.ThrowIfNull(failed);
         ArgumentNullException.ThrowIfNull(settings);
         if (!failed.IsProfiled || failed.Profile is null) return failed;
         var (installed, budget, ram) = await GatherAsync(settings, cancellationToken).ConfigureAwait(false);
-        var next = AgentProfileSelector.NextAfterFailure(failed.Selection, installed, budget, ram);
-        lock (_lock) { _fallback = next; _fallbackFor = settings; }
+        var next = failed.Selection.DewRoute is not null
+            ? AgentProfileSelector.SelectDew(failed.Profile, await DevicesAsync(settings, cancellationToken).ConfigureAwait(false),
+                ram, settings.DewDevice, failed.Selection, overflow)
+            : AgentProfileSelector.NextAfterFailure(failed.Selection, installed, budget, ram);
+        if (next.Profile is { IsDew12: true } dew && next.DewRoute is null)
+            next = AgentProfileSelector.SelectDew(dew, await DevicesAsync(settings, cancellationToken).ConfigureAwait(false), ram, settings.DewDevice);
+        if (overflow && !next.IsAvailable) return failed;
+        // Dew retries within the turn. Re-evaluate live memory after an unload or a transient device failure.
+        lock (_lock)
+        {
+            _fallback = failed.Selection.DewRoute is null ? next : null;
+            _fallbackFor = settings;
+        }
         return Publish(new(next, next.Profile?.FolderName), settings);
     }
+
+    private Task<IReadOnlyList<GpuMemoryBudget>> DevicesAsync(AutocompleteSettings settings, CancellationToken token) =>
+        gpu is null || settings.DewDevice == "cpu" ? Task.FromResult<IReadOnlyList<GpuMemoryBudget>>([]) : gpu.QueryAllAsync(token);
 
     private LocalAgentProfilePlan Publish(LocalAgentProfilePlan plan, AutocompleteSettings settings)
     {
@@ -124,7 +144,9 @@ public sealed class LocalAgentProfileCoordinator(ILocalAiModelService models, IG
         CancellationToken cancellationToken)
     {
         var installed = await InstalledProfilesAsync(settings, cancellationToken).ConfigureAwait(false);
-        var budget = gpu is null ? GpuBudgetResult.Unavailable(GpuBudgetUnavailableReason.NoDirectMlDevice)
+        var cpuOnly = settings.AgentProfile == "nano" && settings.DewDevice == "cpu" && installed.Any(p => p.IsDew12);
+        var budget = gpu is null || cpuOnly
+            ? GpuBudgetResult.Unavailable(GpuBudgetUnavailableReason.NoDirectMlDevice)
             : await gpu.QueryAsync(cancellationToken).ConfigureAwait(false);
         return (installed, budget, memory?.GetAvailablePhysicalBytes());
     }

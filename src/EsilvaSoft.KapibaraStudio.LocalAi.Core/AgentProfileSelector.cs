@@ -1,3 +1,5 @@
+using EsilvaSoft.KapibaraStudio.Core;
+
 namespace EsilvaSoft.KapibaraStudio.LocalAi.Core;
 
 /// <summary>Why no agent profile can be used.</summary>
@@ -17,6 +19,7 @@ public enum AgentProfileUnavailableReason
 /// <summary>Result of choosing an agent profile for the current GPU budget and available memory.</summary>
 public sealed record AgentProfileSelection
 {
+    public DewExecution? DewRoute { get; init; }
     public AgentModelProfile? Profile { get; init; }
     /// <summary>Generator window to use: the profile's <c>max_length</c>, or a reduced one.</summary>
     public int ContextTokens { get; init; }
@@ -44,10 +47,54 @@ public sealed record AgentProfileSelection
 /// estimate plus margin fits the current GPU budget and whose RAM floor fits the available memory; a profile first tries
 /// smaller windows (down to its minimum context) before a lower profile is considered. A manual choice is honoured
 /// with a warning when it does not fit. After a failure the chain is: reduce context, then a lower profile, then
-/// disable the agent with a message. There is never a CPU alternative.
+/// disable the agent with a message. Only Dew 1.2 supports a CPU route.
 /// </summary>
 public static class AgentProfileSelector
 {
+    public static AgentProfileSelection SelectDew(AgentModelProfile profile, IReadOnlyList<GpuMemoryBudget> devices,
+        long? ram, string preference, AgentProfileSelection? previous = null, bool overflow = false)
+    {
+        ArgumentNullException.ThrowIfNull(profile);
+        ArgumentNullException.ThrowIfNull(devices);
+        ArgumentNullException.ThrowIfNull(preference);
+        if (overflow && previous is null) throw new ArgumentException("A janela anterior é obrigatória.", nameof(previous));
+        var automatic = preference.Length == 0;
+        var failed = previous?.DewRoute;
+        var reason = failed is null ? null : overflow ? "dewContext" : "dewFailure";
+        var steps = previous is null ? 0 : previous.FailureSteps + 1;
+        AgentProfileSelection Selected(string key, string name, int context, GpuMemoryBudget? budget) => new()
+        {
+            Profile = profile, ContextTokens = context, FitsBudget = true, Budget = budget, AvailableRamBytes = ram,
+            DewRoute = new(key, name, context, reason), FailureSteps = steps, Downgraded = reason is not null
+        };
+        var unavailable = AgentProfileSelection.Unavailable(AgentProfileUnavailableReason.InsufficientMemory, ram: ram);
+        if (ram < profile.MinimumRamBytes || failed?.IsCpu == true) return unavailable;
+        var ordered = devices.Where(g => g.DeviceKey is not null && (automatic || preference == g.DeviceKey))
+            .OrderBy(g => g.IsIntegrated).ThenByDescending(g => g.DedicatedBytes).ToArray();
+        if (!automatic && preference != "cpu" && ordered.Length == 0)
+            return AgentProfileSelection.Unavailable(AgentProfileUnavailableReason.DirectMlUnavailable, ram: ram);
+        var minimum = overflow ? previous!.ContextTokens + 1 : profile.MinimumContextTokens;
+        var start = failed is null ? 0 : Array.FindIndex(ordered, g => g.DeviceKey == failed.Key);
+        if (start < 0) start = ordered.Length;
+        for (var index = start; index < ordered.Length; index++)
+        {
+            var gpu = ordered[index];
+            var limit = gpu.IsIntegrated ? 2048 : gpu.DedicatedBytes <= 2L * 1024 * 1024 * 1024 ? 1024 : 4096;
+            if (failed is not null && failed.Key == gpu.DeviceKey) limit = overflow ? 0 : failed.ContextTokens / 2;
+            for (var size = Math.Min(limit, profile.MaxLength); size >= minimum; size /= 2)
+            {
+                var required = profile.EstimatedVramBytes(size) + profile.MarginBytes;
+                if (required > gpu.AvailableBytes || (gpu.IsIntegrated && (ram is null || ram < required + profile.MinimumRamBytes))) continue;
+                if (size < Math.Min(limit, profile.MaxLength)) reason ??= "dewMemory";
+                return Selected(gpu.DeviceKey!, gpu.AdapterName, size, gpu);
+            }
+            reason ??= "dewMemory";
+        }
+        if ((!automatic && preference != "cpu") || profile.MaxLength < minimum) return unavailable;
+        if (automatic && ordered.Length == 0) reason ??= "dewNoGpu";
+        return Selected("cpu", "CPU", Math.Min(4096, profile.MaxLength), null);
+    }
+
     public static AgentProfileSelection Select(IReadOnlyCollection<AgentModelProfile> installed, GpuBudgetResult budget, long? availableRamBytes,
         string? overrideId = null)
     {

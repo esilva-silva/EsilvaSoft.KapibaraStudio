@@ -4,6 +4,7 @@ namespace EsilvaSoft.KapibaraStudio.LocalAi.Core;
 
 public sealed record LocalModelStatus(LocalModelState State, string Message, string? Provider = null)
 {
+    public DewExecution? DewRoute { get; init; }
     public string? ModelName { get; init; }
     public AiAccelerationMode? RequestedHardware { get; init; }
     public AiAccelerationMode? Backend { get; init; }

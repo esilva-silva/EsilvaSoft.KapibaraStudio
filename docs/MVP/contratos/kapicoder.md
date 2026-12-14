@@ -26,7 +26,32 @@ Em 14/12/2026, os oito repositórios receberam a tag **v1.2.0**. A versão do St
 
 O catálogo `kapicoder.json` separa a identidade estável, a geração de treinamento, a versão comercial e o SHA por distribuição. O nome usa os dois primeiros componentes. As versões 1.2.0 e 1.2.2 aparecem como 1.2, enquanto 1.10.4 aparece como 1.10. A versão completa fica nos detalhes e no manifesto. Cada modelo pode evoluir de forma independente.
 
-As tags históricas foram preservadas. No Dew, o inventário de `9fb7fa9` e `eb1a61c` apresentou os mesmos arquivos e hashes. A geração é `agent-nano-v3`. Os dados de memória do v2 são uma referência provisória. O limite de contexto depende do orçamento da GPU. Os pacotes experimentais Snapdragon mantêm suas revisões próprias.
+As tags históricas foram preservadas. No Dew, o inventário de `9fb7fa9` e `eb1a61c` apresentou os mesmos arquivos e hashes. A geração é `agent-nano-v3`. Os dados de memória do v2 são uma referência provisória. O limite de contexto depende do dispositivo e da memória disponível. Os pacotes experimentais Snapdragon mantêm suas revisões próprias.
+
+## Kapi Dew 1.2 em notebooks
+
+Em **Preferências → Agente local**, escolha **Kapi Dew 1.2** no perfil e selecione o dispositivo. A escolha do dispositivo só se aplica ao Dew 1.2.0 Qwen3 Nano `dml-int4-kq`. Os arquivos publicados permanecem intactos. A CPU usa os mesmos pesos INT4 com compartilhamento de buffers KV desativado. O raciocínio começa desligado.
+
+O modo automático prioriza a GPU dedicada, depois a integrada e por fim a CPU. A preferência manual fixa o dispositivo mesmo em caso de falha. A tela mostra o dispositivo da sessão carregada, o contexto e o motivo de redução ou troca. Duas GPUs com os mesmos IDs de fabricante e produto ficam fora da seleção individual para evitar atribuir a execução ao adaptador errado.
+
+- Na MX550 de 2 GB o teto inicial é 1.024 tokens. A tabela provisória exige 1.887 MiB mais 400 MiB de margem nessa janela. Em 512 tokens são 1.303 + 400 MiB. Com menos de 1.703 MiB disponíveis, o automático passa ao próximo dispositivo.
+- Na Iris Xe o teto inicial é 2.048 tokens. O orçamento local do DXGI em memória unificada e a RAM livre precisam comportar a estimativa. A memória compartilhada não é somada à VRAM da MX550.
+- A CPU usa até 4.096 tokens e deixa o ONNX Runtime escolher o número de threads. O Studio consulta a RAM livre. Os 35 GB instalados não constituem uma reserva para o agente.
+
+O agente reserva espaço para a resposta, remove trocas antigas completas se necessário e pode omitir descrições de ferramentas mantendo seus nomes e esquemas. Resultados têm limite em bytes e indicação de truncamento. Se faltar contexto, o automático tenta uma janela maior em outro dispositivo. O agente preserva o resultado das chamadas já concluídas. Uma geração que já emitiu conteúdo não é reiniciada.
+
+### Medição local
+
+Após compilar a solução, execute na raiz do repositório com PowerShell. Aponte para a pasta que contém `genai_config.json`. O teste explícito lista as chaves DirectML detectadas e mede a CPU por padrão.
+
+```powershell
+$env:KAPI_AGENT_MODEL = 'C:\modelos\KapiCoder-Dew-Mongo-ONNX-dml-int4'
+$env:KAPI_DEW_DEVICE = 'cpu'
+$env:KAPI_DEW_TURNS = 30
+dotnet test tests/EsilvaSoft.KapibaraStudio.IntegrationTests --no-build --filter Name=MeasureDew --logger "console;verbosity=normal"
+```
+
+Para cada GPU, use a chave impressa em `KAPI_DEW_DEVICE`. Defina `KAPI_DEW_CONTEXT` em 512 ou 1024 na dedicada e 1024, 2048 ou 4096 na integrada. A medição usa uma pergunta curta e a janela funciona como teto. Compare `KAPI_DEW_CAPTURE` em 0 e 1 com `KAPI_DEW_SHARE=1` e depois ambos em 0. Em CPU, compare `KAPI_DEW_THREADS` em 0, 2, 4, 6, 8 e 10. Cada execução registra carga, primeiro token, vazão e picos amostrados a cada 50 ms. Em memória unificada, o segmento local pode representar RAM compartilhada.
 
 ## Recuperação
 

@@ -1,5 +1,24 @@
 # Validação e evidências
 
+## Dew 1.2 em notebooks · 14/12/2026
+
+O pacote original `e01e693217e374027bdf911bd6a716409408ca71` passou em CPU com resposta curta e com chamada de ferramenta e resultado sintético. A medição local usou Ryzen 9 7900, Windows, ONNX Runtime GenAI 0.18.0 e uma pergunta curta repetida, com teto de 4.096 tokens. Os resultados não estimam a velocidade do i7-1355U.
+
+| Threads | Mediana de três gerações (tokens/s) | Pico privado amostrado (MiB) |
+| --- | ---: | ---: |
+| 2 | 25,02 | 531 |
+| 4 | 36,65 | 520 |
+| 6 | 42,56 | 537 |
+| 8 | 41,94 | 524 |
+| 10 | 42,88 | 529 |
+| Automático | 46,30 | 524 |
+
+Em outro processo, 30 gerações em CPU automática terminaram com carga de 1.060 ms, primeiro token em 97 ms na primeira geração e 106 ms na última, memória privada de 504 para 516 MiB e pico amostrado de 541 MiB. Este ensaio não preenche a janela nem simula 30 chamadas de ferramentas.
+
+As Radeon RX 7800 XT e Radeon integrada foram enumeradas separadamente. A criação nativa da sessão DirectML ficou sem resposta. O agente automático concluiu a pergunta em 34 s com o limite de espera de 30 s. O registro confirmou CPU, 4.096 tokens e motivo `dewFailure`. O limite interrompe a espera, mas não pode cancelar a chamada nativa. Enquanto ela estiver pendente, o Studio impede outra carga DirectML do Dew. O modo automático pode recorrer à CPU e o manual informa falha. Uma sessão concluída tardiamente é descartada.
+
+Continuam pendentes as medições de VRAM dedicada, RAM compartilhada, captura de grafo e buffers KV em GPU. Repetir o [procedimento do Dew](contratos/kapicoder.md#medição-local) na MX550, na Iris Xe e no i7-1355U antes de homologar o notebook.
+
 ## Regra de aceite
 
 Implementação e validação são dimensões distintas. Um requisito só fecha quando seus critérios aplicáveis têm evidência proporcional. Headless prova renderização/fluxo testado, não MongoDB real, modelo real, leitor de tela ou diálogo nativo. Ignorado, ambiente ausente e reexecução isolada não são aprovação integral.

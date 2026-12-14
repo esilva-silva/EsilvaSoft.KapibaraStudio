@@ -34,6 +34,34 @@ public sealed class DxgiGpuMemoryBudgetProbeTests
         new(dxgi, () => devices, () => true);
 
     [Test]
+    public async Task DewBindsTheChosenAdapterEvenWhenTheIntegratedGpuComesFirst()
+    {
+        var iris = new DxgiAdapterInfo(0, IntegratedLuid, "Intel Iris Xe", GiB / 8)
+            { VendorId = 0x8086, DeviceId = 1, BudgetBytes = 8 * GiB, CurrentUsageBytes = GiB };
+        var mx = new DxgiAdapterInfo(1, DiscreteLuid, "MX550", 2 * GiB)
+            { VendorId = 0x10de, DeviceId = 2, BudgetBytes = 2 * GiB, CurrentUsageBytes = 0 };
+        var devices = await Probe(new FakeDxgi(iris, mx), Dml(GiB / 8, 0, IntegratedLuid), Dml(2 * GiB, 1, DiscreteLuid)).QueryAllAsync();
+        Assert.That(devices, Has.Count.EqualTo(2));
+        Assert.That(devices.Single(g => g.IsIntegrated).AvailableBytes, Is.EqualTo(7 * GiB));
+        var settings = new AutocompleteSettings { DewRoute = new(iris.DeviceKey, iris.Description, 2048) };
+        var model = new LocalModelDefinition("dew", "Dew", "dew", "qwen3")
+        {
+            Metadata = new()
+            {
+                ModelId = "kapi.dew.mongo", Architecture = "qwen3", Version = "1.2.0", Hardware = [AiAccelerationMode.Gpu],
+                AgentProfile = new() { Id = "nano", MaxLength = 4096, Variant = "dml-int4-kq", ExecutionProvider = "dml" }
+            }
+        };
+        var hardware = devices.Select(g => new AiHardwareDevice(AiAccelerationMode.Gpu, "DirectML", g.AdapterName, true)
+            { DeviceKey = g.DeviceKey }).ToArray();
+        var plan = AiProviderSelector.Plan(settings, hardware, model);
+        Assert.That(plan.Candidates.Single().Device, Is.EqualTo("Intel Iris Xe"));
+        Assert.That(plan.AllowFallback, Is.False);
+        Assert.Throws<EsilvaSoft.KapibaraStudio.Application.AiProviderUnavailableException>(() =>
+            AiProviderSelector.Plan(settings, [hardware[0]], model));
+    }
+
+    [Test]
     public void TheDirectMlDeviceIsMatchedByLuidEvenWhenDxgiEnumeratesTheIntegratedGpuFirst()
     {
         var dxgi = new FakeDxgi(

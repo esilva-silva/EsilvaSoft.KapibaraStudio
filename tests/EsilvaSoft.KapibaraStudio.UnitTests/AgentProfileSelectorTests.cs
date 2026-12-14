@@ -11,6 +11,30 @@ namespace EsilvaSoft.KapibaraStudio.UnitTests;
 public sealed class AgentProfileSelectorTests
 {
     private const long GiB = 1024L * 1024 * 1024;
+    [Test]
+    public void DewUsesSharedMemoryThenCpuAndNeverOverridesPinnedHardware()
+    {
+        var mx = new GpuMemoryBudget("MX550", 2 * GiB, 0, 2 * GiB) { DeviceKey = "mx" };
+        var iris = new GpuMemoryBudget("Iris Xe", 8 * GiB, 0, GiB / 8) { DeviceKey = "iris", IsIntegrated = true };
+        var profile = AgentModelProfiles.Nano;
+        var first = AgentProfileSelector.SelectDew(profile, [iris, mx], 35 * GiB, "");
+        var second = AgentProfileSelector.SelectDew(profile, [iris, mx], 35 * GiB, "", first, true);
+        var third = AgentProfileSelector.SelectDew(profile, [iris, mx], 35 * GiB, "", second, true);
+        Assert.Multiple(() =>
+        {
+            Assert.That((first.DewRoute?.Key, first.ContextTokens), Is.EqualTo(("mx", 512)));
+            Assert.That((second.DewRoute?.Key, second.ContextTokens), Is.EqualTo(("iris", 2048)));
+            Assert.That((third.DewRoute?.Key, third.ContextTokens), Is.EqualTo(("cpu", 4096)));
+            Assert.That(AgentProfileSelector.SelectDew(profile, [mx, iris], 35 * GiB, "mx", first, true).IsAvailable, Is.False);
+            Assert.That(AgentProfileSelector.SelectDew(profile, [iris], 35 * GiB, "mx").IsAvailable, Is.False);
+            Assert.That(AgentProfileSelector.SelectDew(profile, [mx, iris], 35 * GiB, "cpu").DewRoute?.IsCpu, Is.True);
+            Assert.That(AgentProfileSelector.SelectDew(profile, [], 35 * GiB, "").DewRoute?.IsCpu, Is.True);
+            Assert.That(AgentProfileSelector.SelectDew(profile, [iris], GiB, "").IsAvailable, Is.False);
+            Assert.That(AgentProfileSelector.SelectDew(profile, [mx with { CurrentUsageBytes = GiB }, iris], 35 * GiB, "").DewRoute?.Key, Is.EqualTo("iris"));
+            Assert.That(AgentProfileSelector.SelectDew(profile, [iris], 35 * GiB, "iris", second).ContextTokens, Is.EqualTo(1024));
+        });
+    }
+
     private static readonly AgentModelProfile[] Every = [.. AgentModelProfiles.All];
     private static readonly AgentModelProfile[] NonExperimental = [AgentModelProfiles.Nano, AgentModelProfiles.Lite, AgentModelProfiles.Ocean];
     private static readonly string[] Ids = ["nano", "lite", "standard-int4", "standard-fp16", "ocean-fp16"];

@@ -33,6 +33,10 @@
         </ComboBox.ItemTemplate>
       </ComboBox>
     </local:PreferenceRow>
+    <local:PreferenceRow Tag="dewDevice" Label="{local:Loc Key=dewDevice}" IsVisible="{Binding ShowDewDevice}">
+      <ComboBox x:Name="DewDeviceBox" Width="320" ItemsSource="{Binding DewDevices}" SelectedItem="{Binding SelectedDewDevice}" AutomationProperties.Name="{local:Loc Key=dewDevice}"/>
+    </local:PreferenceRow>
+    <TextBlock Text="{Binding DewStatus}" Classes="metadata" TextWrapping="Wrap" IsVisible="{Binding ShowDewDevice}"/>
     <TextBlock Text="{Binding AgentProfileDetail}" Classes="metadata" TextWrapping="Wrap" IsVisible="{Binding ChatEnabled}"/>
     <TextBlock Text="{Binding AgentProfileWarning}" Classes="warning" TextWrapping="Wrap" IsVisible="{Binding HasAgentProfileWarning}" AutomationProperties.Name="{local:Loc Key=agentProfile}"/>
     <local:PreferenceRow Tag="agentModelIdleTimeout" Label="{local:Loc Key=agentModelIdleTimeout}" Hint="{local:Loc Key=agentModelIdleTimeoutHint}" IsVisible="{Binding ChatEnabled}">

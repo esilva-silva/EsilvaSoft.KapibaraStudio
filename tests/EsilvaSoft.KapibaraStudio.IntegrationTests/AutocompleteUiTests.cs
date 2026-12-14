@@ -314,7 +314,7 @@ public sealed class AutocompleteUiTests
 
             var profileBox = window.ActivePage.FindControl<ComboBox>("AgentProfileBox")!;
             var idleBox = window.ActivePage.FindControl<NumericUpDown>("AgentModelIdleTimeoutBox")!;
-            Assert.That(Avalonia.Automation.AutomationProperties.GetName(profileBox), Is.EqualTo("Perfil do agente (DirectML)"));
+            Assert.That(Avalonia.Automation.AutomationProperties.GetName(profileBox), Is.EqualTo("Perfil do agente"));
             Assert.That(profileBox.Focusable && profileBox.IsTabStop, Is.True, "O perfil precisa de caminho por teclado.");
             Assert.That(profileBox.SelectedItem, Is.SameAs(preferences.SelectedAgentProfile));
             Assert.That(idleBox.Value, Is.EqualTo(5m));
@@ -339,11 +339,20 @@ public sealed class AutocompleteUiTests
             window.SetRenderScaling(1);
 
             // Back to automatic: the warning goes away and the choice is saved as empty.
+            profileBox.SelectedIndex = 1;
+            window.UpdateLayout(); Dispatcher.UIThread.RunJobs();
+            var deviceBox = window.ActivePage.FindControl<ComboBox>("DewDeviceBox")!;
+            Assert.That(deviceBox.IsEffectivelyVisible, Is.True);
+            deviceBox.SelectedItem = preferences.DewDevices.Single(device => device.Key == "cpu");
+            window.UpdateLayout(); Dispatcher.UIThread.RunJobs();
+            using (var frame = window.CaptureRenderedFrame())
+                frame!.Save(Path.Combine(directory, "dew-cpu.png"), new Avalonia.Media.Imaging.PngBitmapEncoderOptions());
             profileBox.SelectedIndex = 0;
             window.UpdateLayout(); Dispatcher.UIThread.RunJobs();
             Assert.That(preferences.HasAgentProfileWarning, Is.False);
             await preferences.ApplyCommand.ExecuteAsync(null);
             Assert.That(saved?.AgentProfile, Is.Empty);
+            Assert.That(saved?.DewDevice, Is.EqualTo("cpu"));
             window.Close();
             return true;
         }, CancellationToken.None);

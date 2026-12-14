@@ -6,6 +6,8 @@ namespace EsilvaSoft.KapibaraStudio.LocalAi.Core;
 public sealed record LocalModelMetadata
 {
     public const string FileName = "kapibarastudio-model.json";
+    public bool IsDew12 => ModelId == "kapi.dew.mongo" && Version == "1.2.0" && Architecture == "qwen3"
+        && AgentProfile is { Id: "nano", Variant: "dml-int4-kq", ExecutionProvider: "dml" };
     public string? ModelId { get; init; }
     public string? Name { get; init; }
     public string? Version { get; init; }

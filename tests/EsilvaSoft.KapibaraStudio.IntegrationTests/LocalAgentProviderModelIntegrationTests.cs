@@ -37,7 +37,7 @@ public sealed class LocalAgentProviderModelIntegrationTests
     private const string ListCollections = "list_collections";
     private static readonly TimeSpan AgentTurnLimit = TimeSpan.FromMinutes(10);
 
-    private sealed class ModelStages : IAutocompleteDiagnostics
+    internal sealed class ModelStages : IAutocompleteDiagnostics
     {
         private readonly System.Diagnostics.Stopwatch _elapsed = System.Diagnostics.Stopwatch.StartNew();
 
@@ -80,22 +80,36 @@ public sealed class LocalAgentProviderModelIntegrationTests
             var stages = lite ? new ModelStages() : null;
             var models = new LocalAiModelService(catalog,
                 () => new OnnxLocalModelRuntime(stages, fileAccess: new LocalModelFileAccess()), diagnostics: stages);
+            var dew = validation.Model!.Metadata?.IsDew12 == true;
+            var device = Environment.GetEnvironmentVariable("KAPI_DEW_DEVICE") ?? "";
+            if (dew && acceleration == AiAccelerationMode.Gpu && device.Length == 0)
+                device = new DxgiGpuMemoryBudgetProbe().Enumerate() is [var first, ..] ? first.DeviceKey : "missing";
             var autocomplete = new AutocompleteService(models);
             await autocomplete.ConfigureAsync(new AutocompleteSettings
             {
-                ModelPath = path!, Acceleration = acceleration, AiTimeoutMilliseconds = 60_000,
+                ModelDirectory = dew ? Path.GetDirectoryName(path!)! : "",
+                ChatModel = dew ? Path.GetFileName(path!) : "",
+                AgentProfile = dew ? "nano" : "",
+                DewDevice = dew && acceleration == AiAccelerationMode.Cpu ? "cpu" : device,
+                ModelPath = dew ? "" : path!, Acceleration = acceleration, AiTimeoutMilliseconds = 60_000,
                 ContextTokens = validation.Model!.Metadata?.RecommendedContextTokens ?? 8192,
             });
             var tools = new AnnouncedToolsRegistry(ListDatabases, ListCollections, AgentProductToolNames.ProposeFileEdit,
                 AgentProductToolNames.GetQueryResults, AgentProductToolNames.GetWorkspaceContext);
             if (lite) Assert.That(validation.Model.Metadata?.AgentProfile?.Id, Is.EqualTo("lite"));
-            var provider = new LocalAgentProvider(models, autocomplete, tools);
+            var provider = new LocalAgentProvider(models, autocomplete, tools, dew
+                ? new LocalAgentProfileCoordinator(models, new DxgiGpuMemoryBudgetProbe(), new SystemMemoryProbe()) : null);
             var availability = await provider.GetAvailabilityAsync();
             Assert.That(availability.Capabilities.ToolCalling, Is.True, "O pacote não é servido como agente: " + availability.Reason);
             return new RealAgent(models, provider, tools);
         }
 
-        public ValueTask DisposeAsync() => _models.DisposeAsync();
+        public ValueTask DisposeAsync()
+        {
+            if (_models.Status.DewRoute is { } route)
+                TestContext.Progress.WriteLine($"Dew {route.Name} context={route.ContextTokens} reason={route.Reason}");
+            return _models.DisposeAsync();
+        }
     }
 
     private static AgentTurnRequest AgentTurn(string message, bool withTool) => new(AgentTurnId.New(), message, "tab-1", 1)

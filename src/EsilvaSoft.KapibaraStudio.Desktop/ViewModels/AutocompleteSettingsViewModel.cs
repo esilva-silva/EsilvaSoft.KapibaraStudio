@@ -162,6 +162,7 @@ public sealed partial class AutocompleteSettingsViewModel(IAutocompleteService s
             TestReport = "";
             LoadBudgetSettings(settings);
             LoadAgentProfile(settings);
+            RefreshDewDevices(settings.DewDevice);
         }
         finally { _loading = false; }
         BeginEditing();
@@ -175,6 +176,7 @@ public sealed partial class AutocompleteSettingsViewModel(IAutocompleteService s
     public void RefreshStatus()
     {
         var hardware = Enum.IsDefined((AiAccelerationMode)HardwareIndex) ? (AiAccelerationMode)HardwareIndex : AiAccelerationMode.Auto;
+        OnPropertyChanged(nameof(DewStatus));
         Status = LocalAiStatusFormatter.Format(service.Status, SelectedModelOption is { } option ? option.Model?.Name ?? option.FolderName : null, hardware, _hardware, LocalizationViewModel.Current.Resolve);
     }
 
@@ -199,7 +201,7 @@ public sealed partial class AutocompleteSettingsViewModel(IAutocompleteService s
             IncludeInputJsonInLocalAiContext = IncludeInputJsonInLocalAiContext,
             ContextTokens = ContextTokens, MaximumCompletionTokens = MaximumTokens,
             ModelIdleTimeoutMinutes = (int)ModelIdleTimeoutMinutes,
-            AgentModelIdleTimeoutMinutes = (int)AgentModelIdleTimeoutMinutes, AgentProfile = SelectedAgentProfile?.Id ?? "",
+            AgentModelIdleTimeoutMinutes = (int)AgentModelIdleTimeoutMinutes, AgentProfile = SelectedAgentProfile?.Id ?? "", DewDevice = SelectedDewDevice?.Key ?? "",
             HardwareProfilesJson = SnapshotHardwareProfiles(),
             SelectedHardwareProfile = _hardwareProfileLocked ? SelectedHardwareProfile?.Name ?? "" : "",
             DelayMilliseconds = DelayMilliseconds, ExecutionProvider = _executionProvider,
@@ -347,6 +349,7 @@ public sealed partial class AutocompleteSettingsViewModel(IAutocompleteService s
         try { _hardware = await models.GetAvailableHardwareAsync(cancellationToken); }
         catch (OperationCanceledException) { return; }
         catch (Exception) { DetectedHardware = T(_hardwareStateKey = "onnxRuntimeFailed"); return; }
+        RefreshDewDevices(SelectedDewDevice?.Key ?? "");
         _hardwareStateKey = null;
         RefreshHardwareLabels();
         SelectDetectedProfile();
@@ -363,7 +366,7 @@ public sealed partial class AutocompleteSettingsViewModel(IAutocompleteService s
         External = SelectedModelOption?.IsExternal, ChatEnabled, ChatModel, ContextTokensText, MaximumTokensText,
         ModelIdleTimeoutMinutes, AgentModelIdleTimeoutMinutes, DelayMilliseconds, UseDictionary,
         UseInputPanelContext, UseResultPanelContext, UseEditorContext, IncrementalTab, CompletionAutoOpenOnTrigger,
-        CompletionEnterAccepts, Profile = SelectedAgentProfile?.Id, Profiles = SnapshotHardwareProfiles(),
+        CompletionEnterAccepts, Profile = SelectedAgentProfile?.Id, DewDevice = SelectedDewDevice?.Key, Profiles = SnapshotHardwareProfiles(),
         Hardware = _hardwareProfileLocked ? SelectedHardwareProfile?.Name : null
     };
 

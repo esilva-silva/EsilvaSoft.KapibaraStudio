@@ -28,7 +28,13 @@ public sealed class OnnxHardwareProbe : IAiHardwareProbe
             // Device enumeration needs a recent native runtime; provider names alone remain a valid, less detailed answer.
             try { devices = environment.GetEpDevices().Select(ToDevice).ToArray(); }
             catch (Exception ex) when (ex is OnnxRuntimeException or EntryPointNotFoundException or NotSupportedException) { devices = []; }
-            return Describe(providers, devices);
+            var result = Describe(providers, devices);
+            var adapters = new DxgiGpuMemoryBudgetProbe(devices: () => devices).Enumerate();
+            if (adapters.Count == 0) return result;
+            return result.SelectMany(device => device.Provider == "DirectML"
+                ? adapters.Select(adapter => device with { DeviceKey = adapter.DeviceKey, Name = adapter.Description,
+                    MemoryBytes = adapter.DedicatedVideoMemoryBytes, Vendor = devices.FirstOrDefault(ep => ep.Luid == adapter.Luid)?.Vendor })
+                : [device]).ToArray();
         }
         catch (Exception ex) when (ex is OnnxRuntimeException or DllNotFoundException or EntryPointNotFoundException or TypeInitializationException or BadImageFormatException)
         {

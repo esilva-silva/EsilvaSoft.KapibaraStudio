@@ -46,6 +46,11 @@ public sealed class LocalModelMemoryPressureMonitor(ILocalAiModelService models,
     {
         if (memory?.GetAvailablePhysicalBytes() is { } available && available < MinimumAvailableRamBytes) return true;
         if (gpu is null || models.Status.Backend != AiAccelerationMode.Gpu) return false;
+        if (models.Status.DewRoute is { } route)
+        {
+            var all = await gpu.QueryAllAsync(cancellationToken).ConfigureAwait(false);
+            return all.Any(item => item.DeviceKey == route.Key && !item.IsEstimate && item.CurrentUsageBytes > item.BudgetBytes);
+        }
         var budget = await gpu.QueryAsync(cancellationToken).ConfigureAwait(false);
         // Over budget is the operating system telling this process to give video memory back.
         return budget.Budget is { IsEstimate: false } live && live.CurrentUsageBytes > live.BudgetBytes;

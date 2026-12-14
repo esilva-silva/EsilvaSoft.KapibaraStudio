@@ -9,6 +9,10 @@ namespace EsilvaSoft.KapibaraStudio.Infrastructure.LocalAi;
 /// </summary>
 public sealed record DxgiAdapterInfo(uint Index, ulong Luid, string Description, long DedicatedVideoMemoryBytes, bool IsSoftware = false)
 {
+    public uint VendorId { get; init; }
+    public uint DeviceId { get; init; }
+    public string DeviceKey => FormattableString.Invariant($"dml-{VendorId:x4}-{DeviceId:x4}");
+    public long NonLocalUsageBytes { get; init; }
     public long? BudgetBytes { get; init; }
     public long? CurrentUsageBytes { get; init; }
 }
@@ -36,6 +40,36 @@ public sealed class DxgiGpuMemoryBudgetProbe(IDxgiAdapterSource? adapters = null
 
     public Task<GpuBudgetResult> QueryAsync(CancellationToken cancellationToken = default) =>
         Task.Run(Query, cancellationToken);
+
+    public Task<IReadOnlyList<GpuMemoryBudget>> QueryAllAsync(CancellationToken cancellationToken = default) =>
+        Task.Run<IReadOnlyList<GpuMemoryBudget>>(() => Enumerate().Select(adapter =>
+            new GpuMemoryBudget(adapter.Description, adapter.BudgetBytes ?? adapter.DedicatedVideoMemoryBytes,
+                adapter.CurrentUsageBytes ?? 0, adapter.DedicatedVideoMemoryBytes)
+            {
+                DeviceKey = adapter.DeviceKey, IsEstimate = adapter.BudgetBytes is null,
+                IsIntegrated = adapter.DedicatedVideoMemoryBytes < 1024L * 1024 * 1024
+                    || adapter.Description.Contains("Iris", StringComparison.OrdinalIgnoreCase)
+            }).ToArray(), cancellationToken);
+
+    public IReadOnlyList<DxgiAdapterInfo> Enumerate()
+    {
+        if (!_isWindows()) return [];
+        try
+        {
+            var source = adapters ?? (OperatingSystem.IsWindows() ? WindowsDxgiAdapterSource.Instance : null);
+            if (source is null) return [];
+            var list = source.EnumerateAdapters();
+            return _devices().Where(d => d.ExecutionProvider == DirectMlProvider && d.Kind == AiAccelerationMode.Gpu)
+                .Select(d => Match(d, list)).OfType<DxgiAdapterInfo>().DistinctBy(d => d.Luid)
+                .Where(d => d.VendorId != 0 && list.Count(other => other.DeviceKey == d.DeviceKey) == 1)
+                .OrderByDescending(d => d.DedicatedVideoMemoryBytes).ToArray();
+        }
+        catch (Exception ex) when (ex is InvalidOperationException or DllNotFoundException or EntryPointNotFoundException
+            or System.Runtime.InteropServices.COMException or InvalidCastException or TypeInitializationException or BadImageFormatException)
+        {
+            return [];
+        }
+    }
 
     public GpuBudgetResult Query()
     {

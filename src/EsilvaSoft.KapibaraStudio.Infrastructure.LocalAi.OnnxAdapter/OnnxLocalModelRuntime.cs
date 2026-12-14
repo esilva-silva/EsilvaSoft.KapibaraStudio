@@ -78,7 +78,9 @@ public sealed class OnnxLocalModelRuntime(IAutocompleteDiagnostics? diagnostics 
                 : LocalModelDefinition.ConservativeContextLength;
         }
         diagnostics?.Record("provider.devices.detecting");
-        var devices = hardware is null ? OnnxHardwareProbe.Detect() : await hardware.GetAvailableHardwareAsync(cancellationToken).ConfigureAwait(false);
+        IReadOnlyList<AiHardwareDevice> devices = settings.DewRoute is { IsCpu: true }
+            ? [new(AiAccelerationMode.Cpu, "CPU", "CPU", true)]
+            : hardware is null ? OnnxHardwareProbe.Detect() : await hardware.GetAvailableHardwareAsync(cancellationToken).ConfigureAwait(false);
         diagnostics?.Record("provider.devices.detected");
         if (model.IsHtpPipeline) OnnxHardwareProbe.RequireHtpPlatform();
         var plan = AiProviderSelector.Plan(settings, devices, model);
@@ -92,7 +94,7 @@ public sealed class OnnxLocalModelRuntime(IAutocompleteDiagnostics? diagnostics 
             var watch = Stopwatch.StartNew();
             try
             {
-                Load(candidate, adapter, model);
+                await LoadAsync(candidate, adapter, model, cancellationToken).ConfigureAwait(false);
                 _provider = candidate;
                 _fellBack = index > 0;
                 _info = new(candidate.Kind, candidate.Provider, candidate.Device, watch.Elapsed) { ProcessMemoryBytes = processMemory?.GetWorkingSetBytes(), UsedFallback = _fellBack };
@@ -195,7 +197,41 @@ public sealed class OnnxLocalModelRuntime(IAutocompleteDiagnostics? diagnostics 
         _info = _info is null ? null : _info with { UsedFallback = true };
     }
 
-    private void Load(AiProviderCandidate candidate, IModelAdapter adapter, LocalModelDefinition model)
+    private static int _pendingDewGpu;
+
+    private async Task LoadAsync(AiProviderCandidate candidate, IModelAdapter adapter, LocalModelDefinition model,
+        CancellationToken cancellationToken)
+    {
+        var route = _settings?.DewRoute;
+        if (route is { IsCpu: false })
+        {
+            if (Interlocked.CompareExchange(ref _pendingDewGpu, 1, 0) != 0)
+                throw new TimeoutException("A inicialização anterior do DirectML ainda não terminou.");
+            // The native constructor has no cancellation API. Its worker owns Config until it returns.
+            var creation = Task.Run(() => CreateModel(candidate, model, route), CancellationToken.None);
+            try
+            {
+                _model = await creation.WaitAsync(TimeSpan.FromSeconds(30), cancellationToken).ConfigureAwait(false);
+                Volatile.Write(ref _pendingDewGpu, 0);
+            }
+            catch
+            {
+                _ = ReleaseLateModelAsync(creation);
+                throw;
+            }
+        }
+        else _model = CreateModel(candidate, model, route);
+        InitializeTokenizer(adapter, model);
+    }
+
+    private static async Task ReleaseLateModelAsync(Task<Model> creation)
+    {
+        try { (await creation.ConfigureAwait(false)).Dispose(); }
+        catch (Exception) { /* The caller already received the native failure or timeout. */ }
+        finally { Volatile.Write(ref _pendingDewGpu, 0); }
+    }
+
+    private Model CreateModel(AiProviderCandidate candidate, LocalModelDefinition model, DewExecution? execution)
     {
         diagnostics?.Record("provider.config.creating");
         using (var config = new Config(model.Path))
@@ -213,14 +249,35 @@ public sealed class OnnxLocalModelRuntime(IAutocompleteDiagnostics? diagnostics 
                 }
                 diagnostics?.Record("provider.overlaying");
                 config.Overlay(SessionOverlay);
+                if (execution is { } route)
+                {
+                    if (!route.IsCpu)
+                    {
+                        var gpu = new DxgiGpuMemoryBudgetProbe().Enumerate().SingleOrDefault(g => g.DeviceKey == route.Key)
+                            ?? throw new AiProviderUnavailableException(AiAccelerationMode.Gpu, "Adaptador DirectML indisponível.");
+                        config.SetDecoderProviderOptionsHardwareVendorId("dml", gpu.VendorId);
+                        config.SetDecoderProviderOptionsHardwareDeviceId("dml", gpu.DeviceId);
+                        config.SetProviderOption("dml", "enable_graph_capture", route.CaptureGraph ? "1" : "0");
+                    }
+                    config.Overlay(JsonSerializer.Serialize(new
+                    {
+                        model = new { decoder = new { session_options = new { intra_op_num_threads = route.CpuThreads } } },
+                        search = new { past_present_share_buffer = !route.IsCpu && route.ShareBuffer }
+                    }));
+                }
             }
             diagnostics?.Record("provider.model.creating");
-            _model = new Model(config);
+            var created = new Model(config);
             diagnostics?.Record("provider.model.created");
+            return created;
         }
+    }
+
+    private void InitializeTokenizer(IModelAdapter adapter, LocalModelDefinition model)
+    {
         try
         {
-            _tokenizer = adapter.CreateTokenizer(_model, model.Path);
+            _tokenizer = adapter.CreateTokenizer(_model!, model.Path);
             _chatPromptFormatter = adapter.CreateChatPromptFormatter(_tokenizer, model.Path, model.Metadata);
             if (_chatPromptFormatter is null) _ = _promptBuilder.Build("", "", 64, _tokenizer);
             _stops = adapter.GetStopTokens(_tokenizer);
@@ -292,7 +349,29 @@ public sealed class OnnxLocalModelRuntime(IAutocompleteDiagnostics? diagnostics 
             if (request.PromptTokens is not null) throw new InvalidOperationException("Escolha um único formato de prompt.");
             var formatter = _chatPromptFormatter ?? throw new NotSupportedException("Este modelo não oferece template de chat.");
             var chatTokens = formatter.RenderTokens(chat).ToArray();
-            if (chatTokens.Length + request.MaximumTokens > WindowOf(request))
+            var availableTokens = WindowOf(request) - request.MaximumTokens;
+            if (_settings?.DewRoute is not null && chatTokens.Length > availableTokens)
+            {
+                // Remove complete older exchanges, retaining system instructions and the entire current tool chain.
+                var removed = 0;
+                while (removed < chat.PreviousMessages && chatTokens.Length > availableTokens)
+                {
+                    do { removed++; } while (removed < chat.PreviousMessages && chat.Messages[removed + 1].Role != "user");
+                    var shorter = chat.Messages.Take(1).Concat(chat.Messages.Skip(removed + 1)).ToArray();
+                    chatTokens = formatter.RenderTokens(chat with { Messages = shorter }).ToArray();
+                }
+                if (chatTokens.Length > availableTokens && chat.ToolsJson is { Length: > 2 } json)
+                {
+                    var tools = System.Text.Json.Nodes.JsonNode.Parse(json)!.AsArray();
+                    foreach (var tool in tools) tool?["function"]?.AsObject().Remove("description");
+                    chatTokens = formatter.RenderTokens(chat with
+                    {
+                        Messages = chat.Messages.Take(1).Concat(chat.Messages.Skip(removed + 1)).ToArray(),
+                        ToolsJson = tools.ToJsonString()
+                    }).ToArray();
+                }
+            }
+            if (chatTokens.Length > availableTokens)
                 throw new LocalModelContextException(L("aiContextExceedsWindow", "O contexto completo excede a janela do modelo."));
             return chatTokens;
         }

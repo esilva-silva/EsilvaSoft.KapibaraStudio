@@ -2,6 +2,8 @@
 
 Os seis ícones comerciais, com variantes para os temas claro e escuro, seguem as identidades de [KapiCoder 1.2](contratos/kapicoder.md).
 
+Em Agente local, o perfil automático e o Dew oferecem seleção de dispositivo do Dew, com diagnóstico da sessão ativa. A escolha de hardware do autocomplete permanece independente.
+
 ## Organização e medidas
 
 Preservar experiência desktop de edição prolongada: barra superior, lateral Conexões/Arquivos, abas com destino explícito, editor acima dos resultados e barra de estado. Explorer navega; área central prioriza trabalho aberto. Abrir/trocar pasta não fecha documentos nem executa conteúdo.

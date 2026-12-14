@@ -604,7 +604,7 @@ public sealed class LocalAiModelService(ILocalModelCatalog catalog, Func<ILocalM
 
     private ModelKey KeyFor(LocalModelRole role, AutocompleteSettings settings) =>
         new(settings.ResolveModelPath(role, DefaultDirectory), settings.Acceleration, settings.ExecutionProvider,
-            settings.PrefixCacheMode, settings.PrefixCacheMaxSessions);
+            settings.PrefixCacheMode, settings.PrefixCacheMaxSessions, role == LocalModelRole.Chat ? settings.DewRoute : null);
 
     private static string ModelName(string path) => path.Length == 0 ? "" : Path.GetFileName(Path.TrimEndingDirectorySeparator(path)) is { Length: > 0 } name ? name : path;
 
@@ -701,7 +701,7 @@ public sealed class LocalAiModelService(ILocalModelCatalog catalog, Func<ILocalM
         _configuredSettings is { } configured && settings.ChatModel.Length > 0
         && IsAgentProfileFolder(settings.ChatModel)
         && (configured.AgentProfile.Length > 0 || IsAgentProfileFolder(configured.ModelReference(LocalModelRole.Chat)))
-        && settings with { ChatModel = configured.ChatModel } == configured;
+        && settings with { ChatModel = configured.ChatModel, DewRoute = null } == configured;
 
     private bool IsCurrentChatOverride(ModelKey key, AutocompleteSettings settings) =>
         _configuredSettings is { ChatModel.Length: 0 } configured
@@ -712,7 +712,7 @@ public sealed class LocalAiModelService(ILocalModelCatalog catalog, Func<ILocalM
         string.Equals(left.ModelPath, right.ModelPath, StringComparison.Ordinal)
         && string.Equals(left.ModelDirectory, right.ModelDirectory, StringComparison.Ordinal)
         && string.Equals(left.SelectedModel, right.SelectedModel, StringComparison.Ordinal)
-        && left.Acceleration == right.Acceleration && left.ExecutionProvider == right.ExecutionProvider
+        && left.DewDevice == right.DewDevice && left.Acceleration == right.Acceleration && left.ExecutionProvider == right.ExecutionProvider
         && left.PrefixCacheMode == right.PrefixCacheMode && left.PrefixCacheMaxSessions == right.PrefixCacheMaxSessions;
 
     /// <summary>
@@ -951,7 +951,7 @@ public sealed class LocalAiModelService(ILocalModelCatalog catalog, Func<ILocalM
                 + (info.UsedFallback ? L("aiPreferredAccelerationUnavailableSuffix", "; aceleração preferida indisponível.") : ".");
         return new(LocalModelState.Ready, message, info?.Provider)
         {
-            ModelName = loaded.Model.Name, RequestedHardware = key.Hardware, Backend = info?.Backend, Device = info?.Device,
+            DewRoute = key.DewRoute, ModelName = loaded.Model.Name, RequestedHardware = key.Hardware, Backend = info?.Backend, Device = info?.Device,
             LoadTime = info?.LoadTime ?? elapsed, ProcessMemoryBytes = info?.ProcessMemoryBytes, UsedFallback = info?.UsedFallback == true
         };
     }
@@ -964,13 +964,13 @@ public sealed class LocalAiModelService(ILocalModelCatalog catalog, Func<ILocalM
         return new(LocalModelState.Ready, F("aiReadyMetrics", "Pronto · {0}{1} · {2} token(s) em {3:F0} ms", generated.Provider, fallbackText, generated.GeneratedTokens, generated.Elapsed.TotalMilliseconds),
             info?.Provider ?? generated.Provider)
         {
-            ModelName = loaded.Model.Name, RequestedHardware = key.Hardware, Backend = info?.Backend, Device = info?.Device, LoadTime = info?.LoadTime,
+            DewRoute = key.DewRoute, ModelName = loaded.Model.Name, RequestedHardware = key.Hardware, Backend = info?.Backend, Device = info?.Device, LoadTime = info?.LoadTime,
             ProcessMemoryBytes = info?.ProcessMemoryBytes, FirstToken = generated.TimeToFirstToken, TokensPerSecond = TokensPerSecond(generated), UsedFallback = fallback
         };
     }
 
     private sealed record ModelKey(string Path, AiAccelerationMode Hardware, AiExecutionProvider Provider,
-        PrefixCacheMode PrefixCacheMode, int PrefixCacheMaxSessions);
+        PrefixCacheMode PrefixCacheMode, int PrefixCacheMaxSessions, DewExecution? DewRoute);
     private sealed record ActiveModel(LocalModelDefinition Model, ILocalModelRuntime Runtime, LocalModelRuntimeInfo? Info);
 
     private sealed class InlineProgress(Action<string> report) : IProgress<string>

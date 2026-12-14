@@ -39,6 +39,7 @@ public sealed record AgentModelProfile
     private const long GiB = 1024L * MiB;
 
     /// <summary>Stable identifier persisted in preferences, such as <c>nano</c> or <c>standard-fp16</c>.</summary>
+    public bool IsDew12 { get; init; }
     public required string Id { get; init; }
     public required AgentModelProfileTier Tier { get; init; }
     /// <summary>Product name shown to the user (Nano, Lite, Standard, Standard INT4).</summary>
@@ -272,6 +273,7 @@ public static class AgentModelProfiles
             : declared ?? FindByInstallFolder(folderName);
         if (profile is null) return null;
         var installed = profile.WithPackage(declared is null ? null : metadata!.AgentProfile, folderName);
+        if (metadata?.IsDew12 == true) installed = installed with { IsDew12 = true };
         if (identity == KapiCatalog.Dew && (metadata?.Reasoning is { Supported: false } || metadata?.Name?.Contains("agent-nano-v2", StringComparison.Ordinal) == true))
             installed = installed with { Reasoning = AgentProfileReasoning.None };
         return identity is null || metadata?.Version is null ? installed : installed with { DisplayName = identity.Title(metadata?.Version) };

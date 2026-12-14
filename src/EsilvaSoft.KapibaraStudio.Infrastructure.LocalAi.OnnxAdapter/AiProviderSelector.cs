@@ -26,6 +26,16 @@ public static class AiProviderSelector
                 ?? throw new AiProviderUnavailableException(AiAccelerationMode.Npu, "NPU Qualcomm com QNN não detectada.");
             return new([Candidate(npu, OnnxExecutionProviders.ByDisplayName("QNN")!)], false);
         }
+        if (settings.DewRoute is { } route)
+        {
+            if (model?.Metadata?.IsDew12 != true) throw new AiProviderUnavailableException("Pacote Dew incompatível.");
+            var kind = route.IsCpu ? AiAccelerationMode.Cpu : AiAccelerationMode.Gpu;
+            var provider = route.IsCpu ? "CPU" : "DirectML";
+            var selected = hardware.FirstOrDefault(d => d.IsAvailable && d.Provider == provider
+                && (route.IsCpu || d.DeviceKey == route.Key))
+                ?? throw new AiProviderUnavailableException(kind, $"Dispositivo Dew indisponível: {route.Name}.");
+            return new([Candidate(selected, OnnxExecutionProviders.ByDisplayName(provider)!)], false);
+        }
         var declared = model?.Metadata?.Hardware;
         bool Compatible(AiAccelerationMode kind) => declared is null || declared.Contains(kind);
         if (settings.ExecutionProvider != AiExecutionProvider.Auto)

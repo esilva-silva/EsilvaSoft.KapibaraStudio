@@ -6,8 +6,30 @@ using EsilvaSoft.KapibaraStudio.LocalAi.Core;
 
 namespace EsilvaSoft.KapibaraStudio.Desktop.ViewModels;
 
+public sealed record DewDeviceOption(string Key, string Label)
+{
+    public override string ToString() => Label;
+}
+
 public sealed partial class AutocompleteSettingsViewModel
 {
+    [ObservableProperty] private DewDeviceOption? _selectedDewDevice;
+    [ObservableProperty] private IReadOnlyList<DewDeviceOption> _dewDevices = [];
+    public bool ShowDewDevice => ChatEnabled && SelectedAgentProfile?.Id is "" or "nano";
+    public string DewStatus => service.Status.DewRoute is { } route
+        ? $"{route.Name} · {route.ContextTokens} tokens" + (route.Reason is null ? "" : " · " + T(route.Reason)) : "";
+
+    private void RefreshDewDevices(string key)
+    {
+        var options = new List<DewDeviceOption> { new("", T("agentProfileAutomatic")) };
+        options.AddRange(_hardware.Where(h => h.IsAvailable && h.DeviceKey is not null)
+            .Select(h => new DewDeviceOption(h.DeviceKey!, h.Name)));
+        options.Add(new("cpu", "CPU"));
+        if (!options.Any(option => option.Key == key)) options.Add(new(key, key + " · " + T("dewMissing")));
+        DewDevices = options;
+        SelectedDewDevice = options.First(option => option.Key == key);
+    }
+
     private const double GiB = 1024d * 1024 * 1024;
 
     /// <summary>Automatic first, then the DirectML profiles from the smallest; unpublished ones stay listed and say so.</summary>
@@ -23,7 +45,7 @@ public sealed partial class AutocompleteSettingsViewModel
 
     /// <summary>A fixed profile skips the memory check: the turn may still reduce context or fall to a smaller profile.</summary>
     public string AgentProfileWarning => ChatEnabled && SelectedAgentProfile?.Profile is { } profile
-        ? profile.IsPublished
+        ? profile.Id == "nano" ? T("dewPolicy") : profile.IsPublished
             ? F("agentProfileOverrideWarning", profile.DisplayName)
             : F("agentProfileNotPublishedWarning", profile.DisplayName)
         : "";
@@ -32,6 +54,7 @@ public sealed partial class AutocompleteSettingsViewModel
 
     partial void OnSelectedAgentProfileChanged(AgentProfileOption? value)
     {
+        OnPropertyChanged(nameof(ShowDewDevice));
         OnPropertyChanged(nameof(AgentProfileDetail));
         OnPropertyChanged(nameof(AgentProfileWarning));
         OnPropertyChanged(nameof(HasAgentProfileWarning));
@@ -63,7 +86,8 @@ public sealed partial class AutocompleteSettingsViewModel
             _ => T("agentProfileReasoningPackage"),
         };
         var vram = (profile.MinimumVramBytes / GiB).ToString("0.0", CultureInfo.CurrentCulture);
-        option.Detail = F("agentProfileLimits", profile.MaxLength, profile.MaxNewTokens, profile.MaxToolCallsPerTurn, vram, reasoning);
+        option.Detail = profile.Id == "nano" ? F("dewLimits", profile.MaxNewTokens, profile.MaxToolCallsPerTurn, reasoning)
+            : F("agentProfileLimits", profile.MaxLength, profile.MaxNewTokens, profile.MaxToolCallsPerTurn, vram, reasoning);
     }
 
     private void LoadAgentProfile(AutocompleteSettings settings)
@@ -74,6 +98,7 @@ public sealed partial class AutocompleteSettingsViewModel
 
     private void RefreshAgentProfileLanguage()
     {
+        RefreshDewDevices(SelectedDewDevice?.Key ?? "");
         foreach (var option in AgentProfiles) Localize(option);
         OnSelectedAgentProfileChanged(SelectedAgentProfile);
     }

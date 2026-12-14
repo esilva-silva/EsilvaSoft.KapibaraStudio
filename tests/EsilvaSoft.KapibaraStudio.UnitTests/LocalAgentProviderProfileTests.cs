@@ -20,6 +20,7 @@ namespace EsilvaSoft.KapibaraStudio.UnitTests;
 [TestFixture]
 public sealed class LocalAgentProviderProfileTests
 {
+    private static readonly int[] DewRetryWindows = [512, 512, 4096];
     private static readonly string[] ExpectedRoles = ["system", "user", "assistant", "user"];
     private const long GiB = 1024L * 1024 * 1024;
     private const string ListDatabases = "list_databases";
@@ -37,6 +38,8 @@ public sealed class LocalAgentProviderProfileTests
             var declared = Declared.GetValueOrDefault(folder);
             if (profile is null && declared is null && folder != "custom-agent") return null;
             var model = AgentModel(maxToolCalls: 10, maxResultBytes: 8192) with { Id = folder, Name = folder, Path = Path.Combine("models", folder) };
+            if (declared?.Variant == "dml-int4-kq")
+                return model with { Metadata = model.Metadata! with { AgentProfile = declared, ModelId = "kapi.dew.mongo", Version = "1.2.0", Architecture = "qwen3" } };
             return model with { Metadata = model.Metadata! with { AgentProfile = declared } };
         }
 
@@ -56,6 +59,8 @@ public sealed class LocalAgentProviderProfileTests
 
     private sealed class FixedBudget(GpuBudgetResult result) : IGpuMemoryBudgetProbe
     {
+        public Task<IReadOnlyList<GpuMemoryBudget>> QueryAllAsync(CancellationToken cancellationToken = default) =>
+            Task.FromResult<IReadOnlyList<GpuMemoryBudget>>(result.Budget is { } gpu ? [gpu] : []);
         public Task<GpuBudgetResult> QueryAsync(CancellationToken cancellationToken = default) => Task.FromResult(result);
     }
 
@@ -125,6 +130,27 @@ public sealed class LocalAgentProviderProfileTests
 
     private static string? ErrorOf(IEnumerable<AgentProviderEvent> events) =>
         events.LastOrDefault(item => item.Kind == AgentEventKind.AgentError)?.Text;
+
+    [Test]
+    public async Task DewRetriesOnlyTheGenerationAfterTheToolOnCpu()
+    {
+        var runtime = new ScriptedRuntime().Then(Text(Call(ListDatabases)))
+            .Then(new Step { Failure = new LocalModelContextException("overflow") }).Then(Text("Pronto."));
+        var budget = GpuBudgetResult.Of(new("MX550", 2 * GiB, 0, 2 * GiB) { DeviceKey = "mx" });
+        var nano = AgentModelProfiles.Nano;
+        await using var harness = new Harness(runtime, budget, Agent(nano, "nano"), nano);
+        harness.Catalog.Declared[nano.InstallFolderName] = new()
+        {
+            Id = "nano", MaxLength = 4096, Variant = "dml-int4-kq", ExecutionProvider = "dml"
+        };
+        await using var session = await harness.StartAsync();
+        var events = await RunAsync(session, Turn(), "database_a");
+        Assert.That(ErrorOf(events), Is.Null);
+        Assert.That(events.Count(e => e.Kind == AgentEventKind.ToolRequested), Is.EqualTo(1));
+        Assert.That(runtime.Requests.Select(r => r.ContextTokens), Is.EqualTo(DewRetryWindows));
+        Assert.That(runtime.Requests.Last().ChatPrompt!.Messages.Single(m => m.Role == "tool").Content, Does.Contain("database_a"));
+        Assert.That(harness.Profiles.Current?.Selection.DewRoute?.IsCpu, Is.True);
+    }
 
     [Test]
     public async Task TheLiteProfileCapsTheWindowNewTokensAndToolResultsOfThePackage()

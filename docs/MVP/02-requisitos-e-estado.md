@@ -2,6 +2,8 @@
 
 O inventário dos modelos de autocomplete e agentes está em [KapiCoder 1.2](contratos/kapicoder.md).
 
+O [Dew 1.2](contratos/kapicoder.md#kapi-dew-12-em-notebooks) oferece seleção de dispositivo. A homologação na MX550 e na Iris Xe do i7-1355U permanece pendente.
+
 Baseline documental em 06/11/2026, com os quinze requisitos, os aceites específicos e as decisões vigentes consolidados neste catálogo. A execução posterior da Task-R 1 registra testes de regressão em [Remover/TODO](../Remover/TODO.md); não substitui as pendências de homologação abaixo.
 
 **Implementação:** implementado = recorte integrado; parcial = fluxo integrado com lacunas; planejado = sem fluxo entregue. **Validação:** evidência existente é limitada ao snapshot e ambiente indicados; pendente nunca equivale a aprovado. A tabela registra síntese, sem transportar contagens antigas como baseline atual.

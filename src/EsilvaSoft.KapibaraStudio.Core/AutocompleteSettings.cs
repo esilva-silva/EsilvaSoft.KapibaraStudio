@@ -60,6 +60,9 @@ public sealed record AutocompleteSettings
     /// <c>standard-fp16</c>). Empty is automatic: the largest installed profile that fits the GPU budget.
     /// </summary>
     public string AgentProfile { get; init; } = "";
+    public string DewDevice { get; init; } = "";
+    [System.Text.Json.Serialization.JsonIgnore]
+    public DewExecution? DewRoute { get; init; }
 
     /// <summary>
     /// Additive to version 1: hard timeout of an explicit AI completion (<c>Ctrl+;</c>), measured end to end — queue,
@@ -178,7 +181,7 @@ public sealed record AutocompleteSettings
             || MaximumCompletionTokens is < 1 or > AbsoluteCompletionMaximum || DelayMilliseconds is < 50 or > 2000
             || AiTimeoutMilliseconds is < 1000 or > 60_000 || !Enum.IsDefined(PrefixCacheMode)
             || PrefixCacheMaxSessions is < 1 or > 4 || ModelIdleTimeoutMinutes is < 1 or > 1440
-            || AgentModelIdleTimeoutMinutes is < 1 or > 1440 || !IsProfileId(AgentProfile))
+            || AgentModelIdleTimeoutMinutes is < 1 or > 1440 || !IsProfileId(AgentProfile) || DewDevice is null or { Length: > 32 })
             throw new ArgumentException("Configuração de autocomplete inválida ou de versão não suportada.");
         return this;
     }
