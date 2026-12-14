@@ -1,0 +1,9 @@
+# Compatibilidade de fonte, binário e dados
+
+[Seção](README.md) · [Plano](../PLANO-MESTRE.md) · [OC-01-007](../tasks/fase-01/OC-01-007-registrar-estrategia-de-compatibilidade.md) · [OC-12-004](../tasks/fase-12/OC-12-004-ensaiar-recuperacao-e-reversao.md)
+
+Compare namespaces, nomes públicos, parâmetros opcionais, valores numéricos de enums, bindings e nulabilidade. A mudança de assembly exige verificar reflexão e clientes compilados. Recompilar a solução não prova compatibilidade com binários externos.
+
+Reabrir cópia de sessão anterior, conferir UUIDs e preferências, simular arquivo ilegível e caminhos sensíveis a caixa. Validar Windows e Linux e variantes nativas pertinentes. Se a versão antiga não entender o formato, documentar restauração segura, sem downgrade destrutivo.
+
+**Referências na revisão inicial** — [AppVersion](../../../src/EsilvaSoft.KapibaraStudio.Core/AppVersion.cs) · [AppUpdateSelectorTests](../../../tests/EsilvaSoft.KapibaraStudio.UnitTests/AppUpdateSelectorTests.cs) · [IWorkspaceSessionRepository](../../../src/EsilvaSoft.KapibaraStudio.Application/IWorkspaceSessionRepository.cs) · [WorkspaceStorageContractTests](../../../tests/EsilvaSoft.KapibaraStudio.IntegrationTests/WorkspaceStorageContractTests.cs).
