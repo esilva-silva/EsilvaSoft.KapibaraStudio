@@ -99,8 +99,20 @@ Para o MVP-007, os portáteis f05.13 Linux x64 e ARM64 repetiram no laboratório
 
 - **Windows x64 descartável e Windows ARM64 nativo.** Registrar build, arquitetura efetiva, SHA-256 do ZIP e resultado da instalação/reabertura. O kit Sandbox x64 f05.13 passou no pré-teste e aguarda o convidado. [Kit Windows Sandbox x64](task-05-correcoes-e-consolidacao.md#kit-windows-sandbox-x64-f0513)
 - **Desktops Linux.** Registrar distro, sessão X11/Wayland, arquitetura, instalação e artefato. O kit portátil e os ciclos gerenciados do f05.13 têm evidência nos dois RIDs em laboratório. Confirmar as jornadas nativas e registrar a matriz de foco, teclado físico, layout/IME, leitor de tela, clipboard e diálogos também no Windows. [Kit portátil](task-05-correcoes-e-consolidacao.md#atualização-portátil-linux-f0513) · [Acessibilidade](task-04-acessibilidade-e-desktop.md#execução) · [Pacotes gerenciados](task-05-correcoes-e-consolidacao.md#pacotes-linux-gerenciados-f0513)
-- **Serviços e integrações.** Registrar a combinação Atlas aplicável, os cenários Linux com Copilot oficial autenticado e a revisão do pacote CPU de agente quando estiver disponível. Preservar as revisões já ensaiadas do autocomplete. [Infraestrutura MongoDB](#infraestrutura-mongodb-exercitada) · [Copilot](task-05-correcoes-e-consolidacao.md#runtime-oficial-copilot-no-f058) · [Agente CPU](task-05-correcoes-e-consolidacao.md#disponibilidade-pública-do-agente-cpu)
+- **Serviços e integrações.** Registrar a combinação Atlas aplicável, os cenários Linux com Copilot oficial autenticado e a qualificação do pacote CPU de agente no candidato final. O Dew em CPU já tem prova no checkout em Windows x64. Preservar as revisões já ensaiadas do autocomplete. [Infraestrutura MongoDB](#infraestrutura-mongodb-exercitada) · [Copilot](task-05-correcoes-e-consolidacao.md#runtime-oficial-copilot-no-f058) · [Agente CPU](task-05-correcoes-e-consolidacao.md#disponibilidade-pública-do-agente-cpu)
 - **Candidato final.** Manter SHA-256, SO/RID, instalação e ambientes de cada rodada. Reexecutar os fluxos afetados pela incorporação de correções, incluindo o nome acessível do resultado da importação. Preservar o [registro das pendências manuais da Fase 04](../../docs/MVP/fases/fase-04-v0.13.0.md#pendências-manuais-do-responsável).
+
+### Rodada local de 14/12/2026
+
+No checkout `012cddb`, com duas correções de sincronização na infraestrutura de testes, o restore com lock e o build Debug isolado no Windows x64 passaram. O build teve zero avisos e erros. A bateria focada de atualização, workspace, transferência, persistência e Copilot simulado passou com 390 aprovados, 11 ignorados e zero falhas. O contador de invocações tornou-se atômico, e o worker LiteDB passou a publicar o sinal de prontidão depois de fechar o arquivo.
+
+A suíte ampla registrou 3.960 testes unitários e 403 testes de agentes aprovados. Na repetição da integração completa no Windows, 1.214 passaram, 20 foram ignorados e um falhou na remoção do arquivo temporário do LiteDB. O teste `AtomicResetRequiresExactReceiptAndSurvivesOwnerRestart` passou nas cinco repetições isoladas. A falha de limpeza permanece registrada na rodada completa.
+
+A prévia de importação do Windows passou contra um MongoDB 8.0.32 descartável no WSL 2. No Ubuntu 26.04 x64, usando diretório temporário Linux, passaram 12 testes do Console e do serviço contra MongoDB descartável. Um teste adicional passou no replica set SCRAM de três membros, com negação e autorização por papel em consultas, índices, views e validadores. Dois testes passaram via mongos, em clusters descartáveis de dois shards com e sem SCRAM, cobrindo paginação, BSON e edição protegida.
+
+No Windows x64, o Kapi Dew 1.2 na revisão `e01e693217e374027bdf911bd6a716409408ca71` passou três provas offline com CPU selecionada no `LocalAgentProvider`. O modelo respondeu sem tools, usou o resultado sintético da tool autorizada e voltou a responder após cancelamento.
+
+Relatórios TRX em `tmp/fase05-validacao-20261214/resultados/`. As rodadas cobrem o checkout e os serviços exercitados. Continuam pendentes as provas do pacote final nos desktops nativos, a jornada de leitor de tela no Windows, o Copilot oficial autenticado em Linux, as combinações Atlas aplicáveis e a qualificação do pacote CPU de agente.
 
 ### Infraestrutura MongoDB exercitada
 

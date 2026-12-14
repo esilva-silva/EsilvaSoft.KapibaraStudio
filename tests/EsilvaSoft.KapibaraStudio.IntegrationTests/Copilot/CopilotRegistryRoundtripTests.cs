@@ -218,7 +218,8 @@ public sealed class CopilotRegistryRoundtripTests
     {
         public ConcurrentDictionary<string, AgentToolInvocationResult> Results { get; } = new(StringComparer.Ordinal);
         public ConcurrentDictionary<string, string> Arguments { get; } = new(StringComparer.Ordinal);
-        public int Invocations { get; private set; }
+        private int _invocations;
+        public int Invocations => Volatile.Read(ref _invocations);
         public IReadOnlyList<AgentToolDescriptor> GetDescriptors() => inner.GetDescriptors();
         public AgentToolDescriptor? FindDescriptor(string? name) => inner.FindDescriptor(name);
         public AgentToolDescriptor? FindInProcessDescriptor(string providerId, string? name) => inner.FindInProcessDescriptor(providerId, name);
@@ -229,7 +230,7 @@ public sealed class CopilotRegistryRoundtripTests
             AgentOutputDestination? destination, AgentOutputDataScope? outputScope, string? name, string? argumentsJson,
             CancellationToken cancellationToken = default)
         {
-            Invocations++;
+            Interlocked.Increment(ref _invocations);
             Assert.That(Arguments.TryAdd(name!, argumentsJson!), Is.True);
             var result = await inner.InvokeAsync(principal, context, destination, outputScope, name, argumentsJson, cancellationToken);
             Assert.That(Results.TryAdd(name!, result), Is.True, "Every synthetic tool dispatches once.");

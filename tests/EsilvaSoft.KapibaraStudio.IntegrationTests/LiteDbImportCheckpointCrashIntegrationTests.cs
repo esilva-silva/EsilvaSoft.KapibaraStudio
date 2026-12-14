@@ -89,7 +89,9 @@ public sealed class LiteDbImportCheckpointCrashIntegrationTests
         using var services = OpenWorkspace(workspacePath);
         await services.GetRequiredService<IImportCheckpointRepository>().CreateAsync(checkpoint);
 
-        await File.WriteAllTextAsync(readyPath, checkpoint.Id.ToString("N"));
+        var temporaryReadyPath = readyPath + ".tmp";
+        await File.WriteAllTextAsync(temporaryReadyPath, checkpoint.Id.ToString("N"));
+        File.Move(temporaryReadyPath, readyPath);
         await Task.Delay(Timeout.InfiniteTimeSpan);
     }
 

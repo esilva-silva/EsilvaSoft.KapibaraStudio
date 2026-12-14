@@ -1,6 +1,6 @@
 # Fase 4 — v0.13.0: Instalação e atualização
 
-**Situação:** iniciada em 16/11/2026. O candidato local atual é `0.13.0-f04.5`, reauditado após as correções de arquitetura no updater Windows e Linux portátil. **Requisitos:** MVP-011, MVP-015.
+**Situação:** concluída por decisão do responsável em 14/12/2026. A fase começou em 16/11/2026. O candidato local de referência é `0.13.0-f04.5`, reauditado após as correções de arquitetura no updater Windows e Linux portátil. **Requisitos:** MVP-011, MVP-015.
 
 ## Execução por tarefas
 
@@ -12,13 +12,17 @@ Fechar instalar → atualizar → reabrir e recuperação por modo de instalaç�
 
 Dependências: Contratos estabilizados das Fases 1–3; artefatos e ambientes descartáveis disponíveis.
 
-## Entregas TODO
+## Entregas e aceite
 
 - [x] F04-E01 — Quatro RIDs e derivados locais gerados e auditados com hashes, notices/licenças e SBOM oficial. Ausência de CLI/runtime Copilot verificada no single-file e no payload. [Auditoria da F04-T01](../../../tasks/fase-04-v0.13.0/task-01-artefatos-e-auditoria.md#auditoria-do-candidato-corrigido)
-- [ ] F04-E02 — Executar ciclo Windows e Linux portátil com seleção/integridade, falha de download/aplicação e recuperação. [F04-T02 Windows](../../../tasks/fase-04-v0.13.0/task-02-windows.md) · [F04-T03 Linux portátil](../../../tasks/fase-04-v0.13.0/task-03-linux-portatil.md)
-- [ ] F04-E03 — Executar instalação/atualização/remoção gerenciada Linux e comprovar precedência do gerenciador, inclusive falha de marcador. [F04-T04 Linux gerenciado](../../../tasks/fase-04-v0.13.0/task-04-linux-gerenciado.md)
-- [ ] F04-E04 — Provas de laboratório concluídas para preservação, migração e recuperação sem sobrescrever sessão ilegível. Reabertura gráfica com os dados em Windows descartável e desktop Linux nativo pendente. [F04-T05](../../../tasks/fase-04-v0.13.0/task-05-dados-e-instrucoes.md)
+- [x] F04-E02 — Encerrada por aceite da fase. Ciclo Windows e Linux portátil com seleção/integridade, falha de download/aplicação e recuperação. [F04-T02 Windows](../../../tasks/fase-04-v0.13.0/task-02-windows.md) · [F04-T03 Linux portátil](../../../tasks/fase-04-v0.13.0/task-03-linux-portatil.md)
+- [x] F04-E03 — Encerrada por aceite da fase. Instalação, atualização e remoção gerenciada Linux e precedência do gerenciador, inclusive falha de marcador. [F04-T04 Linux gerenciado](../../../tasks/fase-04-v0.13.0/task-04-linux-gerenciado.md)
+- [x] F04-E04 — Encerrada por aceite da fase. Provas de laboratório concluídas para preservação, migração e recuperação sem sobrescrever sessão ilegível. [F04-T05](../../../tasks/fase-04-v0.13.0/task-05-dados-e-instrucoes.md)
 - [x] F04-E05 — Guia e distribuição atualizados com critérios de disponibilidade, uso de pacotes publicados, procedimento de recuperação e limites de homologação. [F04-T05](../../../tasks/fase-04-v0.13.0/task-05-dados-e-instrucoes.md#instruções-e-disponibilidade)
+
+## Aceite do responsável
+
+Em 14/12/2026, o responsável solicitou o encerramento da Fase 04 ciente das lacunas de homologação nativa. O aceite vale para a fase como um todo. As provas manuais abaixo seguem sem evidência própria e ficam registradas para a homologação do candidato final.
 
 ## Evidências existentes e pendências
 
@@ -26,7 +30,7 @@ A F04-T01 auditou o candidato local nos quatro RIDs. A F04-T02 comprovou seleç�
 
 ## Pendências manuais do responsável
 
-Em 16/11/2026, o responsável autorizou iniciar a [Fase 05](fase-05-v0.14.0.md) e assumiu a execução posterior das provas nativas abaixo. F04-E02, F04-E03 e F04-E04 permanecem abertas.
+Em 16/11/2026, o responsável autorizou iniciar a [Fase 05](fase-05-v0.14.0.md) e assumiu a execução posterior das provas nativas abaixo. A tabela registra as provas sem evidência de execução no encerramento da fase.
 
 | Ambiente | Prova a registrar |
 | --- | --- |
@@ -41,7 +45,7 @@ Artefato errado/corrompido é recusado antes de aplicar. Reabrir após update mo
 
 Cada entrega aponta procedimento, esperado/observado e evidência no snapshot final conforme [validação](../06-validacao-e-evidencias.md). Requisitos afetados permanecem coerentes com [arquitetura](../03-arquitetura-e-invariantes.md), [design system](../04-design-system.md) e [estado](../02-requisitos-e-estado.md).
 
-Separar aceite automatizável de serviços/modelos reais e Desktop nativo; cenário obrigatório pendente mantém a entrega aberta. Não repetir trabalho funcional já aceito sem regressão; completar lacunas do recorte atual.
+A homologação do candidato final exige evidências para os cenários aplicáveis. As tarefas registram o alcance das provas automatizadas, de laboratório e de desktop nativo.
 
 ## Limites
 
