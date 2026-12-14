@@ -1,5 +1,7 @@
 # Fase 2 — v0.11.0: IA local (autocomplete CPU, agente GPU)
 
+A nomenclatura atual dos pacotes locais está em [KapiCoder 1.2](../contratos/kapicoder.md).
+
 **Situação:** concluída. O responsável declarou a Fase 02 aceita e autorizou o registro do aceite em 11/12/2026. **Requisitos:** MVP-008, MVP-011..013.
 
 Ajuste posterior ao aceite (14/12/2026). O painel permite selecionar o pacote local e salvar o padrão sem sair da conversa ([MVP-D20](../08-decisoes-vigentes.md)).

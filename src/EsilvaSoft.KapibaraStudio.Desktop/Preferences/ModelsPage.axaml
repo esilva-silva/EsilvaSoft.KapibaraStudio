@@ -17,14 +17,14 @@
       <ComboBox.ItemTemplate>
         <DataTemplate x:DataType="vm:LocalModelOption">
           <StackPanel Spacing="1">
-            <TextBlock Text="{Binding Title}" TextTrimming="CharacterEllipsis"/>
+            <DockPanel><local:KapiIcon Model="{Binding Identity}" Width="22" Height="22" Margin="0,0,6,0"/><TextBlock Text="{Binding Title}" TextTrimming="CharacterEllipsis"/></DockPanel>
             <TextBlock Text="{Binding Subtitle}" Classes="metadata" TextTrimming="CharacterEllipsis" IsVisible="{Binding HasSubtitle}"/>
           </StackPanel>
         </DataTemplate>
       </ComboBox.ItemTemplate>
       <ComboBox.SelectionBoxItemTemplate>
         <DataTemplate x:DataType="vm:LocalModelOption">
-          <TextBlock Text="{Binding Title}" TextTrimming="CharacterEllipsis"/>
+          <DockPanel><local:KapiIcon Model="{Binding Identity}" Width="22" Height="22" Margin="0,0,6,0"/><TextBlock Text="{Binding Title}" TextTrimming="CharacterEllipsis"/></DockPanel>
         </DataTemplate>
       </ComboBox.SelectionBoxItemTemplate>
     </ComboBox>
@@ -36,18 +36,19 @@
     <TextBlock Text="{Binding ModelDiagnostics}" Classes="metadata" TextWrapping="Wrap" IsVisible="{Binding HasModelDiagnostics}"/>
     <Separator IsVisible="{Binding HasRemoteSource}"/>
     <TextBlock Tag="downloadModel" FontWeight="SemiBold" TextWrapping="Wrap" Text="{local:Loc Key=downloadModel}" IsVisible="{Binding HasRemoteSource}"/>
+    <CheckBox Content="{local:Loc Key=kapiShowLegacy}" IsChecked="{Binding ShowLegacyModels}" IsVisible="{Binding HasRemoteSource}"/>
     <ComboBox IsVisible="{Binding HasRemoteSource}" ItemsSource="{Binding RemoteModels}" SelectedItem="{Binding SelectedRemoteModel}" PlaceholderText="{Binding RemoteModelsPlaceholder}" HorizontalAlignment="Stretch" ToolTip.Tip="{Binding SelectedRemoteModel.Title, FallbackValue={x:Null}}" AutomationProperties.Name="{local:Loc Key=downloadModel}">
       <ComboBox.ItemTemplate>
         <DataTemplate x:DataType="vm:RemoteModelOption">
           <StackPanel Spacing="1">
-            <TextBlock Text="{Binding Title}" TextTrimming="CharacterEllipsis"/>
+            <DockPanel><local:KapiIcon Model="{Binding Identity}" Width="22" Height="22" Margin="0,0,6,0"/><TextBlock Text="{Binding Title}" TextTrimming="CharacterEllipsis"/></DockPanel>
             <TextBlock Text="{Binding Subtitle}" Classes="metadata" TextTrimming="CharacterEllipsis"/>
           </StackPanel>
         </DataTemplate>
       </ComboBox.ItemTemplate>
       <ComboBox.SelectionBoxItemTemplate>
         <DataTemplate x:DataType="vm:RemoteModelOption">
-          <TextBlock Text="{Binding Title}" TextTrimming="CharacterEllipsis"/>
+          <DockPanel><local:KapiIcon Model="{Binding Identity}" Width="22" Height="22" Margin="0,0,6,0"/><TextBlock Text="{Binding Title}" TextTrimming="CharacterEllipsis"/></DockPanel>
         </DataTemplate>
       </ComboBox.SelectionBoxItemTemplate>
     </ComboBox>

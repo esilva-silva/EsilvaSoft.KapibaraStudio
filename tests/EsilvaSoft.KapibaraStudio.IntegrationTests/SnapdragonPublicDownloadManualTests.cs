@@ -39,7 +39,7 @@ public sealed class SnapdragonPublicDownloadManualTests
             var preferences = new AutocompleteSettingsViewModel(new AutocompleteService(), catalog, _ => Task.CompletedTask,
                 remote: remote, operations: operations, directories: new LocalModelDirectoryService());
             using var cancellation = token.Register(() => Dispatcher.UIThread.Post(() => preferences.DownloadModelCancelCommand.Execute(null)));
-            preferences.Load(new AutocompleteSettings { ModelDirectory = root, SelectedModel = "KapiCoder-Mongo-Nano-ONNX-cpu-int4" });
+            preferences.Load(new AutocompleteSettings { ModelDirectory = root, SelectedModel = "KapiCoder-Mist-Mongo-ONNX-cpu-int4" });
             var previousTheme = Avalonia.Application.Current!.RequestedThemeVariant;
             var window = PreferencesTestHost.Create(PreferencesSection.Models, preferences, width: 900, height: 760);
             window.Show();
@@ -49,18 +49,18 @@ public sealed class SnapdragonPublicDownloadManualTests
             Assert.That(preferences.SelectedRemoteModel?.Variant.Variant, Is.EqualTo("cpu-int4"));
             foreach (var (family, revision) in new[]
             {
-                ("Nano", "a85d11c9f8db2f4388836c991b292b1cdb160d39"),
-                ("Small", "c03ba2339ba263a3881134d0acd3ee24e1a80717")
+                ("Mist", "a85d11c9f8db2f4388836c991b292b1cdb160d39"),
+                ("Stream", "c03ba2339ba263a3881134d0acd3ee24e1a80717")
             })
             {
-                var repository = $"esilva/KapiCoder-Mongo-{family}-ONNX";
+                var repository = $"esilva/KapiCoder-{family}-Mongo-ONNX";
                 var option = preferences.RemoteModels.Single(item => item.Variant.Repository == repository && item.Variant.Variant == "htp-fim-exact-v1");
                 Assert.That(option.Variant.Revision, Is.EqualTo(revision));
                 preferences.SelectedRemoteModel = option;
                 Assert.That(preferences.DownloadModelCommand.CanExecute(null), Is.True);
                 await preferences.DownloadModelCommand.ExecuteAsync(null);
                 Assert.That(operations.LastCompleted?.Status, Is.EqualTo(ApplicationOperationStatus.Success), preferences.DownloadStatus);
-                Assert.That(preferences.SelectedModelOption?.Reference, Is.EqualTo("KapiCoder-Mongo-Nano-ONNX-cpu-int4"));
+                Assert.That(preferences.SelectedModelOption?.Reference, Is.EqualTo("KapiCoder-Mist-Mongo-ONNX-cpu-int4"));
                 var path = Path.Combine(root, option.Variant.FolderName);
                 var validation = await catalog.ValidateAsync(path);
                 Assert.That(validation.Validity, Is.EqualTo(LocalModelValidity.Unsupported), validation.Status.Message);

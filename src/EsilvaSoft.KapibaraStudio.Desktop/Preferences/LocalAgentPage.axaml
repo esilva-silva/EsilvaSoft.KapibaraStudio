@@ -10,14 +10,14 @@
       <ComboBox.ItemTemplate>
         <DataTemplate x:DataType="vm:LocalModelOption">
           <StackPanel Spacing="1">
-            <TextBlock Text="{Binding Title}" TextTrimming="CharacterEllipsis"/>
+            <DockPanel><local:KapiIcon Model="{Binding Identity}" Width="22" Height="22" Margin="0,0,6,0"/><TextBlock Text="{Binding Title}" TextTrimming="CharacterEllipsis"/></DockPanel>
             <TextBlock Text="{Binding Subtitle}" Classes="metadata" TextTrimming="CharacterEllipsis" IsVisible="{Binding HasSubtitle}"/>
           </StackPanel>
         </DataTemplate>
       </ComboBox.ItemTemplate>
       <ComboBox.SelectionBoxItemTemplate>
         <DataTemplate x:DataType="vm:LocalModelOption">
-          <TextBlock Text="{Binding Title}" TextTrimming="CharacterEllipsis"/>
+          <DockPanel><local:KapiIcon Model="{Binding Identity}" Width="22" Height="22" Margin="0,0,6,0"/><TextBlock Text="{Binding Title}" TextTrimming="CharacterEllipsis"/></DockPanel>
         </DataTemplate>
       </ComboBox.SelectionBoxItemTemplate>
     </ComboBox>
@@ -28,7 +28,7 @@
       <ComboBox Width="320" x:Name="AgentProfileBox" ItemsSource="{Binding AgentProfiles}" SelectedItem="{Binding SelectedAgentProfile}" HorizontalAlignment="Stretch" IsVisible="{Binding ChatEnabled}" AutomationProperties.Name="{local:Loc Key=agentProfile}">
         <ComboBox.ItemTemplate>
           <DataTemplate x:DataType="vm:AgentProfileOption">
-            <TextBlock Text="{Binding Label}" TextTrimming="CharacterEllipsis"/>
+            <DockPanel><local:KapiIcon Model="{Binding Identity}" Width="22" Height="22" Margin="0,0,6,0"/><TextBlock Text="{Binding Label}" TextTrimming="CharacterEllipsis"/></DockPanel>
           </DataTemplate>
         </ComboBox.ItemTemplate>
       </ComboBox>

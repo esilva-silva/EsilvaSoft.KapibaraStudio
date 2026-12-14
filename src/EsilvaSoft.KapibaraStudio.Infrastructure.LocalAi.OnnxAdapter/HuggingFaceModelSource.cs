@@ -21,25 +21,25 @@ public sealed class HuggingFaceModelSource : IRemoteModelSource, IDisposable
     /// </summary>
     public static IReadOnlyList<RemoteModelRepository> DefaultRepositories { get; } =
     [
-        new("esilva/KapiCoder-Mongo-Nano-ONNX", "esilva/KapiCoder-Mongo-Nano",
+        new(KapiCatalog.Mist.Repository, KapiCatalog.Mist.Source,
         [
             new("cpu-int4", "Padrão em CPU: INT4.", "remoteHintCpuInt4Default"),
             new("cpu-int8", "Alternativa em CPU: INT8.", "remoteHintCpuInt8Alternative"),
             new("dml-fp16", "GPU DirectML experimental: FP16.", "remoteHintDirectMlFp16")
-        ]),
-        new("esilva/KapiCoder-Mongo-Small-ONNX", "esilva/KapiCoder-Mongo-Small",
+        ]) { Revision = KapiCatalog.Mist.Revision },
+        new(KapiCatalog.Stream.Repository, KapiCatalog.Stream.Source,
         [
             new("cpu-int8", "Alternativa em CPU: INT8.", "remoteHintCpuInt8Alternative"),
             new("dml-fp16", "GPU DirectML experimental: FP16.", "remoteHintDirectMlFp16")
-        ]),
-        SnapdragonRepository("Nano", SnapdragonModelPublications.NanoRevision),
-        SnapdragonRepository("Small", SnapdragonModelPublications.SmallRevision),
+        ]) { Revision = KapiCatalog.Stream.Revision },
+        SnapdragonRepository(KapiCatalog.Mist, SnapdragonModelPublications.NanoRevision),
+        SnapdragonRepository(KapiCatalog.Stream, SnapdragonModelPublications.SmallRevision),
         .. AgentRepositories()
     ];
 
     /// <summary>
     /// Local agent packages (reasoning + tools), each pinned to its tag commit and published as an unqualified candidate.
-    /// Standard FP16 (agent-v2, v0.2.0-preview) stays first as the reference package. A profile or option without a
+    /// The desktop hides Ocean Classic by default and preserves explicit legacy choices. A profile or option without a
     /// pinned revision is not published yet and is left out of the listing instead of failing it.
     /// </summary>
     private static IEnumerable<RemoteModelRepository> AgentRepositories()
@@ -50,22 +50,22 @@ public sealed class HuggingFaceModelSource : IRemoteModelSource, IDisposable
         foreach (var profile in new[] { AgentModelProfiles.StandardInt4, AgentModelProfiles.Lite, AgentModelProfiles.Nano }.Where(profile => profile.IsPublished))
             yield return new(profile.Repository, null, [new(profile.Folder, AgentProfileHint(profile), "remoteHintAgentProfile" + profile.Tier)])
             { Revision = profile.Revision, VariantFolder = profile.Folder };
-        // Local agent option B (agent-v4), pinned to the v0.4.0-preview tag commit once published; also an unqualified candidate.
+        // Kapi Ocean (agent-v4), pinned independently from Classic; also an unqualified candidate.
         if (AgentModelPublications.IsPinnedRevision(AgentModelPublications.OptionBRevision))
             yield return new(AgentModelPublications.OptionBRepository, null,
-                [new(AgentModelPublications.OptionBFolder, "Agente local, opção B (agent-v4), GPU DirectML experimental: FP16. Candidato não qualificado.", "remoteHintAgentBDirectMlFp16")])
+                [new(AgentModelPublications.OptionBFolder, "Agente local, principal, GPU DirectML experimental: FP16. Candidato não qualificado.", "remoteHintAgentBDirectMlFp16")])
             { Revision = AgentModelPublications.OptionBRevision };
     }
 
     private static string AgentProfileHint(AgentModelProfile profile) => profile.Tier switch
     {
-        AgentModelProfileTier.Nano => "Agente local Nano (sem raciocínio), GPU DirectML INT4 para GPUs de 2 GB. Candidato não qualificado.",
-        AgentModelProfileTier.Lite => "Agente local Lite (raciocínio curto opcional), GPU DirectML INT4 para GPUs de 6 GB. Candidato não qualificado.",
+        AgentModelProfileTier.Nano => "Agente local (raciocínio curto opcional), GPU DirectML INT4 para GPUs de 2 GB. Candidato não qualificado.",
+        AgentModelProfileTier.Lite => "Agente local (raciocínio curto opcional), GPU DirectML INT4 para GPUs de 6 GB. Candidato não qualificado.",
         _ => "Agente local Standard INT4 experimental, GPU DirectML. Candidato não qualificado."
     };
 
-    private static RemoteModelRepository SnapdragonRepository(string family, string revision) =>
-        new($"esilva/KapiCoder-Mongo-{family}-ONNX", $"esilva/KapiCoder-Mongo-{family}",
+    private static RemoteModelRepository SnapdragonRepository(KapiModel family, string revision) =>
+        new(family.Repository, family.Source,
             [new("htp-fim-exact-v1", "NPU Snapdragon HTP experimental: download disponível. A execução requer runtime GenAI/QNN compatível, ainda não homologado nesta IDE.", "remoteHintSnapdragonUnavailable")])
         { Revision = revision, VariantFolder = "htp-fim-exact-v1", RequiresUnsupportedRuntime = true };
 
@@ -229,12 +229,35 @@ public sealed class HuggingFaceModelSource : IRemoteModelSource, IDisposable
                 continue;
             }
             _storage.DeleteFile(destination);
+            if (await ReuseLegacyFileAsync(root, variant, file, relative, destination, cancellationToken).ConfigureAwait(false))
+            {
+                completed += file.Size;
+                reporter.Report(completed, relative, force: true);
+                continue;
+            }
             completed = await DownloadFileAsync(variant, file, destination, completed, relative, reporter, cancellationToken);
         }
         cancellationToken.ThrowIfCancellationRequested();
         _storage.MoveDirectory(staging, target);
         reporter.Report(variant.SizeBytes, "", force: true);
         return target;
+    }
+
+    private async Task<bool> ReuseLegacyFileAsync(string root, RemoteModelVariant variant, RemoteModelFile file,
+        string relative, string destination, CancellationToken token)
+    {
+        if (variant.Identity is not { } model || variant.Repository != model.Repository) return false;
+        var previous = _storage.Combine(root, NameOf(model.LegacyRepository) + "-" + variant.Variant);
+        var source = _storage.Combine(new[] { previous }.Concat(relative.Split('/')).ToArray());
+        if (!_storage.FileExists(source) || _storage.GetFileLength(source) != file.Size) return false;
+        // Verify the copy against the pinned release. A stale or partial legacy cache never replaces it.
+        await using (var input = _storage.OpenRead(source))
+        await using (var output = _storage.OpenWrite(destination))
+            await input.CopyToAsync(output, token).ConfigureAwait(false);
+        if (string.Equals(await HashFileAsync(destination, file, token).ConfigureAwait(false), Expected(file), StringComparison.Ordinal))
+            return true;
+        _storage.DeleteFile(destination);
+        return false;
     }
 
     public void Dispose()

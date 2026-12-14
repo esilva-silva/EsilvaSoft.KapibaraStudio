@@ -17,8 +17,8 @@ public static class SnapdragonModelPublications
     public const string SmallRevision = "c03ba2339ba263a3881134d0acd3ee24e1a80717";
     public static IReadOnlyList<(string Repository, string Revision)> Pinned { get; } =
     [
-        ("esilva/KapiCoder-Mongo-Nano-ONNX", NanoRevision),
-        ("esilva/KapiCoder-Mongo-Small-ONNX", SmallRevision)
+        (KapiCatalog.Mist.Repository, NanoRevision),
+        (KapiCatalog.Stream.Repository, SmallRevision)
     ];
 
     public static bool Matches(RemoteModelVariant variant) => variant.Variant == Folder

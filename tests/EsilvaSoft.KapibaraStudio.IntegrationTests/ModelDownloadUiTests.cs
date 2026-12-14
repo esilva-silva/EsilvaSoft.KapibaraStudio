@@ -40,15 +40,19 @@ public sealed class ModelDownloadUiTests
             {
                 LocalizationViewModel.Current.Language = "pt-BR";
                 window.Show();
-                await WaitUntil(() => preferences.RemoteModels.Count == 7);
+                await WaitUntil(() => preferences.RemoteModels.Count == 6);
+                Assert.That(preferences.RemoteModels.Any(item => item.Identity?.Legacy == true), Is.False);
+                preferences.ShowLegacyModels = true;
+                Assert.That(preferences.RemoteModels.Count, Is.EqualTo(7));
+                Assert.That(preferences.RemoteModels[^1].Identity?.Legacy, Is.True);
                 var selected = preferences.SelectedRemoteModel!;
-                Assert.That(selected.Title, Is.EqualTo("KapiCoder-Mongo-Nano — CPU INT4"));
+                Assert.That(selected.Title, Is.EqualTo("Kapi Mist 1.2 — CPU INT4"));
                 Assert.That(selected.Variant.Variant, Is.EqualTo("cpu-int4"));
                 Assert.That(selected.Variant.SizeBytes, Is.EqualTo(410_666_723));
                 Assert.That(selected.Subtitle, Does.StartWith("411 MB").And.Contain("Padrão em CPU: INT4."));
-                Assert.That(preferences.SelectedRemoteModelCardUrl, Is.EqualTo(new Uri("https://huggingface.co/esilva/KapiCoder-Mongo-Nano")));
+                Assert.That(preferences.SelectedRemoteModelCardUrl, Is.EqualTo(new Uri("https://huggingface.co/esilva/KapiCoder-Mist-Mongo")));
                 Assert.That(preferences.RemoteModels[2].Subtitle, Does.Contain("experimental"));
-                Assert.That(preferences.RemoteModelDetails, Does.Contain(Path.Combine(models, "KapiCoder-Mongo-Nano-ONNX-cpu-int4")));
+                Assert.That(preferences.RemoteModelDetails, Does.Contain(Path.Combine(models, "KapiCoder-Mist-Mongo-ONNX-cpu-int4")));
                 Assert.That(preferences.DownloadModelCommand.CanExecute(null), Is.True);
                 var download = window.GetVisualDescendants().OfType<Button>().Single(button => AutomationProperties.GetName(button) == "Baixar modelo");
                 RenderCatalog(window, download, "kapicoder-onnx-ready", expectedEnabled: true);
@@ -82,13 +86,13 @@ public sealed class ModelDownloadUiTests
             await WaitUntil(() => preferences.RemoteModels.Count == 3);
             Assert.That(preferences.SelectedRemoteModel!.Variant.IsInstallable, Is.True, "An installable variant is preferred even if listed after informational models.");
             preferences.SelectedRemoteModel = preferences.RemoteModels[0];
-            Assert.That(preferences.SelectedRemoteModelCardUrl, Is.EqualTo(new Uri("https://huggingface.co/esilva/KapiCoder-Mongo-Nano")));
+            Assert.That(preferences.SelectedRemoteModelCardUrl, Is.EqualTo(new Uri("https://huggingface.co/esilva/KapiCoder-Mist-Mongo")));
             Assert.That(preferences.SelectedRemoteModel!.Subtitle, Does.Contain("ONNX GenAI"));
             Assert.That(preferences.RemoteModelDetails, Does.Not.Contain(models));
             Assert.That(preferences.DownloadModelCommand.CanExecute(null), Is.False);
             await preferences.DownloadModelCommand.ExecuteAsync(null);
             Assert.That(remote.DownloadCalls, Is.Zero, "Calling the handler directly must not bypass the disabled command.");
-            Assert.That(preferences.RemoteModels[1].Title, Does.Contain("KapiCoder-Mongo-Small"));
+            Assert.That(preferences.RemoteModels[1].Title, Does.Contain("Kapi Stream"));
             var download = window.GetVisualDescendants().OfType<Button>().Single(button => AutomationProperties.GetName(button) == "Baixar modelo");
             RenderPublished(window, download);
             window.Close();
@@ -293,7 +297,7 @@ public sealed class ModelDownloadUiTests
 
 internal sealed class PublishedKapiCoderModels : IRemoteModelSource
 {
-    public IReadOnlyList<Uri> RepositoryUrls { get; } = [new("https://huggingface.co/esilva/KapiCoder-Mongo-Nano"), new("https://huggingface.co/esilva/KapiCoder-Mongo-Small")];
+    public IReadOnlyList<Uri> RepositoryUrls { get; } = [new("https://huggingface.co/esilva/KapiCoder-Mist-Mongo"), new("https://huggingface.co/esilva/KapiCoder-Stream-Mongo")];
     public int DownloadCalls { get; private set; }
 
     public Task<IReadOnlyList<RemoteModelVariant>> ListAsync(CancellationToken cancellationToken) => Task.FromResult<IReadOnlyList<RemoteModelVariant>>(
@@ -310,7 +314,7 @@ internal sealed class PublishedKapiCoderModels : IRemoteModelSource
 
     private static RemoteModelVariant Published(string size)
     {
-        var name = $"KapiCoder-Mongo-{size}";
+        var name = size == "Nano" ? "KapiCoder-Mist-Mongo" : "KapiCoder-Stream-Mongo";
         var url = new Uri($"https://huggingface.co/esilva/{name}");
         // Metadados públicos observados em 26/10/2026; nenhum peso é usado no teste de UI.
         var revision = size == "Nano" ? "c03bfe15ba1ff4e5b58a4b0953349eca82bb43f1" : "4ba57bc1f56a5b3cbe486dd314321ce4cdb2cae6";

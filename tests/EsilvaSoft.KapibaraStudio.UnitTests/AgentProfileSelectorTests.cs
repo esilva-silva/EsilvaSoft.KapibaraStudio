@@ -12,14 +12,14 @@ public sealed class AgentProfileSelectorTests
 {
     private const long GiB = 1024L * 1024 * 1024;
     private static readonly AgentModelProfile[] Every = [.. AgentModelProfiles.All];
-    private static readonly AgentModelProfile[] NonExperimental = [AgentModelProfiles.Nano, AgentModelProfiles.Lite, AgentModelProfiles.StandardFp16];
-    private static readonly string[] Ids = ["nano", "lite", "standard-int4", "standard-fp16"];
-    private static readonly long[] Margins = [(long)(0.4 * GiB), 1 * GiB, 2 * GiB, 2 * GiB];
-    private static readonly int[] Windows = [4096, 4096, 8192, 8192];
-    private static readonly int[] NewTokens = [192, 512, 1024, 1024];
-    private static readonly int[] ToolCalls = [3, 4, 12, 12];
-    private static readonly int[] ExperimentalWindows = [4096, 8192, 16384, 16384];
-    private static readonly int[] ResultBytes = [768, 4096, 6144, 6144];
+    private static readonly AgentModelProfile[] NonExperimental = [AgentModelProfiles.Nano, AgentModelProfiles.Lite, AgentModelProfiles.Ocean];
+    private static readonly string[] Ids = ["nano", "lite", "standard-int4", "standard-fp16", "ocean-fp16"];
+    private static readonly long[] Margins = [(long)(0.4 * GiB), 1 * GiB, 2 * GiB, 2 * GiB, 2 * GiB];
+    private static readonly int[] Windows = [4096, 4096, 8192, 8192, 8192];
+    private static readonly int[] NewTokens = [192, 512, 1024, 1024, 1024];
+    private static readonly int[] ToolCalls = [3, 4, 12, 12, 12];
+    private static readonly int[] ExperimentalWindows = [4096, 8192, 16384, 16384, 16384];
+    private static readonly int[] ResultBytes = [768, 4096, 6144, 6144, 6144];
     private static readonly int[] NanoMeasuredWindows = [512, 1024, 2048, 4096];
     private static readonly long[] NanoMeasuredPeaksMiB = [993 + 310, 1498 + 389, 3518 + 52, 7848 + 59];
     private static readonly int[] LiteMeasuredWindows = [2048, 4096, 8192];
@@ -41,15 +41,16 @@ public sealed class AgentProfileSelectorTests
             Assert.That(Every.Select(profile => profile.MaxNewTokens), Is.EqualTo(NewTokens));
             Assert.That(Every.Select(profile => profile.MaxToolCallsPerTurn), Is.EqualTo(ToolCalls));
             Assert.That(Every.Select(profile => profile.MaxToolResultBytes), Is.EqualTo(ResultBytes));
-            Assert.That(AgentModelProfiles.Nano.Reasoning, Is.EqualTo(AgentProfileReasoning.None));
+            Assert.That(AgentModelProfiles.Nano.Reasoning, Is.EqualTo(AgentProfileReasoning.ShortSwitchable), "Nano v0.2.0-preview: raciocínio curto ligável.");
+            Assert.That(AgentModelProfiles.Nano.ReasoningBudgetTokens, Is.EqualTo(512), "Teto do perfil; o padrão 256 e o desligado vêm do pacote.");
             Assert.That(AgentModelProfiles.Lite.Reasoning, Is.EqualTo(AgentProfileReasoning.ShortSwitchable));
             Assert.That(AgentModelProfiles.Lite.ReasoningBudgetTokens, Is.EqualTo(512), "Teto do perfil; o padrão 256 vem do pacote.");
-            Assert.That(AgentModelProfiles.StandardFp16.InstallFolderName, Is.EqualTo("KapiCoder-Mongo-Agent-ONNX-dml-fp16"),
+            Assert.That(AgentModelProfiles.StandardFp16.InstallFolderName, Is.EqualTo("KapiCoder-Ocean-Classic-Mongo-ONNX-dml-fp16"),
                 "A pasta instalada do Standard FP16 é a mesma do download publicado.");
-            Assert.That(AgentModelProfiles.StandardInt4.InstallFolderName, Is.EqualTo("KapiCoder-Mongo-Agent-ONNX-dml-int4"));
-            Assert.That(AgentModelProfiles.Nano.InstallFolderName, Is.EqualTo("KapiCoder-Mongo-Agent-Nano-ONNX-dml-int4"));
+            Assert.That(AgentModelProfiles.StandardInt4.InstallFolderName, Is.EqualTo("KapiCoder-Ocean-Classic-Mongo-ONNX-dml-int4"));
+            Assert.That(AgentModelProfiles.Nano.InstallFolderName, Is.EqualTo("KapiCoder-Dew-Mongo-ONNX-dml-int4"));
             Assert.That(AgentModelProfiles.FindByInstallFolder("kapicoder-mongo-agent-lite-onnx-dml-int4"), Is.SameAs(AgentModelProfiles.Lite));
-            Assert.That(AgentModelProfiles.FindByInstallFolder("KapiCoder-Mongo-Nano-ONNX-cpu-int4"), Is.Null, "Pacote de autocomplete não é perfil do agente.");
+            Assert.That(AgentModelProfiles.FindByInstallFolder("KapiCoder-Mist-Mongo-ONNX-cpu-int4"), Is.Null, "Pacote de autocomplete não é perfil do agente.");
         });
     }
 
@@ -59,8 +60,8 @@ public sealed class AgentProfileSelectorTests
         Assert.Multiple(() =>
         {
             Assert.That(AgentModelProfiles.StandardFp16.Repository, Is.EqualTo(AgentModelPublications.Repository));
-            Assert.That(AgentModelProfiles.StandardFp16.Tag, Is.EqualTo("v0.2.0-preview"));
-            Assert.That(AgentModelProfiles.StandardFp16.Revision, Is.EqualTo("8924b7facc547925a5aaec252110f623897be352"));
+            Assert.That(AgentModelProfiles.StandardFp16.Tag, Is.EqualTo("v1.2.0"));
+            Assert.That(AgentModelProfiles.StandardFp16.Revision, Is.EqualTo("0e6ca091c19024cdb9b0c3a380b5655c0d056ae6"));
             Assert.That(AgentModelProfiles.StandardFp16.IsPublished, Is.True);
             Assert.That(AgentModelProfiles.Published, Is.EqualTo(Every.Where(profile => AgentModelPublications.IsPinnedRevision(profile.Revision))));
             Assert.That(AgentModelPublications.IsPinnedRevision(null), Is.False);
@@ -93,7 +94,7 @@ public sealed class AgentProfileSelectorTests
         {
             // Standard FP16 em 8192: pico medido de 49485 MiB (dedicada + compartilhada) + 2 GiB de margem.
             var large = AgentProfileSelector.Select(Every, Free(52, dedicated: 64), 64 * GiB);
-            Assert.That(large.Profile, Is.SameAs(AgentModelProfiles.StandardFp16));
+            Assert.That(large.Profile, Is.SameAs(AgentModelProfiles.Ocean));
             Assert.That(large.ContextTokens, Is.EqualTo(8192));
             Assert.That(large.FitsBudget && !large.Downgraded && !large.ReducedContext, Is.True);
 
@@ -172,7 +173,7 @@ public sealed class AgentProfileSelectorTests
         var selection = AgentProfileSelector.Select(NonExperimental, Free(24, dedicated: 24), 32 * GiB);
         Assert.Multiple(() =>
         {
-            Assert.That(selection.Profile, Is.SameAs(AgentModelProfiles.StandardFp16));
+            Assert.That(selection.Profile, Is.SameAs(AgentModelProfiles.Ocean));
             Assert.That(selection.ContextTokens, Is.EqualTo(4096));
             Assert.That(selection.ReducedContext, Is.True);
             Assert.That(selection.Downgraded, Is.False);
@@ -248,7 +249,7 @@ public sealed class AgentProfileSelectorTests
         {
             Assert.That(chain, Is.EqualTo(new (string?, int)[]
             {
-                ("standard-fp16", 8192), ("standard-fp16", 4096), ("lite", 4096), ("lite", 2048), ("nano", 4096), ("nano", 2048), ("nano", 1024),
+                ("ocean-fp16", 8192), ("ocean-fp16", 4096), ("lite", 4096), ("lite", 2048), ("nano", 4096), ("nano", 2048), ("nano", 1024),
                 ("nano", 512), (null, 0),
             }));
             Assert.That(selection.UnavailableReason, Is.EqualTo(AgentProfileUnavailableReason.InsufficientMemory));

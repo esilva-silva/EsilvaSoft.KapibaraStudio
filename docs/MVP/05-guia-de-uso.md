@@ -1,5 +1,7 @@
 # Guia de uso
 
+Para escolher um modelo ou atualizar uma instalação anterior, consulte [KapiCoder 1.2](contratos/kapicoder.md).
+
 ## Conectar e navegar
 
 Cadastre um perfil, escolha conexão e conecte. Confirme banco/destino no cabeçalho da aba. O Explorer lista bancos, coleções e índices. Abrir uma coleção prepara uma nova consulta; execute quando desejar. Selecionar outra coleção não redireciona uma aba aberta.

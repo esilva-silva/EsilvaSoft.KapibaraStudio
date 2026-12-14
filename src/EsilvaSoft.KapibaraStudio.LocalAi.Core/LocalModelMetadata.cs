@@ -6,6 +6,7 @@ namespace EsilvaSoft.KapibaraStudio.LocalAi.Core;
 public sealed record LocalModelMetadata
 {
     public const string FileName = "kapibarastudio-model.json";
+    public string? ModelId { get; init; }
     public string? Name { get; init; }
     public string? Version { get; init; }
     public string? Architecture { get; init; }

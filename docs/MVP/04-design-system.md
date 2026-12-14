@@ -1,5 +1,7 @@
 # Design system
 
+Os seis ícones comerciais, com variantes para os temas claro e escuro, seguem as identidades de [KapiCoder 1.2](contratos/kapicoder.md).
+
 ## Organização e medidas
 
 Preservar experiência desktop de edição prolongada: barra superior, lateral Conexões/Arquivos, abas com destino explícito, editor acima dos resultados e barra de estado. Explorer navega; área central prioriza trabalho aberto. Abrir/trocar pasta não fecha documentos nem executa conteúdo.

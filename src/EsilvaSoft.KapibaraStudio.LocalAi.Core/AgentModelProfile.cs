@@ -120,9 +120,9 @@ public sealed record AgentModelProfile
     /// <summary>
     /// This profile with the limits a package declares in its <c>profile</c> block. Declared values win; what the package
     /// leaves out keeps the built-in value. Measured peaks per window (<c>byContext</c>) replace the built-in table. A
-    /// single declared GPU peak is taken at its measured window (else <c>maxLength</c>): with a built-in table, every
-    /// peak is scaled so the one at that window matches it; otherwise the weights estimate is the peak minus that
-    /// window's KV cache.
+    /// single measured GPU peak is taken at its measured window (else <c>maxLength</c>) and scales every peak of the
+    /// built-in table so the one at that window matches it; a planned target never overrides a measured table. Without a
+    /// built-in table, the weights estimate is the declared (measured or planned) peak minus that window's KV cache.
     /// </summary>
     public AgentModelProfile WithPackage(LocalModelAgentProfileMetadata? package, string folder)
     {
@@ -133,7 +133,7 @@ public sealed record AgentModelProfile
         var peakWindow = package.MeasuredVramPeakMiB is null ? maxLength : package.MeasuredContextTokens ?? maxLength;
         var peaks = MeasuredVramPeaks;
         if (package.MeasuredVramPeaksByContext.Count > 0) peaks = package.MeasuredVramPeaksByContext;
-        else if (package.VramPeakMiB is { } declared && peaks.Count > 0)
+        else if (package.MeasuredVramPeakMiB is not null && package.VramPeakMiB is { } declared && peaks.Count > 0)
         {
             var scale = (double)(declared * MiB) / EstimatedVramBytes(peakWindow);
             peaks = [.. peaks.Select(peak => peak with { VramBytes = (long)Math.Ceiling(peak.VramBytes * scale) })];
@@ -171,22 +171,25 @@ public static class AgentModelProfiles
 
     public static AgentModelProfile Nano { get; } = new()
     {
-        Id = "nano", Tier = AgentModelProfileTier.Nano, DisplayName = "Nano",
+        Id = "nano", Tier = AgentModelProfileTier.Nano, DisplayName = KapiCatalog.Dew.DisplayName,
         Repository = AgentModelPublications.NanoRepository, Folder = AgentModelPublications.NanoFolder,
         Tag = AgentModelPublications.NanoTag, Revision = AgentModelPublications.NanoRevision,
         WeightsVramBytes = AgentModelProfile.Gib(0.9), KvBytesPerToken = QwenSmallKvBytesPerToken,
-        // GenAI 0.18.0, RX 7800 XT, processo novo, cenário longo enchendo a janela: agent-nano-v2 INT4 k_quant (pacote de
-        // publicação, decisão de 13/12/2026), dedicada + compartilhada.
+        // GenAI 0.18.0, RX 7800 XT, processo novo, cenário longo enchendo a janela: agent-nano-v2 INT4 k_quant, dedicada +
+        // compartilhada. Valem para o v0.2.0-preview (mesma arquitetura e receita), publicado sem measuredMemoryMiB.
         MeasuredVramPeaks = [new(512, AgentModelProfile.Mib(993 + 310)), new(1024, AgentModelProfile.Mib(1498 + 389)),
             new(2048, AgentModelProfile.Mib(3518 + 52)), new(4096, AgentModelProfile.Mib(7848 + 59))],
         MarginBytes = AgentModelProfile.Gib(0.4), MinimumRamBytes = AgentModelProfile.Gib(1.2),
         MaxLength = 4096, ExperimentalMaxLength = 4096, MinimumContextTokens = 512, MaxNewTokens = 192, MaxToolCallsPerTurn = 3, MaxToolResultBytes = 768,
-        HomologatedContextTokens = 1024, Reasoning = AgentProfileReasoning.None,
+        HomologatedContextTokens = 1024,
+        // v0.2.0-preview: the package declares the budget (default 256, maximum 512, turn 1024) and starts with reasoning off;
+        // the profile only caps it at that maximum, as in Lite.
+        Reasoning = AgentProfileReasoning.ShortSwitchable, ReasoningBudgetTokens = 512,
     };
 
     public static AgentModelProfile Lite { get; } = new()
     {
-        Id = "lite", Tier = AgentModelProfileTier.Lite, DisplayName = "Lite",
+        Id = "lite", Tier = AgentModelProfileTier.Lite, DisplayName = KapiCatalog.River.DisplayName,
         Repository = AgentModelPublications.LiteRepository, Folder = AgentModelPublications.LiteFolder,
         Tag = AgentModelPublications.LiteTag, Revision = AgentModelPublications.LiteRevision,
         WeightsVramBytes = AgentModelProfile.Gib(2.5), KvBytesPerToken = QwenSmallKvBytesPerToken,
@@ -216,7 +219,7 @@ public static class AgentModelProfiles
 
     public static AgentModelProfile StandardFp16 { get; } = new()
     {
-        Id = "standard-fp16", Tier = AgentModelProfileTier.Standard, DisplayName = "Standard",
+        Id = "standard-fp16", Tier = AgentModelProfileTier.Standard, DisplayName = KapiCatalog.Classic.DisplayName,
         Repository = AgentModelPublications.Repository, Folder = AgentModelPublications.Folder,
         Tag = AgentModelPublications.Tag, Revision = AgentModelPublications.Revision,
         WeightsVramBytes = AgentModelProfile.Gib(7.6), KvBytesPerToken = Qwen4BKvBytesPerToken,
@@ -228,8 +231,16 @@ public static class AgentModelProfiles
         HomologatedContextTokens = 8192, Reasoning = AgentProfileReasoning.PackageDefined,
     };
 
+    // Same FP16 architecture. Retain conservative planning limits until Ocean has its own measurements.
+    public static AgentModelProfile Ocean { get; } = StandardFp16 with
+    {
+        Id = "ocean-fp16", DisplayName = KapiCatalog.Ocean.DisplayName,
+        Repository = AgentModelPublications.OptionBRepository, Folder = AgentModelPublications.OptionBFolder,
+        Revision = AgentModelPublications.OptionBRevision, Tag = AgentModelPublications.OptionBTag,
+    };
+
     /// <summary>Every profile, from the smallest to the largest; the selector walks it backwards.</summary>
-    public static IReadOnlyList<AgentModelProfile> All { get; } = [Nano, Lite, StandardInt4, StandardFp16];
+    public static IReadOnlyList<AgentModelProfile> All { get; } = [Nano, Lite, StandardInt4, StandardFp16, Ocean];
 
     /// <summary>Profiles with a pinned revision, in the same order.</summary>
     public static IReadOnlyList<AgentModelProfile> Published => All.Where(profile => profile.IsPublished).ToArray();
@@ -255,11 +266,21 @@ public static class AgentModelProfiles
     {
         var declared = FindForPackage(metadata?.AgentProfile);
         // A block naming an unknown profile is not applied to the profile the folder name suggests.
-        return (declared ?? FindByInstallFolder(folderName))?.WithPackage(declared is null ? null : metadata!.AgentProfile, folderName);
+        var identity = KapiCatalog.Installed(folderName, metadata);
+        var profile = identity == KapiCatalog.Ocean ? Ocean
+            : identity == KapiCatalog.Classic ? FindByInstallFolder(folderName) ?? StandardFp16
+            : declared ?? FindByInstallFolder(folderName);
+        if (profile is null) return null;
+        var installed = profile.WithPackage(declared is null ? null : metadata!.AgentProfile, folderName);
+        if (identity == KapiCatalog.Dew && (metadata?.Reasoning is { Supported: false } || metadata?.Name?.Contains("agent-nano-v2", StringComparison.Ordinal) == true))
+            installed = installed with { Reasoning = AgentProfileReasoning.None };
+        return identity is null || metadata?.Version is null ? installed : installed with { DisplayName = identity.Title(metadata?.Version) };
     }
 
     /// <summary>The profile a downloaded package belongs to, by its install folder; null for any other package.</summary>
     public static AgentModelProfile? FindByInstallFolder(string? folderName) =>
         string.IsNullOrEmpty(folderName) ? null
-            : All.FirstOrDefault(profile => string.Equals(profile.InstallFolderName, folderName, StringComparison.OrdinalIgnoreCase));
+            : All.FirstOrDefault(profile => string.Equals(profile.InstallFolderName, folderName, StringComparison.OrdinalIgnoreCase)
+                || KapiCatalog.Find(profile.Repository) is { } model && model.Matches(folderName)
+                && folderName.EndsWith("-ONNX-" + profile.Folder, StringComparison.OrdinalIgnoreCase));
 }

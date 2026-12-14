@@ -17,7 +17,7 @@ public sealed class HuggingFaceKapiCoderCatalogTests
         using var source = new HuggingFaceModelSource(new RemoteModelStorage(), OriginalRepositories);
         using var cancellation = new CancellationTokenSource(TimeSpan.FromSeconds(45));
         var variants = await source.ListAsync(cancellation.Token);
-        foreach (var family in new[] { "KapiCoder-Mongo-Small", "KapiCoder-Mongo-Nano" })
+        foreach (var family in new[] { "KapiCoder-Stream-Mongo", "KapiCoder-Mist-Mongo" })
         {
             var published = variants.Single(variant => variant.Family == family && !variant.IsInstallable);
             Assert.That(published.BaseModelUrl, Is.EqualTo(new Uri("https://huggingface.co/esilva/" + family)));
@@ -28,24 +28,24 @@ public sealed class HuggingFaceKapiCoderCatalogTests
         }
     }
 
-    private const string Small = "esilva/KapiCoder-Mongo-Small";
-    private const string Nano = "esilva/KapiCoder-Mongo-Nano";
+    private const string Small = "esilva/KapiCoder-Stream-Mongo";
+    private const string Nano = "esilva/KapiCoder-Mist-Mongo";
     private const string SmallRevision = "4ba57bc1f56a5b3cbe486dd314321ce4cdb2cae6";
     private const string NanoRevision = "c03bfe15ba1ff4e5b58a4b0953349eca82bb43f1";
     private const string BlobSha1 = "ce013625030ba8dba906f756967f9e9ca394464a";
     private const string AbcSha256 = "ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad";
     private static readonly RemoteModelRepository[] OriginalRepositories = [new(Small, Small, []), new(Nano, Nano, [])];
     private static readonly string[] ExpectedRepositoryUrls = ["https://huggingface.co/" + Small, "https://huggingface.co/" + Nano];
-    private static readonly string[] ExpectedFamilies = ["KapiCoder-Mongo-Small", "KapiCoder-Mongo-Nano"];
+    private static readonly string[] ExpectedFamilies = ["KapiCoder-Stream-Mongo", "KapiCoder-Mist-Mongo"];
     private static readonly string[] ExpectedRevisions = [SmallRevision, NanoRevision];
     private static readonly long[] ExpectedWeightSizes = [1_234, 567];
     private static readonly string[] ExpectedOnnxFiles = ["int4/genai_config.json", "int4/model.onnx.data"];
     private static readonly string[] ExpectedExportVariants = ["cpu-int4", "cpu-int8", "dml-fp16", "cpu-int8", "dml-fp16", "dml-fp16", "dml-fp16"];
     private static readonly string[] ExpectedExportTitles =
     [
-        "KapiCoder-Mongo-Nano — CPU INT4", "KapiCoder-Mongo-Nano — CPU INT8", "KapiCoder-Mongo-Nano — GPU DirectML FP16",
-        "KapiCoder-Mongo-Small — CPU INT8", "KapiCoder-Mongo-Small — GPU DirectML FP16", "KapiCoder-Mongo-Agent — GPU DirectML FP16",
-        "KapiCoder-Mongo-Agent-B — GPU DirectML FP16"
+        "Kapi Mist 1.2 — CPU INT4", "Kapi Mist 1.2 — CPU INT8", "Kapi Mist 1.2 — GPU DirectML FP16",
+        "Kapi Stream 1.2 — CPU INT8", "Kapi Stream 1.2 — GPU DirectML FP16", "Kapi Ocean Classic 1.2 — GPU DirectML FP16",
+        "Kapi Ocean 1.2 — GPU DirectML FP16"
     ];
 
     [Test]
@@ -58,13 +58,13 @@ public sealed class HuggingFaceKapiCoderCatalogTests
 
         Assert.Multiple(() =>
         {
-            Assert.That(source.RepositoryUrls[0], Is.EqualTo(new Uri("https://huggingface.co/esilva/KapiCoder-Mongo-Nano-ONNX")));
-            Assert.That(source.RepositoryUrls[1], Is.EqualTo(new Uri("https://huggingface.co/esilva/KapiCoder-Mongo-Small-ONNX")));
+            Assert.That(source.RepositoryUrls[0], Is.EqualTo(new Uri("https://huggingface.co/esilva/KapiCoder-Mist-Mongo-ONNX")));
+            Assert.That(source.RepositoryUrls[1], Is.EqualTo(new Uri("https://huggingface.co/esilva/KapiCoder-Stream-Mongo-ONNX")));
             Assert.That(variants.Select(variant => variant.Variant), Is.EqualTo(ExpectedExportVariants));
             Assert.That(variants.Select(variant => variant.Title), Is.EqualTo(ExpectedExportTitles));
             Assert.That(variants.All(variant => variant.IsInstallable), Is.True);
-            Assert.That(variants[0].BaseModelUrl, Is.EqualTo(new Uri("https://huggingface.co/esilva/KapiCoder-Mongo-Nano")));
-            Assert.That(variants[4].BaseModelUrl, Is.EqualTo(new Uri("https://huggingface.co/esilva/KapiCoder-Mongo-Small")));
+            Assert.That(variants[0].BaseModelUrl, Is.EqualTo(new Uri("https://huggingface.co/esilva/KapiCoder-Mist-Mongo")));
+            Assert.That(variants[4].BaseModelUrl, Is.EqualTo(new Uri("https://huggingface.co/esilva/KapiCoder-Stream-Mongo")));
             Assert.That(variants[^2].Repository, Is.EqualTo(AgentModelPublications.Repository), "The agent is appended; Nano CPU INT4 stays the initial selection.");
             Assert.That(variants[^1].Repository, Is.EqualTo(AgentModelPublications.OptionBRepository), "Agent option B follows option A.");
             Assert.That(variants[0].HintKey, Is.EqualTo("remoteHintCpuInt4Default"));
@@ -93,11 +93,11 @@ public sealed class HuggingFaceKapiCoderCatalogTests
 
         var path = await source.DownloadAsync(selected, root.Path, null, CancellationToken.None);
 
-        Assert.That(path, Is.EqualTo(Path.Combine(root.Path, "KapiCoder-Mongo-Nano-ONNX-cpu-int4")));
+        Assert.That(path, Is.EqualTo(Path.Combine(root.Path, "KapiCoder-Mist-Mongo-ONNX-cpu-int4")));
         Assert.That(File.ReadAllText(Path.Combine(path, "genai_config.json")), Is.EqualTo("hello\n"));
         Assert.That(File.ReadAllText(Path.Combine(path, "model.onnx.data")), Is.EqualTo("abc"));
         Assert.That(handler.Requests.Count(request => request.Contains("/resolve/", StringComparison.Ordinal)), Is.EqualTo(2));
-        Assert.That(handler.Requests, Does.Contain($"esilva/KapiCoder-Mongo-Nano-ONNX/resolve/{KapiCoderOnnxCatalogHandler.NanoRevision}/cpu-int4/genai_config.json"));
+        Assert.That(handler.Requests, Does.Contain($"esilva/KapiCoder-Mist-Mongo-ONNX/resolve/{KapiCoderOnnxCatalogHandler.NanoRevision}/cpu-int4/genai_config.json"));
     }
 
     [Test]
@@ -163,9 +163,9 @@ public sealed class HuggingFaceKapiCoderCatalogTests
             Assert.That(variants, Has.Count.EqualTo(3));
             Assert.That(variants.Count(variant => !variant.IsInstallable), Is.EqualTo(2), "Finding an export must not hide the original publication's incompatible format.");
             Assert.That(onnx.Repository, Is.EqualTo(Small));
-            Assert.That(onnx.Family, Is.EqualTo("KapiCoder-Mongo-Small"));
+            Assert.That(onnx.Family, Is.EqualTo("KapiCoder-Stream-Mongo"));
             Assert.That(onnx.Variant, Is.EqualTo("int4"));
-            Assert.That(onnx.FolderName, Is.EqualTo("KapiCoder-Mongo-Small-int4"));
+            Assert.That(onnx.FolderName, Is.EqualTo("KapiCoder-Stream-Mongo-int4"));
             Assert.That(onnx.Revision, Is.EqualTo(SmallRevision));
             Assert.That(onnx.SizeBytes, Is.EqualTo(9));
             Assert.That(onnx.Files.Select(file => file.Path), Is.EqualTo(ExpectedOnnxFiles));
@@ -232,10 +232,10 @@ public sealed class HuggingFaceKapiCoderCatalogTests
         Assert.Multiple(() =>
         {
             Assert.That(source.RepositoryUrls, Does.Contain(new Uri("https://huggingface.co/" + AgentModelPublications.Repository)));
-            Assert.That(agent.Family, Is.EqualTo("KapiCoder-Mongo-Agent"));
+            Assert.That(agent.Family, Is.EqualTo("KapiCoder-Ocean-Classic-Mongo"));
             Assert.That(agent.Variant, Is.EqualTo(AgentModelPublications.Folder));
-            Assert.That(agent.FolderName, Is.EqualTo("KapiCoder-Mongo-Agent-ONNX-dml-fp16"));
-            Assert.That(agent.Title, Is.EqualTo("KapiCoder-Mongo-Agent — GPU DirectML FP16"));
+            Assert.That(agent.FolderName, Is.EqualTo("KapiCoder-Ocean-Classic-Mongo-ONNX-dml-fp16"));
+            Assert.That(agent.Title, Is.EqualTo("Kapi Ocean Classic 1.2 — GPU DirectML FP16"));
             Assert.That(agent.Revision, Is.EqualTo(AgentModelPublications.Revision));
             Assert.That(agent.IsInstallable, Is.True);
             Assert.That(agent.RequiresUnsupportedRuntime, Is.False);
@@ -264,7 +264,7 @@ public sealed class HuggingFaceKapiCoderCatalogTests
         Assert.That(Directory.Exists(models), Is.False);
         var path = await source.DownloadAsync(agent, models, null, CancellationToken.None);
 
-        Assert.That(path, Is.EqualTo(Path.Combine(models, "KapiCoder-Mongo-Agent-ONNX-dml-fp16")));
+        Assert.That(path, Is.EqualTo(Path.Combine(models, "KapiCoder-Ocean-Classic-Mongo-ONNX-dml-fp16")));
         Assert.That(File.ReadAllText(Path.Combine(path, "model.onnx.data")), Is.EqualTo("abc"));
         Assert.That(handler.Requests, Does.Contain($"{AgentModelPublications.Repository}/resolve/{AgentModelPublications.Revision}/dml-fp16/genai_config.json"));
         Assert.That(handler.Requests.Count(request => request.Contains("/resolve/", StringComparison.Ordinal)), Is.EqualTo(2));
@@ -283,22 +283,22 @@ public sealed class HuggingFaceKapiCoderCatalogTests
         {
             Assert.That(AgentModelPublications.OptionBRevision, Does.Match("^[0-9a-f]{40}$"));
             Assert.That(AgentModelPublications.OptionBRevision, Is.Not.EqualTo(AgentModelPublications.Revision));
-            Assert.That(optionB.Family, Is.EqualTo("KapiCoder-Mongo-Agent-B"));
+            Assert.That(optionB.Family, Is.EqualTo("KapiCoder-Ocean-Mongo"));
             Assert.That(optionB.Variant, Is.EqualTo(AgentModelPublications.OptionBFolder));
-            Assert.That(optionB.FolderName, Is.EqualTo("KapiCoder-Mongo-Agent-B-ONNX-dml-fp16"), "Option B installs beside option A, never over it.");
-            Assert.That(optionB.Title, Is.EqualTo("KapiCoder-Mongo-Agent-B — GPU DirectML FP16"));
+            Assert.That(optionB.FolderName, Is.EqualTo("KapiCoder-Ocean-Mongo-ONNX-dml-fp16"), "Option B installs beside option A, never over it.");
+            Assert.That(optionB.Title, Is.EqualTo("Kapi Ocean 1.2 — GPU DirectML FP16"));
             Assert.That(optionB.Revision, Is.EqualTo(AgentModelPublications.OptionBRevision));
             Assert.That(optionB.IsInstallable, Is.True);
             Assert.That(optionB.BaseModelUrl, Is.Null);
             Assert.That(optionB.PageUrl, Is.EqualTo(new Uri($"https://huggingface.co/{AgentModelPublications.OptionBRepository}/tree/{AgentModelPublications.OptionBRevision}/dml-fp16")));
             Assert.That(optionB.HintKey, Is.EqualTo("remoteHintAgentBDirectMlFp16"));
-            Assert.That(optionB.Hint, Does.Contain("opção B").And.Contain("Candidato não qualificado"));
+            Assert.That(optionB.Hint, Does.Contain("principal").And.Contain("Candidato não qualificado"));
             Assert.That(handler.Requests, Does.Contain($"api/models/{AgentModelPublications.OptionBRepository}/revision/{AgentModelPublications.OptionBRevision}"));
         });
 
         var path = await source.DownloadAsync(optionB, Path.Combine(root.Path, "models"), null, CancellationToken.None);
 
-        Assert.That(path, Is.EqualTo(Path.Combine(root.Path, "models", "KapiCoder-Mongo-Agent-B-ONNX-dml-fp16")));
+        Assert.That(path, Is.EqualTo(Path.Combine(root.Path, "models", "KapiCoder-Ocean-Mongo-ONNX-dml-fp16")));
         Assert.That(handler.Requests, Does.Contain($"{AgentModelPublications.OptionBRepository}/resolve/{AgentModelPublications.OptionBRevision}/dml-fp16/genai_config.json"));
     }
 
@@ -324,14 +324,14 @@ public sealed class HuggingFaceKapiCoderCatalogTests
         using var handler = new GateHandler(new KapiCoderOnnxCatalogHandler(), async (relative, token) =>
         {
             if (relative.StartsWith($"api/models/{AgentModelPublications.OptionBRepository}/tree/", StringComparison.Ordinal)) agentListed.TrySetResult();
-            else if (relative.StartsWith("api/models/esilva/KapiCoder-Mongo-Nano-ONNX", StringComparison.Ordinal))
+            else if (relative.StartsWith("api/models/esilva/KapiCoder-Mist-Mongo-ONNX", StringComparison.Ordinal))
                 await agentListed.Task.WaitAsync(TimeSpan.FromSeconds(10), token);
         });
         using var source = new HuggingFaceModelSource(new RemoteModelStorage(), handler: handler);
 
         var variants = await source.ListAsync(CancellationToken.None);
 
-        Assert.That(variants[0].Repository, Is.EqualTo("esilva/KapiCoder-Mongo-Nano-ONNX"));
+        Assert.That(variants[0].Repository, Is.EqualTo("esilva/KapiCoder-Mist-Mongo-ONNX"));
         Assert.That(variants[0].Variant, Is.EqualTo("cpu-int4"), "Nano CPU INT4 stays the first choice.");
         Assert.That(variants[^2].Repository, Is.EqualTo(AgentModelPublications.Repository));
         Assert.That(variants[^1].Repository, Is.EqualTo(AgentModelPublications.OptionBRepository));
@@ -403,8 +403,8 @@ public sealed class HuggingFaceKapiCoderCatalogTests
 /// <summary>Synthetic public hub responses; the export repositories do not need to be published to exercise the catalog.</summary>
 internal sealed class KapiCoderOnnxCatalogHandler : HttpMessageHandler
 {
-    internal const string NanoRevision = "1111111111111111111111111111111111111111";
-    private const string SmallRevision = "2222222222222222222222222222222222222222";
+    internal static string NanoRevision => KapiCatalog.Mist.Revision!;
+    private static string SmallRevision => KapiCatalog.Stream.Revision!;
     private const string BlobSha1 = "ce013625030ba8dba906f756967f9e9ca394464a";
     private const string AbcSha256 = "ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad";
     private static readonly string[] NanoFolders = ["dml-fp16", "cpu-int8", "cpu-int4"];
@@ -424,9 +424,9 @@ internal sealed class KapiCoderOnnxCatalogHandler : HttpMessageHandler
         if (AgentResponse(relative, AgentModelPublications.OptionBRepository, AgentModelPublications.OptionBRevision, "Agent-B", wrongRevision: false) is { } optionB) return Task.FromResult(optionB);
         foreach (var family in Families)
         {
-            var repository = $"esilva/KapiCoder-Mongo-{family}-ONNX";
+            var repository = family == "Nano" ? KapiCatalog.Mist.Repository : KapiCatalog.Stream.Repository;
             var revision = family == "Nano" ? NanoRevision : SmallRevision;
-            if (relative == $"api/models/{repository}")
+            if (relative == $"api/models/{repository}/revision/{revision}")
                 return Task.FromResult(Json(new { sha = revision, cardData = new { license = "apache-2.0" } }));
             if (relative == $"api/models/{repository}/tree/{revision}?recursive=true")
             {

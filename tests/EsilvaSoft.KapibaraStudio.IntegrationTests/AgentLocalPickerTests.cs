@@ -92,7 +92,7 @@ public sealed class AgentLocalPickerTests
                 workspace.IsAgentPanelOpen = true;
                 var chat = workspace.ActiveAgentChat!;
                 await chat.Initialization;
-                chat.ModelChoice = chat.ModelChoices.Single(label => label.Contains("Lite", StringComparison.Ordinal));
+                chat.ModelChoice = chat.ModelChoices.Single(label => label.Contains("River", StringComparison.Ordinal));
                 await chat.PackageChange;
                 Assert.That(service.Settings.AgentProfile, Is.EqualTo("lite"));
             }
@@ -103,7 +103,7 @@ public sealed class AgentLocalPickerTests
                 workspace.IsAgentPanelOpen = true;
                 var chat = workspace.ActiveAgentChat!;
                 await chat.Initialization;
-                Assert.That(chat.ModelCaption, Is.EqualTo("Lite INT4"));
+                Assert.That(chat.ModelCaption, Is.EqualTo("Kapi River"));
             }
             using (var workspace = new WorkspaceViewModel(context.Workspace, new FailingSessionRepository(), service, packages, agentChat: factory))
             {
@@ -112,7 +112,7 @@ public sealed class AgentLocalPickerTests
                 var chat = workspace.ActiveAgentChat!;
                 await chat.Initialization;
                 var previous = service.Settings;
-                chat.ModelChoice = chat.ModelChoices.Single(label => label.Contains("Lite", StringComparison.Ordinal));
+                chat.ModelChoice = chat.ModelChoices.Single(label => label.Contains("River", StringComparison.Ordinal));
                 await chat.PackageChange;
                 Assert.That(service.Settings, Is.EqualTo(previous));
                 Assert.That(chat.ModelNotice, Is.EqualTo(LocalizationViewModel.Current.Resolve("autocompleteNotSaved")));
@@ -153,7 +153,7 @@ public sealed class AgentLocalPickerTests
                 var selector = panel.FindControl<ComboBox>("ModelSelector")!;
                 Assert.That(selector.ItemCount, Is.EqualTo(5));
                 Assert.That(selector.SelectedItem, Is.EqualTo(chat.ModelChoice));
-                var nano = chat.ModelChoices.Single(label => label.Contains("Nano", StringComparison.Ordinal));
+                var nano = chat.ModelChoices.Single(label => label.Contains("Dew", StringComparison.Ordinal));
                 var first = chat.ActiveConversation;
                 chat.ComposerText = "primeira";
                 var sending = chat.SendCommand.ExecuteAsync(null);
@@ -204,7 +204,7 @@ public sealed class AgentLocalPickerTests
                     window.SetRenderScaling(scale);
                     window.UpdateLayout();
                     Dispatcher.UIThread.RunJobs();
-                    Assert.That(chat.ModelCaption, Is.EqualTo("Nano INT4"));
+                    Assert.That(chat.ModelCaption, Is.EqualTo("Kapi Dew"));
                     Assert.That(chat.ModelNotice, Is.EqualTo(LocalizationViewModel.Current.Resolve("agentFixedModel")));
                     using var frame = window.CaptureRenderedFrame();
                     frame!.Save(Path.Combine(directory, $"local-picker-{language}.png"), new PngBitmapEncoderOptions());
@@ -224,7 +224,7 @@ public sealed class AgentLocalPickerTests
                 chat.ComposerText = "oi";
                 Assert.That(chat.SendCommand.CanExecute(null), Is.False);
                 Assert.That(chat.ModelChoice, Does.Contain(LocalizationViewModel.Current.Resolve("notFound")));
-                selector.SetCurrentValue(ComboBox.SelectedItemProperty, chat.ModelChoices.Single(label => label.Contains("Lite", StringComparison.Ordinal)));
+                selector.SetCurrentValue(ComboBox.SelectedItemProperty, chat.ModelChoices.Single(label => label.Contains("River", StringComparison.Ordinal)));
                 Assert.That(saved.AgentProfile, Is.EqualTo("lite"));
                 selector.SetCurrentValue(ComboBox.SelectedItemProperty, chat.ModelChoices.First());
                 Assert.That(saved.AgentProfile, Is.Empty);

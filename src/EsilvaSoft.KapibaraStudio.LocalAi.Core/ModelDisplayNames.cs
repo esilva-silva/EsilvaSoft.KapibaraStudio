@@ -52,8 +52,17 @@ public static class ModelDisplayNames
     {
         ArgumentNullException.ThrowIfNull(folderName);
         const string marker = "-ONNX-";
+        var identity = KapiCatalog.Installed(folderName, metadata);
         var index = folderName.LastIndexOf(marker, StringComparison.OrdinalIgnoreCase);
-        if (index > 0 && ParseVariant(folderName[(index + marker.Length)..]) is { } flavor) return Title(folderName[..index], flavor);
+        if (index > 0)
+        {
+            var variant = folderName[(index + marker.Length)..];
+            var suffix = variant.LastIndexOf("-v", StringComparison.Ordinal);
+            if (identity is not null && suffix > 0 && KapiCatalog.Parse(variant[(suffix + 1)..]) is not null)
+                variant = variant[..suffix];
+            if (ParseVariant(variant) is { } flavor) return Title(identity?.Title(metadata?.Version) ?? folderName[..index], flavor);
+        }
+        if (identity is not null) return identity.Title(metadata?.Version);
         return metadata?.Name is { } name ? FromMetadataName(name, metadata.Hardware) : null;
     }
 

@@ -8,16 +8,16 @@ namespace EsilvaSoft.KapibaraStudio.IntegrationTests;
 
 /// <summary>
 /// Manual public Hub download of the local agent packages pinned in <see cref="AgentModelPublications"/>: options A and B
-/// and the Nano and Lite DirectML profiles. Nano never reasons, so it is recognized as an agent without that capability.
+/// and the Nano and Lite DirectML profiles. Nano v0.2.0-preview and Lite declare short switchable reasoning.
 /// </summary>
 [TestFixture, NonParallelizable, Category("Integration"), Category("LocalModelIntegration")]
 public sealed class AgentPublicDownloadManualTests
 {
     private static readonly object[] Options =
     [
-        new object[] { AgentModelPublications.Repository, AgentModelPublications.Revision, AgentModelPublications.Folder, "KapiCoder-Mongo-Agent-ONNX-dml-fp16", true },
-        new object[] { AgentModelPublications.OptionBRepository, AgentModelPublications.OptionBRevision, AgentModelPublications.OptionBFolder, "KapiCoder-Mongo-Agent-B-ONNX-dml-fp16", true },
-        new object[] { AgentModelPublications.NanoRepository, AgentModelPublications.NanoRevision!, AgentModelPublications.NanoFolder, AgentModelProfiles.Nano.InstallFolderName, false },
+        new object[] { AgentModelPublications.Repository, AgentModelPublications.Revision, AgentModelPublications.Folder, "KapiCoder-Ocean-Classic-Mongo-ONNX-dml-fp16", true },
+        new object[] { AgentModelPublications.OptionBRepository, AgentModelPublications.OptionBRevision, AgentModelPublications.OptionBFolder, "KapiCoder-Ocean-Mongo-ONNX-dml-fp16", true },
+        new object[] { AgentModelPublications.NanoRepository, AgentModelPublications.NanoRevision!, AgentModelPublications.NanoFolder, AgentModelProfiles.Nano.InstallFolderName, true },
         new object[] { AgentModelPublications.LiteRepository, AgentModelPublications.LiteRevision!, AgentModelPublications.LiteFolder, AgentModelProfiles.Lite.InstallFolderName, true }
     ];
 
@@ -28,9 +28,10 @@ public sealed class AgentPublicDownloadManualTests
     {
         var configured = Environment.GetEnvironmentVariable("KAPI_PUBLIC_AGENT_DOWNLOAD_ROOT");
         Assert.That(configured, Is.Not.Null.And.Not.Empty, "Defina KAPI_PUBLIC_AGENT_DOWNLOAD_ROOT para um diretório vazio dedicado.");
-        var root = Path.GetFullPath(configured!);
+        var root = Path.Combine(Path.GetFullPath(configured!), revision);
         Assert.That(!File.Exists(root), Is.True, "O destino não pode ser um arquivo.");
-        if (Directory.Exists(root))
+        var verifyExisting = Environment.GetEnvironmentVariable("KAPI_VERIFY_EXISTING") == "1";
+        if (!verifyExisting && Directory.Exists(root))
             Assert.That(Directory.EnumerateFileSystemEntries(root), Is.Empty, "O destino deve estar vazio; nada será sobrescrito ou removido.");
         else Directory.CreateDirectory(root);
 
@@ -47,7 +48,9 @@ public sealed class AgentPublicDownloadManualTests
         });
         TestContext.Progress.WriteLine($"Baixando {variant.Repository}/{variant.Variant}; revisão {variant.Revision}; {variant.SizeBytes} bytes.");
 
-        var installed = await source.DownloadAsync(variant, root, null, cancellationToken);
+        var installed = verifyExisting
+            ? await source.EnsureDownloadedAsync(variant, root, null, cancellationToken)
+            : await source.DownloadAsync(variant, root, null, cancellationToken);
 
         Assert.That(installed, Is.EqualTo(Path.Combine(root, installedFolder)));
         await VerifyManifestAsync(installed);
@@ -61,7 +64,9 @@ public sealed class AgentPublicDownloadManualTests
         {
             var profile = AgentModelProfiles.ForInstalledPackage(installedFolder, validation.Model.Metadata);
             Assert.That(profile?.Id, Is.EqualTo(catalogProfile.Id), "O bloco profile do pacote publicado identifica o perfil.");
-            Assert.That(validation.Model.Metadata?.AgentProfile?.MeasuredVramPeaksByContext, Is.Not.Empty, "O pacote publicado traz byContext.");
+            // Nano v0.2.0-preview saiu sem measuredMemoryMiB (decisão do usuário); os picos embutidos do v2 continuam valendo.
+            if (catalogProfile.Id == AgentModelProfiles.Lite.Id)
+                Assert.That(validation.Model.Metadata?.AgentProfile?.MeasuredVramPeaksByContext, Is.Not.Empty, "O pacote publicado traz byContext.");
         }
         TestContext.Progress.WriteLine($"Validado {installed}; capacidades {capabilities}.");
     }

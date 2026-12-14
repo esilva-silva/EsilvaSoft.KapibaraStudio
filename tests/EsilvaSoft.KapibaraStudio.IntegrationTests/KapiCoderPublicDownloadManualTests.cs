@@ -52,14 +52,14 @@ public sealed class KapiCoderPublicDownloadManualTests
                 LocalizationViewModel.Current.Language = "pt-BR";
                 await preferences.LoadRemoteModelsCommand.ExecuteAsync(null);
                 Assert.That(preferences.RemoteModels, Is.Not.Empty, preferences.RemoteModelsPlaceholder);
-                Assert.That(preferences.SelectedRemoteModel?.Variant.Repository, Is.EqualTo("esilva/KapiCoder-Mongo-Nano-ONNX"));
+                Assert.That(preferences.SelectedRemoteModel?.Variant.Repository, Is.EqualTo("esilva/KapiCoder-Mist-Mongo-ONNX"));
                 Assert.That(preferences.SelectedRemoteModel?.Variant.Variant, Is.EqualTo("cpu-int4"));
                 window.Show();
 
                 foreach (var (repository, variantName) in new[]
                 {
-                    ("esilva/KapiCoder-Mongo-Nano-ONNX", "cpu-int4"),
-                    ("esilva/KapiCoder-Mongo-Small-ONNX", "cpu-int8")
+                    ("esilva/KapiCoder-Mist-Mongo-ONNX", "cpu-int4"),
+                    ("esilva/KapiCoder-Stream-Mongo-ONNX", "cpu-int8")
                 })
                 {
                     var option = preferences.RemoteModels.Single(item => item.Variant.Repository == repository && item.Variant.Variant == variantName);

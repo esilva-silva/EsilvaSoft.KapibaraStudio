@@ -30,13 +30,15 @@ public sealed class AutocompleteSettingsAgentProfileTests
         Assert.That(snapshot.AgentModelIdleTimeoutMinutes, Is.EqualTo(5));
     }
 
+    private static readonly string[] ExpectedProfileIds = ["", "nano", "lite", "standard-int4", "ocean-fp16", "standard-fp16"];
+
     [Test]
     public void TheChoiceListsAutomaticThenEveryProfileFromTheSmallest()
     {
         var preferences = Preferences(new AutocompleteSettings());
 
         Assert.That(preferences.AgentProfiles.Select(option => option.Id),
-            Is.EqualTo(AgentModelProfiles.All.Select(profile => profile.Id).Prepend("")));
+            Is.EqualTo(ExpectedProfileIds));
         Assert.That(preferences.AgentProfiles.Single(option => option.Id == AgentModelProfiles.StandardInt4.Id).Label,
             Does.Contain(AgentModelProfiles.StandardInt4.DisplayName).And.Not.EqualTo(AgentModelProfiles.StandardInt4.DisplayName),
             "The experimental profile must say so in its label.");

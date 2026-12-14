@@ -131,7 +131,8 @@ public static class AgentProfileSelector
     /// limits and folder, so they are matched to the catalog by id.
     /// </summary>
     private static List<AgentModelProfile> Automatic(IReadOnlyCollection<AgentModelProfile> installed) =>
-        AgentModelProfiles.All.Reverse().Where(profile => !profile.IsExperimental)
+        AgentModelProfiles.All.Reverse().Where(profile => !profile.IsExperimental
+                && (profile.Id != AgentModelProfiles.StandardFp16.Id || installed.All(item => item.Id == profile.Id || item.IsExperimental)))
             .Select(profile => Installed(installed, profile)).OfType<AgentModelProfile>().ToList();
 
     private static AgentModelProfile? Installed(IReadOnlyCollection<AgentModelProfile> installed, AgentModelProfile catalogEntry) =>

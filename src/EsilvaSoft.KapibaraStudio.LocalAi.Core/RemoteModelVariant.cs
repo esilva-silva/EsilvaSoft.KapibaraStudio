@@ -24,6 +24,9 @@ public sealed record RemoteModelVariant(string Repository, string Revision, stri
 
     public ModelFlavor? Flavor => ModelDisplayNames.ParseVariant(Variant);
 
-    public string Title => Family.Length == 0 ? FolderName
-        : Flavor is { } flavor ? ModelDisplayNames.Title(Family, flavor) : $"{Family} — {Variant}";
+    public KapiModel? Identity => KapiCatalog.Find(Repository);
+    public string? ReleaseVersion => Identity is { } model && model.Revision == Revision ? model.Version : null;
+    private string Label => Identity is { } model ? model.Title(ReleaseVersion) : Family;
+    public string Title => Label.Length == 0 ? FolderName
+        : Flavor is { } flavor ? ModelDisplayNames.Title(Label, flavor) : $"{Label} — {Variant}";
 }

@@ -136,6 +136,7 @@ public sealed class AutocompleteSettingsViewModelTests
         preferences.Load(new() { SelectedModel = "nano-fim" });
         await preferences.RefreshModelsCommand.ExecuteAsync(null);
         await preferences.LoadRemoteModelsCommand.ExecuteAsync(null);
+        preferences.ShowLegacyModels = true;
         preferences.SelectedRemoteModel = preferences.RemoteModels.Single();
 
         await preferences.DownloadModelCommand.ExecuteAsync(null);

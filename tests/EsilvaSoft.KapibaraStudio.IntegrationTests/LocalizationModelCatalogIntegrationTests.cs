@@ -27,7 +27,7 @@ public sealed class LocalizationModelCatalogIntegrationTests
     {
         var localization = new LocalizationViewModel { Language = language };
         Assert.That(localization.Resolve("remoteHintAgentDirectMlFp16"), Does.Contain(role).And.Contain(status).And.Contain("FP16"));
-        Assert.That(localization.Resolve("remoteHintAgentBDirectMlFp16"), Does.Contain(role).And.Contain(status).And.Contain("agent-v4").And.Contain("B"));
+        Assert.That(localization.Resolve("remoteHintAgentBDirectMlFp16"), Does.Contain(role).And.Contain(status).And.Contain(localization.Resolve("kapiFlagship").ToLowerInvariant()).IgnoreCase);
     }
 
     [TestCase("pt-BR", "requer uma exportação ONNX")]

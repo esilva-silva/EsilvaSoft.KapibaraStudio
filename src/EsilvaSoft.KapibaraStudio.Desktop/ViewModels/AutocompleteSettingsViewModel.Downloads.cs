@@ -11,6 +11,11 @@ namespace EsilvaSoft.KapibaraStudio.Desktop.ViewModels;
 public sealed partial class AutocompleteSettingsViewModel
 {
     public ObservableCollection<RemoteModelOption> RemoteModels { get; } = [];
+    private RemoteModelVariant[] _availableVariants = [];
+    [ObservableProperty] private bool _showLegacyModels;
+
+    partial void OnShowLegacyModelsChanged(bool value) => RefreshInstalledRemoteModels();
+
     public bool HasRemoteSource => _remote is not null;
     public bool HasSelectedRemoteModel => SelectedRemoteModel is not null;
     public bool HasRemoteModelDetails => RemoteModelDetails.Length > 0;
@@ -26,7 +31,8 @@ public sealed partial class AutocompleteSettingsViewModel
     public string RemoteModelDetails => SelectedRemoteModel is not { } option ? ""
         : !option.Variant.IsInstallable ? F("remoteModelLicense", option.Variant.License ?? T("licenseNotProvided"))
         : F("remoteModelDetails", option.Variant.License ?? T("licenseNotProvided"), option.IsInstalled ? T("alreadyInstalledAt") : T("installsAt"))
-          + Path.Combine(EffectiveModelDirectory, option.Variant.FolderName);
+          + Path.Combine(EffectiveModelDirectory, option.Variant.FolderName)
+          + (option.VersionDetail.Length == 0 ? "" : Environment.NewLine + option.VersionDetail);
 
     [ObservableProperty, NotifyPropertyChangedFor(nameof(RemoteModelDetails), nameof(HasRemoteModelDetails), nameof(HasSelectedRemoteModel), nameof(SelectedRemoteModelCardUrl))]
     [NotifyCanExecuteChangedFor(nameof(DownloadModelCommand))]
@@ -170,7 +176,7 @@ public sealed partial class AutocompleteSettingsViewModel
 
     private void RefreshInstalledRemoteModels()
     {
-        if (RemoteModels.Count > 0) ShowRemoteModels(RemoteModels.Select(option => option.Variant).ToArray(), SelectedRemoteModel?.Variant);
+        if (_availableVariants.Length > 0) ShowRemoteModels(_availableVariants, SelectedRemoteModel?.Variant);
     }
 
     private void ShowRemoteModels(IEnumerable<RemoteModelVariant> variants, RemoteModelVariant? selected)
@@ -178,12 +184,30 @@ public sealed partial class AutocompleteSettingsViewModel
         var directory = EffectiveModelDirectory;
         // Only a completed detection that found no usable GPU marks GPU exports; an unknown state never warns.
         var gpuMissing = _hardware.Count > 0 && !_hardware.Any(device => device.Kind == AiAccelerationMode.Gpu && device.IsAvailable);
-        var options = variants.Select(variant => new RemoteModelOption(variant, IsInstalled(directory, variant),
-            gpuMissing && variant.Flavor?.Hardware == AiAccelerationMode.Gpu)).ToArray();
+        _availableVariants = variants.ToArray();
+        var options = _availableVariants.Where(variant => ShowLegacyModels || variant.Identity?.Legacy != true || IsInstalled(directory, variant))
+            .OrderBy(variant => variant.Identity?.Legacy == true).Select(variant =>
+        {
+            var previous = Models.Concat(AgentModels).OrderByDescending(item => item.Model?.Metadata?.Version == variant.ReleaseVersion)
+                .ThenByDescending(item => string.Equals(item.Reference, variant.FolderName, PathComparison))
+                .FirstOrDefault(item => !item.IsExternal &&
+                (string.Equals(item.Reference, variant.FolderName, PathComparison) ||
+                 variant.Identity is { } model && item.Identity == model &&
+                 (item.Reference.EndsWith("-ONNX-" + variant.Variant, PathComparison) ||
+                  item.Reference.EndsWith("-ONNX-" + variant.Variant + "-v" + variant.ReleaseVersion, PathComparison))));
+            var version = previous?.Model?.Metadata?.Version;
+            if (previous is not null && version is not null && version == variant.ReleaseVersion)
+                variant = variant with { FolderName = previous.Reference };
+            if (variant.ReleaseVersion is { } available && KapiCatalog.IsUpdate(version, available)
+                && previous is not null && string.Equals(previous.Reference, variant.FolderName, PathComparison))
+                variant = variant with { FolderName = variant.FolderName + "-v" + available };
+            return new RemoteModelOption(variant, IsInstalled(directory, variant),
+                gpuMissing && variant.Flavor?.Hardware == AiAccelerationMode.Gpu, version);
+        }).ToArray();
         RemoteModels.Clear();
         foreach (var option in options) RemoteModels.Add(option);
         SelectedRemoteModel = options.FirstOrDefault(option => selected is not null && option.Variant.FolderName == selected.FolderName)
-            ?? options.FirstOrDefault(option => option.Variant.IsInstallable && !option.IsInstalled && !option.HardwareMissing)
+            ?? options.FirstOrDefault(option => option.Variant.IsInstallable && !option.IsInstalled && !option.HardwareMissing && option.Identity?.Legacy != true)
             ?? options.FirstOrDefault(option => option.Variant.IsInstallable) ?? options.FirstOrDefault();
     }
 

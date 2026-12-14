@@ -5,6 +5,11 @@ public sealed partial class LocalizationViewModel
     /// <summary>Native agent chat, settings and approval texts (phase 7, lote 6). Order: key, en, pt-BR, es, zh-CN.</summary>
     private static readonly (string Key, string En, string Pt, string Es, string Zh)[] AgentTranslations =
     [
+        ("kapiFlagship", "Flagship", "Principal", "Principal", "旗舰"),
+        ("kapiShowLegacy", "Show legacy models", "Mostrar modelos legados", "Mostrar modelos heredados", "显示旧版模型"),
+        ("kapiLegacy", "Legacy", "Legado", "Heredado", "旧版"),
+        ("kapiUpdate", "Update available", "Atualização disponível", "Actualización disponible", "可更新"),
+        ("kapiAvailable", "Available", "Disponível", "Disponible", "可用"),
         ("agentReasoningStreaming", "Reasoning…", "Raciocinando…", "Razonando…", "正在推理…"),
         ("agentReasoningCompleted", "Reasoning · {0} tokens · {1} s", "Raciocínio · {0} tokens · {1} s", "Razonamiento · {0} tokens · {1} s", "推理 · {0} 个 token · {1} 秒"),
         ("agentReasoningSafetyNotice", "Generated locally; may be wrong; this is not the answer.", "Gerado localmente; pode conter erros; não é a resposta.", "Generado localmente; puede contener errores; no es la respuesta.", "本地生成；可能有误；这不是答案。"),

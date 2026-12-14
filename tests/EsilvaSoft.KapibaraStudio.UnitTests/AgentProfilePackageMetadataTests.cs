@@ -13,6 +13,7 @@ public sealed class AgentProfilePackageMetadataTests
 {
     private const long MiB = 1024L * 1024;
     private const string Root = "pkg";
+    private static readonly int[] NanoWindows = [512, 1024, 2048, 4096];
 
     private sealed class OneFile(string json) : ILocalModelFileAccess
     {
@@ -140,6 +141,24 @@ public sealed class AgentProfilePackageMetadataTests
     }
 
     [Test]
+    public void APackageWithoutMeasurementKeepsTheBuiltInMeasuredPeaksEvenWithAPlannedTarget()
+    {
+        // Nano v0.2.0-preview foi publicado com measuredMemoryMiB null; os picos embutidos (mesma arquitetura e receita) continuam.
+        var nano = AgentModelProfiles.Nano;
+        var withoutMeasurement = Read(Package(NanoProfile.Replace("\"maxLength\":1024", "\"maxLength\":4096", StringComparison.Ordinal)
+            .Replace("\"experimentalMaxLength\":2048", "\"experimentalMaxLength\":4096", StringComparison.Ordinal),
+            "\"recommendedContextTokens\":4096,\"maximumContextTokens\":4096"))!;
+        var profile = AgentModelProfiles.ForInstalledPackage(nano.InstallFolderName, withoutMeasurement)!;
+        Assert.Multiple(() =>
+        {
+            Assert.That(withoutMeasurement.AgentProfile!.MeasuredVramPeakMiB, Is.Null);
+            Assert.That(withoutMeasurement.AgentProfile.TargetVramPeakMiB, Is.EqualTo(1400), "O bloco traz um alvo planejado.");
+            Assert.That(NanoWindows.Select(profile.EstimatedVramBytes), Is.EqualTo(NanoWindows.Select(nano.EstimatedVramBytes)),
+                "O alvo planejado não reescala picos medidos.");
+        });
+    }
+
+    [Test]
     public void ASinglePeakMeasuredAtAnotherWindowScalesTheBuiltInTableAtThatWindow()
     {
         var lite = AgentModelProfiles.Lite;
@@ -176,7 +195,7 @@ public sealed class AgentProfilePackageMetadataTests
         var package = new LocalModelAgentProfileMetadata
         {
             Id = "lite", Variant = "dml-int4-b32", MaxLength = 4096, ExperimentalMaxLength = 8192, ReserveMarginMiB = 1024,
-            MaxNewTokensPerGeneration = 512, MaxToolCallsPerTurn = 4, MaxToolResultBytes = 4096, TargetVramPeakMiB = 4608, TargetRamPeakMiB = 2560,
+            MaxNewTokensPerGeneration = 512, MaxToolCallsPerTurn = 4, MaxToolResultBytes = 4096, MeasuredVramPeakMiB = 4608, TargetRamPeakMiB = 2560,
         };
         var metadata = new LocalModelMetadata { AgentProfile = package };
 
@@ -188,7 +207,7 @@ public sealed class AgentProfilePackageMetadataTests
             Assert.That(local.Id, Is.EqualTo("lite"));
             Assert.That(local.FolderName, Is.EqualTo("KapiCoder-Mongo-Agent-Lite-base-smoke-ONNX-dml-int4-b32"));
             Assert.That(local.MarginBytes, Is.EqualTo(1024 * MiB));
-            Assert.That(local.MinimumVramBytes, Is.EqualTo(4608 * MiB), "O pico declarado vale na janela recomendada.");
+            Assert.That(local.MinimumVramBytes, Is.EqualTo(4608 * MiB), "O pico medido declarado vale na janela recomendada.");
             Assert.That(local.MinimumRamBytes, Is.EqualTo(2560 * MiB));
             Assert.That(local.MaxToolResultBytes, Is.EqualTo(4096));
             Assert.That(download, Is.EqualTo(AgentModelProfiles.Lite), "Sem bloco profile, a pasta de download usa a tabela embutida.");
@@ -216,7 +235,7 @@ public sealed class AgentProfilePackageMetadataTests
     [Test]
     public void TheSelectorPicksTheInstalledPackageOfAProfileByIdWithItsOwnLimits()
     {
-        var local = AgentModelProfiles.Lite.WithPackage(new() { Id = "lite", MaxLength = 4096, ReserveMarginMiB = 1024, TargetVramPeakMiB = 4608 }, "lite-export");
+        var local = AgentModelProfiles.Lite.WithPackage(new() { Id = "lite", MaxLength = 4096, ReserveMarginMiB = 1024, MeasuredVramPeakMiB = 4608 }, "lite-export");
         var budget = GpuBudgetResult.Of(new("GPU", 5500 * MiB, 0, 6144 * MiB));
 
         var automatic = AgentProfileSelector.Select([local], budget, null);

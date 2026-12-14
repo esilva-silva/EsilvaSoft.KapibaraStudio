@@ -62,6 +62,7 @@ internal static class LocalModelMetadataReader
         if (profile is not null && agent is null) throw new InvalidDataException();
         return new()
         {
+            ModelId = Text(json, "kapiModelId", 64),
             Name = Text(json, "name", 128),
             Version = Text(json, "version", 64),
             Architecture = Text(json, "architecture", 64),

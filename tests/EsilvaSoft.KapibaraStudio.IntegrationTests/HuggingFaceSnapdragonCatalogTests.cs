@@ -17,7 +17,7 @@ public sealed class HuggingFaceSnapdragonCatalogTests
     private const string LfsHash = "ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad";
     private static readonly string[] LegacyFolders = ["cpu-int4", "cpu-int8", "dml-fp16"];
     private static readonly string[] ExpectedOrder = ["cpu-int4", "cpu-int8", "dml-fp16", "cpu-int8", "dml-fp16", Folder, Folder];
-    private static readonly string[] Families = ["Nano", "Small"];
+    private static readonly string[] Families = ["Mist", "Stream"];
 
     [Test, Explicit("Consulta somente metadados públicos dos dois commits HTP, sem baixar pesos."), Category("LocalModelIntegration")]
     public async Task PublicPinnedSnapdragonMetadataIsDownloadableButRequiresUnsupportedRuntime()
@@ -39,21 +39,21 @@ public sealed class HuggingFaceSnapdragonCatalogTests
         }
     }
 
-    [TestCase("Nano", NanoRevision)]
-    [TestCase("Small", SmallRevision)]
+    [TestCase("Mist", NanoRevision)]
+    [TestCase("Stream", SmallRevision)]
     public async Task PublishedSnapdragonRevisionIsListedWithHashesAndAnExplicitRuntimeGate(string family, string revision)
     {
         using var handler = new HubHandler();
         using var source = new HuggingFaceModelSource(new RemoteModelStorage(), handler: handler);
         var variants = await source.ListAsync(CancellationToken.None);
-        var repository = $"esilva/KapiCoder-Mongo-{family}-ONNX";
+        var repository = $"esilva/KapiCoder-{family}-Mongo-ONNX";
         var variant = variants.Single(item => item.Repository == repository && item.Variant == Folder);
 
         Assert.Multiple(() =>
         {
             Assert.That(variants.Select(item => item.Variant), Is.EqualTo(ExpectedOrder));
             Assert.That(variants[0].IsInstallable, Is.True);
-            Assert.That(variants[0].Repository, Is.EqualTo("esilva/KapiCoder-Mongo-Nano-ONNX"));
+            Assert.That(variants[0].Repository, Is.EqualTo("esilva/KapiCoder-Mist-Mongo-ONNX"));
             Assert.That(variant.Revision, Is.EqualTo(revision));
             Assert.That(variant.IsInstallable, Is.True);
             Assert.That(variant.RequiresUnsupportedRuntime, Is.True);
@@ -61,8 +61,8 @@ public sealed class HuggingFaceSnapdragonCatalogTests
             Assert.That(variant.HintKey, Is.EqualTo("remoteHintSnapdragonUnavailable"));
             Assert.That(variant.Hint, Does.Contain("experimental").And.Contain("runtime").And.Contain("download disponível"));
             Assert.That(variant.License, Is.EqualTo("apache-2.0"));
-            Assert.That(variant.Family, Is.EqualTo($"KapiCoder-Mongo-{family}"));
-            Assert.That(variant.BaseModelUrl, Is.EqualTo(new Uri($"https://huggingface.co/esilva/KapiCoder-Mongo-{family}")));
+            Assert.That(variant.Family, Is.EqualTo($"KapiCoder-{family}-Mongo"));
+            Assert.That(variant.BaseModelUrl, Is.EqualTo(new Uri($"https://huggingface.co/esilva/KapiCoder-{family}-Mongo")));
             Assert.That(variant.PageUrl, Is.EqualTo(new Uri($"https://huggingface.co/{repository}/tree/{revision}/{Folder}")));
             Assert.That(variant.SizeBytes, Is.EqualTo(9));
             Assert.That(variant.Files, Has.Count.EqualTo(2));
@@ -76,18 +76,18 @@ public sealed class HuggingFaceSnapdragonCatalogTests
         });
     }
 
-    [TestCase("Nano")]
-    [TestCase("Small")]
+    [TestCase("Mist")]
+    [TestCase("Stream")]
     public async Task DownloadUsesEachPublishedCommitAndVerifiesBothHashTypesWithoutClaimingRuntimeCompatibility(string family)
     {
         using var root = new SyntheticDirectory();
         using var handler = new HubHandler();
         using var source = new HuggingFaceModelSource(new RemoteModelStorage(), handler: handler);
-        var variant = (await source.ListAsync(CancellationToken.None)).Single(item => item.Family == $"KapiCoder-Mongo-{family}" && item.Variant == Folder);
+        var variant = (await source.ListAsync(CancellationToken.None)).Single(item => item.Family == $"KapiCoder-{family}-Mongo" && item.Variant == Folder);
         var models = Path.Combine(root.Path, "models");
         var installed = await source.DownloadAsync(variant, models, null, CancellationToken.None);
 
-        Assert.That(installed, Is.EqualTo(Path.Combine(models, $"KapiCoder-Mongo-{family}-ONNX-{Folder}")));
+        Assert.That(installed, Is.EqualTo(Path.Combine(models, $"KapiCoder-{family}-Mongo-ONNX-{Folder}")));
         Assert.That(File.ReadAllText(Path.Combine(installed, "genai_config.json")), Is.EqualTo("hello\n"));
         Assert.That(File.ReadAllText(Path.Combine(installed, "context_qnn.bin")), Is.EqualTo("abc"));
         Assert.That(Directory.GetDirectories(models), Is.EquivalentTo(new[] { installed }));
@@ -97,16 +97,16 @@ public sealed class HuggingFaceSnapdragonCatalogTests
         Assert.ThrowsAsync<IOException>(() => source.DownloadAsync(variant, models, null, CancellationToken.None));
     }
 
-    [TestCase("Nano", "genai_config.json")]
-    [TestCase("Nano", "context_qnn.bin")]
-    [TestCase("Small", "genai_config.json")]
-    [TestCase("Small", "context_qnn.bin")]
+    [TestCase("Mist", "genai_config.json")]
+    [TestCase("Mist", "context_qnn.bin")]
+    [TestCase("Stream", "genai_config.json")]
+    [TestCase("Stream", "context_qnn.bin")]
     public async Task CorruptGitBlobOrLfsPayloadCannotPublishEitherPinnedPackage(string family, string corruptFile)
     {
         using var root = new SyntheticDirectory();
         using var handler = new HubHandler { CorruptFile = corruptFile };
         using var source = new HuggingFaceModelSource(new RemoteModelStorage(), handler: handler);
-        var variant = (await source.ListAsync(CancellationToken.None)).Single(item => item.Family == $"KapiCoder-Mongo-{family}" && item.Variant == Folder);
+        var variant = (await source.ListAsync(CancellationToken.None)).Single(item => item.Family == $"KapiCoder-{family}-Mongo" && item.Variant == Folder);
         var models = Path.Combine(root.Path, "models");
 
         var error = Assert.ThrowsAsync<InvalidDataException>(() => source.DownloadAsync(variant, models, null, CancellationToken.None));
@@ -115,14 +115,14 @@ public sealed class HuggingFaceSnapdragonCatalogTests
         Assert.That(Directory.EnumerateFiles(models, "*.part", SearchOption.AllDirectories), Is.Empty);
     }
 
-    [TestCase("Nano")]
-    [TestCase("Small")]
+    [TestCase("Mist")]
+    [TestCase("Stream")]
     public async Task ForgedRevisionCannotDownloadAPinnedFolder(string family)
     {
         using var root = new SyntheticDirectory();
         using var handler = new HubHandler();
         using var source = new HuggingFaceModelSource(new RemoteModelStorage(), handler: handler);
-        var variant = (await source.ListAsync(CancellationToken.None)).Single(item => item.Family == $"KapiCoder-Mongo-{family}" && item.Variant == Folder);
+        var variant = (await source.ListAsync(CancellationToken.None)).Single(item => item.Family == $"KapiCoder-{family}-Mongo" && item.Variant == Folder);
         var requests = handler.Requests.Count;
         var models = Path.Combine(root.Path, "models");
 
@@ -185,15 +185,15 @@ public sealed class HuggingFaceSnapdragonCatalogTests
             lock (Requests) Requests.Add(path);
             foreach (var family in Families)
             {
-                var repository = $"esilva/KapiCoder-Mongo-{family}-ONNX";
-                var main = family == "Nano" ? new string('1', 40) : new string('2', 40);
-                var pinned = family == "Nano" ? NanoRevision : SmallRevision;
-                if (path == $"api/models/{repository}") return Json(new { sha = main, cardData = new { license = "apache-2.0" } });
+                var repository = $"esilva/KapiCoder-{family}-Mongo-ONNX";
+                var main = family == "Mist" ? KapiCatalog.Mist.Revision! : KapiCatalog.Stream.Revision!;
+                var pinned = family == "Mist" ? NanoRevision : SmallRevision;
+                if (path == $"api/models/{repository}/revision/{main}") return Json(new { sha = main, cardData = new { license = "apache-2.0" } });
                 if (path == $"api/models/{repository}/revision/{pinned}")
-                    return Json(new { sha = family == "Nano" && WrongNanoRevision ? main : pinned, cardData = new { license = "apache-2.0" } });
+                    return Json(new { sha = family == "Mist" && WrongNanoRevision ? main : pinned, cardData = new { license = "apache-2.0" } });
                 if (path == $"api/models/{repository}/tree/{main}?recursive=true")
                 {
-                    var folders = LegacyFolders.Where(folder => family == "Nano" || folder != "cpu-int4").Append(Folder);
+                    var folders = LegacyFolders.Where(folder => family == "Mist" || folder != "cpu-int4").Append(Folder);
                     return Json(folders.SelectMany(folder => Files(folder, false)));
                 }
                 if (path == $"api/models/{repository}/tree/{pinned}/{Folder}?recursive=true")

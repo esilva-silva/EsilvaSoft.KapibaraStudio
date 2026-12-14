@@ -19,9 +19,9 @@ public sealed class SnapdragonHtpManualTests
         Assert.That(devices.Any(device => device.IsAvailable && device.Kind == AiAccelerationMode.Npu && device.Provider == "QNN"
             && device.Vendor?.Contains("Qualcomm", StringComparison.OrdinalIgnoreCase) == true), Is.True, "NPU QNN Qualcomm não reportada.");
         var catalog = new LocalModelCatalog(root, fileAccess: new LocalModelFileAccess());
-        foreach (var family in new[] { "Nano", "Small" })
+        foreach (var family in new[] { "Mist", "Stream" })
         {
-            var path = Path.Combine(root!, $"KapiCoder-Mongo-{family}-ONNX-htp-fim-exact-v1");
+            var path = Path.Combine(root!, $"KapiCoder-{family}-Mongo-ONNX-htp-fim-exact-v1");
             var validation = await catalog.ValidateAsync(path, TestContext.CurrentContext.CancellationToken);
             Assert.That(validation.Validity, Is.EqualTo(LocalModelValidity.Valid), validation.Status.Message);
             Assert.That(validation.Model!.IsHtpPipeline, Is.True);

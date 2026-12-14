@@ -45,13 +45,7 @@ public sealed partial class AgentChatViewModel
         {
             if (!UsesLocalPicker || ModelChoice is not { } label) return ModelChoice;
             if (_missingPackage && !_changingPackage) return Text.Resolve("notFound");
-            const string prefix = "KapiCoder-Mongo-Agent";
-            if (!label.StartsWith(prefix, StringComparison.Ordinal)) return label;
-            var family = label.Split(" — ", 2)[0];
-            var variant = family[prefix.Length..].TrimStart('-');
-            var name = variant switch { "" => "Agent", "B" => "Agent B", _ => variant };
-            return name + (label.EndsWith("INT4", StringComparison.Ordinal) ? " INT4"
-                : label.EndsWith("FP16", StringComparison.Ordinal) ? " FP16" : "");
+            return label.StartsWith("Kapi ", StringComparison.Ordinal) ? label.Split(" — ", 2)[0] : label;
         }
     }
 
@@ -91,7 +85,7 @@ public sealed partial class AgentChatViewModel
         if (profiled.Length > 0)
         {
             var label = Text.Resolve("agentProfileAutomatic");
-            if (automatic && SelectedModel is not null) label += " · " + SelectedModel;
+            if (automatic && SelectedModel is not null) label += " · " + (_packages.FirstOrDefault(item => item.Model?.Name == SelectedModel)?.Title ?? SelectedModel);
             choices.Add(new(label, automatic ? selected! : profiled[0], true));
         }
         foreach (var item in _packages)

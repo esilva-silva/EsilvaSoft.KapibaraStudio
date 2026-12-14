@@ -40,7 +40,7 @@ public sealed partial class AutocompleteSettingsViewModel
     private static ObservableCollection<AgentProfileOption> CreateAgentProfiles()
     {
         var options = new ObservableCollection<AgentProfileOption> { new("", null) };
-        foreach (var profile in AgentModelProfiles.All) options.Add(new(profile.Id, profile));
+        foreach (var profile in AgentModelProfiles.All.OrderBy(p => p.Id == AgentModelProfiles.StandardFp16.Id)) options.Add(new(profile.Id, profile));
         foreach (var option in options) Localize(option);
         return options;
     }
@@ -54,6 +54,8 @@ public sealed partial class AutocompleteSettingsViewModel
             return;
         }
         option.Label = profile.IsExperimental ? F("agentProfileExperimental", profile.DisplayName) : profile.DisplayName;
+        if (profile.Id == AgentModelProfiles.Ocean.Id) option.Label += " — " + T("kapiFlagship");
+        if (profile.Id == AgentModelProfiles.StandardFp16.Id) option.Label += " — " + T("kapiLegacy");
         var reasoning = profile.Reasoning switch
         {
             AgentProfileReasoning.None => T("agentProfileReasoningNone"),

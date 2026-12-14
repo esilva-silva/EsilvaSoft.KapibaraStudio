@@ -227,25 +227,28 @@ public sealed class LocalAgentProviderProfileTests
             Assert.That(runtime.Requests[0].MaxLength, Is.EqualTo(512),
                 "Com 2 GiB livres só a janela 512 do Nano cabe (1303 MiB + margem); 1024 pede 1887 MiB + margem.");
             Assert.That(runtime.Requests[0].MaximumTokens, Is.LessThanOrEqualTo(192));
-            Assert.That(runtime.Requests[0].ChatPrompt!.DisableReasoning, Is.True, "Nano não raciocina.");
         });
     }
 
     [Test]
-    public async Task NanoRefusesAnExplicitRequestToReasonAndAdvertisesNoReasoning()
+    public async Task NanoReasonsOnRequestWithinThePackageBudgetAndStaysOffWhenTurnedOff()
     {
-        var runtime = new ScriptedRuntime();
+        // Nano v0.2.0-preview: raciocínio curto ligável, como no Lite. O pacote de teste declara orçamento máximo 64.
+        var runtime = new ScriptedRuntime().Then(Text("Pronto.")).Then(Text("Pronto."));
         await using var harness = new Harness(runtime, Free(2), Agent(AgentModelProfiles.Nano), AgentModelProfiles.Nano);
         await using var session = await harness.StartAsync();
 
-        var events = await RunAsync(session, Turn(new AgentReasoningOptions(true)));
+        var on = await RunAsync(session, Turn(new AgentReasoningOptions(true)));
+        var off = await RunAsync(session, Turn(new AgentReasoningOptions(false)));
         var status = await harness.Provider.GetStatusAsync(CancellationToken.None);
 
         Assert.Multiple(() =>
         {
-            Assert.That(ErrorOf(events), Is.EqualTo("LocalReasoningUnavailable"));
-            Assert.That(runtime.Requests, Is.Empty);
-            Assert.That(status.Capabilities.Reasoning, Is.False);
+            Assert.That(ErrorOf(on), Is.Null);
+            Assert.That(ErrorOf(off), Is.Null);
+            Assert.That(status.Capabilities.Reasoning, Is.True, "O perfil Nano anuncia a chave de raciocínio.");
+            Assert.That(runtime.Requests[0].ChatPrompt!.DisableReasoning, Is.False, "Ligado a pedido.");
+            Assert.That(runtime.Requests[^1].ChatPrompt!.DisableReasoning, Is.True, "Desligado, o passo leva o sufixo vazio.");
         });
     }
 

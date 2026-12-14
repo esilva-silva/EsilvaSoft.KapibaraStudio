@@ -90,7 +90,7 @@ public sealed class SnapdragonProvisioningTests
     public async Task OnePackageFailureDoesNotCancelTheOtherAndExplicitRetryRecoversWithoutRestart()
     {
         var fail = true;
-        var source = new Source { Transfer = (variant, _) => fail && variant.Repository.Contains("Nano", StringComparison.Ordinal)
+        var source = new Source { Transfer = (variant, _) => fail && variant.Repository == KapiCatalog.Mist.Repository
             ? Task.FromException<string>(new IOException("network failed")) : Task.FromResult("verified") };
         var operations = new ApplicationOperationService();
         using var service = Create(source, operations);
@@ -111,7 +111,7 @@ public sealed class SnapdragonProvisioningTests
         var progressSeen = false;
         var source = new Source { Transfer = async (variant, token) =>
         {
-            if (variant.Repository.Contains("Nano", StringComparison.Ordinal))
+            if (variant.Repository == KapiCatalog.Mist.Repository)
             {
                 var active = operations.ActiveOperations.First(item => item.Priority == ApplicationOperationPriority.Normal);
                 progressSeen = active.Progress == 50;
