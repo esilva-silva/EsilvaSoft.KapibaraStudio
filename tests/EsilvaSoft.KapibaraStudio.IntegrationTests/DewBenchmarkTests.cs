@@ -51,7 +51,7 @@ public sealed class DewBenchmarkTests
         });
         try
         {
-            await using var runtime = new OnnxLocalModelRuntime(new LocalAgentProviderModelIntegrationTests.ModelStages(), fileAccess: files);
+            await using var runtime = new OnnxLocalModelRuntime(new LocalAgentProviderModelIntegrationTestsModelStages(), fileAccess: files);
             await runtime.InitializeAsync(model, new AutocompleteSettings { DewRoute = route });
             var info = runtime.RuntimeInfo!;
             TestContext.Progress.WriteLine($"Dew {route} load_ms={info.LoadTime.TotalMilliseconds:F0}");

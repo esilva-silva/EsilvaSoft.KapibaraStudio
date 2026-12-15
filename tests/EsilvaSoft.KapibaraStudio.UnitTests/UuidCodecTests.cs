@@ -175,6 +175,59 @@ public sealed class UuidCodecTests
         });
     }
 
+    [TestCase(IdentifierRepresentationMode.Standard)]
+    [TestCase(IdentifierRepresentationMode.ObjectId)]
+    [TestCase(IdentifierRepresentationMode.UuidV4)]
+    public void ChangingProfilesPreservesExplicitUuidBytesInEveryIdentifierMode(IdentifierRepresentationMode mode)
+    {
+        const string javaBytes = "7766554433221100ffeeddccbbaa9988";
+        const string standardBytes = "00112233445566778899aabbccddeeff";
+        var javaProfile = Guid.Parse("7b63a42e-2df5-49f7-baba-c09283f3ec3a");
+        var defaultProfile = Guid.Parse("20df71e1-cf89-49ed-ae7e-8cdf371e2663");
+        var policy = new UuidDisplayPolicy(UuidRepresentation.GoStandard,
+            new Dictionary<Guid, UuidRepresentation> { [javaProfile] = UuidRepresentation.JavaLegacy }, mode);
+        var javaOptions = policy.ResolveOptions(javaProfile);
+        var defaultOptions = policy.ResolveOptions(defaultProfile);
+
+        var java = IdentifierRepresentationService.ParseIdentifier(Sample, javaOptions);
+        var go = IdentifierRepresentationService.ParseIdentifier(Sample, defaultOptions);
+        var javaInDefaultProfile = IdentifierRepresentationService.ParseIdentifier(java.ExtendedJson, defaultOptions);
+        var goInJavaProfile = IdentifierRepresentationService.ParseIdentifier(go.ExtendedJson, javaOptions);
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(javaOptions.Mode, Is.EqualTo(mode));
+            Assert.That(defaultOptions.Mode, Is.EqualTo(mode));
+            Assert.That((java.Kind, java.IsExplicitType, java.Text),
+                Is.EqualTo((IdentifierKind.Uuid, false, $"JUUID(\"{Sample}\")")));
+            Assert.That((go.Kind, go.IsExplicitType, go.Text),
+                Is.EqualTo((IdentifierKind.Uuid, false, "GUUID(\"00112233-4455-6677-8899-AABBCCDDEEFF\")")));
+            Assert.That((javaInDefaultProfile.Kind, javaInDefaultProfile.IsExplicitType, javaInDefaultProfile.Text),
+                Is.EqualTo((IdentifierKind.UnknownLegacyUuid, true, Binary(javaBytes, "03"))));
+            Assert.That((goInJavaProfile.Kind, goInJavaProfile.IsExplicitType, goInJavaProfile.Text),
+                Is.EqualTo((IdentifierKind.Uuid, true, $"UUID(\"{Sample}\")")));
+            AssertBinary(java.ExtendedJson, BsonBinarySubType.UuidLegacy, javaBytes);
+            AssertBinary(go.ExtendedJson, BsonBinarySubType.UuidStandard, standardBytes);
+            AssertBinary(javaInDefaultProfile.ExtendedJson, BsonBinarySubType.UuidLegacy, javaBytes);
+            AssertBinary(goInJavaProfile.ExtendedJson, BsonBinarySubType.UuidStandard, standardBytes);
+            AssertBinary(IdentifierRepresentationService.RewriteConstructors(javaInDefaultProfile.Text),
+                BsonBinarySubType.UuidLegacy, javaBytes);
+            AssertBinary(IdentifierRepresentationService.RewriteConstructors(goInJavaProfile.Text),
+                BsonBinarySubType.UuidStandard, standardBytes);
+        });
+    }
+
+    private static void AssertBinary(string extendedJson, BsonBinarySubType subtype, string hex)
+    {
+        var value = BsonDocument.Parse("{\"id\":" + extendedJson + "}")["id"];
+        Assert.That(value.BsonType, Is.EqualTo(BsonType.Binary));
+        if (value is BsonBinaryData binary)
+        {
+            Assert.That(binary.SubType, Is.EqualTo(subtype));
+            Assert.That(Convert.ToHexStringLower(binary.Bytes), Is.EqualTo(hex));
+        }
+    }
+
     [Test]
     public void StandardExtendedJsonKeepsPreviousCanonicalFixture()
     {

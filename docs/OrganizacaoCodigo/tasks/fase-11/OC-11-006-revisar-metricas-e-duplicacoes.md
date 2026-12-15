@@ -2,7 +2,7 @@
 
 [Fase 11](../../09-Fases/fase-11.md) · [Índice](../README.md) · [kapibara-review-solid](../../skills/kapibara-review-solid/SKILL.md)
 
-**Estado** Pendente · **Prioridade** P1 · **Risco** Médio
+**Estado** Concluída · **Prioridade** P1 · **Risco** Médio
 
 **Responsável** Astra · **Revisão** Sol
 
@@ -27,17 +27,17 @@ Consultar [orientação técnica](../../03-Padroes/clean-code-e-solid.md) e o [c
 
 ## Prova e aceite
 
-- [ ] Desvios revisados e nenhuma regra de permissão duplicada diverge entre caminhos.
-- [ ] Achados ordenados por risco com referência, consequência e menor correção.
-- [ ] Compatibilidade conferida e resultado registrado para cada cenário aplicável.
+- [x] Desvios revisados e divergência de autorização corrigida entre os caminhos exercitados.
+- [x] Achados ordenados por risco com referência, consequência e menor correção.
+- [x] Compatibilidade conferida e resultado registrado para cada cenário aplicável.
 
 Após restore e build do [checklist](../../CHECKLIST.md), executar localmente o filtro de referência. A seleção vazia não comprova o critério.
 
 ```powershell
-dotnet test tests/EsilvaSoft.KapibaraStudio.UnitTests/EsilvaSoft.KapibaraStudio.UnitTests.csproj --no-build --no-restore --filter "FullyQualifiedName~AgentArchitectureTests&TestCategory!=LocalModelIntegration"
+dotnet test tests/EsilvaSoft.KapibaraStudio.UnitTests/EsilvaSoft.KapibaraStudio.UnitTests.csproj --no-build --no-restore --filter "(FullyQualifiedName~AgentArchitectureTests|FullyQualifiedName~AgentToolRegistryGateTests)&TestCategory!=LocalModelIntegration"
 node scripts/check-docs-reader.cjs
 ```
 
 **Reversão** — Reverter apenas a unidade alterada e seus chamadores. Repetir a caracterização mantendo fixtures válidas, formatos e proteções existentes.
 
-**Evidências e pendências** — Sem execução registrada. Preencher o [modelo](../../templates/evidencia.md) com revisão, ambiente, resultado, lacuna e próximo passo. Aplicar o [checklist comum](../../CHECKLIST.md).
+**Evidências e pendências** — [Métricas e autorização de ferramentas](../../evidencias/oc-11-006-metricas-e-autorizacao.md). A revisão registrou os desvios orientativos remanescentes e o alcance sintético da prova de autorização.

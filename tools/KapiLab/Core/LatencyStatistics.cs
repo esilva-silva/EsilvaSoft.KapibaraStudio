@@ -1,37 +1,5 @@
 namespace EsilvaSoft.KapibaraStudio.KapiLab.Core;
 
-/// <summary>Outcome assigned to one measured KapiLab operation.</summary>
-internal enum LatencySampleDisposition
-{
-    Valid,
-    Null,
-    Refused,
-    Failed,
-    Truncated,
-    Ignored
-}
-
-/// <param name="Disposition">How the operation completed.</param>
-/// <param name="ObservedLatency">End-to-end latency visible to the caller, when observed.</param>
-/// <param name="RuntimeLatency">Model/runtime execution latency, when reported by the runtime.</param>
-internal sealed record LatencySample(
-    LatencySampleDisposition Disposition,
-    TimeSpan? ObservedLatency = null,
-    TimeSpan? RuntimeLatency = null);
-
-/// <summary>
-/// Aggregated latencies. Statistics are null when there are no measurements; missing values are
-/// counted separately and are never substituted with zero.
-/// </summary>
-internal sealed record LatencyDistribution(
-    int SampleCount,
-    int MissingCount,
-    TimeSpan? Minimum,
-    TimeSpan? Mean,
-    TimeSpan? P50,
-    TimeSpan? P95,
-    TimeSpan? P99,
-    TimeSpan? Maximum);
 
 internal sealed record LatencyStatistics(
     int TotalSamples,

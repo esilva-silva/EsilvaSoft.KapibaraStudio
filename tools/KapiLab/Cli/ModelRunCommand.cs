@@ -252,16 +252,4 @@ internal static class ModelRunCommand
         }
         finally { if (File.Exists(temporary)) File.Delete(temporary); }
     }
-
-    private sealed record AutocompleteRunRecord(string Schema, string Id, string Type, string Outcome, string? Suggestion,
-        string? SuggestionSha256, int? SuggestionCharacters, string? RawSha256, int? RawCharacters, string? RawText,
-        double ObservedMilliseconds, double? RuntimeTimeToFirstTokenMilliseconds, double? RuntimeTokensPerSecond,
-        string? Provider, string? Device, bool UsedFallback, string? IdeCommit, string GenAiVersion);
-}
-
-internal static class RawGhostFixture
-{
-    internal const string Sha256 = "9edb16910cf7ed7d908ea2f53740cb364fae70b3d4a722000d4d0d3900dba40d";
-    internal static bool IsVerified(ReadOnlySpan<byte> bytes) =>
-        Convert.ToHexStringLower(SHA256.HashData(bytes)) == Sha256;
 }

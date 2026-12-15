@@ -7,10 +7,3 @@ internal interface ICopilotRuntimeResourcesFactory
 {
     ICopilotRuntimeResources Create();
 }
-
-internal sealed class LocalCopilotRuntimeResourcesFactory : ICopilotRuntimeResourcesFactory
-{
-    private readonly ICopilotCliConfiguration _configuration;
-    public LocalCopilotRuntimeResourcesFactory(ICopilotCliConfiguration configuration) => _configuration = configuration;
-    public ICopilotRuntimeResources Create() => new LocalCopilotRuntimeResources(configuration: _configuration);
-}

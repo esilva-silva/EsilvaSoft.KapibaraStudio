@@ -13,7 +13,7 @@ public sealed class AgentToolCatalogPlanSnapshotTests
     [Test]
     public void ExportIntersectsProviderExposureWithModeAndPermissionPlanAndHashesSchemas()
     {
-        var registry = new RegistryStub();
+        var registry = new AgentToolCatalogPlanSnapshotTestsRegistryStub();
         var input = Plan("local", AgentOperationMode.Agent, ["list_connections", "list_databases", "get_cached_schema"]);
 
         var snapshot = AgentToolCatalogPlanSnapshot.Export(registry, "local", input);
@@ -41,7 +41,7 @@ public sealed class AgentToolCatalogPlanSnapshotTests
     [Test]
     public void PlanningModeAndDisabledReadPermissionsNarrowTools()
     {
-        var registry = new RegistryStub();
+        var registry = new AgentToolCatalogPlanSnapshotTestsRegistryStub();
         var input = Plan("local", AgentOperationMode.Planning, ["list_connections"]);
 
         var snapshot = AgentToolCatalogPlanSnapshot.Export(registry, "local", input);
@@ -57,7 +57,7 @@ public sealed class AgentToolCatalogPlanSnapshotTests
     [Test]
     public void RegistryProviderBoundaryIsPreservedEvenWhenPolicyNamesTool()
     {
-        var registry = new RegistryStub();
+        var registry = new AgentToolCatalogPlanSnapshotTestsRegistryStub();
         var input = Plan("unknown-provider", AgentOperationMode.Agent, ["list_connections"]);
 
         var snapshot = AgentToolCatalogPlanSnapshot.Export(registry, "unknown-provider", input);
@@ -69,7 +69,7 @@ public sealed class AgentToolCatalogPlanSnapshotTests
     public void ExportRejectsProviderMismatch()
     {
         var input = Plan("local", AgentOperationMode.Agent, ["list_connections"]);
-        Assert.Throws<InvalidDataException>(() => AgentToolCatalogPlanSnapshot.Export(new RegistryStub(), "claude-code", input));
+        Assert.Throws<InvalidDataException>(() => AgentToolCatalogPlanSnapshot.Export(new AgentToolCatalogPlanSnapshotTestsRegistryStub(), "claude-code", input));
     }
 
     [TestCase("{\"schema\":\"wrong\",\"case\":{}}")]
@@ -85,7 +85,7 @@ public sealed class AgentToolCatalogPlanSnapshotTests
         Assert.Throws<InvalidDataException>(() => AgentToolCatalogPlanSnapshot.ParseInput(json));
     }
 
-    private static AgentToolCatalogPlanSnapshot.PlanInput Plan(string providerId, AgentOperationMode mode,
+    private static AgentToolCatalogPlanInput Plan(string providerId, AgentOperationMode mode,
         IReadOnlyList<string> enabledTools)
     {
         var permissions = AgentProviderPermissions.Default(providerId) with
@@ -93,29 +93,9 @@ public sealed class AgentToolCatalogPlanSnapshotTests
             ExternalDestinationConsentAt = DateTimeOffset.UnixEpoch,
             EnabledReadTools = enabledTools,
         };
-        return new AgentToolCatalogPlanSnapshot.PlanInput(AgentToolCatalogPlanSnapshot.InputSchema,
-            new AgentToolCatalogPlanSnapshot.PlanCaseInput("single-case", mode, permissions, true, true, false));
+        return new AgentToolCatalogPlanInput(AgentToolCatalogPlanSnapshot.InputSchema,
+            new AgentToolCatalogPlanCaseInput("single-case", mode, permissions, true, true, false));
     }
 
-    private sealed class RegistryStub : IAgentToolRegistry
-    {
-        private static readonly string[] LocalTools = ["list_connections", "list_databases", "get_cached_schema", "propose_file_edit"];
-        public IReadOnlyList<AgentToolDescriptor> GetDescriptors() => [];
-        public IReadOnlyList<AgentToolDescriptor> GetInProcessDescriptors(string providerId) =>
-            providerId == "local" ? LocalTools.Select(Tool).ToArray() : [];
-        public IReadOnlyList<AgentToolDescriptor> GetSessionChannelDescriptors(string providerId) => [];
-        public string? GetInProcessInputSchemaJson(string providerId, string? name) =>
-            providerId == "local" && LocalTools.Contains(name, StringComparer.Ordinal) ? "{\"type\":\"object\"}" : null;
-        public string? GetInProcessOutputSchemaJson(string providerId, string? name) =>
-            providerId == "local" && LocalTools.Contains(name, StringComparer.Ordinal) ? "{\"type\":\"null\"}" : null;
-        public string? GetInputSchemaJson(string? name) => null;
-        public string? GetOutputSchemaJson(string? name) => null;
-        public AgentToolDescriptor? FindDescriptor(string? name) => null;
-        public Task<AgentToolInvocationResult> InvokeAsync(AgentPrincipal? principal,
-            AgentInvocationContext? invocationContext, AgentOutputDestination? destination,
-            AgentOutputDataScope? outputDataScope, string? name, string? argumentsJson,
-            CancellationToken cancellationToken = default) => throw new NotSupportedException();
 
-        private static AgentToolDescriptor Tool(string name) => new(name, 1, AgentToolRisk.ReadOnly, [AgentPermission.ReadMetadata]);
-    }
 }

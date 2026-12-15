@@ -2,7 +2,7 @@
 
 [Fase 03](../../09-Fases/fase-03.md) · [Índice](../README.md) · [kapibara-extract-abstractions](../../skills/kapibara-extract-abstractions/SKILL.md)
 
-**Estado** Pendente · **Prioridade** P1 · **Risco** Alto
+**Estado** Concluída · **Prioridade** P1 · **Risco** Alto
 
 **Responsável** Sol · **Revisão** Astra
 
@@ -14,7 +14,7 @@
 
 Mover os cinco tipos em arquivos individuais mantendo namespace inicial e referências necessárias para compilar.
 
-Na revisão inicial, [IAppUpdateStaging](../../../../src/EsilvaSoft.KapibaraStudio.Application/IAppUpdateStorage.cs) está em `Application` (28 linhas no arquivo, 3 declarações de tipo). Outros projetos ou pastas com menções a conferir como consumidores — Infrastructure, Infrastructure.System, UnitTests. A prova de referência é [AppUpdateStorageContractTests](../../../../tests/EsilvaSoft.KapibaraStudio.UnitTests/AppUpdateStorageContractTests.cs) em `UnitTests`. Conferir o alcance da fixture antes de inferir cobertura.
+Na revisão inicial, [IAppUpdateStaging](../../../../src/Abstractions/EsilvaSoft.KapibaraStudio.Updates.Abstractions/IAppUpdateStaging.cs) está em `Application` (28 linhas no arquivo, 3 declarações de tipo). Outros projetos ou pastas com menções a conferir como consumidores — Infrastructure, Infrastructure.System, UnitTests. A prova de referência é [AppUpdateStorageContractTests](../../../../tests/EsilvaSoft.KapibaraStudio.UnitTests/AppUpdateStorageContractTests.cs) em `UnitTests`. Conferir o alcance da fixture antes de inferir cobertura.
 
 ## Execução e limites
 
@@ -27,9 +27,9 @@ Consultar [orientação técnica](../../02-Arquitetura/abstractions-e-contratos.
 
 ## Prova e aceite
 
-- [ ] Uma definição por tipo, mesma nulabilidade, valores de enum e IDisposable.
-- [ ] Diff da API pública, consumidores recompilados e testes de contrato.
-- [ ] Compatibilidade conferida e resultado registrado para cada cenário aplicável.
+- [x] Uma definição por tipo, mesma nulabilidade, valores de enum e IDisposable.
+- [x] Diff da API pública, consumidores recompilados e testes de contrato.
+- [x] Compatibilidade conferida e resultado registrado para cada cenário aplicável.
 
 Após restore e build do [checklist](../../CHECKLIST.md), executar localmente o filtro de referência. A seleção vazia não comprova o critério.
 
@@ -40,4 +40,4 @@ node scripts/check-docs-reader.cjs
 
 **Reversão** — Reverter em conjunto referências, arquivos movidos, solução e locks do lote. Recompilar todos os clientes e verificar identidades de tipos.
 
-**Evidências e pendências** — Sem execução registrada. Preencher o [modelo](../../templates/evidencia.md) com revisão, ambiente, resultado, lacuna e próximo passo. Aplicar o [checklist comum](../../CHECKLIST.md).
+**Evidências e pendências** — Sol moveu os cinco tipos, Astra confirmou a API e o chat principal comprovou os encaminhamentos com o cliente compilado antes da extração. Os restores e a exceção preexistente de BrandAssets estão registrados. [Evidência](../../evidencias/oc-03-004-2026-12-14-2f00200.md).

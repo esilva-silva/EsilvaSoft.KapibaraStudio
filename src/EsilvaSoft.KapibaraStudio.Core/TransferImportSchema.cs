@@ -1,17 +1,5 @@
 namespace EsilvaSoft.KapibaraStudio.Core;
 
-/// <summary>Formats accepted by the standalone document transfer parser.</summary>
-public enum TransferImportFormat { Ndjson, Csv, JsonArray }
-
-/// <summary>Explicit conversion for a CSV cell; ExtendedJson preserves BSON type information.</summary>
-public enum TransferFieldType { Text, Boolean, Integer32, Integer64, FloatingPoint, Decimal128, DateTimeUtc, ObjectId, UuidStandard, ExtendedJson }
-
-public sealed record TransferColumnMapping(
-    string SourceColumn,
-    string TargetField,
-    TransferFieldType Type,
-    bool EmptyAsNull = false);
-
 /// <summary>A CSV import requires a complete, explicit, top-level mapping; JSON formats preserve EJSON types.</summary>
 public sealed record TransferImportSchema(
     TransferImportFormat Format,

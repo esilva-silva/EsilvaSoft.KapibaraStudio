@@ -2,7 +2,7 @@
 
 [Fase 06](../../09-Fases/fase-06.md) · [Índice](../README.md) · [kapibara-review-solid](../../skills/kapibara-review-solid/SKILL.md)
 
-**Estado** Pendente · **Prioridade** P2 · **Risco** Médio
+**Estado** Concluída · **Prioridade** P2 · **Risco** Médio
 
 **Responsável** Astra · **Revisão** Sol
 
@@ -27,9 +27,9 @@ Consultar [orientação técnica](../../03-Padroes/clean-code-e-solid.md) e o [c
 
 ## Prova e aceite
 
-- [ ] Workspace compartilhado e recursos de abas independentes até encerramento.
-- [ ] Achados ordenados por risco com referência, consequência e menor correção.
-- [ ] Compatibilidade conferida e resultado registrado para cada cenário aplicável.
+- [x] Workspace compartilhado e recursos de abas independentes até encerramento.
+- [x] Achados ordenados por risco com referência, consequência e menor correção.
+- [x] Compatibilidade conferida e resultado registrado para cada cenário aplicável.
 
 Após restore e build do [checklist](../../CHECKLIST.md), executar localmente o filtro de referência. Integração manual fora do CI. A seleção vazia não comprova o critério.
 
@@ -40,4 +40,4 @@ node scripts/check-docs-reader.cjs
 
 **Reversão** — Reverter apenas a unidade alterada e seus chamadores. Repetir a caracterização mantendo fixtures válidas, formatos e proteções existentes.
 
-**Evidências e pendências** — Sem execução registrada. Preencher o [modelo](../../templates/evidencia.md) com revisão, ambiente, resultado, lacuna e próximo passo. Aplicar o [checklist comum](../../CHECKLIST.md).
+**Evidências e pendências** — A composição e o encerramento de cada aba foram conferidos por integração e revisão de fonte. [Registro da execução](../../evidencias/oc-06-007-composicao-das-abas.md)

@@ -116,24 +116,6 @@ public sealed class AutocompleteModelDirectoryTests
         return preferences;
     }
 
-    private sealed class LauncherFake : ILocalDirectoryLauncher
-    {
-        public string? Target { get; private set; }
-        public int Calls { get; private set; }
-        public bool Accepted { get; init; } = true;
-        public Exception? Failure { get; init; }
-        public TaskCompletionSource<bool>? Pending { get; init; }
-
-        public Task<bool> OpenAsync(string directory, CancellationToken cancellationToken = default)
-        {
-            Calls++;
-            Target = directory;
-            cancellationToken.ThrowIfCancellationRequested();
-            return Failure is { } failure ? Task.FromException<bool>(failure)
-                : Pending?.Task.WaitAsync(cancellationToken) ?? Task.FromResult(Accepted);
-        }
-    }
-
     [Test]
     public void OpenDirectoryUsesCapturedPreferenceAndReturnsAdapterDestination()
     {
@@ -172,30 +154,5 @@ public sealed class AutocompleteModelDirectoryTests
         preferences.ModelDirectory = "second";
         Assert.That(preferences.RemoteModels.Single().IsInstalled, Is.False);
         Assert.That(directories.Probed, Does.Contain(Path.Combine("second", "model")));
-    }
-
-    private sealed class DirectoryFake : IModelDirectoryService
-    {
-        public string Destination { get; init; } = "models";
-        public Exception? Failure { get; init; }
-        public string? Created { get; private set; }
-        public HashSet<string> Existing { get; } = [];
-        public List<string> Probed { get; } = [];
-        public bool Exists(string path) { Probed.Add(path); return Existing.Contains(path); }
-        public string EnsureExists(string path)
-        {
-            Created = path;
-            if (Failure is { } failure) throw failure;
-            return Destination;
-        }
-    }
-
-    private sealed class RemoteFake : IRemoteModelSource
-    {
-        public IReadOnlyList<Uri> RepositoryUrls => [];
-        public Task<IReadOnlyList<RemoteModelVariant>> ListAsync(CancellationToken cancellationToken = default) =>
-            Task.FromResult<IReadOnlyList<RemoteModelVariant>>([new("fixture", "revision", "CPU", "model", 1, "MIT", new("https://example.invalid/model"), [])]);
-        public Task<string> DownloadAsync(RemoteModelVariant variant, string directory, IProgress<RemoteModelProgress>? progress = null,
-            CancellationToken cancellationToken = default) => throw new InvalidOperationException("Download is outside this scenario.");
     }
 }

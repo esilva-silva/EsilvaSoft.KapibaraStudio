@@ -340,17 +340,3 @@ public sealed class InlineCompletionUiTests
         }
     }
 }
-
-/// <summary>Encaminha ao provedor real, mas só devolve quando o teste liberar; ignora o token de propósito.</summary>
-internal sealed class GatedCompletionProvider(ICompletionProvider inner, TaskCompletionSource entered, TaskCompletionSource release) : ICompletionProvider
-{
-    public CompletionProviderKind Kind => inner.Kind;
-
-    public async ValueTask<CompletionResponse> CompleteAsync(CompletionRequest request, CancellationToken cancellationToken = default)
-    {
-        var response = await inner.CompleteAsync(request, cancellationToken);
-        entered.TrySetResult();
-        await release.Task;
-        return response;
-    }
-}

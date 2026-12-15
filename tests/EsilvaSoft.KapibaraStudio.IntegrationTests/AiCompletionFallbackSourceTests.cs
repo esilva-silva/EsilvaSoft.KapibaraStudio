@@ -17,10 +17,21 @@ public sealed class AiCompletionFallbackSourceTests
         string[] files =
         [
             @"src\EsilvaSoft.KapibaraStudio.Application\AiGenerationPipeline.cs",
+            @"src\EsilvaSoft.KapibaraStudio.Application\AiGenerationRequest.cs",
+            @"src\EsilvaSoft.KapibaraStudio.Application\AiCompletionFailure.cs",
+            @"src\EsilvaSoft.KapibaraStudio.Application\AiCompletionCandidate.cs",
+            @"src\EsilvaSoft.KapibaraStudio.Application\AiCompletionUpdate.cs",
             @"src\EsilvaSoft.KapibaraStudio.Application\AiCompletionProvider.cs",
+            @"src\EsilvaSoft.KapibaraStudio.Application\AiCompletionProviderExtensions.cs",
             @"src\EsilvaSoft.KapibaraStudio.Application\CompletionOutputProcessor.cs",
+            @"src\EsilvaSoft.KapibaraStudio.Application\InnerCloserContext.cs",
+            @"src\EsilvaSoft.KapibaraStudio.Application\StructuralStopDetector.cs",
             @"src\EsilvaSoft.KapibaraStudio.Desktop\AiCompletionFallbackMessages.cs",
-            @"src\EsilvaSoft.KapibaraStudio.Desktop\WorkspaceTabView.Autocomplete.Ai.cs"
+            @"src\EsilvaSoft.KapibaraStudio.Desktop\WorkspaceAiCompletionView.cs",
+            @"src\EsilvaSoft.KapibaraStudio.Desktop\WorkspaceTraditionalCompletionView.cs",
+            @"src\EsilvaSoft.KapibaraStudio.Desktop\WorkspaceTabView.axaml.cs",
+            @"src\EsilvaSoft.KapibaraStudio.Desktop\WorkspaceCompletionController.cs",
+            @"src\EsilvaSoft.KapibaraStudio.Desktop\WorkspaceInlineCompletionView.cs"
         ];
         // Comparar/procurar dentro de qualquer coisa chamada Message, Reason (texto do provider) ou Status.Message.
         var forbidden = new Regex(@"(Message|\.Reason)\s*(==|!=)\s*""|(Message|\.Reason)\.(Contains|StartsWith|EndsWith|IndexOf)\s*\(",

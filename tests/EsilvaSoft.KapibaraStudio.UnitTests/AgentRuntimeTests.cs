@@ -11,7 +11,7 @@ public sealed class AgentRuntimeTests
     [Test]
     public async Task SessionsHaveOpaqueIdsAndIndependentTurns()
     {
-        var provider = new FakeProvider();
+        var provider = new RuntimeTestFakeProvider();
         await using var runtime = new AgentRuntime([provider]);
         var sessionA = await runtime.StartSessionAsync(new("fake"), CancellationToken.None);
         var sessionB = await runtime.StartSessionAsync(new("fake"), CancellationToken.None);
@@ -44,7 +44,7 @@ public sealed class AgentRuntimeTests
     [Test]
     public async Task DuplicateTurnAndInvalidIdsFailExplicitly()
     {
-        var provider = new FakeProvider();
+        var provider = new RuntimeTestFakeProvider();
         await using var runtime = new AgentRuntime([provider]);
         var session = await runtime.StartSessionAsync(new("fake"), CancellationToken.None);
         var turn = AgentTurnId.New();
@@ -67,7 +67,7 @@ public sealed class AgentRuntimeTests
     [Test]
     public async Task ProviderFailureProducesOnlySanitizedError()
     {
-        var provider = new FakeProvider { Fail = true };
+        var provider = new RuntimeTestFakeProvider { Fail = true };
         await using var runtime = new AgentRuntime([provider]);
         var session = await runtime.StartSessionAsync(new("fake"), CancellationToken.None);
         var events = await ConsumeAsync(runtime.RunTurnAsync(session, Request(AgentTurnId.New()), CancellationToken.None));
@@ -86,7 +86,7 @@ public sealed class AgentRuntimeTests
     [Test]
     public async Task ToolRequestWithoutTrustedPrincipalFailsClosed()
     {
-        var provider = new FakeProvider { EmitToolRequest = true };
+        var provider = new RuntimeTestFakeProvider { EmitToolRequest = true };
         await using var runtime = new AgentRuntime([provider]);
         var session = await runtime.StartSessionAsync(new("fake"), CancellationToken.None);
         var events = await ConsumeAsync(runtime.RunTurnAsync(session, Request(AgentTurnId.New()), CancellationToken.None));
@@ -100,7 +100,7 @@ public sealed class AgentRuntimeTests
     [Test]
     public async Task CloseSessionCancelsActiveTurnAndRemovesSession()
     {
-        var provider = new FakeProvider();
+        var provider = new RuntimeTestFakeProvider();
         await using var runtime = new AgentRuntime([provider]);
         var session = await runtime.StartSessionAsync(new("fake"), CancellationToken.None);
         var eventsTask = ConsumeAsync(runtime.RunTurnAsync(session, Request(AgentTurnId.New()), CancellationToken.None));
@@ -161,7 +161,7 @@ public sealed class AgentRuntimeTests
     [Test]
     public async Task NativeSessionDeletionIsForwardedAndIdentifiersAreValidated()
     {
-        var provider = new FakeProvider();
+        var provider = new RuntimeTestFakeProvider();
         await using var runtime = new AgentRuntime([provider]);
 
         await runtime.DeleteProviderSessionAsync("fake", "native-session", CancellationToken.None);
@@ -176,7 +176,7 @@ public sealed class AgentRuntimeTests
     [Test]
     public async Task StuckProviderCancellationReturnsUnknownAndDefersDisposalUntilStreamStops()
     {
-        var provider = new NonCooperativeProvider();
+        var provider = new RuntimeTestNonCooperativeProvider();
         await using var runtime = new AgentRuntime([provider]);
         var session = await runtime.StartSessionAsync(new("stuck"), CancellationToken.None);
         var turn = AgentTurnId.New();
@@ -199,7 +199,7 @@ public sealed class AgentRuntimeTests
     [Test]
     public async Task StuckEnumeratorDisposalCannotRaceProviderDisposal()
     {
-        var provider = new StuckDisposalProvider();
+        var provider = new RuntimeTestStuckDisposalProvider();
         await using var runtime = new AgentRuntime([provider]);
         var session = await runtime.StartSessionAsync(new("stuck-dispose"), CancellationToken.None);
         var events = await ConsumeAsync(runtime.RunTurnAsync(session, Request(AgentTurnId.New()), CancellationToken.None))
@@ -215,7 +215,7 @@ public sealed class AgentRuntimeTests
     [Test]
     public async Task StuckProviderDisposalReturnsWithoutRepeatingDisposal()
     {
-        var provider = new StuckSessionDisposalProvider();
+        var provider = new RuntimeTestStuckSessionDisposalProvider();
         await using var runtime = new AgentRuntime([provider]);
         var session = await runtime.StartSessionAsync(new("stuck-session-dispose"), CancellationToken.None);
 
@@ -241,225 +241,19 @@ public sealed class AgentRuntimeTests
         return events;
     }
 
-    private sealed class FakeProvider : IAgentProvider, IAgentProviderSessionCleanup
-    {
-        public string ProviderId => "fake";
 
-        public bool Fail { get; init; }
 
-        public bool EmitToolRequest { get; init; }
 
-        public List<FakeSession> Sessions { get; } = [];
 
-        public List<string> DeletedProviderSessionIds { get; } = [];
 
-        public Task DeleteProviderSessionAsync(string providerSessionId, CancellationToken cancellationToken)
-        {
-            cancellationToken.ThrowIfCancellationRequested();
-            DeletedProviderSessionIds.Add(providerSessionId);
-            return Task.CompletedTask;
-        }
 
-        public Task<IAgentSession> CreateSessionAsync(AgentSessionOptions options, CancellationToken cancellationToken)
-        {
-            var session = new FakeSession(Fail, EmitToolRequest);
-            Sessions.Add(session);
-            return Task.FromResult<IAgentSession>(session);
-        }
-    }
 
-    private sealed class FakeSession(bool fail, bool emitToolRequest) : IAgentSession
-    {
-        public bool FailNext { get; set; } = fail;
 
-        public TaskCompletionSource Entered { get; } = new(TaskCreationOptions.RunContinuationsAsynchronously);
 
-        public TaskCompletionSource Release { get; } = new(TaskCreationOptions.RunContinuationsAsynchronously);
 
-        public bool Disposed { get; private set; }
 
-        public async IAsyncEnumerable<AgentProviderEvent> RunTurnAsync(
-            AgentTurnRequest request,
-            [EnumeratorCancellation] CancellationToken cancellationToken)
-        {
-            Entered.TrySetResult();
-            yield return new(AgentEventKind.MessageStarted);
-            if (FailNext)
-            {
-                throw new InvalidOperationException("SECRET_CONNECTION_URI");
-            }
 
-            if (emitToolRequest)
-            {
-                yield return new(AgentEventKind.ToolRequested, "untrusted tool call");
-                yield break;
-            }
 
-            await Release.Task.WaitAsync(cancellationToken);
-            yield return new(AgentEventKind.MessageDelta, "answer");
-            yield return new(AgentEventKind.MessageCompleted);
-            yield return new(AgentEventKind.MessageCompleted);
-        }
 
-        public Task CancelTurnAsync(AgentTurnId turnId, CancellationToken cancellationToken) => Task.CompletedTask;
 
-        public Task SubmitToolResultAsync(AgentToolResult result, CancellationToken cancellationToken) => Task.CompletedTask;
-
-        public Task SubmitApprovalAsync(AgentApprovalDecision decision, CancellationToken cancellationToken) => Task.CompletedTask;
-
-        public ValueTask DisposeAsync()
-        {
-            Disposed = true;
-            return ValueTask.CompletedTask;
-        }
-    }
-
-    private sealed class NonCooperativeProvider : IAgentProvider
-    {
-        public string ProviderId => "stuck";
-
-        public NonCooperativeSession Session { get; } = new();
-
-        public Task<IAgentSession> CreateSessionAsync(AgentSessionOptions options, CancellationToken cancellationToken) =>
-            Task.FromResult<IAgentSession>(Session);
-    }
-
-    private sealed class NonCooperativeSession : IAgentSession
-    {
-        private int _disposeCount;
-
-        public TaskCompletionSource Entered { get; } = new(TaskCreationOptions.RunContinuationsAsynchronously);
-
-        public TaskCompletionSource ReleaseMove { get; } = new(TaskCreationOptions.RunContinuationsAsynchronously);
-
-        public TaskCompletionSource ReleaseCancel { get; } = new(TaskCreationOptions.RunContinuationsAsynchronously);
-
-        public TaskCompletionSource Disposed { get; } = new(TaskCreationOptions.RunContinuationsAsynchronously);
-
-        public int DisposeCount => Volatile.Read(ref _disposeCount);
-
-        public async IAsyncEnumerable<AgentProviderEvent> RunTurnAsync(
-            AgentTurnRequest request,
-            [EnumeratorCancellation] CancellationToken cancellationToken)
-        {
-            yield return new(AgentEventKind.MessageStarted);
-            Entered.TrySetResult();
-            await ReleaseMove.Task;
-            yield return new(AgentEventKind.MessageCompleted);
-        }
-
-        public Task CancelTurnAsync(AgentTurnId turnId, CancellationToken cancellationToken) => ReleaseCancel.Task;
-
-        public Task SubmitToolResultAsync(AgentToolResult result, CancellationToken cancellationToken) => Task.CompletedTask;
-
-        public Task SubmitApprovalAsync(AgentApprovalDecision decision, CancellationToken cancellationToken) => Task.CompletedTask;
-
-        public ValueTask DisposeAsync()
-        {
-            Interlocked.Increment(ref _disposeCount);
-            Disposed.TrySetResult();
-            return ValueTask.CompletedTask;
-        }
-    }
-
-    private sealed class StuckDisposalProvider : IAgentProvider
-    {
-        public string ProviderId => "stuck-dispose";
-
-        public StuckDisposalSession Session { get; } = new();
-
-        public Task<IAgentSession> CreateSessionAsync(AgentSessionOptions options, CancellationToken cancellationToken) =>
-            Task.FromResult<IAgentSession>(Session);
-    }
-
-    private sealed class StuckSessionDisposalProvider : IAgentProvider
-    {
-        public string ProviderId => "stuck-session-dispose";
-
-        public StuckSessionDisposalSession Session { get; } = new();
-
-        public Task<IAgentSession> CreateSessionAsync(AgentSessionOptions options, CancellationToken cancellationToken) =>
-            Task.FromResult<IAgentSession>(Session);
-    }
-
-    private sealed class StuckSessionDisposalSession : IAgentSession
-    {
-        private int _disposeCount;
-
-        public TaskCompletionSource ReleaseDisposal { get; } = new(TaskCreationOptions.RunContinuationsAsynchronously);
-
-        public TaskCompletionSource Disposed { get; } = new(TaskCreationOptions.RunContinuationsAsynchronously);
-
-        public int DisposeCount => Volatile.Read(ref _disposeCount);
-
-        public async IAsyncEnumerable<AgentProviderEvent> RunTurnAsync(
-            AgentTurnRequest request,
-            [EnumeratorCancellation] CancellationToken cancellationToken)
-        {
-            await Task.CompletedTask;
-            yield break;
-        }
-
-        public Task CancelTurnAsync(AgentTurnId turnId, CancellationToken cancellationToken) => Task.CompletedTask;
-
-        public Task SubmitToolResultAsync(AgentToolResult result, CancellationToken cancellationToken) => Task.CompletedTask;
-
-        public Task SubmitApprovalAsync(AgentApprovalDecision decision, CancellationToken cancellationToken) => Task.CompletedTask;
-
-        public async ValueTask DisposeAsync()
-        {
-            Interlocked.Increment(ref _disposeCount);
-            await ReleaseDisposal.Task;
-            Disposed.TrySetResult();
-        }
-    }
-
-    private sealed class StuckDisposalSession : IAgentSession
-    {
-        private int _disposeCount;
-
-        public TaskCompletionSource ReleaseEnumerator { get; } = new(TaskCreationOptions.RunContinuationsAsynchronously);
-
-        public TaskCompletionSource Disposed { get; } = new(TaskCreationOptions.RunContinuationsAsynchronously);
-
-        public int DisposeCount => Volatile.Read(ref _disposeCount);
-
-        public IAsyncEnumerable<AgentProviderEvent> RunTurnAsync(AgentTurnRequest request, CancellationToken cancellationToken) =>
-            new StuckEnumerable(ReleaseEnumerator.Task);
-
-        public Task CancelTurnAsync(AgentTurnId turnId, CancellationToken cancellationToken) => Task.CompletedTask;
-
-        public Task SubmitToolResultAsync(AgentToolResult result, CancellationToken cancellationToken) => Task.CompletedTask;
-
-        public Task SubmitApprovalAsync(AgentApprovalDecision decision, CancellationToken cancellationToken) => Task.CompletedTask;
-
-        public ValueTask DisposeAsync()
-        {
-            Interlocked.Increment(ref _disposeCount);
-            Disposed.TrySetResult();
-            return ValueTask.CompletedTask;
-        }
-
-        private sealed class StuckEnumerable(Task release) : IAsyncEnumerable<AgentProviderEvent>, IAsyncEnumerator<AgentProviderEvent>
-        {
-            private bool _read;
-
-            public AgentProviderEvent Current => new(AgentEventKind.MessageStarted);
-
-            public IAsyncEnumerator<AgentProviderEvent> GetAsyncEnumerator(CancellationToken cancellationToken = default) => this;
-
-            public ValueTask<bool> MoveNextAsync()
-            {
-                if (_read)
-                {
-                    return ValueTask.FromResult(false);
-                }
-
-                _read = true;
-                return ValueTask.FromResult(true);
-            }
-
-            public async ValueTask DisposeAsync() => await release;
-        }
-    }
 }

@@ -13,25 +13,14 @@ namespace EsilvaSoft.KapibaraStudio.UnitTests;
 [Category("Unit")]
 public sealed class MongoAgentWriteSourceTests
 {
-    private RefusingMongoClientPool _clients = null!;
+    private MongoAgentWriteSourceTestRefusingMongoClientPool _clients = null!;
 
     [SetUp]
-    public void SetUp() => _clients = new RefusingMongoClientPool();
+    public void SetUp() => _clients = new MongoAgentWriteSourceTestRefusingMongoClientPool();
 
     [TearDown]
     public void NoMongoClientWasRequested() => Assert.That(_clients.Requests, Is.Zero,
         "Uma recusa anterior ao envio não pode solicitar um cliente MongoDB.");
-
-    private sealed class RefusingMongoClientPool : IMongoClientPool
-    {
-        public int Requests { get; private set; }
-
-        public IMongoClient GetClient(MongoClientSettings settings)
-        {
-            Requests++;
-            throw new AssertionException("Cliente MongoDB solicitado por teste de recusa anterior ao envio.");
-        }
-    }
 
     private const string Id = "{\"$numberLong\":\"7\"}";
     private static readonly Guid Generation = Guid.NewGuid();
@@ -49,8 +38,8 @@ public sealed class MongoAgentWriteSourceTests
 
     private static (string Ejson, string Hash) Preimage(BsonDocument document)
     {
-        var ejson = MongoAgentWriteSource.ToCanonicalEjson(document);
-        return (ejson, MongoAgentWriteSource.ComputeStateHash(ejson));
+        var ejson = MongoAgentWritePrecondition.ToCanonicalEjson(document);
+        return (ejson, MongoAgentWritePrecondition.ComputeStateHash(ejson));
     }
 
     [Test]
@@ -122,7 +111,7 @@ public sealed class MongoAgentWriteSourceTests
             (await source.UpdateOneAsync(Profile, Update(null, hash), default)).Status, // no pre-image
             (await source.UpdateOneAsync(Profile, Update(preimage, other.Hash), default)).Status, // hash of another state
             (await source.UpdateOneAsync(Profile, Update(other.Ejson, other.Hash), default)).Status, // ticket of another _id
-            (await source.UpdateOneAsync(Profile, Update(relaxed, MongoAgentWriteSource.ComputeStateHash(relaxed)), default)).Status,
+            (await source.UpdateOneAsync(Profile, Update(relaxed, MongoAgentWritePrecondition.ComputeStateHash(relaxed)), default)).Status,
             (await source.UpdateOneAsync(Profile, Update(preimage, hash.ToUpperInvariant()), default)).Status,
             (await source.UpdateOneAsync(Profile, Update(preimage, hash, "{\"$numberInt\":\"7\"}"), default)).Status
         };
@@ -194,7 +183,7 @@ public sealed class MongoAgentWriteSourceTests
     [TestCase("{\"g\":\"2dsphere\"}", "geo", "geo")]
     public void IndexSpecificationIsCanonical(string keys, string? name, string expectedName)
     {
-        Assert.That(MongoAgentWriteSource.TryBuildIndexSpecification(keys, name, unique: false, sparse: true,
+        Assert.That(MongoAgentWriteValidation.TryBuildIndexSpecification(keys, name, unique: false, sparse: true,
             out var specification, out var canonicalName), Is.True);
         Assert.That(canonicalName, Is.EqualTo(expectedName));
         Assert.That(specification.Names, Is.EqualTo(SparseSpecificationNames),
@@ -212,7 +201,7 @@ public sealed class MongoAgentWriteSourceTests
     [TestCase("{\"a\":1}", "a$1")]
     [TestCase("{}", null)]
     public void UnsafeIndexSpecificationsAreRejected(string keys, string? name) =>
-        Assert.That(MongoAgentWriteSource.TryBuildIndexSpecification(keys, name, false, false, out _, out _), Is.False);
+        Assert.That(MongoAgentWriteValidation.TryBuildIndexSpecification(keys, name, false, false, out _, out _), Is.False);
 
     [Test]
     public void PreimageFilterGuardsValueEqualButDistinctBsonScalars()
@@ -225,7 +214,7 @@ public sealed class MongoAgentWriteSourceTests
             ["dotted.name"] = "x",
             ["nested"] = new BsonDocument("arr", new BsonArray { 1L, 2.5 })
         };
-        var filter = MongoAgentWriteSource.BuildPreimageFilter(document);
+        var filter = MongoAgentWritePrecondition.BuildPreimageFilter(document);
         Assert.That(filter, Is.Not.Null);
         var json = filter!.ToJson();
         Assert.Multiple(() =>
@@ -244,8 +233,8 @@ public sealed class MongoAgentWriteSourceTests
         var document = new BsonDocument
         {
             ["_id"] = 1,
-            ["values"] = new BsonArray(Enumerable.Range(0, MongoAgentWriteSource.MaximumTypeGuards + 1))
+            ["values"] = new BsonArray(Enumerable.Range(0, MongoAgentWritePrecondition.MaximumTypeGuards + 1))
         };
-        Assert.That(MongoAgentWriteSource.BuildPreimageFilter(document), Is.Null);
+        Assert.That(MongoAgentWritePrecondition.BuildPreimageFilter(document), Is.Null);
     }
 }

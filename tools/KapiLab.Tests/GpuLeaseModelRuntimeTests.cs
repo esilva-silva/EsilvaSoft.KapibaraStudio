@@ -14,7 +14,7 @@ public sealed class GpuLeaseModelRuntimeTests
     [Test]
     public async Task AutoPlanWithGpuAcquiresLeaseBeforeRuntimeInitialization()
     {
-        using var workspace = new TemporaryWorkspace();
+        using var workspace = new GpuLeaseModelRuntimeTestsTemporaryWorkspace();
         var inner = new ProbeRuntime(() => Assert.Throws<IOException>(() =>
             new FileStream(Path.Combine(workspace.Path, "tmp", "kapilab-model-load.lock"), FileMode.Open,
                 FileAccess.ReadWrite, FileShare.None)));
@@ -27,7 +27,7 @@ public sealed class GpuLeaseModelRuntimeTests
     [Test]
     public async Task CpuOnlyPlanDoesNotAcquireGpuLease()
     {
-        using var workspace = new TemporaryWorkspace();
+        using var workspace = new GpuLeaseModelRuntimeTestsTemporaryWorkspace();
         var inner = new ProbeRuntime();
         await using (var runtime = Create(inner, workspace.Path, [new(AiAccelerationMode.Cpu, "CPU", "CPU", true)]))
             await runtime.InitializeAsync(Model, new AutocompleteSettings { Acceleration = AiAccelerationMode.Cpu });
@@ -38,7 +38,7 @@ public sealed class GpuLeaseModelRuntimeTests
     [Test]
     public async Task BusyGpuLeaseStopsBeforeInnerRuntimeInitialization()
     {
-        using var workspace = new TemporaryWorkspace();
+        using var workspace = new GpuLeaseModelRuntimeTestsTemporaryWorkspace();
         using var existing = GpuModelLoadLock.Acquire(Path.Combine(workspace.Path, "tmp"), "other", "active");
         var inner = new ProbeRuntime();
         await using var runtime = Create(inner, workspace.Path, GpuDevice, GpuExecutionMode.Standalone);
@@ -50,7 +50,7 @@ public sealed class GpuLeaseModelRuntimeTests
     [Test]
     public async Task GpuWithoutModeStopsBeforeNativeInitialization()
     {
-        using var workspace = new TemporaryWorkspace();
+        using var workspace = new GpuLeaseModelRuntimeTestsTemporaryWorkspace();
         var inner = new ProbeRuntime();
         await using var runtime = Create(inner, workspace.Path, GpuDevice);
         Assert.ThrowsAsync<GpuCoordinationException>(async () =>
@@ -62,7 +62,7 @@ public sealed class GpuLeaseModelRuntimeTests
     [Test]
     public async Task StandaloneWaitsForPauseRemovalAndHeartbeatSpansRuntimeLifetime()
     {
-        using var workspace = new TemporaryWorkspace();
+        using var workspace = new GpuLeaseModelRuntimeTestsTemporaryWorkspace();
         Directory.CreateDirectory(Path.Combine(workspace.Path, "tmp"));
         var pause = Path.Combine(workspace.Path, "tmp", "gpu.pause");
         await File.WriteAllTextAsync(pause, "pause");
@@ -88,7 +88,7 @@ public sealed class GpuLeaseModelRuntimeTests
     [Test]
     public async Task QueueModeRequiresTokenAndNeverWritesItToHeartbeat()
     {
-        using var workspace = new TemporaryWorkspace();
+        using var workspace = new GpuLeaseModelRuntimeTestsTemporaryWorkspace();
         var previous = Environment.GetEnvironmentVariable("KAPILAB_GPU_TOKEN");
         try
         {
@@ -114,7 +114,7 @@ public sealed class GpuLeaseModelRuntimeTests
     [Test]
     public async Task ReplacesStaleHeartbeatAfterExclusiveGuardRecovery()
     {
-        using var workspace = new TemporaryWorkspace();
+        using var workspace = new GpuLeaseModelRuntimeTestsTemporaryWorkspace();
         var temporary = Directory.CreateDirectory(Path.Combine(workspace.Path, "tmp"));
         var heartbeatPath = Path.Combine(temporary.FullName, "kapilab.heartbeat");
         await File.WriteAllTextAsync(heartbeatPath,
@@ -130,7 +130,7 @@ public sealed class GpuLeaseModelRuntimeTests
     [Test]
     public void PauseWaitCanBeCancelled()
     {
-        using var workspace = new TemporaryWorkspace();
+        using var workspace = new GpuLeaseModelRuntimeTestsTemporaryWorkspace();
         var temporary = Directory.CreateDirectory(Path.Combine(workspace.Path, "tmp"));
         File.WriteAllText(Path.Combine(temporary.FullName, "gpu.pause"), "pause");
         using var cancellation = new CancellationTokenSource(TimeSpan.FromMilliseconds(20));
@@ -146,35 +146,5 @@ public sealed class GpuLeaseModelRuntimeTests
         GpuExecutionMode mode = GpuExecutionMode.Unspecified) =>
         new(inner, new ProbeHardware(devices), Path.Combine(workspace, "tmp"), "test", Guid.NewGuid().ToString("N"), workspace, mode);
 
-    private sealed class ProbeHardware(IReadOnlyList<AiHardwareDevice> devices) : IAiHardwareProbe
-    {
-        public Task<IReadOnlyList<AiHardwareDevice>> GetAvailableHardwareAsync(CancellationToken cancellationToken = default) => Task.FromResult(devices);
-    }
 
-    private sealed class ProbeRuntime(Action? onInitialize = null) : ILocalModelRuntime
-    {
-        public bool Initialized { get; private set; }
-        public LocalModelRuntimeInfo? RuntimeInfo => null;
-        public void SetLocalization(Func<string, string> localize) { }
-        public Task InitializeAsync(LocalModelDefinition model, AutocompleteSettings settings, CancellationToken cancellationToken = default)
-        {
-            Initialized = true;
-            onInitialize?.Invoke();
-            return Task.CompletedTask;
-        }
-        public Task<ModelGenerationResult> GenerateAsync(ModelGenerationRequest request, CancellationToken cancellationToken = default) =>
-            throw new NotSupportedException();
-        public ValueTask DisposeAsync() => ValueTask.CompletedTask;
-    }
-
-    private sealed class TemporaryWorkspace : IDisposable
-    {
-        public TemporaryWorkspace()
-        {
-            Path = System.IO.Path.Combine(System.IO.Path.GetTempPath(), "kapilab-runtime-lock-tests", Guid.NewGuid().ToString("N"));
-            Directory.CreateDirectory(Path);
-        }
-        public string Path { get; }
-        public void Dispose() { if (Directory.Exists(Path)) Directory.Delete(Path, recursive: true); }
-    }
 }

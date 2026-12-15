@@ -14,7 +14,7 @@ public sealed class LegacyChatRenderCommandTests
     [Test]
     public async Task CaptureUsesTheRealLocalProviderRequestAndMatchesIndependentGolden()
     {
-        var input = new LegacyChatRenderCommand.InputRecord("fixture-1", "tab-1", 7,
+        var input = new LegacyChatInputRecord("fixture-1", "tab-1", 7,
             "liste os clientes", "db.customers", "db.customers.find({})");
 
         var captured = await LegacyChatRenderCommand.CaptureAsync(input);
@@ -52,7 +52,7 @@ public sealed class LegacyChatRenderCommandTests
     public async Task CapturedEditorSecretsAreRedactedByContextProviderAndNeverSerialized()
     {
         const string secret = "password: local-test-secret-394";
-        var input = new LegacyChatRenderCommand.InputRecord("fixture-2", "tab-2", 1,
+        var input = new LegacyChatInputRecord("fixture-2", "tab-2", 1,
             "descreva este trecho", null, secret);
 
         Assert.That(async () => await LegacyChatRenderCommand.CaptureAsync(input),
@@ -77,7 +77,7 @@ public sealed class LegacyChatRenderCommandTests
     [Test]
     public async Task ReservedOrSensitiveUserMessageIsRefusedWithoutReturningAPrompt()
     {
-        var input = new LegacyChatRenderCommand.InputRecord("fixture-3", "tab-3", 1,
+        var input = new LegacyChatInputRecord("fixture-3", "tab-3", 1,
             "mongodb://user:secret@localhost/db", null, null);
 
         Assert.That(async () => await LegacyChatRenderCommand.CaptureAsync(input),

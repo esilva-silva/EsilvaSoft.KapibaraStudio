@@ -14,15 +14,14 @@ namespace EsilvaSoft.KapibaraStudio.Infrastructure.Agents.Tests.Copilot;
 internal sealed class CopilotProviderIsolationTests
 {
     private static readonly string[] ExpectedFilteredModels = ["model-a", "model-z"];
-    private sealed record Platform(bool IsWindows, bool IsLinux) : IHostPlatformSnapshot;
 
     [TestCase(true, AgentCapabilityEvidence.Homologated)]
     [TestCase(false, AgentCapabilityEvidence.AutomatedContract)]
     public async Task ExplicitAccountCheckDoesNotTransferWindowsEvidenceToLinux(bool isWindows, AgentCapabilityEvidence evidence)
     {
-        var resources = new Resources();
-        using var provider = new CopilotSubscriptionAgentProvider(new NoTools(), resources, new Commands(),
-            new Platform(isWindows, !isWindows));
+        var resources = new CopilotIsolationRuntimeResources();
+        using var provider = new CopilotSubscriptionAgentProvider(new CopilotIsolationEmptyToolRegistry(), resources, new CopilotIsolationAccountCommands(),
+            new CopilotIsolationHostPlatform(isWindows, !isWindows));
         Assert.That(provider.Describe().Capabilities.Evidence, Is.EqualTo(evidence));
         Assert.That(resources.AccountCalls, Is.Zero);
         await provider.CheckAccountAndModelsAsync();
@@ -31,71 +30,11 @@ internal sealed class CopilotProviderIsolationTests
         Assert.That(status.Capabilities.Evidence, Is.EqualTo(evidence));
     }
 
-    private sealed class NoTools : IAgentToolRegistry
-    {
-        public IReadOnlyList<AgentToolDescriptor> GetDescriptors() => [];
-        public AgentToolDescriptor? FindDescriptor(string? name) => null;
-        public string? GetInputSchemaJson(string? name) => null;
-        public string? GetOutputSchemaJson(string? name) => null;
-        public Task<AgentToolInvocationResult> InvokeAsync(AgentPrincipal? principal, AgentInvocationContext? invocationContext,
-            AgentOutputDestination? destination, AgentOutputDataScope? outputDataScope, string? name, string? argumentsJson,
-            CancellationToken cancellationToken = default) => throw new NotSupportedException();
-    }
-
-    private sealed class Resources : ICopilotRuntimeResources
-    {
-        public MemoryCopilotRuntime Account { get; } = new();
-        public MemoryCopilotRuntime Session { get; } = new();
-        public MemoryCopilotRuntime Cleanup { get; } = new();
-        public MemoryCopilotSessionStorage Volatile { get; } = new(false);
-        public MemoryCopilotSessionStorage Persistent { get; } = new(true);
-        public ICopilotSessionFsStore VolatileStore => Volatile;
-        public ICopilotSessionFsStore PersistentStore => Persistent;
-        public int AccountCalls;
-        public int SessionCalls;
-        public int CleanupCalls;
-        public int Disposals;
-        public bool LastPersistent;
-        public string? LastWorkingDirectory;
-        public ICopilotRuntimeClient CreateAccountClient() { AccountCalls++; return Account; }
-        public ICopilotRuntimeClient CreateSessionClient(string? workingDirectory, bool persistent)
-        {
-            SessionCalls++; LastPersistent = persistent; LastWorkingDirectory = workingDirectory; return Session;
-        }
-        public ICopilotRuntimeClient CreateCleanupClient(bool volatileSession) { CleanupCalls++; return Cleanup; }
-        public void Dispose() => Disposals++;
-    }
-
-    private sealed class Commands : ICopilotAccountCommands
-    {
-        public bool Installed = true;
-        public CopilotCliAvailability? Diagnostic;
-        public int Probes;
-        public CopilotAccountCommandState Result = CopilotAccountCommandState.Completed;
-        public readonly List<string> Actions = [];
-        public bool IsCliInstalled() { Probes++; return Installed; }
-        public CopilotCliAvailability ProbeCli()
-        {
-            Probes++;
-            return Diagnostic ?? (Installed ? CopilotCliAvailability.Available : CopilotCliAvailability.NotFound);
-        }
-        public Task<CopilotAccountCommandState> RunVisibleAsync(string action, CancellationToken cancellationToken)
-        {
-            cancellationToken.ThrowIfCancellationRequested(); Actions.Add(action); return Task.FromResult(Result);
-        }
-    }
-
-    private sealed class ResourceFactory(Resources resources) : ICopilotRuntimeResourcesFactory
-    {
-        public int Creations;
-        public ICopilotRuntimeResources Create() { Creations++; return resources; }
-    }
-
     [Test]
     public async Task PassiveCatalogDoesNotProbeCliOrCreateSdkClient()
     {
-        var resources = new Resources(); var commands = new Commands();
-        using var provider = new CopilotSubscriptionAgentProvider(new NoTools(), resources, commands);
+        var resources = new CopilotIsolationRuntimeResources(); var commands = new CopilotIsolationAccountCommands();
+        using var provider = new CopilotSubscriptionAgentProvider(new CopilotIsolationEmptyToolRegistry(), resources, commands);
         Assert.That(await provider.GetStatusAsync(CancellationToken.None), Is.SameAs(AgentProviderStatus.NotReported));
         Assert.That(commands.Probes, Is.Zero);
         Assert.That(resources.AccountCalls, Is.Zero);
@@ -105,8 +44,8 @@ internal sealed class CopilotProviderIsolationTests
     [Test]
     public async Task MissingCliPreventsAllClientCreation()
     {
-        var resources = new Resources(); var commands = new Commands { Installed = false };
-        using var provider = new CopilotSubscriptionAgentProvider(new NoTools(), resources, commands);
+        var resources = new CopilotIsolationRuntimeResources(); var commands = new CopilotIsolationAccountCommands { Installed = false };
+        using var provider = new CopilotSubscriptionAgentProvider(new CopilotIsolationEmptyToolRegistry(), resources, commands);
         Assert.That((await provider.CheckAccountAndModelsAsync()).State, Is.EqualTo(CopilotAccountState.CliNotInstalled));
         Assert.That(resources.AccountCalls, Is.Zero);
     }
@@ -119,9 +58,9 @@ internal sealed class CopilotProviderIsolationTests
     [TestCase((CopilotCliAvailability)999, "CopilotCliProbeFailed")]
     public async Task CliDiagnosticIsPreservedAndBlocksAccountAndSessionClients(CopilotCliAvailability diagnostic, string code)
     {
-        var resources = new Resources();
-        var commands = new Commands { Diagnostic = diagnostic };
-        using var provider = new CopilotSubscriptionAgentProvider(new NoTools(), resources, commands);
+        var resources = new CopilotIsolationRuntimeResources();
+        var commands = new CopilotIsolationAccountCommands { Diagnostic = diagnostic };
+        using var provider = new CopilotSubscriptionAgentProvider(new CopilotIsolationEmptyToolRegistry(), resources, commands);
         var account = await provider.CheckAccountAndModelsAsync();
         var status = await provider.GetStatusAsync(CancellationToken.None);
         Assert.Multiple(() =>
@@ -142,9 +81,9 @@ internal sealed class CopilotProviderIsolationTests
     [TestCase(true, "token", CopilotAccountState.OtherAuthentication)]
     public async Task AccountCheckUsesInjectedClientAndNeverCreatesSession(bool authenticated, string type, CopilotAccountState expected)
     {
-        var resources = new Resources();
+        var resources = new CopilotIsolationRuntimeResources();
         resources.Account.Authentication = new(authenticated, type);
-        using var provider = new CopilotSubscriptionAgentProvider(new NoTools(), resources, new Commands());
+        using var provider = new CopilotSubscriptionAgentProvider(new CopilotIsolationEmptyToolRegistry(), resources, new CopilotIsolationAccountCommands());
         Assert.That((await provider.CheckAccountAndModelsAsync()).State, Is.EqualTo(expected));
         Assert.That(resources.Account.Disposals, Is.EqualTo(1));
         Assert.That(resources.SessionCalls, Is.Zero);
@@ -154,9 +93,9 @@ internal sealed class CopilotProviderIsolationTests
     [Test]
     public async Task ExplicitModelRefreshFiltersUnsafeIdsDeduplicatesSortsAndSelectsStableDefault()
     {
-        var resources = new Resources();
+        var resources = new CopilotIsolationRuntimeResources();
         resources.Account.Models = ["model-z", "model-a", "model-z", "unsafe model", "bad\nmodel", new string('x', 129)];
-        using var provider = new CopilotSubscriptionAgentProvider(new NoTools(), resources, new Commands(), new Platform(false, true));
+        using var provider = new CopilotSubscriptionAgentProvider(new CopilotIsolationEmptyToolRegistry(), resources, new CopilotIsolationAccountCommands(), new CopilotIsolationHostPlatform(false, true));
 
         Assert.That((await provider.CheckAccountAndModelsAsync()).State, Is.EqualTo(CopilotAccountState.Subscription));
         var status = await provider.GetStatusAsync(CancellationToken.None);
@@ -168,8 +107,8 @@ internal sealed class CopilotProviderIsolationTests
     [Test]
     public async Task RefreshAfterSubscriptionExpiresClearsModelsAndRejectsNewSessions()
     {
-        var resources = new Resources();
-        using var provider = new CopilotSubscriptionAgentProvider(new NoTools(), resources, new Commands());
+        var resources = new CopilotIsolationRuntimeResources();
+        using var provider = new CopilotSubscriptionAgentProvider(new CopilotIsolationEmptyToolRegistry(), resources, new CopilotIsolationAccountCommands());
         await provider.CheckAccountAndModelsAsync();
         Assert.That((await provider.GetStatusAsync(CancellationToken.None)).IsAvailable, Is.True);
 
@@ -189,8 +128,8 @@ internal sealed class CopilotProviderIsolationTests
     [TestCase("protocol")]
     public async Task FailedAccountRefreshClearsAvailabilityAndRetryRecovers(string failurePoint)
     {
-        var resources = new Resources();
-        using var provider = new CopilotSubscriptionAgentProvider(new NoTools(), resources, new Commands());
+        var resources = new CopilotIsolationRuntimeResources();
+        using var provider = new CopilotSubscriptionAgentProvider(new CopilotIsolationEmptyToolRegistry(), resources, new CopilotIsolationAccountCommands());
         await provider.CheckAccountAndModelsAsync();
         switch (failurePoint)
         {
@@ -220,9 +159,9 @@ internal sealed class CopilotProviderIsolationTests
     [Test]
     public async Task EmptyEligibleModelCatalogDoesNotPublishAvailability()
     {
-        var resources = new Resources();
+        var resources = new CopilotIsolationRuntimeResources();
         resources.Account.Models = ["unsafe model", "bad\tmodel"];
-        using var provider = new CopilotSubscriptionAgentProvider(new NoTools(), resources, new Commands());
+        using var provider = new CopilotSubscriptionAgentProvider(new CopilotIsolationEmptyToolRegistry(), resources, new CopilotIsolationAccountCommands());
 
         Assert.That((await provider.CheckAccountAndModelsAsync()).State, Is.EqualTo(CopilotAccountState.Subscription));
         var status = await provider.GetStatusAsync(CancellationToken.None);
@@ -234,8 +173,8 @@ internal sealed class CopilotProviderIsolationTests
     [Test]
     public async Task AccountModelAndReservationGuardsPrecedeSessionClientCreation()
     {
-        var resources = new Resources();
-        using var provider = new CopilotSubscriptionAgentProvider(new NoTools(), resources, new Commands());
+        var resources = new CopilotIsolationRuntimeResources();
+        using var provider = new CopilotSubscriptionAgentProvider(new CopilotIsolationEmptyToolRegistry(), resources, new CopilotIsolationAccountCommands());
         var options = new AgentSessionOptions(provider.ProviderId, "synthetic-model");
         Assert.ThrowsAsync<InvalidOperationException>(async () => await provider.CreateSessionAsync(options, CancellationToken.None));
         await provider.CheckAccountAndModelsAsync();
@@ -257,8 +196,8 @@ internal sealed class CopilotProviderIsolationTests
     [TestCase("unsafe model")]
     public async Task IneligibleModelCannotCreateAClientOrFallbackToTheCatalogDefault(string? model)
     {
-        var resources = new Resources();
-        using var provider = new CopilotSubscriptionAgentProvider(new NoTools(), resources, new Commands());
+        var resources = new CopilotIsolationRuntimeResources();
+        using var provider = new CopilotSubscriptionAgentProvider(new CopilotIsolationEmptyToolRegistry(), resources, new CopilotIsolationAccountCommands());
         await provider.CheckAccountAndModelsAsync();
         Assert.That((await provider.GetStatusAsync(CancellationToken.None)).DefaultModel, Is.Not.Null);
         Assert.ThrowsAsync<InvalidOperationException>(async () => await provider.CreateSessionAsync(
@@ -270,8 +209,8 @@ internal sealed class CopilotProviderIsolationTests
     [Test]
     public async Task CatalogRemovalBlocksTheOldModelBeforeCreatingAnotherSessionClient()
     {
-        var resources = new Resources();
-        using var provider = new CopilotSubscriptionAgentProvider(new NoTools(), resources, new Commands());
+        var resources = new CopilotIsolationRuntimeResources();
+        using var provider = new CopilotSubscriptionAgentProvider(new CopilotIsolationEmptyToolRegistry(), resources, new CopilotIsolationAccountCommands());
         await provider.CheckAccountAndModelsAsync();
         resources.Account.Models = ["replacement-model"];
         await provider.CheckAccountAndModelsAsync();
@@ -284,8 +223,8 @@ internal sealed class CopilotProviderIsolationTests
     [Test]
     public async Task LogoutRequiresConfirmationBeforeCallingCommands()
     {
-        var resources = new Resources(); var commands = new Commands();
-        using var provider = new CopilotSubscriptionAgentProvider(new NoTools(), resources, commands);
+        var resources = new CopilotIsolationRuntimeResources(); var commands = new CopilotIsolationAccountCommands();
+        using var provider = new CopilotSubscriptionAgentProvider(new CopilotIsolationEmptyToolRegistry(), resources, commands);
         Assert.ThrowsAsync<InvalidOperationException>(async () => await provider.LogoutAsync(false));
         Assert.That(commands.Actions, Is.Empty);
         Assert.That(resources.AccountCalls, Is.Zero);
@@ -295,8 +234,8 @@ internal sealed class CopilotProviderIsolationTests
     [TestCase(CopilotAccountCommandState.Completed, 1)]
     public async Task LoginRefreshesAccountOnlyAfterCommandCompletes(CopilotAccountCommandState state, int refreshes)
     {
-        var resources = new Resources(); var commands = new Commands { Result = state };
-        using var provider = new CopilotSubscriptionAgentProvider(new NoTools(), resources, commands);
+        var resources = new CopilotIsolationRuntimeResources(); var commands = new CopilotIsolationAccountCommands { Result = state };
+        using var provider = new CopilotSubscriptionAgentProvider(new CopilotIsolationEmptyToolRegistry(), resources, commands);
         Assert.That((await provider.LoginAsync()).State, Is.EqualTo(state));
         Assert.That(commands.Actions.Single(), Is.EqualTo("login"));
         Assert.That(resources.AccountCalls, Is.EqualTo(refreshes));
@@ -306,12 +245,12 @@ internal sealed class CopilotProviderIsolationTests
     [TestCase(false)]
     public async Task NativeCleanupFailureKeepsLocalStateAndCanRetry(bool volatileSession)
     {
-        var resources = new Resources();
+        var resources = new CopilotIsolationRuntimeResources();
         var store = volatileSession ? resources.Volatile : resources.Persistent;
         store.ReserveSession("synthetic-id");
         resources.Cleanup.SessionExists = true;
         resources.Cleanup.DeleteFailure = new IOException("synthetic deletion failure");
-        using var provider = new CopilotSubscriptionAgentProvider(new NoTools(), resources, new Commands());
+        using var provider = new CopilotSubscriptionAgentProvider(new CopilotIsolationEmptyToolRegistry(), resources, new CopilotIsolationAccountCommands());
         Assert.ThrowsAsync<IOException>(async () => await provider.DeleteProviderSessionAsync("synthetic-id", CancellationToken.None));
         Assert.That(store.ContainsSession("synthetic-id"), Is.True);
         resources.Cleanup.DeleteFailure = null;
@@ -324,9 +263,9 @@ internal sealed class CopilotProviderIsolationTests
     [Test]
     public void CompositionPreservesInjectedPortsAndProviderOwnsResourcesOnce()
     {
-        var resources = new Resources(); var commands = new Commands(); var factory = new ResourceFactory(resources);
+        var resources = new CopilotIsolationRuntimeResources(); var commands = new CopilotIsolationAccountCommands(); var factory = new CopilotIsolationResourceFactory(resources);
         var services = new ServiceCollection();
-        services.AddSingleton<IAgentToolRegistry>(new NoTools());
+        services.AddSingleton<IAgentToolRegistry>(new CopilotIsolationEmptyToolRegistry());
         services.AddSingleton<ICopilotAccountCommands>(commands);
         services.AddSingleton<ICopilotRuntimeResourcesFactory>(factory);
         services.AddKapibaraStudioCopilotSubscriptionAgentProvider();

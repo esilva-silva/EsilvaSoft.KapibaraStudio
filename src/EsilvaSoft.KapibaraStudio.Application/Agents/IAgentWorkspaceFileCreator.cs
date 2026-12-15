@@ -1,6 +1,5 @@
 namespace EsilvaSoft.KapibaraStudio.Application.Agents;
 
-public enum AgentFileCreationStatus { Created, AlreadyExists, ParentMissing, PathRejected, PermissionDenied, Failed }
 
 /// <summary>Atomic create-only publication. No await or cancellation check after committing the complete file.</summary>
 public interface IAgentWorkspaceFileCreator

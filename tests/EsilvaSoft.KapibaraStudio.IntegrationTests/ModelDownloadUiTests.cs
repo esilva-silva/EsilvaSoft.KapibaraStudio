@@ -151,15 +151,6 @@ public sealed class ModelDownloadUiTests
         }, CancellationToken.None);
     }
 
-    private sealed class SingleModelCatalog(LocalModelDefinition model) : ILocalModelCatalog
-    {
-        public string DefaultDirectory => "models";
-        public Task<IReadOnlyList<LocalModelValidation>> DiscoverAsync(CancellationToken cancellationToken = default) =>
-            Task.FromResult<IReadOnlyList<LocalModelValidation>>([new(model, new(LocalModelState.Available, "available"))]);
-        public Task<LocalModelValidation> ValidateAsync(string path, CancellationToken cancellationToken = default) =>
-            Task.FromResult(new LocalModelValidation(model, new(LocalModelState.Available, "available")));
-    }
-
     private static void RenderPublished(PreferencesWindow window, Button download) =>
         RenderCatalog(window, download, "kapicoder-catalog", expectedEnabled: false);
 
@@ -292,81 +283,5 @@ public sealed class ModelDownloadUiTests
             Dispatcher.UIThread.RunJobs();
         }
         Assert.That(condition(), Is.True, "Timed out waiting for the download state.");
-    }
-}
-
-internal sealed class PublishedKapiCoderModels : IRemoteModelSource
-{
-    public IReadOnlyList<Uri> RepositoryUrls { get; } = [new("https://huggingface.co/esilva/KapiCoder-Mist-Mongo"), new("https://huggingface.co/esilva/KapiCoder-Stream-Mongo")];
-    public int DownloadCalls { get; private set; }
-
-    public Task<IReadOnlyList<RemoteModelVariant>> ListAsync(CancellationToken cancellationToken) => Task.FromResult<IReadOnlyList<RemoteModelVariant>>(
-    [
-        Published("Nano"), Published("Small"),
-        new("custom/export", new string('a', 40), "int4", "custom-int4", 100, null, new Uri("https://huggingface.co/custom/export"), [])
-    ]);
-
-    public Task<string> DownloadAsync(RemoteModelVariant variant, string modelsDirectory, IProgress<RemoteModelProgress>? progress, CancellationToken cancellationToken)
-    {
-        DownloadCalls++;
-        throw new InvalidOperationException("Unexpected download");
-    }
-
-    private static RemoteModelVariant Published(string size)
-    {
-        var name = size == "Nano" ? "KapiCoder-Mist-Mongo" : "KapiCoder-Stream-Mongo";
-        var url = new Uri($"https://huggingface.co/esilva/{name}");
-        // Metadados públicos observados em 26/10/2026; nenhum peso é usado no teste de UI.
-        var revision = size == "Nano" ? "c03bfe15ba1ff4e5b58a4b0953349eca82bb43f1" : "4ba57bc1f56a5b3cbe486dd314321ce4cdb2cae6";
-        var bytes = size == "Nano" ? 988_097_824L : 3_087_467_144L;
-        return new RemoteModelVariant($"esilva/{name}", revision, "safetensors", name + "-safetensors", bytes, "apache-2.0", url, [])
-        { Family = name, BaseModelUrl = url, HintKey = "remoteHintRequiresOnnx", IsInstallable = false };
-    }
-}
-
-internal sealed class ControlledRemoteModels : IRemoteModelSource
-{
-    public static readonly string[] Titles =
-    [
-        "SlopCoder-Mongo-0.5B — CPU INT4", "SlopCoder-Mongo-0.5B — GPU DirectML FP16",
-        "SlopCoder-Mongo-1.5B-full — CPU INT8", "SlopCoder-Mongo-1.5B-full — GPU DirectML FP16"
-    ];
-
-    public IReadOnlyList<Uri> RepositoryUrls { get; } =
-        [new("https://huggingface.co/esilva/SlopCoder-Mongo-0.5B-ONNX"), new("https://huggingface.co/esilva/SlopCoder-Mongo-1.5B-full-ONNX")];
-
-    public TaskCompletionSource Gate { get; set; } = new(TaskCreationOptions.RunContinuationsAsynchronously);
-
-    public Task<IReadOnlyList<RemoteModelVariant>> ListAsync(CancellationToken cancellationToken) =>
-        Task.FromResult<IReadOnlyList<RemoteModelVariant>>(
-        [
-            Variant("0.5B", "int4", 415_000_000, "padrão em CPU: menor e mais rápido"),
-            Variant("0.5B", "dml-fp16", 1_010_000_000, "padrão com GPU: melhor qualidade e menor latência"),
-            Variant("1.5B-full", "int8", 2_700_000_000, "recomendado em CPU"),
-            Variant("1.5B-full", "dml-fp16", 3_120_000_000, "recomendado com GPU")
-        ]);
-
-    public async Task<string> DownloadAsync(RemoteModelVariant variant, string modelsDirectory, IProgress<RemoteModelProgress>? progress, CancellationToken cancellationToken)
-    {
-        progress?.Report(new RemoteModelProgress(variant.SizeBytes / 2, variant.SizeBytes, "model.onnx.data"));
-        await Gate.Task.WaitAsync(cancellationToken);
-        // A structurally valid Qwen FIM export, so the catalog lists the installed folder.
-        var path = Path.Combine(modelsDirectory, variant.FolderName);
-        Directory.CreateDirectory(path);
-        File.WriteAllText(Path.Combine(path, "genai_config.json"), """{"model":{"type":"qwen2","decoder":{"filename":"model.onnx"}}}""");
-        File.WriteAllText(Path.Combine(path, "model.onnx"), "onnx");
-        File.WriteAllText(Path.Combine(path, "tokenizer.json"), JsonSerializer.Serialize(new { added_tokens = QwenFimPromptBuilder.SpecialTokens.Select(token => new { content = token }) }));
-        File.WriteAllText(Path.Combine(path, "tokenizer_config.json"), "{}");
-        return path;
-    }
-
-    private static RemoteModelVariant Variant(string size, string folder, long bytes, string hint)
-    {
-        var repository = $"esilva/SlopCoder-Mongo-{size}-ONNX";
-        return new RemoteModelVariant(repository, new string('a', 40), folder, $"SlopCoder-Mongo-{size}-ONNX-{folder}", bytes, "deepseek-license",
-            new Uri($"https://huggingface.co/{repository}/tree/main/{folder}"), [])
-        {
-            Family = $"SlopCoder-Mongo-{size}", Hint = hint, BaseModelUrl = new Uri($"https://huggingface.co/esilva/SlopCoder-Mongo-{size}")
-        };
     }
 }

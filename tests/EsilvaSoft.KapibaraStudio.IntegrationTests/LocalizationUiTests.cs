@@ -1,6 +1,7 @@
 using Avalonia.Automation.Peers;
 using Avalonia.Controls;
 using Avalonia.Headless;
+using Avalonia.Input;
 using Avalonia.LogicalTree;
 using Avalonia.Styling;
 using Avalonia.Threading;
@@ -271,4 +272,71 @@ public sealed class LocalizationUiTests
             return true;
         }, CancellationToken.None);
     }
+
+    [Test]
+    public async Task OpenLicenseWindowUpdatesVisibleAndAccessibleLabelsWhenLanguageChanges()
+    {
+        var session = HeadlessUnitTestSession.GetOrStartForAssembly(typeof(IntegrationUiTestApp).Assembly);
+        await session.Dispatch(async () =>
+        {
+            var localization = LocalizationViewModel.Current;
+            var previousLanguage = localization.Language;
+            var previousTheme = Avalonia.Application.Current!.RequestedThemeVariant;
+            localization.Language = "pt-BR";
+            var window = new ThirdPartyLicensesWindow { Width = 560, Height = 420 };
+            window.Show();
+            try
+            {
+                var content = window.FindControl<StackPanel>("NoticeContent")!;
+                var scroll = content.GetVisualAncestors().OfType<ScrollViewer>().First();
+                var title = window.FindControl<TextBlock>("TitleText")!;
+                var description = window.FindControl<TextBlock>("DescriptionText")!;
+                var closeText = window.FindControl<TextBlock>("CloseText")!;
+                var close = window.FindControl<Button>("CloseButton")!;
+                var original = string.Join('\n', content.GetLogicalDescendants().OfType<SelectableTextBlock>()
+                    .Select(Avalonia.Automation.AutomationProperties.GetName));
+                Assert.That(original, Does.Contain("MIT License").And.Contain("https://github.com"));
+                Assert.That(window.Title, Is.EqualTo("Licenças e avisos de terceiros"));
+                var cases = new (string Language, string Title, string Description, string Close)[]
+                {
+                    ("en", "Third-party licenses and notices", "Notices distributed with KapibaraStudio. Review the source links and license conditions before redistributing dependencies or derived works.", "Close"),
+                    ("es", "Licencias y avisos de terceros", "Avisos distribuidos con KapibaraStudio. Revise las fuentes y condiciones de licencia antes de redistribuir dependencias u obras derivadas.", "Cerrar"),
+                    ("zh-CN", "第三方许可证和声明", "随 KapibaraStudio 分发的声明。重新分发依赖项或衍生作品前，请查看来源链接和许可证条件。", "关闭"),
+                    ("pt-BR", "Licenças e avisos de terceiros", "Avisos distribuídos com o KapibaraStudio. Consulte as fontes e condições das licenças antes de redistribuir dependências ou obras derivadas.", "Fechar")
+                };
+                var output = UiEvidenceDirectory.Current();
+                Directory.CreateDirectory(output);
+                foreach (var (language, expectedTitle, expectedDescription, expectedClose) in cases)
+                {
+                    localization.Language = language;
+                    window.UpdateLayout(); Dispatcher.UIThread.RunJobs();
+                    Assert.Multiple(() =>
+                    {
+                        Assert.That(window.Title, Is.EqualTo(expectedTitle));
+                        Assert.That(title.Text, Is.EqualTo(expectedTitle));
+                        Assert.That(description.Text, Is.EqualTo(expectedDescription));
+                        Assert.That(closeText.Text, Is.EqualTo(expectedClose));
+                        Assert.That(Avalonia.Automation.AutomationProperties.GetName(scroll), Is.EqualTo(expectedTitle));
+                        Assert.That(Avalonia.Automation.AutomationProperties.GetName(close), Is.EqualTo(expectedClose));
+                        Assert.That(string.Join('\n', content.GetLogicalDescendants().OfType<SelectableTextBlock>()
+                            .Select(Avalonia.Automation.AutomationProperties.GetName)), Is.EqualTo(original));
+                    });
+                    using var frame = window.CaptureRenderedFrame();
+                    Assert.That(frame, Is.Not.Null);
+                    frame!.Save(Path.Combine(output, $"oc-09-006-licenses-{language}.png"), new Avalonia.Media.Imaging.PngBitmapEncoderOptions());
+                }
+                window.KeyPress(Key.Escape, RawInputModifiers.None, PhysicalKey.Escape, null);
+                Assert.That(window.IsVisible, Is.False);
+            }
+            finally
+            {
+                if (window.IsVisible) window.Close();
+                localization.Language = previousLanguage;
+                Avalonia.Application.Current!.RequestedThemeVariant = previousTheme;
+            }
+            await Task.CompletedTask;
+            return true;
+        }, CancellationToken.None);
+    }
+
 }

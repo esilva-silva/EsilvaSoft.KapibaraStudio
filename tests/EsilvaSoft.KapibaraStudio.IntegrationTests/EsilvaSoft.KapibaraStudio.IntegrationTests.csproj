@@ -4,7 +4,9 @@
   </PropertyGroup>
   <ItemGroup>
     <EmbeddedResource Include="Fixtures/app-update-v0.9.8.json" />
-    <Compile Include="../EsilvaSoft.KapibaraStudio.TestSupport/Desktop/AgentCliAccountTestDoubles.cs" Link="TestDoubles/AgentCliAccountTestDoubles.cs" />
+    <Compile Include="../EsilvaSoft.KapibaraStudio.FakeClaudeCode/FakeClaudeLog.cs" Link="ClaudeCode/FakeClaudeLog.cs" />
+    <Compile Include="../EsilvaSoft.KapibaraStudio.TestSupport/Desktop/FakeCliAccountManager.cs" Link="TestDoubles/FakeCliAccountManager.cs" />
+    <Compile Include="../EsilvaSoft.KapibaraStudio.TestSupport/Desktop/MutableAgentCatalog.cs" Link="TestDoubles/MutableAgentCatalog.cs" />
     <ProjectReference Include="../EsilvaSoft.KapibaraStudio.TestSupport/EsilvaSoft.KapibaraStudio.TestSupport.csproj" />
     <ProjectReference Include="../../src/EsilvaSoft.KapibaraStudio.Desktop/EsilvaSoft.KapibaraStudio.Desktop.csproj" />
     <ProjectReference Include="../../src/EsilvaSoft.KapibaraStudio.Infrastructure.System/EsilvaSoft.KapibaraStudio.Infrastructure.System.csproj" />
@@ -19,8 +21,13 @@
   </ItemGroup>
   <ItemGroup>
     <Compile Include="../EsilvaSoft.KapibaraStudio.UnitTests/Ai/EditorContextV1Corpus.cs" Link="GoldenCapture/EditorContextV1Corpus.cs" />
+    <Compile Include="../EsilvaSoft.KapibaraStudio.UnitTests/Ai/EditorContextCase.cs" Link="GoldenCapture/EditorContextCase.cs" />
     <Compile Include="../EsilvaSoft.KapibaraStudio.UnitTests/AiContext/Experimental/ExperimentalContextCorpus.cs" Link="GoldenCapture/ExperimentalContextCorpus.cs" />
+    <Compile Include="../EsilvaSoft.KapibaraStudio.UnitTests/AiContext/Experimental/ExperimentalContextCase.cs" Link="GoldenCapture/ExperimentalContextCase.cs" />
     <Compile Include="../EsilvaSoft.KapibaraStudio.UnitTests/Language/Syntax/HighlightingGoldenCorpus.cs" Link="GoldenCapture/HighlightingGoldenCorpus.cs" />
+    <Compile Include="../EsilvaSoft.KapibaraStudio.UnitTests/Language/Syntax/HighlightingGoldenCorpusCase.cs" Link="GoldenCapture/HighlightingGoldenCorpusCase.cs" />
+    <Compile Include="../EsilvaSoft.KapibaraStudio.UnitTests/Language/Syntax/HighlightingGoldenCorpusSplitMix64.cs" Link="GoldenCapture/HighlightingGoldenCorpusSplitMix64.cs" />
+    <Compile Include="../EsilvaSoft.KapibaraStudio.UnitTests/Language/Syntax/HighlightingGoldenCorpusStep.cs" Link="GoldenCapture/HighlightingGoldenCorpusStep.cs" />
   </ItemGroup>
   <ItemGroup>
     <PackageReference Include="Microsoft.NET.Test.Sdk" />

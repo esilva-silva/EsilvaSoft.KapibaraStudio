@@ -1,3 +1,4 @@
+using System.Text;
 using System.Text.Json;
 using EsilvaSoft.KapibaraStudio.Application;
 using EsilvaSoft.KapibaraStudio.Application.Agents;
@@ -69,6 +70,74 @@ public sealed class AgentQuerySnapshotToolTests
             Assert.That(result.StructuredContentJson, Does.Not.Contain("TOPSECRET"));
             Assert.That(rig.Metadata.Calls, Is.Zero);
         });
+    }
+
+    [Test]
+    public async Task DiagnosticsRedactTheWholeAuthCallEvenWhenItsClosingDelimiterIsPastTheByteLimit()
+    {
+        using var rig = CreateRig();
+        var error = "error-marker db.auth('user', 'secret-marker" + new string('x', 16_000) + "')";
+        BindExecution(rig, ["""{"value":"document-marker"}"""], "13", "mongodb://svc:uri-marker@db.invalid", error);
+
+        var result = await rig.CallRawAsync(DiagnosticsTool, "{}");
+
+        Assert.That(result.Succeeded, Is.True, result.ErrorCode);
+        using var output = JsonDocument.Parse(result.StructuredContentJson!);
+        Assert.That(output.RootElement.GetProperty("errors").GetString(), Does.StartWith("error-marker"));
+        Assert.That(output.RootElement.GetProperty("truncated").GetBoolean(), Is.True);
+        Assert.That(rig.Metadata.Calls, Is.Zero);
+        Assert.That(rig.Audit.Events, Has.Count.EqualTo(2));
+        Assert.That((rig.Audit.Events[0].Outcome, rig.Audit.Events[1].Outcome),
+            Is.EqualTo((AgentAuditOutcome.Intent, AgentAuditOutcome.Succeeded)));
+        foreach (var target in new[] { JsonSerializer.Serialize(rig.Audit.Events), JsonSerializer.Serialize(rig.Workspace.Context) })
+            Assert.That(target, Does.Not.Contain("error-marker").And.Not.Contain("document-marker")
+                .And.Not.Contain("uri-marker").And.Not.Contain("secret-marker"));
+        Assert.That(result.StructuredContentJson, Does.Not.Contain("document-marker").And.Not.Contain("uri-marker")
+            .And.Not.Contain("secret-marker"));
+    }
+
+    [Test]
+    public async Task DiagnosticsLimitTheRedactedUtf8TextWithoutSplittingACharacter()
+    {
+        using var rig = CreateRig();
+        var message = "pwd=x " + string.Concat(Enumerable.Repeat("🌳", 3998));
+        Assert.That(Encoding.UTF8.GetByteCount(message), Is.LessThan(16_000));
+        BindExecution(rig, [], messages: message);
+
+        var result = await rig.CallRawAsync(DiagnosticsTool, "{}");
+
+        Assert.That(result.Succeeded, Is.True, result.ErrorCode);
+        using var output = JsonDocument.Parse(result.StructuredContentJson!);
+        var delivered = output.RootElement.GetProperty("messages").GetString()!;
+        Assert.That(Encoding.UTF8.GetByteCount(delivered), Is.InRange(15_997, 16_000));
+        Assert.That(delivered, Does.EndWith("🌳").And.Not.Contain("\uFFFD").And.Not.Contain("pwd=x"));
+        Assert.That(output.RootElement.GetProperty("truncated").GetBoolean(), Is.True);
+        Assert.That(rig.Metadata.Calls, Is.Zero);
+    }
+
+    [Test]
+    public async Task AuthorizedBufferReachesThePromptButCapturedDataAndCredentialsStayOut()
+    {
+        using var rig = CreateRig();
+        BindExecution(rig, ["""{"value":"document-marker"}"""], "13", "log-marker", "error-marker");
+        var context = rig.Workspace.Context! with
+        {
+            BufferText = "const scriptMarker = 1; // mongodb://svc:uri-marker@db.invalid\nconst password = 'secret-marker';"
+        };
+        var permissions = rig.Permissions with { DataSending = new AgentDataSendingPermissions { ActiveFile = true } };
+        var resolved = await AgentAttachmentResolver.ResolveAsync([new AgentAttachmentRequest(AgentAttachmentKind.ActiveFile)],
+            context, permissions, CancellationToken.None, rig.Files);
+        Assert.That(resolved.Succeeded, Is.True);
+
+        var prompt = LocalAgentPromptBuilder.BuildUserContent("Explique", null, resolved.Attachments);
+
+        Assert.That(prompt, Does.Contain("scriptMarker").And.Not.Contain("uri-marker").And.Not.Contain("secret-marker")
+            .And.Not.Contain("log-marker").And.Not.Contain("error-marker").And.Not.Contain("document-marker"));
+        var attachment = resolved.Attachments.Single();
+        Assert.That(JsonSerializer.Serialize(attachment.ToDescriptor()), Does.Not.Contain("scriptMarker"));
+        Assert.That(attachment.ToString(), Does.Not.Contain("scriptMarker"));
+        Assert.That(rig.Files.Reads, Is.Zero);
+        Assert.That(rig.Metadata.Calls, Is.Zero);
     }
 
     [TestCase(ResultsTool)]
@@ -166,7 +235,7 @@ public sealed class AgentQuerySnapshotToolTests
     {
         using var rig = CreateRig();
         BindExecution(rig, [Document]);
-        var profiles = new MutableProfiles(rig.Profile);
+        var profiles = new AgentQuerySnapshotToolTestMutableProfiles(rig.Profile);
         var evaluator = new MutatingEvaluator(new AgentPermissionEvaluator(rig.Policies), () =>
             profiles.Profile = profiles.Profile with { SourceGenerationId = Guid.NewGuid() });
         var registry = new AgentToolRegistry(profiles, rig.Policies, evaluator, rig.Audit,
@@ -196,26 +265,6 @@ public sealed class AgentQuerySnapshotToolTests
         Assert.That(result.StructuredContentJson, Is.Null);
         rig.Audit.AppendHandler = null;
         Assert.That((await rig.CallRawAsync(ResultsTool, "{}")).Succeeded, Is.True);
-    }
-
-    private sealed class MutableProfiles(ConnectionProfile profile) : IConnectionProfileRepository
-    {
-        public ConnectionProfile Profile { get; set; } = profile;
-        public Task<IReadOnlyList<ConnectionProfile>> GetAllAsync(CancellationToken cancellationToken = default) =>
-            Task.FromResult<IReadOnlyList<ConnectionProfile>>([Profile]);
-        public Task SaveAsync(ConnectionProfile profile, CancellationToken cancellationToken = default) => throw new NotSupportedException();
-        public Task DeleteAsync(Guid profileId, CancellationToken cancellationToken = default) => throw new NotSupportedException();
-    }
-
-    private sealed class MutatingEvaluator(IAgentPermissionEvaluator inner, Action mutation) : IAgentPermissionEvaluator
-    {
-        public int Calls { get; private set; }
-        public async Task<AgentPermissionDecision> EvaluateAsync(AgentPermissionRequest request, CancellationToken cancellationToken)
-        {
-            var decision = await inner.EvaluateAsync(request, cancellationToken);
-            if (++Calls == 3) mutation();
-            return decision;
-        }
     }
 
     private static AgentSessionToolsTestRig CreateRig() => new(permissions: permissions => permissions with

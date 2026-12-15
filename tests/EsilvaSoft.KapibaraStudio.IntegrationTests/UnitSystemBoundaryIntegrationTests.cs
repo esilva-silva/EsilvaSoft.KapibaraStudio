@@ -1,4 +1,6 @@
 using System.Text.RegularExpressions;
+using Microsoft.CodeAnalysis.CSharp;
+using Microsoft.CodeAnalysis.CSharp.Syntax;
 
 namespace EsilvaSoft.KapibaraStudio.IntegrationTests;
 
@@ -101,17 +103,42 @@ public sealed class UnitSystemBoundaryIntegrationTests
     [TestCase("new HuggingFaceModelSource(storage, repositories, handler, new Uri(\"https://stage.test/\"));", true)]
     [TestCase("new HuggingFaceModelSource(storage);", false)]
     [TestCase("new HuggingFaceModelSource(storage, [repository]);", false)]
+    [TestCase("new HuggingFaceModelSource(storage, handler: null);", false)]
+    [TestCase("new HuggingFaceModelSource(storage, handler: new HttpClientHandler());", false)]
+    [TestCase("new HuggingFaceModelSource(storage, handler);", false)]
+    [TestCase("new HuggingFaceModelSource(storage, repositories, null, baseAddress: handler);", false)]
+    [TestCase("using var handler = new HuggingFaceModelSource(storage);", false)]
+    [TestCase("new HuggingFaceModelSource(storage, [repository], handler);", true)]
     public void RealModelHubGuardRecognizesFakeHandlers(string statement, bool fake)
     {
         Assert.That(UsesFakeHandler(statement), Is.EqualTo(fake));
     }
 
     private static readonly string[] TestProjects =
-        ["EsilvaSoft.KapibaraStudio.UnitTests", "EsilvaSoft.KapibaraStudio.Infrastructure.Agents.Tests", "EsilvaSoft.KapibaraStudio.IntegrationTests"];
+        ["EsilvaSoft.KapibaraStudio.UnitTests", "EsilvaSoft.KapibaraStudio.Infrastructure.Agents.Tests",
+         "EsilvaSoft.KapibaraStudio.IntegrationTests", "EsilvaSoft.KapibaraStudio.TestSupport"];
     private const string LocalModelCategory = "Category(\"LocalModelIntegration\")";
-    private static readonly Regex HandlerArgument = new(@"\bhandler\b", RegexOptions.CultureInvariant);
 
-    private static bool UsesFakeHandler(string statement) => HandlerArgument.IsMatch(statement);
+    // The test doubles use the identifier 'handler' as the named or third positional argument.
+    // This checks the explicit constructor syntax, not the origin or runtime type of that variable.
+    private static bool UsesFakeHandler(string statement)
+    {
+        var root = SyntaxFactory.ParseStatement(statement);
+        if (root.ContainsDiagnostics) return false;
+        var found = false;
+        foreach (var creation in root.DescendantNodes().OfType<ObjectCreationExpressionSyntax>())
+        {
+            if (creation.Type is not IdentifierNameSyntax { Identifier.ValueText: "HuggingFaceModelSource" }) continue;
+            if (creation.ArgumentList is not { } list) return false;
+            var arguments = list.Arguments;
+            var handler = arguments.FirstOrDefault(argument => argument.NameColon?.Name.Identifier.ValueText == "handler");
+            if (handler is null && arguments.Count > 2 && arguments[2].NameColon is null)
+                handler = arguments[2];
+            if (handler?.Expression is not IdentifierNameSyntax { Identifier.ValueText: "handler" }) return false;
+            found = true;
+        }
+        return found;
+    }
 
     private static string StatementFrom(string[] lines, int index)
     {

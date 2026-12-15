@@ -40,6 +40,38 @@ public sealed class AppUpdateSelectorTests
         Assert.That(linux.ChecksumsUrl, Is.Not.Null);
     }
 
+    [TestCase("win-x64", "zip", "win-arm64", "zip")]
+    [TestCase("win-arm64", "zip", "linux-arm64", "tar.gz")]
+    [TestCase("linux-x64", "tar.gz", "win-x64", "zip")]
+    [TestCase("linux-arm64", "tar.gz", "linux-x64", "tar.gz")]
+    public void OnlyNewerReleasesWithAnExactRuntimePackageAreOffered(
+        string rid, string extension, string otherRid, string otherExtension)
+    {
+        var current = AppVersion.Parse("0.5.0");
+        var older = ReleaseWithPackage("v0.4.0", $"EsilvaSoft.KapibaraStudio-0.4.0-{rid}.{extension}");
+        var equal = ReleaseWithPackage("v0.5.0+rebuilt", $"EsilvaSoft.KapibaraStudio-0.5.0-{rid}.{extension}");
+        var incompatible = ReleaseWithPackage("v0.5.1", $"EsilvaSoft.KapibaraStudio-0.5.1-{otherRid}.{otherExtension}");
+        var compatibleName = $"EsilvaSoft.KapibaraStudio-0.5.1-{rid}.{extension}";
+        var compatible = ReleaseWithPackage("v0.5.1", compatibleName);
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(AppUpdateSelector.SelectNewest(current, [older], rid), Is.Null,
+                "O pacote para o RID exato não autoriza downgrade.");
+            Assert.That(AppUpdateSelector.SelectNewest(current, [equal], rid), Is.Null,
+                "Metadados de build não tornam uma versão igual mais recente.");
+            Assert.That(AppUpdateSelector.SelectNewest(current, [incompatible], rid), Is.Null,
+                "Uma versão mais recente exige um pacote para o RID exato.");
+            var selected = AppUpdateSelector.SelectNewest(current, [compatible], rid);
+            Assert.That(selected?.Tag, Is.EqualTo("v0.5.1"));
+            Assert.That(selected?.AssetName, Is.EqualTo(compatibleName));
+        });
+
+        static AppReleaseCandidate ReleaseWithPackage(string tag, string assetName) =>
+            new(tag, false, false, new Uri($"https://github.test/releases/{tag}/"),
+                [new(assetName, new Uri($"https://downloads.test/{assetName}"), 10, null)]);
+    }
+
     [Test]
     public void DigestsAndChecksumListingsAreNormalized()
     {

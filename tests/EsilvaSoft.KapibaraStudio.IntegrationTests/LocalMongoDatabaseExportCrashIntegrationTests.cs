@@ -165,7 +165,7 @@ public sealed class LocalMongoDatabaseExportCrashIntegrationTests
             .ListCollectionNames().ToListAsync();
         if (!collectionNames.SequenceEqual([collectionName], StringComparer.Ordinal))
             throw new InvalidOperationException("O worker encontrou namespace diferente da coleção sintética criada pelo pai.");
-        var progress = new InlineProgress<DatabaseExportProgress>(update =>
+        var progress = new LocalMongoExportCrashInlineProgress<DatabaseExportProgress>(update =>
         {
             if (update.CompletedCollections <= 0) return;
             if (update.CompletedCollections != 1 || update.TotalCollections != 1 || update.TotalDocuments != 1)
@@ -235,31 +235,5 @@ public sealed class LocalMongoDatabaseExportCrashIntegrationTests
         stream.Flush(flushToDisk: true);
     }
 
-    private sealed class ExportDirectoryCapturingFileAccess(LocalMongoDatabaseExportFileAccess inner)
-        : IMongoDatabaseExportFileAccess
-    {
-        public string? LastExportDirectory { get; private set; }
 
-        public string NormalizePath(string path) => inner.NormalizePath(path);
-
-        public string CreateExportDirectory(string directoryName)
-        {
-            var directory = inner.CreateExportDirectory(directoryName);
-            LastExportDirectory = directory;
-            return directory;
-        }
-
-        public bool DirectoryExists(string path) => inner.DirectoryExists(path);
-        public bool FileExists(string path) => inner.FileExists(path);
-        public Stream CreateNewFile(string path) => inner.CreateNewFile(path);
-        public Task WriteAllTextAsync(string path, string content, CancellationToken cancellationToken = default) =>
-            inner.WriteAllTextAsync(path, content, cancellationToken);
-        public Task<string> ReadAllTextAsync(string path, CancellationToken cancellationToken = default) =>
-            inner.ReadAllTextAsync(path, cancellationToken);
-    }
-
-    private sealed class InlineProgress<T>(Action<T> report) : IProgress<T>
-    {
-        public void Report(T value) => report(value);
-    }
 }

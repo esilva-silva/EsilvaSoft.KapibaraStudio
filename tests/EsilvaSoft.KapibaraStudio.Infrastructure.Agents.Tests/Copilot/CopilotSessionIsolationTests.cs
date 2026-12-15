@@ -12,22 +12,13 @@ internal sealed class CopilotSessionIsolationTests
 {
     private static readonly string[] RestrictedSend = ["restrict", "send"];
     private static readonly string[] RestrictedOnly = ["restrict"];
-    private sealed class NoTools : IAgentToolRegistry
-    {
-        public IReadOnlyList<AgentToolDescriptor> GetDescriptors() => [];
-        public AgentToolDescriptor? FindDescriptor(string? name) => null;
-        public string? GetInputSchemaJson(string? name) => null;
-        public string? GetOutputSchemaJson(string? name) => null;
-        public Task<AgentToolInvocationResult> InvokeAsync(AgentPrincipal? principal, AgentInvocationContext? invocationContext,
-            AgentOutputDestination? destination, AgentOutputDataScope? outputDataScope, string? name, string? argumentsJson,
-            CancellationToken cancellationToken = default) => throw new InvalidOperationException("No tool is planned.");
-    }
+
     private static AgentTurnRequest Request() => new(AgentTurnId.New(), "synthetic prompt", "synthetic-tab", 1)
     {
         Plan = new(AgentOperationMode.Agent, [], [], [], [], AgentProposalHandling.Disabled, false, AgentConfirmationCategories.None)
     };
     private static CopilotSubscriptionAgentSession Session(MemoryCopilotRuntime client) =>
-        new(new NoTools(), new(CopilotSubscriptionAgentProvider.Id, "synthetic-model"), client);
+        new(new CopilotSessionIsolationNoTools(), new(CopilotSubscriptionAgentProvider.Id, "synthetic-model"), client);
     private static async Task<List<AgentProviderEvent>> CollectAsync(CopilotSubscriptionAgentSession session, AgentTurnRequest request,
         CancellationToken cancellationToken = default)
     {
@@ -86,7 +77,7 @@ internal sealed class CopilotSessionIsolationTests
         var resumeClient = new MemoryCopilotRuntime { SessionExists = true };
         var storage = new MemoryCopilotSessionStorage(persistent: true);
         storage.ReserveSession(reservedId);
-        await using var resumed = new CopilotSubscriptionAgentSession(new NoTools(),
+        await using var resumed = new CopilotSubscriptionAgentSession(new CopilotSessionIsolationNoTools(),
             new(CopilotSubscriptionAgentProvider.Id, "synthetic-model")
             {
                 ReservedProviderSessionId = reservedId,
@@ -169,7 +160,7 @@ internal sealed class CopilotSessionIsolationTests
             DisposalFailure = clientFailure,
         };
         var store = new MemoryCopilotSessionStorage(persistent: false) { DisposalFailure = storeFailure };
-        var session = new CopilotSubscriptionAgentSession(new NoTools(),
+        var session = new CopilotSubscriptionAgentSession(new CopilotSessionIsolationNoTools(),
             new(CopilotSubscriptionAgentProvider.Id, "synthetic-model") { PersistProviderSession = false },
             client, store, ownsSessionFsStore: true);
         var request = Request();
@@ -214,7 +205,7 @@ internal sealed class CopilotSessionIsolationTests
             ReservedProviderSessionId = "reserved-id",
             ResumeProviderSessionId = resume ? "reserved-id" : null,
         };
-        var session = new CopilotSubscriptionAgentSession(new NoTools(), options, client, store, ownsSessionFsStore: true);
+        var session = new CopilotSubscriptionAgentSession(new CopilotSessionIsolationNoTools(), options, client, store, ownsSessionFsStore: true);
         var request = Request();
         var turn = CollectAsync(session, request);
         await client.SessionAcquisitionStarted.Task.WaitAsync(TimeSpan.FromSeconds(5));
@@ -254,7 +245,7 @@ internal sealed class CopilotSessionIsolationTests
         var client = new MemoryCopilotRuntime { CreateFailure = new IOException("private-path-and-prompt-canary") };
         var storage = new MemoryCopilotSessionStorage(persistent: true);
         var established = 0;
-        await using var session = new CopilotSubscriptionAgentSession(new NoTools(),
+        await using var session = new CopilotSubscriptionAgentSession(new CopilotSessionIsolationNoTools(),
             new(CopilotSubscriptionAgentProvider.Id, "synthetic-model")
             {
                 ReservedProviderSessionId = "reserved-session",
@@ -285,7 +276,7 @@ internal sealed class CopilotSessionIsolationTests
     {
         using var cancellation = new CancellationTokenSource();
         var client = new MemoryCopilotRuntime();
-        var session = new CopilotSubscriptionAgentSession(new NoTools(),
+        var session = new CopilotSubscriptionAgentSession(new CopilotSessionIsolationNoTools(),
             new(CopilotSubscriptionAgentProvider.Id, "synthetic-model")
             {
                 ProviderSessionObserver = update =>
@@ -399,7 +390,7 @@ internal sealed class CopilotSessionIsolationTests
         var client = new MemoryCopilotRuntime();
         var storage = new MemoryCopilotSessionStorage(persistent: false);
         var notices = new List<AgentProviderSessionUpdate>();
-        await using var session = new CopilotSubscriptionAgentSession(new NoTools(),
+        await using var session = new CopilotSubscriptionAgentSession(new CopilotSessionIsolationNoTools(),
             new(CopilotSubscriptionAgentProvider.Id, "synthetic-model")
             {
                 PersistProviderSession = false, ResumeProviderSessionId = "stale-id", ProviderSessionObserver = notices.Add
@@ -419,7 +410,7 @@ internal sealed class CopilotSessionIsolationTests
     {
         var client = new MemoryCopilotRuntime { SessionExists = exists, ResumeFails = true };
         var storage = new MemoryCopilotSessionStorage(persistent: true);
-        await using var session = new CopilotSubscriptionAgentSession(new NoTools(),
+        await using var session = new CopilotSubscriptionAgentSession(new CopilotSessionIsolationNoTools(),
             new(CopilotSubscriptionAgentProvider.Id, "synthetic-model")
             {
                 ReservedProviderSessionId = "reserved-id", ResumeProviderSessionId = "reserved-id"
@@ -456,7 +447,7 @@ internal sealed class CopilotSessionIsolationTests
         };
         var storage = new MemoryCopilotSessionStorage(persistent: true);
         storage.ReserveSession(reservedId);
-        await using var session = new CopilotSubscriptionAgentSession(new NoTools(),
+        await using var session = new CopilotSubscriptionAgentSession(new CopilotSessionIsolationNoTools(),
             new(CopilotSubscriptionAgentProvider.Id, "synthetic-model")
             {
                 ReservedProviderSessionId = reservedId,

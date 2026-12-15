@@ -143,25 +143,6 @@ public sealed class TraditionalCompletionIntegrationTests
         try { await pendingA; } catch (OperationCanceledException) { }
     }
 
-    private sealed class SequencedTraditionalProvider : ICompletionProvider
-    {
-        private readonly TaskCompletionSource _entered = new(TaskCreationOptions.RunContinuationsAsynchronously);
-        private readonly TaskCompletionSource _release = new(TaskCreationOptions.RunContinuationsAsynchronously);
-        private int _calls;
-        public CompletionProviderKind Kind => CompletionProviderKind.Traditional;
-        public Task Entered => _entered.Task;
-        public void Release() => _release.TrySetResult();
-
-        public async ValueTask<CompletionResponse> CompleteAsync(CompletionRequest request, CancellationToken cancellationToken = default)
-        {
-            var call = Interlocked.Increment(ref _calls);
-            if (call == 1) { _entered.TrySetResult(); await _release.Task; }
-            var item = new CompletionItem($"item{call}", $"item{call}", "teste", CompletionItemKind.Text,
-                new(request.Context.ReplaceSpan, request.Context.ReplaceSpan, $"item{call}"), $"item{call}", 0, CompletionSource.Catalog);
-            return new CompletionResponse(request, new(request.Context.Version, [item], false));
-        }
-    }
-
     [Test]
     public async Task TabKeepsSuggestionsWhenTheCatalogIsStillIncomplete()
     {
@@ -191,17 +172,5 @@ public sealed class TraditionalCompletionIntegrationTests
         tab.NotifyMetadataChanged(new(Guid.NewGuid(), new MetadataKey(identity, MetadataScope.Definition, "shop", "orders")));
 
         Assert.That(refreshes, Is.EqualTo(1));
-    }
-
-    private sealed class RecordingCatalogSource : ICatalogSource
-    {
-        public SymbolKinds ProvidedKinds => SymbolKinds.Collection | SymbolKinds.DatabaseMethod;
-        public CatalogCompleteness Completeness { get; init; } = CatalogCompleteness.Complete;
-        public CatalogQuery? LastQuery { get; private set; }
-        public CatalogCompleteness Collect(CatalogQuery query, ICollection<CatalogCandidate> sink, CancellationToken cancellationToken)
-        {
-            LastQuery = query;
-            return Completeness;
-        }
     }
 }

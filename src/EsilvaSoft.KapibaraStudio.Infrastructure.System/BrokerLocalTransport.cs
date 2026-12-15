@@ -93,11 +93,4 @@ public sealed class BrokerLocalTransport : IAgentBrokerLocalTransport
         catch (IOException) { }
         catch (UnauthorizedAccessException) { }
     }
-
-    private sealed class ServerInstance(NamedPipeServerStream pipe) : IAgentBrokerServerInstance
-    {
-        public Stream Stream => pipe;
-        public Task WaitForConnectionAsync(CancellationToken cancellationToken) => pipe.WaitForConnectionAsync(cancellationToken);
-        public ValueTask DisposeAsync() => pipe.DisposeAsync();
-    }
 }

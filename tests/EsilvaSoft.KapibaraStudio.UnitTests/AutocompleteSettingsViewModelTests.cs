@@ -74,17 +74,6 @@ public sealed class AutocompleteSettingsViewModelTests
         Assert.That(preferences.ChatModel, Is.EqualTo("agent-qwen"));
     }
 
-    private sealed class ManyModelsCatalog(params LocalModelDefinition[] models) : ILocalModelCatalog
-    {
-        public string DefaultDirectory => "models";
-        public Task<IReadOnlyList<LocalModelValidation>> DiscoverAsync(CancellationToken cancellationToken = default) =>
-            Task.FromResult<IReadOnlyList<LocalModelValidation>>(
-                [.. models.Select(model => new LocalModelValidation(model, new(LocalModelState.Available, "available")))]);
-        public Task<LocalModelValidation> ValidateAsync(string path, CancellationToken cancellationToken = default) =>
-            Task.FromResult(new LocalModelValidation(models.FirstOrDefault(model => model.Path == path),
-                new(LocalModelState.Available, "available")));
-    }
-
     private static LocalModelDefinition Package(string folder, LocalModelCapabilities capabilities, string? agentContract = null,
         bool agentBlock = false) =>
         new(folder, folder, Path.Combine("models", folder), agentBlock ? "Qwen3" : "Qwen2.5-Coder")
@@ -150,24 +139,6 @@ public sealed class AutocompleteSettingsViewModelTests
             Assert.That(preferences.DownloadStatus, Does.Contain(agentFolder));
             Assert.That(preferences.Snapshot().ChatModel, Is.EqualTo(agentFolder));
         });
-    }
-
-    private sealed class AgentDownloadFake(string folder) : IRemoteModelSource
-    {
-        public int Downloads { get; private set; }
-        public IReadOnlyList<Uri> RepositoryUrls => [new("https://huggingface.co/" + AgentModelPublications.Repository)];
-        public Task<IReadOnlyList<RemoteModelVariant>> ListAsync(CancellationToken cancellationToken = default) =>
-            Task.FromResult<IReadOnlyList<RemoteModelVariant>>(
-            [
-                new(AgentModelPublications.Repository, AgentModelPublications.Revision, AgentModelPublications.Folder, folder, 9, "apache-2.0",
-                    new("https://huggingface.co/" + AgentModelPublications.Repository), []) { Family = "KapiCoder-Mongo-Agent" }
-            ]);
-        public Task<string> DownloadAsync(RemoteModelVariant variant, string directory, IProgress<RemoteModelProgress>? progress = null,
-            CancellationToken cancellationToken = default)
-        {
-            Downloads++;
-            return Task.FromResult(Path.Combine(directory, variant.FolderName));
-        }
     }
 
     [Test]

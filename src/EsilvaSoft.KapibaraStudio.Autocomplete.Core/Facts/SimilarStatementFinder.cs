@@ -2,8 +2,6 @@ using EsilvaSoft.KapibaraStudio.Autocomplete.Core.Syntax;
 
 namespace EsilvaSoft.KapibaraStudio.Autocomplete.Core.Facts;
 
-/// <summary>Resultado da busca: o statement inteiro escolhido, sua posição no histórico e a similaridade medida.</summary>
-public sealed record SimilarStatement(int Index, string Text, double Similarity);
 
 /// <summary>
 /// Encontra, no histórico recente, <b>um</b> statement parecido com o que está sendo escrito — ou nenhum.

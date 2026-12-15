@@ -20,7 +20,7 @@ internal sealed class CopilotReservedProductionManualTests
         await using var store = new CopilotPersistentSessionFsStore(Path.Combine(root, "sessions"));
         var sdk = new CopilotClient(CopilotRuntimeSettings.SessionClientOptions(root,
             CopilotPersistentSessionFsStore.CreateConfiguration(root)));
-        var diagnostic = new DiagnosticClient(new SdkCopilotRuntimeClient(sdk));
+        var diagnostic = new CopilotReservedProductionManualTestsDiagnosticClient(new SdkCopilotRuntimeClient(sdk));
         await using var session = new CopilotSubscriptionAgentSession(new NoTools(),
             new(CopilotSubscriptionAgentProvider.Id, "auto", root)
             {
@@ -61,51 +61,5 @@ internal sealed class CopilotReservedProductionManualTests
         foreach (var category in new[] { "permission", "trust", "hook", "session", "model", "agent", "sqlite", "access", "protocol", "method", "authentication" })
             if (message.Contains(category, StringComparison.OrdinalIgnoreCase)) return category;
         return "unclassified";
-    }
-
-    private sealed class NoTools : IAgentToolRegistry
-    {
-        public IReadOnlyList<AgentToolDescriptor> GetDescriptors() => [];
-        public AgentToolDescriptor? FindDescriptor(string? name) => null;
-        public string? GetInputSchemaJson(string? name) => null;
-        public string? GetOutputSchemaJson(string? name) => null;
-        public Task<AgentToolInvocationResult> InvokeAsync(AgentPrincipal? principal, AgentInvocationContext? invocationContext,
-            AgentOutputDestination? destination, AgentOutputDataScope? outputDataScope, string? name, string? argumentsJson,
-            CancellationToken cancellationToken = default) => throw new InvalidOperationException("No tool is planned.");
-    }
-
-    private sealed class DiagnosticClient(ICopilotRuntimeClient inner) : ICopilotRuntimeClient
-    {
-        public string Stage { get; private set; } = "pending";
-        public Exception? Failure { get; private set; }
-        public async Task<T> Capture<T>(string stage, Func<Task<T>> operation)
-        {
-            Stage = stage;
-            try { return await operation(); }
-            catch (Exception exception) { Failure = exception; throw; }
-        }
-        public async Task Capture(string stage, Func<Task> operation) =>
-            await Capture(stage, async () => { await operation(); return true; });
-        public Task StartAsync(CancellationToken token) => Capture("start", () => inner.StartAsync(token));
-        public Task<CopilotRuntimeAuthentication> GetAuthStatusAsync(CancellationToken token) => Capture("auth", () => inner.GetAuthStatusAsync(token));
-        public Task<IReadOnlyList<string>> ListModelIdsAsync(CancellationToken token) => Capture("models", () => inner.ListModelIdsAsync(token));
-        public Task<bool> HasSessionAsync(string id, CancellationToken token) => Capture("metadata", () => inner.HasSessionAsync(id, token));
-        public async Task<ICopilotRuntimeSession> CreateSessionAsync(SessionConfig config, CancellationToken token) =>
-            new DiagnosticSession(this, await Capture("create", () => inner.CreateSessionAsync(config, token)));
-        public async Task<ICopilotRuntimeSession> ResumeSessionAsync(string id, ResumeSessionConfig config, CancellationToken token) =>
-            new DiagnosticSession(this, await Capture("resume", () => inner.ResumeSessionAsync(id, config, token)));
-        public Task DeleteSessionAsync(string id, CancellationToken token) => inner.DeleteSessionAsync(id, token);
-        public ValueTask DisposeAsync() => inner.DisposeAsync();
-
-        private sealed class DiagnosticSession(DiagnosticClient owner, ICopilotRuntimeSession innerSession) : ICopilotRuntimeSession
-        {
-            public string SessionId => innerSession.SessionId;
-            public Task<bool> RestrictBuiltInAgentsAsync(CancellationToken token) => owner.Capture("restrict", () => innerSession.RestrictBuiltInAgentsAsync(token));
-            public IDisposable Subscribe(Action<SessionEvent> handler) => innerSession.Subscribe(handler);
-            public Task SendAsync(MessageOptions message, CancellationToken token) => owner.Capture("send", () => innerSession.SendAsync(message, token));
-            public Task AbortAsync(CancellationToken token) => innerSession.AbortAsync(token);
-            public Task SubmitToolResultAsync(string requestId, ToolResultObject result, CancellationToken token) => innerSession.SubmitToolResultAsync(requestId, result, token);
-            public ValueTask DisposeAsync() => innerSession.DisposeAsync();
-        }
     }
 }

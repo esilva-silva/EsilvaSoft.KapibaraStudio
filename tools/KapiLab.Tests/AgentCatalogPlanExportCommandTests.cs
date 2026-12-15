@@ -12,7 +12,7 @@ public sealed class AgentCatalogPlanExportCommandTests
     [Test]
     public async Task ExportPlanCommandWritesMarkedSyntheticFilteredCatalog()
     {
-        using var workspace = new TemporaryWorkspace();
+        using var workspace = new AgentCatalogPlanExportCommandTestsTemporaryWorkspace();
         var input = Path.Combine(workspace.Path, "data", "lab", "plan.json");
         var output = Path.Combine(workspace.Path, "reports", "lab", "catalog-plan.json");
         Directory.CreateDirectory(Path.GetDirectoryName(input)!);
@@ -21,8 +21,8 @@ public sealed class AgentCatalogPlanExportCommandTests
             ExternalDestinationConsentAt = DateTimeOffset.UnixEpoch,
             EnabledReadTools = ["list_connections"],
         };
-        var plan = new AgentToolCatalogPlanSnapshot.PlanInput(AgentToolCatalogPlanSnapshot.InputSchema,
-            new AgentToolCatalogPlanSnapshot.PlanCaseInput("cli-plan", AgentOperationMode.Planning, permissions,
+        var plan = new AgentToolCatalogPlanInput(AgentToolCatalogPlanSnapshot.InputSchema,
+            new AgentToolCatalogPlanCaseInput("cli-plan", AgentOperationMode.Planning, permissions,
                 false, true, false));
         await File.WriteAllTextAsync(input, AgentToolCatalogPlanSnapshot.Serialize(plan));
 
@@ -47,11 +47,11 @@ public sealed class AgentCatalogPlanExportCommandTests
     [Test]
     public async Task ExportPlanCommandRejectsProviderMismatch()
     {
-        using var workspace = new TemporaryWorkspace();
+        using var workspace = new AgentCatalogPlanExportCommandTestsTemporaryWorkspace();
         var input = Path.Combine(workspace.Path, "data", "lab", "plan.json");
         Directory.CreateDirectory(Path.GetDirectoryName(input)!);
-        var plan = new AgentToolCatalogPlanSnapshot.PlanInput(AgentToolCatalogPlanSnapshot.InputSchema,
-            new AgentToolCatalogPlanSnapshot.PlanCaseInput("cli-plan", AgentOperationMode.Agent,
+        var plan = new AgentToolCatalogPlanInput(AgentToolCatalogPlanSnapshot.InputSchema,
+            new AgentToolCatalogPlanCaseInput("cli-plan", AgentOperationMode.Agent,
                 AgentProviderPermissions.Default("local"), false, true, false));
         await File.WriteAllTextAsync(input, AgentToolCatalogPlanSnapshot.Serialize(plan));
 
@@ -59,14 +59,5 @@ public sealed class AgentCatalogPlanExportCommandTests
             await AgentCatalogPlanExportCommand.RunAsync("claude-code", input, null, workspace.Path));
     }
 
-    private sealed class TemporaryWorkspace : IDisposable
-    {
-        public TemporaryWorkspace()
-        {
-            Path = System.IO.Path.Combine(System.IO.Path.GetTempPath(), "kapilab-catalog-plan-tests", Guid.NewGuid().ToString("N"));
-            Directory.CreateDirectory(Path);
-        }
-        public string Path { get; }
-        public void Dispose() { if (Directory.Exists(Path)) Directory.Delete(Path, recursive: true); }
-    }
+
 }

@@ -3,6 +3,7 @@ using System.Security.Cryptography;
 using System.Text.Json;
 using EsilvaSoft.KapibaraStudio.Application;
 using EsilvaSoft.KapibaraStudio.Core;
+using EsilvaSoft.KapibaraStudio.Operations.Abstractions;
 using EsilvaSoft.KapibaraStudio.SystemAdapters;
 
 namespace EsilvaSoft.KapibaraStudio.Infrastructure;
@@ -108,7 +109,7 @@ public sealed class GitHubAppUpdateService : IAppUpdateService, IDisposable
         }
     }
 
-    private async Task<string> DownloadPackageAsync(AppUpdateRelease release, IAppUpdateStaging staging, ApplicationOperationScope operation)
+    private async Task<string> DownloadPackageAsync(AppUpdateRelease release, IAppUpdateStaging staging, IOperationProgress operation)
     {
         var token = operation.Token;
         using var stall = CancellationTokenSource.CreateLinkedTokenSource(token);
@@ -151,7 +152,4 @@ public sealed class GitHubAppUpdateService : IAppUpdateService, IDisposable
                 assets.Add(new AppReleaseAsset(asset.Name, download, asset.Size, asset.Digest));
         return new AppReleaseCandidate(release.TagName, release.Draft, release.Prerelease, page, assets);
     }
-
-    private sealed record GitHubRelease(string? TagName, bool Draft, bool Prerelease, string? HtmlUrl, GitHubAsset[]? Assets);
-    private sealed record GitHubAsset(string? Name, long Size, string? BrowserDownloadUrl, string? Digest);
 }

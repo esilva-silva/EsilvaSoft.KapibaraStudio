@@ -2,7 +2,7 @@
 
 [Fase 04](../../09-Fases/fase-04.md) · [Índice](../README.md) · [kapibara-organize-projects](../../skills/kapibara-organize-projects/SKILL.md)
 
-**Estado** Pendente · **Prioridade** P1 · **Risco** Médio
+**Estado** Concluída · **Prioridade** P1 · **Risco** Médio
 
 **Responsável** Astra · **Revisão** Terra
 
@@ -27,9 +27,9 @@ Consultar [orientação técnica](../../02-Arquitetura/regras-de-dependencia.md)
 
 ## Prova e aceite
 
-- [ ] Resolução independente de Avalonia e grafo dos doze contextos revisado.
-- [ ] Grafo antes e depois e justificativa por arquivo de lock.
-- [ ] Compatibilidade conferida e resultado registrado para cada cenário aplicável.
+- [x] Resolução independente de Avalonia e grafo dos doze contextos revisado.
+- [x] Grafo antes e depois e justificativa por arquivo de lock.
+- [x] Compatibilidade conferida e resultado registrado para cada cenário aplicável.
 
 Após restore e build do [checklist](../../CHECKLIST.md), executar localmente o filtro de referência. A seleção vazia não comprova o critério.
 
@@ -40,4 +40,4 @@ node scripts/check-docs-reader.cjs
 
 **Reversão** — Reverter em conjunto referências, arquivos movidos, solução e locks do lote. Recompilar todos os clientes e verificar identidades de tipos.
 
-**Evidências e pendências** — Sem execução registrada. Preencher o [modelo](../../templates/evidencia.md) com revisão, ambiente, resultado, lacuna e próximo passo. Aplicar o [checklist comum](../../CHECKLIST.md).
+**Evidências e pendências** — [Localização, revisão dos doze contextos e escopo da validação](../../evidencias/oc-04-009-2026-12-14-2f00200.md).

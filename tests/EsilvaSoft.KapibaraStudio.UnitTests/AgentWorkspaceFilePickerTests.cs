@@ -10,20 +10,6 @@ public sealed class AgentWorkspaceFilePickerTests
     private static readonly string[] NewListingNames = ["new.js"];
     private static readonly string[] ExclusionSnapshot = [".env"];
     private static string Root => SyntheticPaths.Combine("kapibara-memory", "picker");
-    private sealed class Catalog : IAgentWorkspaceFileCatalog
-    {
-        public int Calls { get; private set; }
-        public Func<string, IReadOnlyList<string>, CancellationToken, Task<AgentWorkspaceFileListing>> Handler { get; set; } =
-            static (_, _, _) => Task.FromResult(new AgentWorkspaceFileListing([], false));
-        public Task<AgentWorkspaceFileListing> ListAsync(string root, IReadOnlyList<string> exclusions,
-            int maximumListed, int maximumVisited, CancellationToken cancellationToken)
-        {
-            Calls++;
-            Assert.That(maximumListed, Is.EqualTo(1000));
-            Assert.That(maximumVisited, Is.EqualTo(20000));
-            return Handler(root, exclusions, cancellationToken);
-        }
-    }
     private static MemoryAgentFiles Probe()
     {
         var files = new MemoryAgentFiles();
@@ -36,7 +22,7 @@ public sealed class AgentWorkspaceFilePickerTests
     [Test]
     public async Task ListingAndSearchUseCatalogWithCapturedLimits()
     {
-        var catalog = new Catalog { Handler = static (_, _, _) => Task.FromResult(Listing("query.js", true)) };
+        var catalog = new AgentWorkspaceFilePickerTestCatalog { Handler = static (_, _, _) => Task.FromResult(Listing("query.js", true)) };
         var picker = new AgentWorkspaceFilePickerViewModel(Probe(), catalog);
         await picker.LoadAsync(Root, [], true, default);
         Assert.That(picker.Files.Single().RelativePath, Is.EqualTo("query.js"));
@@ -52,7 +38,7 @@ public sealed class AgentWorkspaceFilePickerTests
     [TestCase(true, true)]
     public async Task RefusedReloadClearsPreviousNamesAndSearchCache(bool permitted, bool invalidExclusion)
     {
-        var catalog = new Catalog { Handler = static (_, _, _) => Task.FromResult(Listing("old.js")) };
+        var catalog = new AgentWorkspaceFilePickerTestCatalog { Handler = static (_, _, _) => Task.FromResult(Listing("old.js")) };
         var picker = new AgentWorkspaceFilePickerViewModel(Probe(), catalog);
         await picker.LoadAsync(Root, [], true, default);
         await picker.LoadAsync(Root, invalidExclusion ? ["["] : [], permitted, default);
@@ -66,7 +52,7 @@ public sealed class AgentWorkspaceFilePickerTests
     public async Task LateCompletionCannotReplaceNewerListing()
     {
         var old = new TaskCompletionSource<AgentWorkspaceFileListing>(TaskCreationOptions.RunContinuationsAsynchronously);
-        var catalog = new Catalog { Handler = (_, _, _) => old.Task };
+        var catalog = new AgentWorkspaceFilePickerTestCatalog { Handler = (_, _, _) => old.Task };
         var picker = new AgentWorkspaceFilePickerViewModel(Probe(), catalog);
         var first = picker.LoadAsync(Root, [], true, default);
         catalog.Handler = static (_, _, _) => Task.FromResult(Listing("new.js"));
@@ -81,7 +67,7 @@ public sealed class AgentWorkspaceFilePickerTests
     public async Task RefusalDuringPendingLoadCannotBeUndoneByItsCompletion()
     {
         var pending = new TaskCompletionSource<AgentWorkspaceFileListing>(TaskCreationOptions.RunContinuationsAsynchronously);
-        var catalog = new Catalog { Handler = (_, _, _) => pending.Task };
+        var catalog = new AgentWorkspaceFilePickerTestCatalog { Handler = (_, _, _) => pending.Task };
         var picker = new AgentWorkspaceFilePickerViewModel(Probe(), catalog);
         var load = picker.LoadAsync(Root, [], true, default);
         await picker.LoadAsync(Root, [], false, default);
@@ -98,7 +84,7 @@ public sealed class AgentWorkspaceFilePickerTests
     {
         var pending = new TaskCompletionSource<AgentWorkspaceFileListing>(TaskCreationOptions.RunContinuationsAsynchronously);
         IReadOnlyList<string>? captured = null;
-        var catalog = new Catalog { Handler = (_, exclusions, _) => { captured = exclusions; return pending.Task; } };
+        var catalog = new AgentWorkspaceFilePickerTestCatalog { Handler = (_, exclusions, _) => { captured = exclusions; return pending.Task; } };
         var picker = new AgentWorkspaceFilePickerViewModel(Probe(), catalog);
         using var cancellation = new CancellationTokenSource();
         var exclusions = new List<string> { ".env" };

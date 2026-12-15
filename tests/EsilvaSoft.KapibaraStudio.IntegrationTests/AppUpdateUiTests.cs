@@ -94,6 +94,43 @@ public sealed class AppUpdateUiTests
         }, CancellationToken.None);
     }
 
+    [Test]
+    public async Task DownloadFailureOffersAnotherDownloadWithoutReportingAStagedInstallation()
+    {
+        var session = HeadlessUnitTestSession.GetOrStartForAssembly(typeof(IntegrationUiTestApp).Assembly);
+        await session.Dispatch<bool>(async () =>
+        {
+            using var context = new WorkspaceTestContext();
+            var updates = new ControlledAppUpdates { Release = ControlledAppUpdates.NewRelease };
+            using var vm = new WorkspaceViewModel(context.Workspace, context.Repository, updates: updates);
+            var model = vm.Updates;
+            await model.CheckAsync();
+            var download = model.DownloadCommand.ExecuteAsync(null);
+            try
+            {
+                await WaitUntil(() => model.Progress >= 42);
+            }
+            finally
+            {
+                updates.Gate.TrySetException(new IOException("falha simulada de transferência"));
+                await download;
+            }
+
+            Assert.Multiple(() =>
+            {
+                Assert.That(model.State, Is.EqualTo(AppUpdateUiState.Available));
+                Assert.That(model.Progress, Is.Zero);
+                Assert.That(model.Label, Is.EqualTo("Atualizar"));
+                Assert.That(model.ToolTip, Does.Contain("falha simulada de transferência").And.Contain("tentar novamente"));
+                Assert.That(model.ReadyVersion, Is.Null);
+                Assert.That(updates.Staged, Is.Null);
+                Assert.That(context.Workspace.Operations.LastCompleted?.Status, Is.EqualTo(ApplicationOperationStatus.Error));
+                Assert.That(context.Workspace.Operations.ActiveOperations, Is.Empty);
+            });
+            return true;
+        }, CancellationToken.None);
+    }
+
     private static readonly string[] PackageManagedChoices = ["Copiar comando", "Abrir página do release", "Fechar"];
 
     [Test]
@@ -188,29 +225,5 @@ public sealed class AppUpdateUiTests
                     using var frame = window.CaptureRenderedFrame();
                     frame!.Save(Path.Combine(directory, $"update-{state}-{theme}-{size.Width}-{scale.ToString(System.Globalization.CultureInfo.InvariantCulture)}.png"), new Avalonia.Media.Imaging.PngBitmapEncoderOptions());
                 }
-    }
-}
-
-internal sealed class ControlledAppUpdates : IAppUpdateService
-{
-    public static readonly AppUpdateRelease NewRelease = new(AppVersion.Parse("0.6.0"), "v0.6.0", "EsilvaSoft.KapibaraStudio-0.6.0-win-x64.zip",
-        new Uri("https://example.test/package.zip"), 100, new string('a', 64), new Uri("https://example.test/releases/v0.6.0"), null);
-    public AppUpdateAvailability Availability { get; init; } = AppUpdateAvailability.Supported;
-    public AppVersion CurrentVersion { get; } = AppVersion.Parse("0.5.0");
-    public string Rid { get; init; } = "win-x64";
-    public LinuxPackageManager? PackageManager { get; init; }
-    public AppUpdateRelease? Release { get; set; }
-    public StagedAppUpdate? Staged { get; set; }
-    public TaskCompletionSource Gate { get; } = new(TaskCreationOptions.RunContinuationsAsynchronously);
-    public int Downloads { get; private set; }
-    public StagedAppUpdate? GetStagedUpdate() => Staged;
-    public Task<AppUpdateRelease?> CheckAsync(CancellationToken cancellationToken) => Task.FromResult(Release);
-
-    public async Task<StagedAppUpdate> DownloadAsync(AppUpdateRelease release, ApplicationOperationScope operation)
-    {
-        operation.Report(42, 100);
-        await Gate.Task.WaitAsync(operation.Token);
-        Downloads++;
-        return Staged = new StagedAppUpdate(release.Version, null);
     }
 }

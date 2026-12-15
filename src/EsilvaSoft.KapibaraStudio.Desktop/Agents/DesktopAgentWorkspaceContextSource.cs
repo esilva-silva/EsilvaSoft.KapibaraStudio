@@ -23,7 +23,13 @@ public sealed class DesktopAgentWorkspaceContextSource(TimeProvider? clock = nul
     {
         ArgumentNullException.ThrowIfNull(capture);
         _capture = capture;
-        return new Detacher(this, capture);
+        return new AgentAttachmentRegistration(() =>
+        {
+            if (ReferenceEquals(_capture, capture))
+            {
+                _capture = null;
+            }
+        });
     }
 
     public AgentWorkspaceContext Capture()
@@ -35,16 +41,5 @@ public sealed class DesktopAgentWorkspaceContextSource(TimeProvider? clock = nul
         }
 
         return AgentUiDispatch.ReadOnUi(capture, empty, Timeout) ?? empty;
-    }
-
-    private sealed class Detacher(DesktopAgentWorkspaceContextSource owner, Func<AgentWorkspaceContext> capture) : IDisposable
-    {
-        public void Dispose()
-        {
-            if (ReferenceEquals(owner._capture, capture))
-            {
-                owner._capture = null;
-            }
-        }
     }
 }

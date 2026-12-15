@@ -1,5 +1,4 @@
 using System.Diagnostics.CodeAnalysis;
-using System.Globalization;
 using EsilvaSoft.KapibaraStudio.Autocomplete.Core.Text;
 
 namespace EsilvaSoft.KapibaraStudio.Autocomplete.Core.Completion;
@@ -33,11 +32,11 @@ public sealed class CompletionRanker
         CancellationToken cancellationToken = default)
     {
         ArgumentNullException.ThrowIfNull(context);
-        return Rank(items, context.Prefix, maximum, UsageScope.TryCreate(_usage, context), context.ValueTypes, cancellationToken);
+        return Rank(items, context.Prefix, maximum, CompletionRankingUsageScope.TryCreate(_usage, context), context.ValueTypes, cancellationToken);
     }
 
     private CompletionItem[] Rank(IEnumerable<CompletionItem> items, string prefix, int maximum,
-        UsageScope? usage, IReadOnlySet<string>? valueTypes, CancellationToken cancellationToken)
+        CompletionRankingUsageScope? usage, IReadOnlySet<string>? valueTypes, CancellationToken cancellationToken)
     {
         ArgumentNullException.ThrowIfNull(items);
         ArgumentNullException.ThrowIfNull(prefix);
@@ -45,7 +44,7 @@ public sealed class CompletionRanker
 
         // Do not preallocate maximum: a lazy sequence can have a very large requested cap.
         // The list grows only to the number of retained candidates.
-        var heap = new List<Candidate>(Math.Min(maximum, 16));
+        var heap = new List<CompletionRankCandidate>(Math.Min(maximum, 16));
         var ordinal = 0L;
         foreach (var item in items)
         {
@@ -69,7 +68,7 @@ public sealed class CompletionRanker
 
             // Highlights are not materialized here: only (score, match, label, symbolId, ordinal) drive the
             // heap, so the array allocation is deferred until the final top-K survivors are known below.
-            var candidate = new Candidate(item, match, score, ordinal++);
+            var candidate = new CompletionRankCandidate(item, match, score, ordinal++);
             if (heap.Count < maximum)
             {
                 heap.Add(candidate);
@@ -135,7 +134,7 @@ public sealed class CompletionRanker
     };
 
     /// <summary>Compares candidates in their final, best-to-worst output order.</summary>
-    private static int CompareForOutput(Candidate left, Candidate right)
+    private static int CompareForOutput(CompletionRankCandidate left, CompletionRankCandidate right)
     {
         var comparison = right.Score.CompareTo(left.Score);
         if (comparison != 0) return comparison;
@@ -153,7 +152,7 @@ public sealed class CompletionRanker
         return comparison != 0 ? comparison : left.Ordinal.CompareTo(right.Ordinal);
     }
 
-    private static void SiftUpWorstFirst(List<Candidate> heap, int child)
+    private static void SiftUpWorstFirst(List<CompletionRankCandidate> heap, int child)
     {
         while (child > 0)
         {
@@ -164,7 +163,7 @@ public sealed class CompletionRanker
         }
     }
 
-    private static void SiftDownWorstFirst(List<Candidate> heap, int parent)
+    private static void SiftDownWorstFirst(List<CompletionRankCandidate> heap, int parent)
     {
         while (true)
         {
@@ -181,7 +180,7 @@ public sealed class CompletionRanker
         }
     }
 
-    private static bool IsWorse(Candidate left, Candidate right) => CompareForOutput(left, right) > 0;
+    private static bool IsWorse(CompletionRankCandidate left, CompletionRankCandidate right) => CompareForOutput(left, right) > 0;
 
     private static int MatchOrder(CatalogMatch match) => match switch
     {
@@ -266,8 +265,6 @@ public sealed class CompletionRanker
     private static bool IsCamelBoundary(string value, int index) =>
         index == 0 || value[index - 1] is '_' or '-' or '.' || char.IsUpper(value[index]);
 
-    private readonly record struct Candidate(CompletionItem Item, CatalogMatch Match, double Score, long Ordinal);
-
     /// <summary>
     /// Identidade de uso de um símbolo neste contexto, ou nulo quando o contexto não a define por completo. O
     /// registro de aceite deve usar esta mesma construção: uma chave divergente nunca seria lida de volta no ranking.
@@ -276,44 +273,9 @@ public sealed class CompletionRanker
         [NotNullWhen(true)] out CompletionUsageKey? key)
     {
         ArgumentNullException.ThrowIfNull(context);
-        key = !string.IsNullOrWhiteSpace(symbolId) && UsageIdentity.TryCreate(context) is { } identity
+        key = !string.IsNullOrWhiteSpace(symbolId) && CompletionUsageIdentity.TryCreate(context) is { } identity
             ? identity.KeyFor(symbolId)
             : null;
         return key is not null;
-    }
-
-    /// <summary>
-    /// Identidade validada uma única vez por consulta. Construir <see cref="CompletionUsageKey"/> com qualquer
-    /// componente vazio ou em branco lança, então a validação acontece fora do laço de candidatos: uma aba sem coleção
-    /// capturada ou sem forma conhecida simplesmente não recebe o termo de uso, sem chave sintética e sem exceção.
-    /// </summary>
-    private readonly record struct UsageIdentity(string ConnectionId, string Database, string Collection, string Shape)
-    {
-        public static UsageIdentity? TryCreate(CompletionContext context)
-        {
-            if (context.Scope is not { } scope || scope.Connection.ProfileId == Guid.Empty) return null;
-            if (string.IsNullOrWhiteSpace(scope.Database) || string.IsNullOrWhiteSpace(scope.Collection)) return null;
-            if (string.IsNullOrWhiteSpace(context.ShapeId)) return null;
-            // A digital da conexão entra quando existe: editar o perfil ou apontar para outra instância não deve
-            // reaproveitar o uso acumulado da configuração anterior.
-            var profile = scope.Connection.ProfileId.ToString("N", CultureInfo.InvariantCulture);
-            var connectionId = string.IsNullOrWhiteSpace(scope.Connection.Fingerprint)
-                ? profile
-                : profile + ":" + scope.Connection.Fingerprint;
-            return new(connectionId, scope.Database, scope.Collection, context.ShapeId);
-        }
-
-        public CompletionUsageKey KeyFor(string symbolId) => new(ConnectionId, Database, Collection, Shape, symbolId);
-    }
-
-    /// <summary>Rastreador mais identidade já validada: o laço de candidatos só precisa do símbolo.</summary>
-    private readonly record struct UsageScope(CompletionUsageTracker Tracker, UsageIdentity Identity)
-    {
-        public static UsageScope? TryCreate(CompletionUsageTracker? tracker, CompletionContext context) =>
-            tracker is not null && UsageIdentity.TryCreate(context) is { } identity ? new(tracker, identity) : null;
-
-        public double UsageOf(string symbolId) => string.IsNullOrWhiteSpace(symbolId)
-            ? 0
-            : Tracker.GetUsage(Identity.KeyFor(symbolId));
     }
 }

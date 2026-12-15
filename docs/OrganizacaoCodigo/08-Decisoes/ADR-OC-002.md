@@ -14,6 +14,6 @@ Começar com os cinco tipos de armazenamento e adiar IAppUpdateService. Mover to
 
 ## Consequência
 
-Rever após testar a porta de progresso.
+A OC-04-001 verificou a porta mínima de progresso usada internamente no download. A assinatura pública permanece em Application para preservar a compatibilidade de consumidores e implementações da interface. O chamador continua dono da operação. [Evidência da OC-04-001](../evidencias/oc-04-001-2026-12-14-2f00200.md)
 
-**Referências na revisão inicial** — [IAppUpdateStorage](../../../src/EsilvaSoft.KapibaraStudio.Application/IAppUpdateStorage.cs) · [AppUpdateStorageContractTests](../../../tests/EsilvaSoft.KapibaraStudio.UnitTests/AppUpdateStorageContractTests.cs) · [ApplicationOperationScope](../../../src/EsilvaSoft.KapibaraStudio.Application/ApplicationOperationScope.cs) · [WorkspaceBehaviorTests](../../../tests/EsilvaSoft.KapibaraStudio.UnitTests/WorkspaceBehaviorTests.cs).
+**Referências na revisão inicial** — [IAppUpdateStorage](../../../src/Abstractions/EsilvaSoft.KapibaraStudio.Updates.Abstractions/IAppUpdateStorage.cs) · [AppUpdateStorageContractTests](../../../tests/EsilvaSoft.KapibaraStudio.UnitTests/AppUpdateStorageContractTests.cs) · [ApplicationOperationScope](../../../src/EsilvaSoft.KapibaraStudio.Application/ApplicationOperationScope.cs) · [WorkspaceBehaviorTests](../../../tests/EsilvaSoft.KapibaraStudio.UnitTests/WorkspaceBehaviorTests.cs).

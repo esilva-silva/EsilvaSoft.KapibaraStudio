@@ -197,7 +197,7 @@ public sealed class AiRuntimeHarnessTests
     [Test]
     public async Task TheHarnessMeasuresEveryPhaseOfEveryScenarioWithADeterministicRuntime()
     {
-        var runtime = new ScriptedRuntime { FirstToken = TimeSpan.FromMilliseconds(40), PerToken = TimeSpan.FromMilliseconds(5) };
+        var runtime = new AiRuntimeHarnessScriptedRuntime { FirstToken = TimeSpan.FromMilliseconds(40), PerToken = TimeSpan.FromMilliseconds(5) };
         var harness = new AiRuntimeHarness(
             target => new AiRuntimeSession(new LocalAiModelService(new PathCatalogFake(), () => runtime), _ => new WhitespaceTokenizerFake()),
             new HardwareProbeFake([Cpu]), () => TestEnvironment)
@@ -237,7 +237,7 @@ public sealed class AiRuntimeHarnessTests
     public async Task ARefusedTargetIsReportedAsRefusalAndNeverAsLatencyZero()
     {
         var harness = new AiRuntimeHarness(
-            _ => new AiRuntimeSession(new LocalAiModelService(new BrokenCatalogFake(), () => new ScriptedRuntime()), _ => new WhitespaceTokenizerFake()),
+            _ => new AiRuntimeSession(new LocalAiModelService(new BrokenCatalogFake(), () => new AiRuntimeHarnessScriptedRuntime()), _ => new WhitespaceTokenizerFake()),
             new HardwareProbeFake([Cpu]), () => TestEnvironment) { Repetitions = 1, WarmupRepetitions = 0, Evidence = AiRuntimeEvidence.DeterministicFake };
 
         var report = await harness.RunAsync([new("pacote", "C:/pacote", AiAccelerationMode.Cpu)],
@@ -253,87 +253,4 @@ public sealed class AiRuntimeHarnessTests
         });
     }
 
-    private sealed class HardwareProbeFake(IReadOnlyList<AiHardwareDevice> devices) : IAiHardwareProbe
-    {
-        public Task<IReadOnlyList<AiHardwareDevice>> GetAvailableHardwareAsync(CancellationToken cancellationToken = default) =>
-            Task.FromResult(devices);
-    }
-
-    /// <summary>Catálogo que aceita qualquer pasta; o harness não valida pacote, ele mede.</summary>
-    private sealed class PathCatalogFake : ILocalModelCatalog
-    {
-        public string DefaultDirectory => "models";
-
-        public Task<IReadOnlyList<LocalModelValidation>> DiscoverAsync(CancellationToken cancellationToken = default) =>
-            Task.FromResult<IReadOnlyList<LocalModelValidation>>([]);
-
-        public Task<LocalModelValidation> ValidateAsync(string path, CancellationToken cancellationToken = default) =>
-            Task.FromResult(new LocalModelValidation(new("fake", "Pacote falso", path, "Qwen2.5-Coder"),
-                new(LocalModelState.Available, "disponível")));
-    }
-
-    private sealed class BrokenCatalogFake : ILocalModelCatalog
-    {
-        public string DefaultDirectory => "models";
-
-        public Task<IReadOnlyList<LocalModelValidation>> DiscoverAsync(CancellationToken cancellationToken = default) =>
-            Task.FromResult<IReadOnlyList<LocalModelValidation>>([]);
-
-        public Task<LocalModelValidation> ValidateAsync(string path, CancellationToken cancellationToken = default) =>
-            Task.FromResult(new LocalModelValidation(null, new(LocalModelState.MissingFiles, "Pasta sem genai_config.json.")));
-    }
-
-    /// <summary>
-    /// Runtime com tempos programados: entrega pedaços e mede TTFT e total pelo relógio declarado, sem dormir. Prova a
-    /// lógica do harness; não diz nada sobre modelo nenhum.
-    /// </summary>
-    private sealed class ScriptedRuntime : ILocalModelRuntime
-    {
-        public TimeSpan FirstToken { get; init; } = TimeSpan.FromMilliseconds(40);
-        public TimeSpan PerToken { get; init; } = TimeSpan.FromMilliseconds(5);
-        public int Initializations { get; private set; }
-        public int Generations { get; private set; }
-
-        public Task InitializeAsync(LocalModelDefinition model, AutocompleteSettings settings, CancellationToken cancellationToken = default)
-        {
-            Initializations++;
-            return Task.CompletedTask;
-        }
-
-        public Task<ModelGenerationResult> GenerateAsync(ModelGenerationRequest request, CancellationToken cancellationToken = default)
-        {
-            ArgumentNullException.ThrowIfNull(request);
-            Generations++;
-            var tokens = Math.Min(request.MaximumTokens, 8);
-            return Task.FromResult(new ModelGenerationResult("db.find({})", tokens, Elapsed(tokens), "cpu") { TimeToFirstToken = FirstToken });
-        }
-
-        public async IAsyncEnumerable<GeneratedChunk> StreamAsync(ModelGenerationRequest request,
-            [EnumeratorCancellation] CancellationToken cancellationToken = default)
-        {
-            ArgumentNullException.ThrowIfNull(request);
-            Generations++;
-            var tokens = Math.Min(request.MaximumTokens, 8);
-            for (var index = 0; index < tokens; index++)
-            {
-                cancellationToken.ThrowIfCancellationRequested();
-                yield return new GeneratedChunk("x", index + 1, false);
-            }
-            await Task.Yield();
-            yield return new GeneratedChunk("", tokens, true) { Elapsed = Elapsed(tokens), TimeToFirstToken = FirstToken, Provider = "cpu" };
-        }
-
-        public ValueTask DisposeAsync() => ValueTask.CompletedTask;
-
-        private TimeSpan Elapsed(int tokens) => FirstToken + (PerToken * Math.Max(0, tokens - 1));
-    }
-
-    /// <summary>Tokenizador por espaços: barato, determinístico e suficiente para o orçamento do instrumento.</summary>
-    private sealed class WhitespaceTokenizerFake : ITokenizer
-    {
-        public IReadOnlyList<int> Encode(string text) =>
-            [.. (text ?? "").Split(' ', '\n', '\r', '\t').Where(part => part.Length > 0).Select(part => part.Length)];
-
-        public string Decode(IEnumerable<int> tokens) => string.Join(' ', tokens ?? []);
-    }
 }

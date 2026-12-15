@@ -27,7 +27,7 @@ public sealed class AgentWriteApprovalCoordinator : IAgentWriteApprovalAuthority
     private readonly TimeSpan _approvalTimeout;
     private readonly TimeSpan _ticketLifetime;
     private readonly object _gate = new();
-    private readonly Dictionary<Guid, Entry> _entries = [];
+    private readonly Dictionary<Guid, AgentWriteApprovalCoordinatorEntry> _entries = [];
     private readonly Queue<Guid> _consumedOrder = new();
 
     public AgentWriteApprovalCoordinator(IAgentWriteApprovalPrompt prompt, TimeProvider? time = null,
@@ -52,7 +52,7 @@ public sealed class AgentWriteApprovalCoordinator : IAgentWriteApprovalAuthority
             return AgentWriteApprovalGrant.Denied(AgentWriteApprovalVerdict.Unavailable);
 
         var requestedAt = _time.GetTimestamp();
-        var entry = new Entry(proposal, requestedAt);
+        var entry = new AgentWriteApprovalCoordinatorEntry(proposal, requestedAt);
         lock (_gate)
         {
             // Granted tickets never consumed (dispatch denied before consumption) expire and are dropped.
@@ -186,7 +186,7 @@ public sealed class AgentWriteApprovalCoordinator : IAgentWriteApprovalAuthority
         }
     }
 
-    private Entry? FindPending(AgentSessionId sessionId, AgentTurnId turnId, AgentApprovalId approvalId)
+    private AgentWriteApprovalCoordinatorEntry? FindPending(AgentSessionId sessionId, AgentTurnId turnId, AgentApprovalId approvalId)
     {
         if (!Guid.TryParseExact(approvalId.Value, "N", out var id) || !_entries.TryGetValue(id, out var entry) ||
             entry.State != EntryState.Pending || _time.GetElapsedTime(entry.RequestedAt) >= _approvalTimeout)
@@ -222,16 +222,5 @@ public sealed class AgentWriteApprovalCoordinator : IAgentWriteApprovalAuthority
         };
         return new AgentApprovalDetails(proposal.ToolName, proposal.ConnectionLabel, proposal.Database,
             proposal.Collection, target, change, affected, proposal.Risk, expiresAt);
-    }
-
-    private enum EntryState { Pending, Granted, Consumed, Closed }
-
-    private sealed class Entry(AgentWriteProposal proposal, long requestedAt)
-    {
-        public AgentWriteProposal Proposal { get; } = proposal;
-        public long RequestedAt { get; } = requestedAt;
-        public EntryState State { get; set; } = EntryState.Pending;
-        public Guid Nonce { get; set; }
-        public long GrantedAt { get; set; }
     }
 }

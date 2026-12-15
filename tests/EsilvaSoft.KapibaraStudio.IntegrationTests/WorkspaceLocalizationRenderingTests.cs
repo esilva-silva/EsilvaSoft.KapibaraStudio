@@ -3,6 +3,7 @@ using Avalonia;
 using Avalonia.Automation;
 using Avalonia.Controls;
 using Avalonia.Headless;
+using Avalonia.Media.Imaging;
 using Avalonia.Styling;
 using Avalonia.Threading;
 using Avalonia.VisualTree;
@@ -115,6 +116,238 @@ public sealed class WorkspaceLocalizationRenderingTests
                 window.Close();
             }
             return true;
+        }, CancellationToken.None);
+    }
+
+    [Test]
+    public async Task DisplayedQueryErrorChangesLanguageWithoutRepeatingExecution()
+    {
+        var session = HeadlessUnitTestSession.GetOrStartForAssembly(typeof(IntegrationUiTestApp).Assembly);
+        await session.Dispatch(async () =>
+        {
+            using var context = new WorkspaceTestContext();
+            using var workspace = new WorkspaceViewModel(context.Workspace, context.Repository);
+            var window = new MainWindow { DataContext = workspace, Width = 1366, Height = 768 };
+            window.Show();
+            var previousTheme = Avalonia.Application.Current!.RequestedThemeVariant;
+            var previousLanguage = workspace.Language;
+            try
+            {
+                await window.InitializationTask;
+                previousLanguage = workspace.Language;
+                workspace.Language = "pt-BR";
+                var tab = workspace.ActiveTab!;
+                const string text = """{"enabled":true}""";
+                const string detail = "synthetic timeout [URI MongoDB protegida]";
+                tab.Profile = ConnectionProfile.Create("Synthetic", "mongodb://fixture.test");
+                tab.Database = "db";
+                tab.Collection = "items";
+                tab.Mode = "Consulta JSON";
+                tab.Text = text;
+                tab.IsConnected = true;
+
+                var calls = 0;
+                context.Mongo.Handler = (method, _) =>
+                {
+                    if (method != nameof(EsilvaSoft.KapibaraStudio.Application.IMongoWorkspaceService.QueryAsync))
+                        throw new InvalidOperationException($"Unexpected synthetic call: {method}");
+                    Interlocked.Increment(ref calls);
+                    return Task.FromException<QueryPage>(new TimeoutException(
+                        "synthetic timeout mongodb://fictional-user:fictional-password@fixture.test/?token=fictional-token"));
+                };
+                await tab.ExecuteCommand.ExecuteAsync(null).WaitAsync(TimeSpan.FromSeconds(5));
+                Assert.That(calls, Is.EqualTo(1));
+                var execution = tab.LastAgentQueryExecution;
+                Assert.That(execution?.ErrorCode, Is.EqualTo(nameof(TimeoutException)));
+
+                var directory = UiEvidenceDirectory.Current();
+                Directory.CreateDirectory(directory);
+                foreach (var (language, name, category) in new[]
+                {
+                    ("pt-BR", "pt", "Tempo limite excedido"),
+                    ("en", "en", "Timed out")
+                })
+                {
+                    workspace.Language = language;
+                    window.UpdateLayout();
+                    Dispatcher.UIThread.RunJobs();
+                    var expected = $"{category}: {detail}";
+                    Assert.Multiple(() =>
+                    {
+                        Assert.That(window.GetVisualDescendants().OfType<TextBox>()
+                            .Any(box => box.IsVisible && box.IsReadOnly && box.Text == expected), Is.True);
+                        Assert.That(tab.Errors, Is.EqualTo(expected));
+                        Assert.That(tab.Text, Is.EqualTo(text));
+                        Assert.That(tab.ResultTabIndex, Is.EqualTo(2));
+                        Assert.That(tab.LastAgentQueryExecution, Is.SameAs(execution));
+                        Assert.That(calls, Is.EqualTo(1));
+                    });
+                    using var frame = window.CaptureRenderedFrame();
+                    Assert.That(frame, Is.Not.Null);
+                    frame!.Save(Path.Combine(directory, $"oc-06-008-query-error-{name}.png"), new PngBitmapEncoderOptions());
+                }
+
+                const string replacement = "Timed out: " + detail;
+                tab.Errors = replacement;
+                workspace.Language = "pt-BR";
+                Assert.That(tab.Errors, Is.EqualTo(replacement));
+                Assert.That(calls, Is.EqualTo(1));
+            }
+            finally
+            {
+                workspace.Language = previousLanguage;
+                Avalonia.Application.Current!.RequestedThemeVariant = previousTheme;
+                window.Close();
+            }
+        }, CancellationToken.None);
+    }
+
+    [Test]
+    public async Task FinishedQueryDescriptionRelocalizesWithoutReplacingTheTerminalRecord()
+    {
+        var session = HeadlessUnitTestSession.GetOrStartForAssembly(typeof(IntegrationUiTestApp).Assembly);
+        await session.Dispatch(async () =>
+        {
+            using var context = new WorkspaceTestContext();
+            using var workspace = new WorkspaceViewModel(context.Workspace, context.Repository);
+            var window = new MainWindow { DataContext = workspace, Width = 1366, Height = 768 };
+            window.Show();
+            var previousLanguage = workspace.Language;
+            try
+            {
+                await window.InitializationTask.WaitAsync(TimeSpan.FromSeconds(5));
+                previousLanguage = workspace.Language;
+                workspace.Language = "pt-BR";
+                var tab = workspace.ActiveTab!;
+                var profile = ConnectionProfile.Create("Synthetic profile", "mongodb://fixture.test");
+                tab.Profile = profile;
+                tab.Database = "fixture_db";
+                tab.Collection = "items";
+                tab.Mode = "Consulta JSON";
+                tab.Text = "{}";
+                tab.IsConnected = true;
+                var originalHandler = context.Mongo.Handler!;
+                var calls = 0;
+                context.Mongo.Handler = (method, args) =>
+                {
+                    if (method != nameof(EsilvaSoft.KapibaraStudio.Application.IMongoWorkspaceService.QueryAsync))
+                        return originalHandler(method, args);
+                    calls++;
+                    return Task.FromException<QueryPage>(new TimeoutException("synthetic timeout"));
+                };
+                await tab.ExecuteCommand.ExecuteAsync(null).WaitAsync(TimeSpan.FromSeconds(5));
+                Dispatcher.UIThread.RunJobs();
+                var terminal = workspace.Workspace.Operations.LastCompleted!;
+                var execution = tab.LastAgentQueryExecution!;
+                const string target = " — Synthetic profile › fixture_db";
+                Assert.That(terminal.Description, Is.EqualTo("Falha na execução" + target));
+                Assert.That(execution.ErrorCode, Is.EqualTo(nameof(TimeoutException)));
+
+                var directory = UiEvidenceDirectory.Current();
+                Directory.CreateDirectory(directory);
+                foreach (var (culture, status) in new[]
+                {
+                    ("pt-BR", "Falha na execução"), ("en", "Execution failed"),
+                    ("es", "Falló la ejecución"), ("zh-CN", "执行失败")
+                })
+                {
+                    workspace.Language = culture;
+                    window.UpdateLayout();
+                    Dispatcher.UIThread.RunJobs();
+                    Assert.Multiple(() =>
+                    {
+                        Assert.That(workspace.Operations.Description, Is.EqualTo(status + target), culture);
+                        Assert.That(window.GetVisualDescendants().OfType<TextBlock>()
+                            .Any(label => label.IsEffectivelyVisible && label.Text == status + target), Is.True, culture);
+                        Assert.That(workspace.Workspace.Operations.LastCompleted, Is.SameAs(terminal));
+                        Assert.That(tab.LastAgentQueryExecution, Is.SameAs(execution));
+                        Assert.That((tab.Profile, tab.Database, tab.Collection, tab.Text, calls),
+                            Is.EqualTo((profile, "fixture_db", "items", "{}", 1)));
+                    });
+                    using var image = window.CaptureRenderedFrame();
+                    Assert.That(image, Is.Not.Null);
+                    image!.Save(Path.Combine(directory, $"oc-09-005-terminal-{culture}.png"), new PngBitmapEncoderOptions());
+                }
+            }
+            finally
+            {
+                workspace.Language = previousLanguage;
+                window.Close();
+            }
+        }, CancellationToken.None);
+    }
+
+    [Test]
+    public async Task OpenWorkspaceRelocalizesAutomaticAndPinnedRoutingWithoutChangingItsTarget()
+    {
+        var session = HeadlessUnitTestSession.GetOrStartForAssembly(typeof(IntegrationUiTestApp).Assembly);
+        await session.Dispatch(async () =>
+        {
+            using var context = new WorkspaceTestContext();
+            using var workspace = new WorkspaceViewModel(context.Workspace, context.Repository);
+            var window = new MainWindow { DataContext = workspace, Width = 1366, Height = 768 };
+            window.Show();
+            var previousLanguage = workspace.Language;
+            try
+            {
+                await window.InitializationTask.WaitAsync(TimeSpan.FromSeconds(5));
+                previousLanguage = workspace.Language;
+                workspace.Language = "pt-BR";
+                var tab = workspace.ActiveTab!;
+                const string host = "member.fixture.test:27017";
+                var driver = ConnectionProfile.Create("Synthetic", "mongodb://fixture.test");
+                var explicitTarget = driver with { TargetHost = host };
+                var direct = driver with
+                {
+                    ConnectionString = $"mongodb://fake-user@{host}/?directConnection=true&appName=synthetic-canary"
+                };
+                tab.Database = "fixture_db";
+                tab.Collection = "items";
+                tab.Text = "db.items.find({})";
+                tab.IsConnected = true;
+                var originalHandler = context.Mongo.Handler!;
+                var calls = 0;
+                context.Mongo.Handler = (method, args) =>
+                {
+                    if (method == nameof(EsilvaSoft.KapibaraStudio.Application.IMongoWorkspaceService.QueryAsync)) calls++;
+                    return originalHandler(method, args);
+                };
+
+                // These literal expectations also specify the new catalog values.
+                var routing = new[]
+                {
+                    ("pt-BR", "Seleção automática do driver", "Instância explícita:", "Instância configurada na URI:"),
+                    ("en", "Automatic driver selection", "Explicit instance:", "Instance configured in the URI:"),
+                    ("es", "Selección automática del controlador", "Instancia explícita:", "Instancia configurada en la URI:"),
+                    ("zh-CN", "驱动程序自动选择", "显式实例：", "URI 中配置的实例：")
+                };
+                foreach (var (profile, variant) in new[] { (driver, 0), (explicitTarget, 1), (direct, 2) })
+                {
+                    tab.Profile = profile;
+                    foreach (var (culture, automatic, pinned, fromUri) in routing)
+                    {
+                        workspace.Language = culture;
+                        var text = variant switch { 0 => automatic, 1 => pinned + " " + host, _ => fromUri + " " + host };
+                        window.UpdateLayout();
+                        Dispatcher.UIThread.RunJobs();
+                        Assert.Multiple(() =>
+                        {
+                            Assert.That(tab.AccessHint, Does.EndWith(text), culture);
+                            Assert.That(tab.AccessHint, Does.Not.Contain("fake-user").And.Not.Contain("synthetic-canary"));
+                            Assert.That(window.GetVisualDescendants().OfType<TextBlock>()
+                                .Any(label => label.IsEffectivelyVisible && label.Text == tab.AccessHint), Is.True, culture);
+                            Assert.That(tab.Profile, Is.SameAs(profile));
+                            Assert.That((tab.Database, tab.Collection, tab.Text, calls),
+                                Is.EqualTo(("fixture_db", "items", "db.items.find({})", 0)));
+                        });
+                    }
+                }
+            }
+            finally
+            {
+                workspace.Language = previousLanguage;
+                window.Close();
+            }
         }, CancellationToken.None);
     }
 }

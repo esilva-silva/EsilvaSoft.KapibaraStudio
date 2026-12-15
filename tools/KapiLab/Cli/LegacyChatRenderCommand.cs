@@ -25,18 +25,9 @@ internal static class LegacyChatRenderCommand
         DefaultIgnoreCondition = JsonIgnoreCondition.WhenWritingNull,
     };
 
-    internal sealed record InputRecord(string Id, string TabId, long DocumentVersion, string UserMessage,
-        string? SelectedText, string? EditorText);
 
-    internal sealed record CapturedRequest(string Prefix, string Suffix, int ContextTokens, int MaximumTokens,
-        bool RequireFullContext, double Temperature);
 
-    internal sealed record CapturedContractRequest(CapturedRequest Request, string? AuthorizedContext);
 
-    internal sealed record RenderedRecord(string Schema, string Id, string Contract, string RequestPrefixSha256,
-        string RequestSuffixSha256, int RequestPrefixCharacters, int RequestSuffixCharacters, int ContextTokens,
-        int MaximumTokens, bool RequireFullContext, double Temperature, string? AuthorizedContextSha256,
-        int? AuthorizedContextCharacters);
 
     internal static async Task<int> RunAsync(string input, string? output, int? limit, string? ids,
         bool noEditorContext, string? workspaceOption)
@@ -58,7 +49,7 @@ internal static class LegacyChatRenderCommand
 
             var records = await ReadInputsAsync(inputPath, limit, requestedIds).ConfigureAwait(false);
             if (records.Count == 0) throw new InvalidDataException("Entrada sem registros selecionados.");
-            var captured = new List<(InputRecord Input, CapturedContractRequest Capture)>();
+            var captured = new List<(LegacyChatInputRecord Input, LegacyChatCapturedContractRequest Capture)>();
             foreach (var record in records)
             {
                 captured.Add((record, await CaptureAsync(record, noEditorContext).ConfigureAwait(false)));
@@ -99,7 +90,7 @@ internal static class LegacyChatRenderCommand
         }
     }
 
-    internal static InputRecord ParseLine(string line)
+    internal static LegacyChatInputRecord ParseLine(string line)
     {
         using var document = JsonDocument.Parse(line, new JsonDocumentOptions { MaxDepth = 8, CommentHandling = JsonCommentHandling.Disallow });
         var root = document.RootElement;
@@ -126,12 +117,12 @@ internal static class LegacyChatRenderCommand
         return new(id, tabId, version, userMessage, selected, editor);
     }
 
-    internal static async Task<CapturedContractRequest> CaptureAsync(InputRecord input, bool noEditorContext = false)
+    internal static async Task<LegacyChatCapturedContractRequest> CaptureAsync(LegacyChatInputRecord input, bool noEditorContext = false)
     {
         var modelPath = Path.GetFullPath(Path.Combine(Path.GetTempPath(), "kapilab-recorder", "synthetic-model"));
         var model = new LocalModelDefinition("kapilab-recorder", "KapiLab recorder fixture", modelPath, "QwenCoder");
         var settings = new AutocompleteSettings { ModelPath = modelPath, Mode = AutocompleteMode.Ai, ChatEnabled = true };
-        var models = new RecordingModelService(model);
+        var models = new LegacyChatRecordingModelService(model);
         var autocomplete = new RecordingAutocompleteService(settings);
         var provider = new LocalAgentProvider(models, autocomplete);
         var contextProvider = new AgentContextProvider(new EmptyConnectionProfileRepository());
@@ -156,9 +147,9 @@ internal static class LegacyChatRenderCommand
         return new(capturedRequest, snapshot.AuthorizedContext);
     }
 
-    private static async Task<List<InputRecord>> ReadInputsAsync(string path, int? limit, HashSet<string>? requestedIds)
+    private static async Task<List<LegacyChatInputRecord>> ReadInputsAsync(string path, int? limit, HashSet<string>? requestedIds)
     {
-        var records = new List<InputRecord>();
+        var records = new List<LegacyChatInputRecord>();
         var seen = new HashSet<string>(StringComparer.Ordinal);
         await using var stream = new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.Read,
             16 * 1024, FileOptions.Asynchronous | FileOptions.SequentialScan);
@@ -177,7 +168,7 @@ internal static class LegacyChatRenderCommand
         return records;
     }
 
-    internal static RenderedRecord ToRendered(InputRecord input, CapturedRequest request, string? context)
+    internal static LegacyChatRenderedRecord ToRendered(LegacyChatInputRecord input, CapturedRequest request, string? context)
     {
         static string Hash(string value) => Convert.ToHexStringLower(SHA256.HashData(Encoding.UTF8.GetBytes(value)));
         return new(OutputSchema, input.Id, Contract, Hash(request.Prefix), Hash(request.Suffix), request.Prefix.Length,
@@ -229,70 +220,4 @@ internal static class LegacyChatRenderCommand
         return (int)ExitCode.Usage;
     }
 
-    private sealed class EmptyConnectionProfileRepository : IConnectionProfileRepository
-    {
-        public Task<IReadOnlyList<ConnectionProfile>> GetAllAsync(CancellationToken cancellationToken = default) =>
-            Task.FromResult<IReadOnlyList<ConnectionProfile>>([]);
-        public Task SaveAsync(ConnectionProfile profile, CancellationToken cancellationToken = default) =>
-            throw new NotSupportedException();
-        public Task DeleteAsync(Guid profileId, CancellationToken cancellationToken = default) =>
-            throw new NotSupportedException();
-    }
-
-    private sealed class RecordingAutocompleteService(AutocompleteSettings settings) : IAutocompleteService
-    {
-        public AutocompleteSettings Settings { get; } = settings;
-        public LocalModelStatus Status { get; } = new(LocalModelState.Available, "fixture");
-        public event EventHandler? SettingsChanged { add { } remove { } }
-        public Task ConfigureAsync(AutocompleteSettings value, CancellationToken cancellationToken = default) => Task.CompletedTask;
-        public Task<AutocompleteResult?> GetCompletionAsync(AutocompleteRequest request, CancellationToken cancellationToken = default) =>
-            Task.FromResult<AutocompleteResult?>(null);
-        public Task<LocalModelStatus> TestModelAsync(CancellationToken cancellationToken = default) => Task.FromResult(Status);
-    }
-
-    private sealed class RecordingModelService(LocalModelDefinition model) : ILocalAiModelService
-    {
-        public string DefaultDirectory => Path.GetDirectoryName(model.Path)!;
-        public LocalModelStatus Status { get; } = new(LocalModelState.Available, "fixture");
-        public LocalModelDefinition? LoadedModel => model;
-        public CapturedRequest? CapturedRequest { get; private set; }
-        public event EventHandler? StatusChanged { add { } remove { } }
-        public Task<IReadOnlyList<LocalModelValidation>> DiscoverModelsAsync(string? directory = null, CancellationToken cancellationToken = default) =>
-            Task.FromResult<IReadOnlyList<LocalModelValidation>>([]);
-        public Task<LocalModelValidation> ValidateModelAsync(string path, CancellationToken cancellationToken = default) =>
-            Task.FromResult(PathEquals(path, model.Path)
-                ? new LocalModelValidation(model, new LocalModelStatus(LocalModelState.Available, "fixture"))
-                : new LocalModelValidation(null, new LocalModelStatus(LocalModelState.NotInstalled, "fixture")));
-        public Task<IReadOnlyList<AiHardwareDevice>> GetAvailableHardwareAsync(CancellationToken cancellationToken = default) =>
-            Task.FromResult<IReadOnlyList<AiHardwareDevice>>([]);
-        public LocalModelCapabilities GetCapabilities() => model.Capabilities;
-        public Task<LocalModelDefinition> LoadModelAsync(LocalModelRole role, AutocompleteSettings settings, CancellationToken cancellationToken = default) =>
-            Task.FromResult(model);
-        public Task UnloadModelAsync(CancellationToken cancellationToken = default) => Task.CompletedTask;
-        public Task SwitchModelAsync(AutocompleteSettings settings, CancellationToken cancellationToken = default) => Task.CompletedTask;
-        public Task<LocalModelGeneration> GenerateAsync(LocalModelRole role, AutocompleteSettings settings,
-            Func<LocalModelDefinition, ModelGenerationRequest> request, AiRequestPriority priority,
-            AiModelLoadPolicy load = AiModelLoadPolicy.LoadIfNeeded, CancellationToken cancellationToken = default) =>
-            throw new NotSupportedException("The recorder captures StreamAsync only; inference is never performed.");
-        public async IAsyncEnumerable<GeneratedChunk> StreamAsync(LocalModelRole role, AutocompleteSettings settings,
-            Func<LocalModelDefinition, ModelGenerationRequest> request, AiRequestPriority priority,
-            AiModelLoadPolicy load = AiModelLoadPolicy.LoadIfNeeded,
-            [System.Runtime.CompilerServices.EnumeratorCancellation] CancellationToken cancellationToken = default)
-        {
-            cancellationToken.ThrowIfCancellationRequested();
-            CapturedRequest = ToCaptured(request(model));
-            await Task.Yield();
-            yield return new GeneratedChunk("", 0, true);
-        }
-        public void CancelGeneration() { }
-        public Task<LocalModelTestReport> TestModelAsync(AutocompleteSettings settings, CancellationToken cancellationToken = default) =>
-            Task.FromResult(new LocalModelTestReport(false, "recorder fixture; no inference", []));
-        public ValueTask DisposeAsync() => ValueTask.CompletedTask;
-
-        private static CapturedRequest ToCaptured(ModelGenerationRequest request) => new(request.Prefix, request.Suffix,
-            request.ContextTokens, request.MaximumTokens, request.RequireFullContext, request.Temperature);
-
-        private static bool PathEquals(string left, string right) => string.Equals(Path.GetFullPath(left), Path.GetFullPath(right),
-            OperatingSystem.IsWindows() ? StringComparison.OrdinalIgnoreCase : StringComparison.Ordinal);
-    }
 }

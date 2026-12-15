@@ -1,7 +1,5 @@
 namespace EsilvaSoft.KapibaraStudio.Application;
 
-public sealed record WorkspaceFileEntry(string Name, string FullPath, bool IsDirectory);
-
 public interface IWorkspaceFileService
 {
     Task<IReadOnlyList<WorkspaceFileEntry>> ListAsync(string rootPath, string? relativeDirectory = null,

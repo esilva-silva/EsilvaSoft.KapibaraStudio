@@ -16,9 +16,7 @@ internal static class StrictKapiModelValidation
     private const int MaximumJsonBytes = 1024 * 1024;
     private const int MaximumManifestFiles = 10_000;
 
-    internal sealed record Result(bool Valid, IReadOnlyList<string> Issues, int? VerifiedFiles = null);
-
-    internal static Result ValidateMetadata(string package, KapiLabModelFileAccess files)
+    internal static StrictKapiModelValidationResult ValidateMetadata(string package, KapiLabModelFileAccess files)
     {
         var issues = new List<string>();
         try
@@ -144,7 +142,7 @@ internal static class StrictKapiModelValidation
         }
     }
 
-    internal static Result VerifyHashes(string package, KapiLabModelFileAccess files)
+    internal static StrictKapiModelValidationResult VerifyHashes(string package, KapiLabModelFileAccess files)
     {
         var issues = new List<string>();
         var verified = 0;
@@ -188,7 +186,7 @@ internal static class StrictKapiModelValidation
         }
     }
 
-    private static Result Invalid(string issue) => new(false, [issue]);
+    private static StrictKapiModelValidationResult Invalid(string issue) => new(false, [issue]);
 
     private static JsonDocument ReadJson(string path, KapiLabModelFileAccess files)
     {

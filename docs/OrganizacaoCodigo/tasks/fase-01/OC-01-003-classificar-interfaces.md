@@ -2,7 +2,7 @@
 
 [Fase 01](../../09-Fases/fase-01.md) · [Índice](../README.md) · [kapibara-extract-abstractions](../../skills/kapibara-extract-abstractions/SKILL.md)
 
-**Estado** Pendente · **Prioridade** P2 · **Risco** Baixo
+**Estado** Concluída · **Prioridade** P2 · **Risco** Baixo
 
 **Responsável** Astra · **Revisão** Sol
 
@@ -14,7 +14,7 @@
 
 Comparar criação e descarte da sessão com pontos de substituição.
 
-Na revisão inicial, [IConsoleDatabaseSession](../../../../src/EsilvaSoft.KapibaraStudio.Application/IConsoleDatabaseSession.cs) está em `Application` (10 linhas no arquivo). Outros projetos ou pastas com menções a conferir como consumidores — Infrastructure, IntegrationTests, TestSupport, UnitTests. A prova de referência é [ConsoleRuntimeTests](../../../../tests/EsilvaSoft.KapibaraStudio.UnitTests/ConsoleRuntimeTests.cs) em `UnitTests`. Conferir o alcance da fixture antes de inferir cobertura.
+Na revisão inicial, [IConsoleDatabaseSession](../../../../src/Abstractions/EsilvaSoft.KapibaraStudio.Console.Abstractions/IConsoleDatabaseSession.cs) está em `Application` (10 linhas no arquivo). Outros projetos ou pastas com menções a conferir como consumidores — Infrastructure, IntegrationTests, TestSupport, UnitTests. A prova de referência é [ConsoleRuntimeTests](../../../../tests/EsilvaSoft.KapibaraStudio.UnitTests/ConsoleRuntimeTests.cs) em `UnitTests`. Conferir o alcance da fixture antes de inferir cobertura.
 
 ## Execução e limites
 
@@ -27,9 +27,9 @@ Consultar [orientação técnica](../../02-Arquitetura/abstractions-e-contratos.
 
 ## Prova e aceite
 
-- [ ] Cada porta proposta tem motivo e proprietário do recurso.
-- [ ] Registro vinculado à revisão com localização do símbolo e da prova de referência.
-- [ ] Fontes e limitações registradas sem alterar o produto.
+- [x] Cada porta proposta tem motivo e proprietário do recurso.
+- [x] Registro vinculado à revisão com localização do símbolo e da prova de referência.
+- [x] Fontes e limitações registradas sem alterar o produto.
 
 Comando de inspeção. A seleção vazia não comprova o critério.
 
@@ -40,4 +40,4 @@ node scripts/check-docs-reader.cjs
 
 **Reversão** — Retificar o levantamento mantendo a identificação da revisão anterior. Não editar fontes.
 
-**Evidências e pendências** — Sem execução registrada. Preencher o [modelo](../../templates/evidencia.md) com revisão, ambiente, resultado, lacuna e próximo passo. Aplicar o [checklist comum](../../CHECKLIST.md).
+**Evidências e pendências** — Astra classificou as portas por contexto e Sol conferiu os proprietários e reproduziu os 19 testes do Console. A validação concreta e os limites dos doubles ficaram documentados. [Evidência](../../evidencias/oc-01-003-2026-12-14-2f00200.md).

@@ -48,7 +48,3 @@ public sealed record ViewMaterializationRequest(
         return this;
     }
 }
-
-public sealed record ViewMaterializationResult(
-    bool ReplacedExisting,
-    string DestinationDefinitionJson);

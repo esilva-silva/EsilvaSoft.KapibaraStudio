@@ -2,7 +2,7 @@
 
 [Fase 02](../../09-Fases/fase-02.md) · [Índice](../README.md) · [kapibara-review-async](../../skills/kapibara-review-async/SKILL.md)
 
-**Estado** Pendente · **Prioridade** P1 · **Risco** Alto
+**Estado** Concluída · **Prioridade** P1 · **Risco** Alto
 
 **Responsável** Sol · **Revisão** Astra
 
@@ -27,9 +27,9 @@ Consultar [orientação técnica](../../03-Padroes/assincronismo-e-cancelamento.
 
 ## Prova e aceite
 
-- [ ] Resultado tardio respeita origem e cancelar uma aba preserva a outra.
-- [ ] Linha temporal de eventos com estados terminais e recursos liberados.
-- [ ] Compatibilidade conferida e resultado registrado para cada cenário aplicável.
+- [x] Resultado tardio respeita origem e cancelar uma aba preserva a outra.
+- [x] Linha temporal de eventos com estados terminais e recursos liberados.
+- [x] Compatibilidade conferida e resultado registrado para cada cenário aplicável.
 
 Após restore e build do [checklist](../../CHECKLIST.md), executar localmente o filtro de referência. A seleção vazia não comprova o critério.
 
@@ -40,4 +40,4 @@ node scripts/check-docs-reader.cjs
 
 **Reversão** — Reverter apenas a unidade alterada e seus chamadores. Repetir a caracterização mantendo fixtures válidas, formatos e proteções existentes.
 
-**Evidências e pendências** — Sem execução registrada. Preencher o [modelo](../../templates/evidencia.md) com revisão, ambiente, resultado, lacuna e próximo passo. Aplicar o [checklist comum](../../CHECKLIST.md).
+**Evidências e pendências** — Sol acrescentou quatro cenários, Astra revisou e o chat principal confirmou 17 aprovações e a falha esperada quando o cancelamento no encerramento foi removido em cópia isolada. [Evidência](../../evidencias/oc-02-002-2026-12-14-2f00200.md).

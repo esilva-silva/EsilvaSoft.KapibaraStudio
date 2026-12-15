@@ -30,7 +30,7 @@ public static class IndexRedundancyAnalyzer
         return findings;
     }
 
-    private static ParsedIndex? TryParse(string json)
+    private static IndexRedundancyParsedIndex? TryParse(string json)
     {
         if (string.IsNullOrWhiteSpace(json)) return null;
         try
@@ -51,15 +51,15 @@ public static class IndexRedundancyAnalyzer
                 or "partialFilterExpression" or "collation")))
             {
                 // An unfamiliar option can change index semantics. Do not infer redundancy from a shape we do not understand.
-                return new ParsedIndex(nameValue.GetString()!, [], false);
+                return new IndexRedundancyParsedIndex(nameValue.GetString()!, [], false);
             }
 
-            var keys = new List<KeyPart>();
+            var keys = new List<IndexRedundancyKeyPart>();
             foreach (var key in keysValue.EnumerateObject())
             {
                 if (!TryReadDirection(key.Value, out var direction))
-                    return new ParsedIndex(nameValue.GetString()!, [], false);
-                keys.Add(new KeyPart(key.Name, direction));
+                    return new IndexRedundancyParsedIndex(nameValue.GetString()!, [], false);
+                keys.Add(new IndexRedundancyKeyPart(key.Name, direction));
             }
 
             var excluded = ReadTrue(root, "unique") || ReadTrue(root, "sparse") || ReadTrue(root, "hidden")
@@ -68,7 +68,7 @@ public static class IndexRedundancyAnalyzer
             var eligible = !excluded && keys.All(static key => key.Direction is 1 or -1);
             var partial = root.TryGetProperty("partialFilterExpression", out var partialValue) ? partialValue.GetRawText() : null;
             var collation = root.TryGetProperty("collation", out var collationValue) ? collationValue.GetRawText() : null;
-            return new ParsedIndex(nameValue.GetString()!, keys, eligible, partial, collation);
+            return new IndexRedundancyParsedIndex(nameValue.GetString()!, keys, eligible, partial, collation);
         }
         catch (JsonException)
         {
@@ -76,11 +76,11 @@ public static class IndexRedundancyAnalyzer
         }
     }
 
-    private static bool SamePolicy(ParsedIndex left, ParsedIndex right) =>
+    private static bool SamePolicy(IndexRedundancyParsedIndex left, IndexRedundancyParsedIndex right) =>
         string.Equals(left.PartialFilter, right.PartialFilter, StringComparison.Ordinal)
         && string.Equals(left.Collation, right.Collation, StringComparison.Ordinal);
 
-    private static bool IsPrefix(IReadOnlyList<KeyPart> prefix, IReadOnlyList<KeyPart> keys)
+    private static bool IsPrefix(IReadOnlyList<IndexRedundancyKeyPart> prefix, IReadOnlyList<IndexRedundancyKeyPart> keys)
     {
         for (var index = 0; index < prefix.Count; index++)
         {
@@ -108,9 +108,4 @@ public static class IndexRedundancyAnalyzer
         direction = default;
         return false;
     }
-
-    private sealed record KeyPart(string Name, double Direction);
-    private sealed record ParsedIndex(string Name, IReadOnlyList<KeyPart> Keys, bool IsEligible, string? PartialFilter = null, string? Collation = null);
 }
-
-public sealed record IndexRedundancyFinding(string CandidateIndex, string CoveringIndex);

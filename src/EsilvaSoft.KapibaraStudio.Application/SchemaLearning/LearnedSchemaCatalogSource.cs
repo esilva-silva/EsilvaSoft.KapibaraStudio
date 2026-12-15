@@ -5,25 +5,6 @@ using EsilvaSoft.KapibaraStudio.Core;
 namespace EsilvaSoft.KapibaraStudio.Application.SchemaLearning;
 
 /// <summary>
-/// Decides, purely in memory, whether learned schema may be served for a profile — the general and per-connection
-/// opt-out required by schema-learning.md. <see cref="LearnedSchemaCatalogSource"/> checks this before any cache
-/// lookup or repository call, so "disabled" means zero I/O, not just an empty result.
-/// </summary>
-public interface ILearnedSchemaOptOut
-{
-    bool IsServingAllowed(Guid profileId);
-
-    /// <summary>Profiles currently excluded from being served learned schema; a snapshot, safe to enumerate.</summary>
-    IReadOnlyCollection<Guid> ExcludedProfiles { get; }
-
-    /// <summary>Replaces the exclusion list with the one persisted in the session (absent list excludes nobody).</summary>
-    void ApplyPreferences(WorkspacePreferences preferences);
-
-    /// <summary>Excludes or restores one connection; <see cref="Guid.Empty"/> is never a valid profile.</summary>
-    void SetServingExcluded(Guid profileId, bool excluded);
-}
-
-/// <summary>
 /// <see cref="ICatalogSource"/> exposing persisted schema learning (L11–L14) to the autocomplete catalog.
 ///
 /// <para><b>DEC-L-MERGE.</b> Never merges into <c>MetadataCatalogSource</c>'s <c>MergedSchema</c>: it always builds
@@ -69,7 +50,7 @@ public sealed class LearnedSchemaCatalogSource : ICatalogSource
     private readonly IMetadataCache _metadataCache;
     private readonly ILearnedSchemaOptOut? _optOut;
     private readonly object _gate = new();
-    private readonly List<NamespaceEntry> _cache = new(NamespaceCacheCapacity);
+    private readonly List<LearnedSchemaCatalogSourceNamespaceEntry> _cache = new(NamespaceCacheCapacity);
 
     public LearnedSchemaCatalogSource(ILearnedSchemaRepository repository, IMetadataCache metadataCache, ILearnedSchemaOptOut? optOut = null)
     {
@@ -168,7 +149,7 @@ public sealed class LearnedSchemaCatalogSource : ICatalogSource
 
     // Caller: no lock held. Returns the cached entry, moving it to the front on hit, or registers a new one and
     // fires its background hydration. The entry object itself is what a late HydrateAsync checks for currency.
-    private NamespaceEntry GetOrStartHydration(LearnedSchemaKey key)
+    private LearnedSchemaCatalogSourceNamespaceEntry GetOrStartHydration(LearnedSchemaKey key)
     {
         lock (_gate)
         {
@@ -180,7 +161,7 @@ public sealed class LearnedSchemaCatalogSource : ICatalogSource
                 return existing;
             }
 
-            var entry = new NamespaceEntry(key);
+            var entry = new LearnedSchemaCatalogSourceNamespaceEntry(key);
             _cache.Insert(0, entry);
             if (_cache.Count > NamespaceCacheCapacity) _cache.RemoveAt(_cache.Count - 1);
             entry.Loading = Task.Run(() => HydrateAsync(entry));
@@ -188,7 +169,7 @@ public sealed class LearnedSchemaCatalogSource : ICatalogSource
         }
     }
 
-    private async Task HydrateAsync(NamespaceEntry entry)
+    private async Task HydrateAsync(LearnedSchemaCatalogSourceNamespaceEntry entry)
     {
         LearnedSchemaHydrationResult result;
         try
@@ -259,17 +240,5 @@ public sealed class LearnedSchemaCatalogSource : ICatalogSource
     public void InvalidateDatabase(Guid profileId, string database)
     {
         lock (_gate) _cache.RemoveAll(entry => entry.Key.ProfileId == profileId && string.Equals(entry.Key.Database, database, StringComparison.Ordinal));
-    }
-
-    private enum HydrationState { Loading, NotLearned, Available, Unavailable }
-
-    private sealed class NamespaceEntry(LearnedSchemaKey key)
-    {
-        public LearnedSchemaKey Key { get; } = key;
-        public HydrationState State { get; set; } = HydrationState.Loading;
-        public LearnedSchemaSnapshot? Snapshot { get; set; }
-        public CollectionSchema? Schema { get; set; }
-        public Dictionary<string, LearnedFieldStatistics>? StatsByPath { get; set; }
-        public Task? Loading { get; set; }
     }
 }

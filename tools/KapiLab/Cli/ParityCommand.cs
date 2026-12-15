@@ -154,11 +154,4 @@ internal static class ParityCommand
         Console.Error.WriteLine("error " + message);
         return (int)ExitCode.Usage;
     }
-
-    private sealed record ParityObservationPair(string Schema, string Level, ParityObservation Expected, ParityObservation Actual);
-    private sealed record ParityObservation(string Schema, IReadOnlyList<int>? TokenIds = null,
-        string? PromptUtf8Base64 = null, IReadOnlyList<double>? Logits = null);
-    private sealed record ParityReport(string Schema, string Level, string Status, int ExpectedCount, int ActualCount,
-        int? DifferenceCount, double? Observed, double? Tolerance, string? Path, string? ToleranceSchema,
-        string? ToleranceVersion, string ObservationsSha256, string? ToleranceSha256);
 }

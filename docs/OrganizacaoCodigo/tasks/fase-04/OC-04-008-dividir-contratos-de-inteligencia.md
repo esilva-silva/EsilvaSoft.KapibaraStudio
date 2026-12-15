@@ -2,7 +2,7 @@
 
 [Fase 04](../../09-Fases/fase-04.md) · [Índice](../README.md) · [kapibara-design-context](../../skills/kapibara-design-context/SKILL.md)
 
-**Estado** Pendente · **Prioridade** P2 · **Risco** Médio
+**Estado** Concluída · **Prioridade** P2 · **Risco** Médio
 
 **Responsável** Astra · **Revisão** Sol
 
@@ -14,7 +14,7 @@
 
 Mapear separadamente Agents, LocalAi e Autocomplete e reaproveitar os Core especializados quando bastarem.
 
-Na revisão inicial, [IAiCompletionProvider](../../../../src/EsilvaSoft.KapibaraStudio.Application/AiCompletionProvider.cs) está em `Application` (75 linhas no arquivo, 3 declarações de tipo). Outros projetos ou pastas com menções a conferir como consumidores — Desktop, Infrastructure.LocalAi.OnnxAdapter, IntegrationTests. A prova de referência é [AutocompleteArchitectureTests](../../../../tests/EsilvaSoft.KapibaraStudio.UnitTests/AutocompleteArchitectureTests.cs) em `UnitTests`. Conferir o alcance da fixture antes de inferir cobertura.
+Na revisão inicial, [IAiCompletionProvider](../../../../src/EsilvaSoft.KapibaraStudio.Application/IAiCompletionProvider.cs) está em `Application` (75 linhas no arquivo, 3 declarações de tipo). Outros projetos ou pastas com menções a conferir como consumidores — Desktop, Infrastructure.LocalAi.OnnxAdapter, IntegrationTests. A prova de referência é [AutocompleteArchitectureTests](../../../../tests/EsilvaSoft.KapibaraStudio.UnitTests/AutocompleteArchitectureTests.cs) em `UnitTests`. Conferir o alcance da fixture antes de inferir cobertura.
 
 ## Execução e limites
 
@@ -27,9 +27,9 @@ Consultar [orientação técnica](../../02-Arquitetura/contextos-e-responsabilid
 
 ## Prova e aceite
 
-- [ ] Cada extração tem consumidor e nenhuma assinatura importa SDK, ONNX ou classe Desktop.
-- [ ] Mapa de entradas, saídas, consumidores, riscos e destino por tipo.
-- [ ] Compatibilidade conferida e resultado registrado para cada cenário aplicável.
+- [x] Cada extração tem consumidor e nenhuma assinatura importa SDK, ONNX ou classe Desktop.
+- [x] Mapa de entradas, saídas, consumidores, riscos e destino por tipo.
+- [x] Compatibilidade conferida e resultado registrado para cada cenário aplicável.
 
 Após restore e build do [checklist](../../CHECKLIST.md), executar localmente o filtro de referência. A seleção vazia não comprova o critério.
 
@@ -40,4 +40,4 @@ node scripts/check-docs-reader.cjs
 
 **Reversão** — Reverter em conjunto referências, arquivos movidos, solução e locks do lote. Recompilar todos os clientes e verificar identidades de tipos.
 
-**Evidências e pendências** — Sem execução registrada. Preencher o [modelo](../../templates/evidencia.md) com revisão, ambiente, resultado, lacuna e próximo passo. Aplicar o [checklist comum](../../CHECKLIST.md).
+**Evidências e pendências** — [Fronteiras, consumidores e execução das provas](../../evidencias/oc-04-008-2026-12-14-2f00200.md).

@@ -25,6 +25,12 @@ public sealed class SchemaLearningService
         _coordinator = coordinator;
     }
 
+    /// <summary>Capture before starting a human execution. Revocation also invalidates pending results.</summary>
+    public SchemaLearningConsent? CaptureConsent() => _coordinator.CurrentConsent;
+
+    /// <summary>Controls new observations only. Stored metadata, catalog serving and sampling are independent.</summary>
+    public void SetCollectionEnabled(bool enabled) => _coordinator.SetCollectionEnabled(enabled);
+
     /// <summary>
     /// Evaluates admission for one already-delivered result set and enqueues it when eligible. Synchronous,
     /// fire-and-forget safe: never throws back into the caller and never awaits anything the worker does, so it can
@@ -42,14 +48,25 @@ public sealed class SchemaLearningService
         int resultSetNumber,
         int pageSequence,
         SchemaLearningPolicy? policy = null,
+        Guid? observedGenerationId = null) =>
+        NotifyCapturedResultDelivered(CaptureConsent(), resultSet, executionId, resultSetNumber, pageSequence, policy, observedGenerationId);
+
+    /// <summary>Admits a delivered result only if collection stayed enabled since the execution started.</summary>
+    public void NotifyCapturedResultDelivered(
+        SchemaLearningConsent? consent,
+        StructuredResultSet? resultSet,
+        Guid executionId,
+        int resultSetNumber,
+        int pageSequence,
+        SchemaLearningPolicy? policy = null,
         Guid? observedGenerationId = null)
     {
-        if (resultSet is null) return;
+        if (resultSet is null || consent is null || !ReferenceEquals(consent, _coordinator.CurrentConsent)) return;
         try
         {
             var context = SchemaLearningBatchContext.ForNewBatch(executionId, resultSetNumber, pageSequence, observedGenerationId);
             var admission = SchemaLearningAdmissionPolicy.Evaluate(resultSet, context, policy ?? SchemaLearningPolicy.Default);
-            if (admission.IsAdmitted) _coordinator.TryEnqueue(admission.Envelope);
+            if (admission.IsAdmitted) _coordinator.TryEnqueueCaptured(admission.Envelope, consent);
         }
         catch
         {

@@ -22,7 +22,7 @@ internal sealed class CopilotToolResultCorrelationTests
     {
         var releaseSend = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
         var client = new MemoryCopilotRuntime { CompleteOnSend = false, SendWait = releaseSend.Task };
-        await using var session = new CopilotSubscriptionAgentSession(new OneToolRegistry(),
+        await using var session = new CopilotSubscriptionAgentSession(new CopilotToolResultCorrelationRegistry(ToolName),
             new(CopilotSubscriptionAgentProvider.Id, "synthetic-model"), client);
         var request = Request();
         var toolSeen = new TaskCompletionSource<AgentProviderEvent[]>(TaskCreationOptions.RunContinuationsAsynchronously);
@@ -69,7 +69,7 @@ internal sealed class CopilotToolResultCorrelationTests
     public async Task ConcurrentReversedResultsKeepRequestIdsAndRejectDuplicatesAndWrongTurn()
     {
         var client = new MemoryCopilotRuntime { CompleteOnSend = false };
-        await using var session = new CopilotSubscriptionAgentSession(new OneToolRegistry(),
+        await using var session = new CopilotSubscriptionAgentSession(new CopilotToolResultCorrelationRegistry(ToolName),
             new(CopilotSubscriptionAgentProvider.Id, "synthetic-model"), client);
         var request = Request();
         var toolsSeen = new TaskCompletionSource<AgentProviderEvent[]>(TaskCreationOptions.RunContinuationsAsynchronously);
@@ -114,7 +114,7 @@ internal sealed class CopilotToolResultCorrelationTests
     public async Task OldToolCallbackAndResultCannotReachFreshTurnReusingNativeRequestId(string terminal)
     {
         var client = new MemoryCopilotRuntime { CompleteOnSend = false };
-        await using var session = new CopilotSubscriptionAgentSession(new OneToolRegistry(),
+        await using var session = new CopilotSubscriptionAgentSession(new CopilotToolResultCorrelationRegistry(ToolName),
             new(CopilotSubscriptionAgentProvider.Id, "synthetic-model"), client);
         var firstRequest = Request();
         var firstToolSeen = new TaskCompletionSource<AgentProviderEvent[]>(TaskCreationOptions.RunContinuationsAsynchronously);
@@ -178,9 +178,9 @@ internal sealed class CopilotToolResultCorrelationTests
     {
         var firstClient = new MemoryCopilotRuntime { CompleteOnSend = false };
         var secondClient = new MemoryCopilotRuntime { CompleteOnSend = false };
-        await using var firstSession = new CopilotSubscriptionAgentSession(new OneToolRegistry(),
+        await using var firstSession = new CopilotSubscriptionAgentSession(new CopilotToolResultCorrelationRegistry(ToolName),
             new(CopilotSubscriptionAgentProvider.Id, "synthetic-model"), firstClient);
-        await using var secondSession = new CopilotSubscriptionAgentSession(new OneToolRegistry(),
+        await using var secondSession = new CopilotSubscriptionAgentSession(new CopilotToolResultCorrelationRegistry(ToolName),
             new(CopilotSubscriptionAgentProvider.Id, "synthetic-model"), secondClient);
         using var firstToken = new CancellationTokenSource();
         using var secondToken = new CancellationTokenSource();
@@ -252,6 +252,86 @@ internal sealed class CopilotToolResultCorrelationTests
         }
     }
 
+    [Test]
+    public async Task DisposalRejectsPendingCallbacksWhileAnotherSessionFinishesBeforeTheBlockedSendReturns()
+    {
+        var releaseSend = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var firstClient = new MemoryCopilotRuntime { CompleteOnSend = false, SendWait = releaseSend.Task };
+        var secondClient = new MemoryCopilotRuntime { CompleteOnSend = false };
+        var first = new CopilotSubscriptionAgentSession(new CopilotToolResultCorrelationRegistry(ToolName),
+            new(CopilotSubscriptionAgentProvider.Id, "synthetic-model"), firstClient);
+        var second = new CopilotSubscriptionAgentSession(new CopilotToolResultCorrelationRegistry(ToolName),
+            new(CopilotSubscriptionAgentProvider.Id, "synthetic-model"), secondClient);
+        var firstRequest = Request();
+        var secondRequest = Request();
+        var firstSeen = new TaskCompletionSource<AgentProviderEvent[]>(TaskCreationOptions.RunContinuationsAsynchronously);
+        var secondSeen = new TaskCompletionSource<AgentProviderEvent[]>(TaskCreationOptions.RunContinuationsAsynchronously);
+        var firstRun = ObserveAsync(first, firstRequest, 1, firstSeen);
+        var secondRun = ObserveAsync(second, secondRequest, 1, secondSeen);
+        try
+        {
+            var firstNative = firstClient.Sessions.Single();
+            var secondNative = secondClient.Sessions.Single();
+            await Task.WhenAll(firstNative.Sent.Task, secondNative.Sent.Task).WaitAsync(Deadline);
+            firstNative.Emit(ToolRequest("rpc-shared", ToolName));
+            secondNative.Emit(ToolRequest("rpc-shared", ToolName));
+            var firstCall = (await firstSeen.Task.WaitAsync(Deadline)).Single();
+            var secondCall = (await secondSeen.Task.WaitAsync(Deadline)).Single();
+            var oldCallback = firstNative.CaptureEventHandler();
+
+            // SendAsync ignores cancellation. The turn is already closed to callbacks while its owner waits.
+            var closing = first.DisposeAsync().AsTask();
+            var concurrentClose = first.DisposeAsync().AsTask();
+            oldCallback(ToolRequest("rpc-late", ToolName));
+            oldCallback(new SessionErrorEvent { Data = new() { ErrorType = "quota", Message = "private-late-canary" } });
+            Assert.ThrowsAsync<InvalidOperationException>(() => first.SubmitToolResultAsync(
+                Result(firstRequest.TurnId, firstCall, "private-result-canary"), CancellationToken.None).WaitAsync(Deadline));
+
+            var answer = Result(secondRequest.TurnId, secondCall, "second-result");
+            await second.SubmitToolResultAsync(answer, CancellationToken.None).WaitAsync(Deadline);
+            Assert.ThrowsAsync<InvalidOperationException>(() =>
+                second.SubmitToolResultAsync(answer, CancellationToken.None).WaitAsync(Deadline));
+            secondNative.Emit(new SessionIdleEvent { Data = new() { Mode = SessionMode.Interactive } });
+            var secondEvents = await secondRun.WaitAsync(Deadline);
+            Assert.Multiple(() =>
+            {
+                Assert.That(closing.IsCompleted, Is.False);
+                Assert.That(concurrentClose.IsCompleted, Is.False);
+                Assert.That(firstNative.Disposals, Is.Zero);
+                Assert.That(firstClient.Disposals, Is.Zero);
+                Assert.That(secondNative.Aborts, Is.Zero);
+                Assert.That(secondNative.Disposals, Is.EqualTo(1));
+                Assert.That(secondClient.Disposals, Is.Zero);
+                Assert.That(secondNative.ToolResults.Single().RequestId, Is.EqualTo("rpc-shared"));
+                Assert.That(secondNative.ToolResults.Single().Result.TextResultForLlm, Is.EqualTo("second-result"));
+            });
+
+            releaseSend.TrySetResult();
+            await Task.WhenAll(closing, concurrentClose, firstRun).WaitAsync(Deadline);
+            var firstEvents = await firstRun;
+            await second.DisposeAsync().AsTask().WaitAsync(Deadline);
+            Assert.Multiple(() =>
+            {
+                Assert.That(firstNative.ToolResults, Is.Empty);
+                Assert.That(firstNative.Disposals, Is.EqualTo(1));
+                Assert.That(firstClient.Disposals, Is.EqualTo(1));
+                Assert.That(secondNative.Disposals, Is.EqualTo(1));
+                Assert.That(secondClient.Disposals, Is.EqualTo(1));
+                Assert.That(first.GetCancellationReport(firstRequest.TurnId), Is.EqualTo(AgentTurnCancellationReport.MayHaveTakenEffect));
+                Assert.That(firstEvents.Count(e => e.Kind == AgentEventKind.ToolRequested), Is.EqualTo(1));
+                Assert.That(secondEvents.Count(e => e.Kind == AgentEventKind.ToolRequested), Is.EqualTo(1));
+                Assert.That(firstEvents.Concat(secondEvents).Any(e => e.Kind == AgentEventKind.AgentError ||
+                    e.Text?.Contains("canary", StringComparison.Ordinal) == true), Is.False);
+            });
+        }
+        finally
+        {
+            releaseSend.TrySetResult();
+            await Task.WhenAll(first.DisposeAsync().AsTask(), second.DisposeAsync().AsTask(), firstRun, secondRun)
+                .WaitAsync(Deadline);
+        }
+    }
+
     private static AgentToolResult Result(AgentTurnId turnId, AgentProviderEvent call, string data) =>
         new(AgentSessionId.New(), turnId, call.ToolCallId!.Value, AgentToolResultStatus.Succeeded, data);
 
@@ -281,20 +361,4 @@ internal sealed class CopilotToolResultCorrelationTests
         return events;
     }
 
-    private sealed class OneToolRegistry : IAgentToolRegistry
-    {
-        private readonly AgentToolDescriptor _descriptor = new(ToolName, 1, AgentToolRisk.ReadOnly, [AgentPermission.ReadMetadata]);
-        public IReadOnlyList<AgentToolDescriptor> GetDescriptors() => [_descriptor];
-        public AgentToolDescriptor? FindDescriptor(string? name) => name == ToolName ? _descriptor : null;
-        public AgentToolDescriptor? FindInProcessDescriptor(string providerId, string? name) =>
-            providerId == AgentProviderIds.GitHubCopilotSubscription ? FindDescriptor(name) : null;
-        public string? GetInputSchemaJson(string? name) => FindDescriptor(name) is null ? null
-            : "{\"type\":\"object\",\"additionalProperties\":false,\"properties\":{}}";
-        public string? GetInProcessInputSchemaJson(string providerId, string? name) =>
-            FindInProcessDescriptor(providerId, name) is null ? null : GetInputSchemaJson(name);
-        public string? GetOutputSchemaJson(string? name) => null;
-        public Task<AgentToolInvocationResult> InvokeAsync(AgentPrincipal? principal, AgentInvocationContext? invocationContext,
-            AgentOutputDestination? destination, AgentOutputDataScope? outputDataScope, string? name, string? argumentsJson,
-            CancellationToken cancellationToken = default) => throw new InvalidOperationException("The adapter must not invoke handlers directly.");
-    }
 }

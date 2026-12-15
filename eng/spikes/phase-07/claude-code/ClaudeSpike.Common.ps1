@@ -6,7 +6,14 @@ Set-StrictMode -Version Latest
 $ErrorActionPreference = 'Stop'
 
 if (-not ('SlopSpike.SpikeProcess' -as [type])) {
-    Add-Type -Path (Join-Path $PSScriptRoot 'SpikeProcess.cs')
+    Add-Type -Path @(
+        (Join-Path $PSScriptRoot 'CapturedLine.cs'),
+        (Join-Path $PSScriptRoot 'SpikeProcess.cs'),
+        (Join-Path $PSScriptRoot 'Native.cs'),
+        (Join-Path $PSScriptRoot 'JOBOBJECT_BASIC_LIMIT_INFORMATION.cs'),
+        (Join-Path $PSScriptRoot 'IO_COUNTERS.cs'),
+        (Join-Path $PSScriptRoot 'JOBOBJECT_EXTENDED_LIMIT_INFORMATION.cs')
+    )
 }
 
 function Resolve-ClaudeExecutable([string]$ClaudePath) {

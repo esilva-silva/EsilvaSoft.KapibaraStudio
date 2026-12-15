@@ -33,20 +33,3 @@ public sealed class AgentQueryExecutionSnapshot
     public ReadOnlyCollection<AgentQueryResultSnapshot> Results { get; }
     public override string ToString() => $"{nameof(AgentQueryExecutionSnapshot)} {{ ExecutionId = {ExecutionId} }}";
 }
-
-public sealed record AgentQueryOrigin(Guid ConnectionId, Guid? SourceGenerationId, string? Database, string? Collection);
-
-public sealed class AgentQueryResultSnapshot
-{
-    public AgentQueryResultSnapshot(AgentQueryOrigin origin, IEnumerable<string> valuesEjson, bool isTruncated)
-    {
-        Origin = origin;
-        ValuesEjson = Array.AsReadOnly(valuesEjson.ToArray());
-        IsTruncated = isTruncated;
-    }
-
-    public AgentQueryOrigin Origin { get; }
-    public ReadOnlyCollection<string> ValuesEjson { get; }
-    public bool IsTruncated { get; }
-    public override string ToString() => nameof(AgentQueryResultSnapshot);
-}

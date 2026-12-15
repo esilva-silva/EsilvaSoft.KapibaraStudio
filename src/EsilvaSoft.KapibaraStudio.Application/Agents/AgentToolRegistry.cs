@@ -1,16 +1,14 @@
 using System.Text;
 using System.Text.Json;
-using System.Text.Json.Serialization;
-using System.Collections.ObjectModel;
-using System.Buffers;
 using EsilvaSoft.KapibaraStudio.Core;
 using EsilvaSoft.KapibaraStudio.Core.Agents;
 using EsilvaSoft.KapibaraStudio.Autocomplete.Core;
+using static EsilvaSoft.KapibaraStudio.Application.Agents.AgentToolValidation;
 
 namespace EsilvaSoft.KapibaraStudio.Application.Agents;
 
 /// <summary>Default-deny internal executable tool registry.</summary>
-public sealed partial class AgentToolRegistry : IAgentToolRegistry
+public sealed class AgentToolRegistry : IAgentToolRegistry
 {
     public const string ListConnectionsToolName = "list_connections";
     public const string ListDatabasesToolName = "list_databases";
@@ -43,91 +41,37 @@ public sealed partial class AgentToolRegistry : IAgentToolRegistry
     /// Answers only from a human decision; never "always".
     /// </summary>
     public const string ApproveToolName = "approve";
-    private const int MaximumInputBytes = 64 * 1024;
-    private const int MaximumConnections = 200;
-    private const string PermissionDenied = "PermissionDenied";
-    private const string InvalidArguments = "InvalidArguments";
-    private const string ConfirmationRejected = "ConfirmationRejected";
-    private const string ConfirmationExpired = "ConfirmationExpired";
-    private const string ConfirmationUnavailable = "ConfirmationUnavailable";
-    private const string UnknownTool = "UnknownTool";
-    private const string ResultTooLarge = "ResultTooLarge";
-    private const string DeadlineExceeded = "DeadlineExceeded";
-    private const string Busy = "Busy";
-    private const string ToolCallLimitExceeded = "ToolCallLimitExceeded";
+
+    // Historical identifiers only. No descriptor, schema, handler or release flag can execute them.
+    public const string InsertOneToolName = "insert_one";
+    public const string UpdateOneToolName = "update_one";
+    public const string DeleteOneToolName = "delete_one";
+    public const string CreateIndexToolName = "create_index";
+    public const string DropIndexToolName = "drop_index";
 
     /// <summary>
     /// Concurrent calls admitted per invocation session. For MCP the session is the enrolled channel, so every proxy
     /// connection of one channel shares these slots; ingress limits above this value only produce <c>Busy</c>.
     /// </summary>
     public const int MaximumConcurrentCallsPerSession = AgentToolInvocationQuota.MaximumPerSession;
+    internal const int MaximumCachedSchemaFields = 500;
+    internal const int MaximumCachedSchemaDepth = 8;
 
-    private const int MaximumOutputBytes = 256 * 1024;
+    private const string DeadlineExceeded = "DeadlineExceeded";
+    private const string Busy = "Busy";
+    private const string ToolCallLimitExceeded = "ToolCallLimitExceeded";
     private static readonly TimeSpan DefaultExecutionTimeout = TimeSpan.FromSeconds(5);
     private static readonly TimeSpan MaximumExecutionTimeout = TimeSpan.FromSeconds(30);
-
-    private const string ListConnectionsInputSchema = """
-        {"type":"object","properties":{},"additionalProperties":false}
-        """;
-
-    private const string ListConnectionsOutputSchema = """
-        {"type":"object","additionalProperties":false,"required":["connections","truncated"],"properties":{"connections":{"type":"array","items":{"type":"object","additionalProperties":false,"required":["id","name","readOnly"],"properties":{"id":{"type":"string","format":"uuid"},"name":{"type":"string"},"readOnly":{"type":"boolean"}}}},"truncated":{"type":"boolean"}}}
-        """;
-
-    private const string ListDatabasesInputSchema = """
-        {"type":"object","additionalProperties":false,"required":["connectionId"],"properties":{"connectionId":{"type":"string","format":"uuid"},"skip":{"type":"integer","minimum":0,"maximum":10000}}}
-        """;
-    private const string ListCollectionsInputSchema = """
-        {"type":"object","additionalProperties":false,"required":["connectionId","database"],"properties":{"connectionId":{"type":"string","format":"uuid"},"database":{"type":"string","minLength":1,"maxLength":255},"skip":{"type":"integer","minimum":0,"maximum":10000}}}
-        """;
-    private const string NamesOutputSchema = """
-        {"type":"object","additionalProperties":false,"required":["names","truncated"],"properties":{"names":{"type":"array","maxItems":200,"items":{"type":"string"}},"truncated":{"type":"boolean"}}}
-        """;
-    private const string GetIndexesInputSchema = """
-        {"type":"object","additionalProperties":false,"required":["connectionId","database","collection"],"properties":{"connectionId":{"type":"string","format":"uuid"},"database":{"type":"string","minLength":1,"maxLength":255},"collection":{"type":"string","minLength":1,"maxLength":255}}}
-        """;
-    // v2 (ADR-056): adds the direction/kind of each key field, the TTL and the field paths referenced by a partial
-    // filter. Filter values never leave the index source.
-    private const string GetIndexesOutputSchema = """
-        {"type":"object","additionalProperties":false,"required":["indexes","truncated"],"properties":{"indexes":{"type":"array","maxItems":200,"items":{"type":"object","additionalProperties":false,"required":["name","keyFields","unique","sparse","hidden"],"properties":{"name":{"type":"string"},"keyFields":{"type":"array","items":{"type":"string"}},"keyDirections":{"type":"array","items":{"type":"string"}},"unique":{"type":"boolean"},"sparse":{"type":"boolean"},"hidden":{"type":"boolean"},"ttlSeconds":{"type":"integer","minimum":0},"partialFilterFields":{"type":"array","maxItems":32,"items":{"type":"string"}}}}},"truncated":{"type":"boolean"},"truncationReason":{"type":"string","const":"OutputLimit"}}}
-        """;
-
-    private static readonly ReadOnlyCollection<AgentToolDescriptor> Descriptors = Array.AsReadOnly(
-        [new AgentToolDescriptor(ListConnectionsToolName, 1, AgentToolRisk.ReadOnly, [AgentPermission.ReadMetadata]),
-         new AgentToolDescriptor(ListDatabasesToolName, 1, AgentToolRisk.ReadOnly, [AgentPermission.ReadMetadata]),
-         new AgentToolDescriptor(ListCollectionsToolName, 1, AgentToolRisk.ReadOnly, [AgentPermission.ReadMetadata]),
-         new AgentToolDescriptor(GetIndexesToolName, 2, AgentToolRisk.ReadOnly,
-             [AgentPermission.ReadMetadata]),
-         // Per-session tools (ADR-056): exposed only to the principal of a per-session channel and only when its turn
-         // plan names them. None of them writes to MongoDB or to disk, so they are ReadOnly for the MongoDB risk model.
-         // The workspace/proposal/confirmation tools touch no namespace; ReadMetadata is their audit classification.
-         new AgentToolDescriptor(GetCachedSchemaToolName, 1, AgentToolRisk.ReadOnly, [AgentPermission.ReadSchema]),
-         new AgentToolDescriptor(GetWorkspaceContextToolName, 1, AgentToolRisk.ReadOnly, [AgentPermission.ReadMetadata]),
-         new AgentToolDescriptor(ProposeFileEditToolName, 1, AgentToolRisk.ReadOnly, [AgentPermission.ReadMetadata]),
-         new AgentToolDescriptor(ApproveToolName, 1, AgentToolRisk.ReadOnly, [AgentPermission.ReadMetadata]),
-         new AgentToolDescriptor(CreateWorkspaceFileToolName, 1, AgentToolRisk.Write, [AgentPermission.CreateWorkspaceFiles]),
-         new AgentToolDescriptor(GetQueryResultsToolName, 1, AgentToolRisk.ReadOnly, [AgentPermission.ReadDocuments]),
-         new AgentToolDescriptor(GetQueryDiagnosticsToolName, 1, AgentToolRisk.ReadOnly, [AgentPermission.ReadDiagnostics, AgentPermission.ReadDocuments]),
-         new AgentToolDescriptor(GetSearchIndexesToolName, 1, AgentToolRisk.ReadOnly, [AgentPermission.ReadMetadata])]);
-
-    private static readonly JsonSerializerOptions SerializerOptions = new(JsonSerializerDefaults.Web);
-
-    private readonly IConnectionProfileRepository _profiles;
-    private readonly IAgentAuthorizationPolicyProvider _policies;
-    private readonly IAgentPermissionEvaluator _permissions;
     private readonly IAgentAuditRepository _audit;
-    private readonly IMongoMetadataSource? _metadata;
-    private readonly IAgentMongoIndexSource? _indexes;
     private readonly AgentToolInvocationQuota _quota = new();
-    private readonly AsyncLocal<AgentToolInvocationQuota.Lease?> _activeQuotaLease = new();
     private readonly TimeSpan _executionTimeout;
-    private readonly AgentToolExposure _exposure;
-    private readonly IAgentPrincipalAuthority? _principalAuthority;
     private readonly AgentSessionToolPorts? _sessionTools;
-    private readonly AgentToolExposure _inProcessExposure;
-    private readonly AgentToolExposure _copilotExposure;
-    private readonly AgentToolExposure _localExposure;
-    private readonly AgentToolExposure _claudeExposure;
+    private readonly AgentToolCatalog _catalog;
+    private readonly AgentToolExecution _execution;
+    private readonly AgentToolSessionGate _session;
+    private readonly AgentToolConfirmation _confirmation;
+    private readonly AgentToolReadPolicy _readPolicy;
+    private readonly AgentToolReadDispatcher _reads;
 
     public AgentToolRegistry(
         IConnectionProfileRepository profiles,
@@ -152,224 +96,75 @@ public sealed partial class AgentToolRegistry : IAgentToolRegistry
         AgentToolExposure? claudeExposure = null,
         AgentToolExposure? localExposure = null)
     {
-        _profiles = profiles ?? throw new ArgumentNullException(nameof(profiles));
-        _policies = policies ?? throw new ArgumentNullException(nameof(policies));
-        _permissions = permissions ?? throw new ArgumentNullException(nameof(permissions));
+        ArgumentNullException.ThrowIfNull(profiles);
+        ArgumentNullException.ThrowIfNull(policies);
+        ArgumentNullException.ThrowIfNull(permissions);
         _audit = audit ?? throw new ArgumentNullException(nameof(audit));
-        _metadata = metadata;
-        _indexes = indexes;
-        // Legacy source/approval parameters remain source-compatible for test and migration callers only.
-        // They are deliberately neither stored nor executed; removed tool names have no catalog entry.
-        // Closed by default: a registry exposes nothing until its composition names an approved stage.
-        _exposure = exposure ?? AgentToolExposure.None;
-        _principalAuthority = principalAuthority;
         if (sessionTools is not null && (sessionTools.SessionScopes is null ||
             sessionTools.ApprovalTimeout <= TimeSpan.Zero ||
             sessionTools.ApprovalTimeout > AgentWriteApprovalCoordinator.DefaultApprovalTimeout))
             throw new ArgumentException("Portas das tools de sessão inválidas.", nameof(sessionTools));
         _sessionTools = sessionTools;
-        // In-process providers announce only what this (narrower) gate releases; omitted = the registry exposure.
-        _inProcessExposure = inProcessExposure ?? _exposure;
-        _copilotExposure = copilotExposure ?? _inProcessExposure;
-        // The on-device agent has its own gate so opening it never grants tools to other in-process providers.
-        _localExposure = localExposure ?? _inProcessExposure;
-        _claudeExposure = claudeExposure ?? _exposure;
         var requestedTimeout = executionTimeout ?? DefaultExecutionTimeout;
         if (requestedTimeout <= TimeSpan.Zero) throw new ArgumentOutOfRangeException(nameof(executionTimeout));
         _executionTimeout = requestedTimeout > MaximumExecutionTimeout ? MaximumExecutionTimeout : requestedTimeout;
+
+        // Legacy source/approval parameters remain source-compatible for test and migration callers only.
+        // They are deliberately neither stored nor executed; removed tool names have no catalog entry.
+        _catalog = new AgentToolCatalog(metadata, indexes, principalAuthority, sessionTools, exposure,
+            inProcessExposure, copilotExposure, claudeExposure, localExposure);
+        _execution = new AgentToolExecution(principalAuthority);
+        _session = new AgentToolSessionGate(_catalog, sessionTools, _execution);
+        _confirmation = new AgentToolConfirmation(audit, sessionTools, _catalog, _execution);
+        _readPolicy = new AgentToolReadPolicy(profiles, policies, permissions, _catalog, _session, _execution);
+        _reads = new AgentToolReadDispatcher(profiles, _readPolicy, permissions, metadata, indexes, _executionTimeout,
+            sessionTools, _catalog, _session, _execution);
     }
 
-    /// <summary>Stage released for this instance. Unreleased tools behave as unknown tools.</summary>
-    public AgentToolExposureStage ExposureStage => _exposure.Stage;
+    public AgentToolExposureStage ExposureStage =>
+        _catalog.ExposureStage;
 
-    /// <summary>
-    /// Tools announced to in-process providers. Provider-only tools such as <c>approve</c> remain excluded.
-    /// </summary>
     public IReadOnlyList<AgentToolDescriptor> GetDescriptors() =>
-        Descriptors.Where(descriptor => IsAvailable(descriptor.Name) && !IsSessionTool(descriptor.Name) &&
-            _inProcessExposure.Exposes(descriptor.Name) && _exposure.Exposes(descriptor.Name)).ToArray();
+        _catalog.GetDescriptors();
 
-    /// <summary>Provider-specific catalog for trusted in-process native chat; never used by MCP discovery.</summary>
     public IReadOnlyList<AgentToolDescriptor> GetInProcessDescriptors(string providerId) =>
-        InProcessExposureFor(providerId) is { } exposure
-            ? Descriptors.Where(descriptor => descriptor.Name != ApproveToolName && IsProductInProcessTool(descriptor.Name) &&
-                IsAvailable(descriptor.Name, exposure)).ToArray()
-            : [];
+        _catalog.GetInProcessDescriptors(providerId);
 
-    /// <summary>
-    /// Tools from the shared release stage for the MCP broker. Provider-scoped session tools are obtained through
-    /// <see cref="GetSessionChannelDescriptors"/> so they do not expand unscoped/external MCP discovery.
-    /// </summary>
     public IReadOnlyList<AgentToolDescriptor> GetChannelDescriptors() =>
-        Descriptors.Where(descriptor => IsAvailable(descriptor.Name)).ToArray();
+        _catalog.GetChannelDescriptors();
 
     public IReadOnlyList<AgentToolDescriptor> GetSessionChannelDescriptors(string providerId) =>
-        string.Equals(providerId, AgentProviderIds.ClaudeCodeSubscription, StringComparison.Ordinal)
-            ? Descriptors.Where(descriptor => IsAvailable(descriptor.Name) || IsAvailable(descriptor.Name, _claudeExposure)).ToArray()
-            : GetChannelDescriptors();
+        _catalog.GetSessionChannelDescriptors(providerId);
 
-    /// <summary>Tools that exist only for the principal of a per-session channel.</summary>
     public static bool IsSessionTool(string? name) =>
-        name is CreateWorkspaceFileToolName or GetCachedSchemaToolName or GetWorkspaceContextToolName or ProposeFileEditToolName or ApproveToolName or GetQueryResultsToolName or GetQueryDiagnosticsToolName;
+        AgentToolCatalog.IsSessionTool(name);
 
     public AgentToolDescriptor? FindDescriptor(string? name) =>
-        IsAvailable(name)
-            ? Descriptors.FirstOrDefault(descriptor => string.Equals(name, descriptor.Name, StringComparison.Ordinal))
-            : null;
+        _catalog.FindDescriptor(name);
 
     public string? GetSessionChannelInputSchemaJson(string providerId, string? name) =>
-        FindSessionChannelDescriptor(providerId, name) is { } descriptor
-            ? WithSchemaIdentity(descriptor, "input", CatalogInputSchemaJson(descriptor.Name))
-            : null;
+        _catalog.GetSessionChannelInputSchemaJson(providerId, name);
 
     public string? GetSessionChannelOutputSchemaJson(string providerId, string? name) =>
-        FindSessionChannelDescriptor(providerId, name) is { } descriptor
-            ? WithSchemaIdentity(descriptor, "output", CatalogOutputSchemaJson(descriptor.Name))
-            : null;
+        _catalog.GetSessionChannelOutputSchemaJson(providerId, name);
 
-    private AgentToolDescriptor? FindSessionChannelDescriptor(string providerId, string? name) =>
-        IsAvailable(name) ||
-        (string.Equals(providerId, AgentProviderIds.ClaudeCodeSubscription, StringComparison.Ordinal) && IsAvailable(name, _claudeExposure))
-            ? Descriptors.FirstOrDefault(descriptor => string.Equals(name, descriptor.Name, StringComparison.Ordinal))
-            : null;
-
-    /// <summary>Descriptor for an approved in-process product provider; its turn still bounds every invocation.</summary>
     public AgentToolDescriptor? FindInProcessDescriptor(string providerId, string? name) =>
-        name != ApproveToolName && IsProductInProcessTool(name) &&
-        InProcessExposureFor(providerId) is { } exposure && IsAvailable(name, exposure)
-            ? Descriptors.FirstOrDefault(descriptor => string.Equals(name, descriptor.Name, StringComparison.Ordinal))
-            : null;
-
-    private AgentToolDescriptor? FindDescriptorForInvocation(AgentPrincipal? principal,
-        AgentInvocationContext? context, string? name)
-    {
-        if (principal?.IsSessionChannel == true &&
-            SessionScopeOf(principal) is { ProviderId: AgentProviderIds.ClaudeCodeSubscription } &&
-            IsAvailable(name, _claudeExposure))
-            return Descriptors.FirstOrDefault(descriptor => string.Equals(name, descriptor.Name, StringComparison.Ordinal));
-        if (principal?.Origin == AgentPrincipalOrigin.Internal && context?.ProviderId is { } providerId &&
-            FindInProcessDescriptor(providerId, name) is { } inProcessDescriptor &&
-            IsNativeProductToolInvocation(principal, context, name, providerId))
-            return inProcessDescriptor;
-        return FindDescriptor(name);
-    }
-
-    private bool IsNativeProductToolInvocation(AgentPrincipal principal, AgentInvocationContext context,
-        string? name, string providerId)
-    {
-        if (context.SessionId is not { } sessionId || context.TurnId is not { } turnId ||
-            _sessionTools?.NativeChatTurnScopes?.Find(sessionId, turnId) is not { } turn)
-            return false;
-        return string.Equals(turn.ProviderId, providerId, StringComparison.Ordinal) &&
-            string.Equals(context.ProviderId, turn.ProviderId, StringComparison.Ordinal) &&
-            !turn.Plan.IsBlocked && turn.Plan.ProductTools.Contains(name!, StringComparer.Ordinal) &&
-            turn.Permissions.IsWellFormed &&
-            string.Equals(turn.Permissions.ProviderId, turn.ProviderId, StringComparison.Ordinal) &&
-            IsConsentSatisfied(turn.ProviderId, turn.Permissions) &&
-            (!AgentProductToolNames.ReadTools.Contains(name!, StringComparer.Ordinal) ||
-                turn.Permissions.EnabledReadTools?.Contains(name!, StringComparer.Ordinal) == true) &&
-            (!AgentProductToolNames.IsMongoDocumentRead(name!) || turn.Permissions.DataSending.MongoDocuments) &&
-            InProcessExposureFor(providerId)!.Exposes(name!);
-    }
-
-    private static bool IsProductInProcessTool(string? name) =>
-        name is not null && name != GetCollectionSchemaToolName && name != ApproveToolName &&
-            (AgentProductToolNames.ReadTools.Contains(name, StringComparer.Ordinal) ||
-            name is ProposeFileEditToolName or CreateWorkspaceFileToolName);
-
-    private AgentToolExposure? InProcessExposureFor(string providerId) => providerId switch
-    {
-        AgentProviderIds.GitHubCopilotSubscription => _copilotExposure,
-        "local" => _localExposure,
-        _ => null
-    };
-
-    private static bool IsConsentSatisfied(string providerId, AgentProviderPermissions permissions) =>
-        providerId == "local" || permissions.HasExternalDestinationConsent;
-
-    // A tool is discoverable only when its stage is released, the channel authority that issues and revalidates
-    // principals was composed, and its handler dependencies exist.
-    private bool IsAvailable(string? name) => IsAvailable(name, _exposure);
-
-    private bool IsAvailable(string? name, AgentToolExposure exposure) =>
-        _principalAuthority is not null && exposure.Exposes(name) && name switch
-    {
-        ListConnectionsToolName => true,
-        ListDatabasesToolName or ListCollectionsToolName => _metadata is not null,
-        GetIndexesToolName or GetSearchIndexesToolName => _indexes is not null,
-        GetQueryResultsToolName or GetQueryDiagnosticsToolName => _sessionTools?.WorkspaceContext is not null,
-        GetCachedSchemaToolName => _sessionTools?.MetadataCache is not null,
-        GetWorkspaceContextToolName => _sessionTools?.WorkspaceContext is not null,
-        CreateWorkspaceFileToolName => _sessionTools is { WorkspaceContext: not null, FileCreator: not null },
-        ProposeFileEditToolName => _sessionTools is { WorkspaceContext: not null, ProposalSink: not null },
-        // Available with the session scopes alone: a missing confirmation port answers deny; it never hides the tool
-        // the CLI was told to call.
-        ApproveToolName => _sessionTools is not null,
-        _ => false
-    };
+        _catalog.FindInProcessDescriptor(providerId, name);
 
     public string? GetInputSchemaJson(string? name) =>
-        FindDescriptor(name) is { } descriptor
-            ? WithSchemaIdentity(descriptor, "input", CatalogInputSchemaJson(descriptor.Name))
-            : null;
+        _catalog.GetInputSchemaJson(name);
 
     public string? GetInProcessInputSchemaJson(string providerId, string? name) =>
-        FindInProcessDescriptor(providerId, name) is { } descriptor
-            ? WithSchemaIdentity(descriptor, "input", CatalogInputSchemaJson(descriptor.Name))
-            : null;
+        _catalog.GetInProcessInputSchemaJson(providerId, name);
 
     public string? GetInProcessOutputSchemaJson(string providerId, string? name) =>
-        FindInProcessDescriptor(providerId, name) is { } descriptor
-            ? WithSchemaIdentity(descriptor, "output", CatalogOutputSchemaJson(descriptor.Name))
-            : null;
+        _catalog.GetInProcessOutputSchemaJson(providerId, name);
 
     public string? GetOutputSchemaJson(string? name) =>
-        FindDescriptor(name) is { } descriptor
-            ? WithSchemaIdentity(descriptor, "output", CatalogOutputSchemaJson(descriptor.Name))
-            : null;
-
-    // Every published schema is closed and carries a versioned identity bound to the descriptor version.
-    // Changing a schema requires a new descriptor version; clients must not reuse a cached schema across versions.
-    private static string? WithSchemaIdentity(AgentToolDescriptor descriptor, string kind, string? schema) =>
-        schema is { Length: > 1 } && schema[0] == '{'
-            ? "{\"$schema\":\"https://json-schema.org/draft/2020-12/schema\",\"$id\":\"urn:esilvasoft:kapibarastudio:agent-tool:" +
-              descriptor.Name + ":v" + descriptor.Version.ToString(System.Globalization.CultureInfo.InvariantCulture) +
-              ":" + kind + "\"," + schema[1..]
-            : null;
+        _catalog.GetOutputSchemaJson(name);
 
     internal static string? CatalogInputSchemaJson(string? name) =>
-        name switch
-        {
-            ListConnectionsToolName => ListConnectionsInputSchema,
-            ListDatabasesToolName => ListDatabasesInputSchema,
-            ListCollectionsToolName => ListCollectionsInputSchema,
-            GetIndexesToolName or GetSearchIndexesToolName => GetIndexesInputSchema,
-            CreateWorkspaceFileToolName => CreateWorkspaceFileInputSchema,
-            GetQueryResultsToolName => GetQueryResultsInputSchema,
-            GetQueryDiagnosticsToolName => ListConnectionsInputSchema,
-            GetCachedSchemaToolName => GetIndexesInputSchema,
-            GetWorkspaceContextToolName => ListConnectionsInputSchema,
-            ProposeFileEditToolName => ProposeFileEditInputSchema,
-            ApproveToolName => ApproveInputSchema,
-            _ => null
-        };
-
-    private static string? CatalogOutputSchemaJson(string? name) =>
-        name switch
-        {
-            ListConnectionsToolName => ListConnectionsOutputSchema,
-            ListDatabasesToolName or ListCollectionsToolName => NamesOutputSchema,
-            GetIndexesToolName => GetIndexesOutputSchema,
-            GetSearchIndexesToolName => GetSearchIndexesOutputSchema,
-            CreateWorkspaceFileToolName => CreateWorkspaceFileOutputSchema,
-            GetQueryResultsToolName => GetQueryResultsOutputSchema,
-            GetQueryDiagnosticsToolName => GetQueryDiagnosticsOutputSchema,
-            GetCachedSchemaToolName => GetCachedSchemaOutputSchema,
-            GetWorkspaceContextToolName => GetWorkspaceContextOutputSchema,
-            ProposeFileEditToolName => ProposeFileEditOutputSchema,
-            ApproveToolName => ApproveOutputSchema,
-            _ => null
-        };
+        AgentToolCatalog.CatalogInputSchemaJson(name);
 
     public async Task<AgentToolInvocationResult> InvokeAsync(
         AgentPrincipal? principal,
@@ -387,19 +182,19 @@ public sealed partial class AgentToolRegistry : IAgentToolRegistry
             return AgentToolInvocationResult.Failure(PermissionDenied);
         // Per-session tools and the turn plan: a session-only tool, or any tool outside the plan of a per-session
         // channel, is indistinguishable from an unknown tool (no audit, policy, profile or source access).
-        if (!IsExposedToPrincipal(principal, name, invocationContext, destination, outputDataScope))
+        if (!_session.IsExposedToPrincipal(principal, name, invocationContext, destination, outputDataScope))
             return AgentToolInvocationResult.Failure(UnknownTool);
-        var invocationDescriptor = FindDescriptorForInvocation(principal, invocationContext, name);
+        var invocationDescriptor = _catalog.FindDescriptorForInvocation(principal, invocationContext, name);
         if (invocationDescriptor is null) return AgentToolInvocationResult.Failure(UnknownTool);
         // The confirmation waits for a human (up to the approval window), dispatches nothing and releases no data: it
         // has its own path, outside the 30 s execution deadline, the audit ledger and the per-turn budget.
         if (name == ApproveToolName)
-            return await InvokeApproveAsync(principal, invocationContext, destination, argumentsJson, cancellationToken)
+            return await _confirmation.InvokeApproveAsync(principal, invocationContext, destination, argumentsJson, cancellationToken)
                 .ConfigureAwait(false);
-        var confirmationFailure = await ConfirmInternalProductToolAsync(principal, invocationContext, destination,
+        var confirmationFailure = await _confirmation.ConfirmInternalProductToolAsync(principal, invocationContext, destination,
             name, argumentsJson, cancellationToken).ConfigureAwait(false);
         if (confirmationFailure is not null) return confirmationFailure;
-        var missingConfirmation = ConsumeRequiredConfirmation(principal, name, argumentsJson);
+        var missingConfirmation = _confirmation.ConsumeRequiredConfirmation(principal, name, argumentsJson);
         if (missingConfirmation is not null) return missingConfirmation;
         if (name == CreateWorkspaceFileToolName)
             return await InvokeCreateWorkspaceFileAuditedAsync(principal!, invocationContext!, destination!,
@@ -423,7 +218,7 @@ public sealed partial class AgentToolRegistry : IAgentToolRegistry
                 intent = CreateAuditIntent(principal!, invocationContext!, destination!, name!, argumentsJson);
                 try
                 {
-                    await AwaitWithCancellationAsync(_audit.AppendAsync(intent, deadline.Token), deadline.Token)
+                    await _execution.AwaitWithCancellationAsync(_audit.AppendAsync(intent, deadline.Token), deadline.Token)
                         .ConfigureAwait(false);
                     intentWritten = true;
                 }
@@ -459,14 +254,14 @@ public sealed partial class AgentToolRegistry : IAgentToolRegistry
             var result = auditable && quotaLease is null
                 ? AgentToolInvocationResult.Failure(quotaBusy ? Busy : ToolCallLimitExceeded,
                     AgentAuditDecisionReason.LimitExceeded)
-                : auditable && await CheckPrincipalCurrentAsync(principal!, deadline.Token).ConfigureAwait(false) is
+                : auditable && await _execution.CheckPrincipalCurrentAsync(principal!, deadline.Token).ConfigureAwait(false) is
                     { } channelDenial
                     ? channelDenial
                     : await InvokeWithQuotaLeaseAsync(quotaLease, principal, invocationContext, destination,
                         outputDataScope, name, argumentsJson, deadline.Token).ConfigureAwait(false);
             deadline.Token.ThrowIfCancellationRequested();
             if (result.Succeeded)
-                result = await RevalidateReleaseAsync(result, principal!, invocationContext!, destination!,
+                result = await _readPolicy.RevalidateReleaseAsync(result, principal!, invocationContext!, destination!,
                     outputDataScope, name!, argumentsJson, deadline.Token).ConfigureAwait(false) ?? result;
             if (intentWritten && !await AppendOutcomeAsync(intent!, result).ConfigureAwait(false))
                 return AgentToolInvocationResult.Failure(PermissionDenied);
@@ -476,7 +271,7 @@ public sealed partial class AgentToolRegistry : IAgentToolRegistry
             {
                 // Audit persistence can block. A result read before a revocation must not escape
                 // merely because its terminal audit was already written.
-                var lateDenial = await RevalidateReleaseAsync(result, principal!, invocationContext!, destination!,
+                var lateDenial = await _readPolicy.RevalidateReleaseAsync(result, principal!, invocationContext!, destination!,
                     outputDataScope, name!, argumentsJson, deadline.Token).ConfigureAwait(false);
                 if (lateDenial is not null)
                 {
@@ -520,42 +315,23 @@ public sealed partial class AgentToolRegistry : IAgentToolRegistry
 
     // Before dispatch and before publication: the authenticated channel is still enrolled and the policy revision
     // captured when the principal was issued is still current. Unavailable authority denies.
-    private async Task<AgentToolInvocationResult?> CheckPrincipalCurrentAsync(
-        AgentPrincipal principal, CancellationToken cancellationToken)
-    {
-        if (_principalAuthority is null)
-            return AgentToolInvocationResult.Failure(PermissionDenied, AgentAuditDecisionReason.PolicyUnavailable);
-        try
-        {
-            return await AwaitWithCancellationAsync(_principalAuthority.IsCurrentAsync(principal, cancellationToken),
-                cancellationToken).ConfigureAwait(false)
-                ? null
-                : AgentToolInvocationResult.Failure(PermissionDenied, AgentAuditDecisionReason.PermissionMissing);
-        }
-        catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested) { throw; }
-        catch
-        {
-            cancellationToken.ThrowIfCancellationRequested();
-            return AgentToolInvocationResult.Failure(PermissionDenied, AgentAuditDecisionReason.PolicyUnavailable);
-        }
-    }
 
     private async Task<AgentToolInvocationResult> InvokeWithQuotaLeaseAsync(
-        AgentToolInvocationQuota.Lease? lease, AgentPrincipal? principal,
+        AgentToolInvocationLease? lease, AgentPrincipal? principal,
         AgentInvocationContext? invocationContext, AgentOutputDestination? destination,
         AgentOutputDataScope? outputDataScope, string? name, string? argumentsJson,
         CancellationToken cancellationToken)
     {
-        var previous = _activeQuotaLease.Value;
-        _activeQuotaLease.Value = lease;
+        var previous = _execution.ActiveLease;
+        _execution.ActiveLease = lease;
         try
         {
-            return await InvokeWithinDeadlineAsync(principal, invocationContext, destination, outputDataScope,
+            return await _reads.DispatchAsync(principal, invocationContext, destination, outputDataScope,
                 name, argumentsJson, cancellationToken).ConfigureAwait(false);
         }
         finally
         {
-            _activeQuotaLease.Value = previous;
+            _execution.ActiveLease = previous;
         }
     }
 
@@ -568,7 +344,7 @@ public sealed partial class AgentToolRegistry : IAgentToolRegistry
         string? database;
         bool parsed;
         if (name is GetIndexesToolName or GetSearchIndexesToolName or GetCachedSchemaToolName)
-            parsed = TryParseGetIndexesArguments(argumentsJson, out connectionId, out database, out _);
+            parsed = AgentToolReadDispatcher.TryParseGetIndexesArguments(argumentsJson, out connectionId, out database, out _);
         else if (IsSessionTool(name))
         {
             parsed = false;
@@ -576,7 +352,7 @@ public sealed partial class AgentToolRegistry : IAgentToolRegistry
             database = null;
         }
         else
-            parsed = TryParseMetadataArguments(name, argumentsJson, out connectionId, out database, out _);
+            parsed = AgentToolReadDispatcher.TryParseMetadataArguments(name, argumentsJson, out connectionId, out database, out _);
         var permission = name switch
         {
             GetCachedSchemaToolName => AgentPermission.ReadSchema,
@@ -606,7 +382,7 @@ public sealed partial class AgentToolRegistry : IAgentToolRegistry
         var cancelled = result is null || result.ErrorCode == DeadlineExceeded;
         // Quota refusals dispatch nothing and remain Denied/LimitExceeded, distinct from missing permission.
         var denied = result?.ErrorCode is PermissionDenied or InvalidArguments or UnknownTool or Busy or ToolCallLimitExceeded or
-            ConfirmationRejected or ConfirmationExpired;
+            AgentToolConfirmation.ConfirmationRejected or AgentToolConfirmation.ConfirmationExpired;
         var reason = succeeded ? AgentAuditDecisionReason.PolicyAllowed : cancelled ? AgentAuditDecisionReason.Cancelled :
             result?.AuditReason is { } auditReason ? auditReason :
             result?.ErrorCode == InvalidArguments ? AgentAuditDecisionReason.ValidationRejected :
@@ -653,7 +429,7 @@ public sealed partial class AgentToolRegistry : IAgentToolRegistry
                 CompletedAtUtc = completedAt
             };
             using var appendDeadline = new CancellationTokenSource(TimeSpan.FromSeconds(5));
-            await AwaitWithCancellationAsync(_audit.AppendAsync(terminal, appendDeadline.Token), appendDeadline.Token)
+            await _execution.AwaitWithCancellationAsync(_audit.AppendAsync(terminal, appendDeadline.Token), appendDeadline.Token)
                 .ConfigureAwait(false);
             return true;
         }
@@ -670,443 +446,6 @@ public sealed partial class AgentToolRegistry : IAgentToolRegistry
         // no result bytes and never implies the MongoDB read was rolled back.
         var suppression = intent with { InvocationId = Guid.NewGuid() };
         return AppendOutcomeAsync(suppression, result);
-    }
-
-    private async Task<AgentToolInvocationResult> InvokeWithinDeadlineAsync(
-        AgentPrincipal? principal,
-        AgentInvocationContext? invocationContext,
-        AgentOutputDestination? destination,
-        AgentOutputDataScope? outputDataScope,
-        string? name,
-        string? argumentsJson,
-        CancellationToken cancellationToken)
-    {
-        cancellationToken.ThrowIfCancellationRequested();
-        if (FindDescriptorForInvocation(principal, invocationContext, name) is null)
-            return AgentToolInvocationResult.Failure(UnknownTool);
-        // A per-session channel reaches only the connections of its turn plan (null = all, empty = none).
-        if (SessionConnectionDenial(principal, name, argumentsJson) is { } connectionDenial)
-            return connectionDenial;
-        if (name == GetCachedSchemaToolName)
-            return await InvokeCachedSchemaAsync(principal, invocationContext, destination, outputDataScope,
-                argumentsJson, cancellationToken).ConfigureAwait(false);
-        if (name == GetWorkspaceContextToolName)
-            return InvokeWorkspaceContext(principal, invocationContext, destination, outputDataScope, argumentsJson,
-                cancellationToken);
-        if (name == ProposeFileEditToolName)
-            return await InvokeProposeFileEditAsync(principal, invocationContext, destination, outputDataScope,
-                argumentsJson, cancellationToken).ConfigureAwait(false);
-        if (name is ListDatabasesToolName or ListCollectionsToolName)
-            return await InvokeMetadataAsync(principal, invocationContext, destination, outputDataScope,
-                name, argumentsJson, cancellationToken).ConfigureAwait(false);
-        if (name is GetQueryResultsToolName or GetQueryDiagnosticsToolName)
-            return await InvokeQuerySnapshotAsync(principal, invocationContext, destination, outputDataScope, name,
-                argumentsJson, cancellationToken).ConfigureAwait(false);
-        if (name is GetIndexesToolName or GetSearchIndexesToolName)
-            return await InvokeIndexesAsync(principal, invocationContext, destination, outputDataScope,
-                name, argumentsJson, cancellationToken).ConfigureAwait(false);
-        if (!IsClosedEmptyObject(argumentsJson)) return AgentToolInvocationResult.Failure(InvalidArguments);
-        if (principal is null) return AgentToolInvocationResult.Failure(PermissionDenied);
-        if (!IsCompleteInvocationContext(invocationContext) || destination is null ||
-            outputDataScope != AgentOutputDataScope.Metadata || !IsValidDestination(destination, invocationContext!))
-            return AgentToolInvocationResult.Failure(PermissionDenied);
-
-        // A valid current policy is checked before even enumerating local profile names.
-        var initialLoad = await LoadCurrentPolicyAsync(principal, cancellationToken).ConfigureAwait(false);
-        if (initialLoad.Policy is null)
-            return AgentToolInvocationResult.Failure(PermissionDenied, initialLoad.DenialReason);
-        var initialPolicy = initialLoad.Policy;
-
-        IReadOnlyList<ConnectionProfile> loaded;
-        try
-        {
-            loaded = await AwaitWithCancellationAsync(_profiles.GetAllAsync(cancellationToken), cancellationToken).ConfigureAwait(false);
-        }
-        catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
-        {
-            throw;
-        }
-        catch
-        {
-            cancellationToken.ThrowIfCancellationRequested();
-            return AgentToolInvocationResult.Failure(PermissionDenied, AgentAuditDecisionReason.ExecutionFailed);
-        }
-
-        // Freeze the internal profiles before any per-profile policy reads. Only allowlisted fields are projected.
-        ConnectionProfile?[] snapshot;
-        try
-        {
-            if (loaded is null) return AgentToolInvocationResult.Failure(PermissionDenied);
-            snapshot = loaded.Cast<ConnectionProfile?>().ToArray();
-        }
-        catch
-        {
-            cancellationToken.ThrowIfCancellationRequested();
-            return AgentToolInvocationResult.Failure(PermissionDenied);
-        }
-
-        var authorized = new List<ConnectionSummary>(MaximumConnections + 1);
-        var authorizedProfiles = new List<ConnectionProfile>(MaximumConnections + 1);
-        var authorizedSnapshots = new Dictionary<Guid, AuthorizedConnectionSnapshot>(MaximumConnections);
-        var outputBytes = Utf8ByteCount("{\"connections\":[") + Utf8ByteCount("],\"truncated\":false}");
-        var truncated = false;
-        foreach (var profile in snapshot)
-        {
-            cancellationToken.ThrowIfCancellationRequested();
-            // Outside the turn plan of a per-session channel: skipped before validation, so a profile the channel may
-            // not see can neither be listed nor make the whole listing fail.
-            if (profile is not null && profile.Id != Guid.Empty &&
-                !IsConnectionInSessionScope(principal, invocationContext, profile.Id)) continue;
-            if (profile is null || profile.Id == Guid.Empty || profile.SourceGenerationId is not Guid generationId || generationId == Guid.Empty ||
-                !IsValidProfileName(profile.Name))
-                return AgentToolInvocationResult.Failure(PermissionDenied, AgentAuditDecisionReason.ValidationRejected);
-
-            AgentPermissionDecision decision;
-            try
-            {
-                decision = await AwaitWithCancellationAsync(_permissions.EvaluateAsync(
-                    new AgentPermissionRequest(
-                        principal,
-                        AgentPermission.ReadMetadata,
-                        AgentToolRisk.ReadOnly,
-                        AgentNamespaceScope.ForConnection(profile.Id),
-                        initialPolicy.Revision,
-                        profile.IsReadOnly,
-                        invocationContext,
-                        generationId,
-                        destination,
-                        outputDataScope),
-                    cancellationToken), cancellationToken).ConfigureAwait(false);
-            }
-            catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
-            {
-                throw;
-            }
-            catch
-            {
-                cancellationToken.ThrowIfCancellationRequested();
-                return AgentToolInvocationResult.Failure(PermissionDenied, AgentAuditDecisionReason.PolicyUnavailable);
-            }
-
-            if (decision.PolicyRevision != initialPolicy.Revision)
-                return AgentToolInvocationResult.Failure(PermissionDenied, AgentAuditDecisionReason.PolicyRevisionMismatch);
-            if (!decision.IsAllowed)
-            {
-                if (decision.Reason == AgentPermissionDenialReason.MissingGrant) continue;
-                return AgentToolInvocationResult.Failure(PermissionDenied, MapDenialReason(decision.Reason));
-            }
-
-            if (authorized.Count == MaximumConnections)
-            {
-                truncated = true;
-                break;
-            }
-
-            // A user-defined name is arbitrary text and can contain credentials. External recipients receive
-            // only an ID-derived alias; pattern matching cannot prove that a free-text name contains no secret.
-            var outputName = destination.IsExternal
-                ? $"Conexão {profile.Id:D}"
-                : profile.Name;
-            var summary = new ConnectionSummary(profile.Id, outputName, profile.IsReadOnly);
-            if (Utf8ByteCount(outputName) > MaximumOutputBytes)
-            {
-                if (authorized.Count == 0) return AgentToolInvocationResult.Failure(ResultTooLarge);
-                truncated = true;
-                break;
-            }
-
-            var itemJson = JsonSerializer.SerializeToUtf8Bytes(summary, SerializerOptions);
-            var itemBytes = itemJson.Length + (authorized.Count == 0 ? 0 : 1);
-            if (outputBytes + itemBytes > MaximumOutputBytes)
-            {
-                if (authorized.Count == 0) return AgentToolInvocationResult.Failure(ResultTooLarge);
-                truncated = true;
-                break;
-            }
-
-            if (!authorizedSnapshots.TryAdd(profile.Id, new AuthorizedConnectionSnapshot(generationId, profile.Name, summary)))
-                return AgentToolInvocationResult.Failure(PermissionDenied);
-            authorized.Add(summary);
-            authorizedProfiles.Add(profile);
-            outputBytes += itemBytes;
-        }
-
-        // Revalidate the projected values and origin after all asynchronous permission reads. This does not
-        // replace the eventual transport's authorization check at the point it releases output.
-        if (await RevalidateProfilesAsync(authorizedSnapshots, cancellationToken,
-                id => IsConnectionInSessionScope(principal, invocationContext, id)).ConfigureAwait(false) is { } revalidationFailure)
-            return AgentToolInvocationResult.Failure(PermissionDenied, revalidationFailure);
-
-        // Keep policy validation last, including revocation during the final profile read.
-        var finalLoad = await LoadCurrentPolicyAsync(principal, cancellationToken).ConfigureAwait(false);
-        if (finalLoad.Policy is null)
-            return AgentToolInvocationResult.Failure(PermissionDenied, finalLoad.DenialReason);
-        if (finalLoad.Policy.Revision != initialPolicy.Revision)
-            return AgentToolInvocationResult.Failure(PermissionDenied, AgentAuditDecisionReason.PolicyRevisionMismatch);
-
-        var output = new ListConnectionsResponse(authorized, truncated);
-        var json = JsonSerializer.Serialize(output, SerializerOptions);
-        if (Encoding.UTF8.GetByteCount(json) > MaximumOutputBytes)
-            return AgentToolInvocationResult.Failure(ResultTooLarge);
-        cancellationToken.ThrowIfCancellationRequested();
-        return AgentToolInvocationResult.Success(json, authorizedProfiles);
-    }
-
-    private async Task<AgentToolInvocationResult> InvokeMetadataAsync(
-        AgentPrincipal? principal, AgentInvocationContext? context, AgentOutputDestination? destination,
-        AgentOutputDataScope? outputScope, string name, string? argumentsJson, CancellationToken cancellationToken)
-    {
-        if (!TryParseMetadataArguments(name, argumentsJson, out var connectionId, out var database, out var skip))
-            return AgentToolInvocationResult.Failure(InvalidArguments);
-        if (principal is null || !IsCompleteInvocationContext(context) || destination is null ||
-            !IsValidDestination(destination, context!) || outputScope != AgentOutputDataScope.Metadata || _metadata is null)
-            return AgentToolInvocationResult.Failure(PermissionDenied);
-
-        var initialLoad = await LoadCurrentPolicyAsync(principal, cancellationToken).ConfigureAwait(false);
-        if (initialLoad.Policy is null)
-            return AgentToolInvocationResult.Failure(PermissionDenied, initialLoad.DenialReason);
-        var policy = initialLoad.Policy;
-
-        ConnectionProfile profile;
-        try
-        {
-            var profiles = await AwaitWithCancellationAsync(_profiles.GetAllAsync(cancellationToken), cancellationToken)
-                .ConfigureAwait(false);
-            if (profiles is null) return AgentToolInvocationResult.Failure(PermissionDenied);
-            var matching = profiles.Where(item => item?.Id == connectionId).Take(2).ToArray();
-            if (matching.Length != 1 || matching[0] is not { SourceGenerationId: { } generation } ||
-                generation == Guid.Empty || !IsValidProfileName(matching[0].Name))
-                return AgentToolInvocationResult.Failure(PermissionDenied, AgentAuditDecisionReason.ValidationRejected);
-            profile = matching[0];
-            if (HasDynamicMongoTarget(profile))
-                return AgentToolInvocationResult.Failure(PermissionDenied, AgentAuditDecisionReason.ValidationRejected);
-        }
-        catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested) { throw; }
-        catch
-        {
-            cancellationToken.ThrowIfCancellationRequested();
-            return AgentToolInvocationResult.Failure(PermissionDenied, AgentAuditDecisionReason.ExecutionFailed);
-        }
-
-        var generationId = profile.SourceGenerationId!.Value;
-        // A scoped grant permits enumerating only to discover its own names. No result is released by this preflight.
-        var hasEligibleGrant = policy.Grants.Any(grant => grant.PrincipalId == principal.Id &&
-            grant.Scope.ConnectionId == connectionId && grant.SourceGenerationId == generationId &&
-            grant.Permission == AgentPermission.ReadMetadata && grant.InvocationScope.Covers(context!) &&
-            grant.Destination == destination && grant.OutputDataScope == outputScope &&
-            (database is null || grant.Scope.DatabaseName is null ||
-             string.Equals(grant.Scope.DatabaseName, database, StringComparison.Ordinal)));
-        if (!hasEligibleGrant)
-            return AgentToolInvocationResult.Failure(PermissionDenied, AgentAuditDecisionReason.PermissionMissing);
-
-        if (await RevalidateMetadataProfileAsync(profile, cancellationToken).ConfigureAwait(false) is { } preflightFailure)
-            return AgentToolInvocationResult.Failure(PermissionDenied, preflightFailure);
-        var beforeRead = await LoadCurrentPolicyAsync(principal, cancellationToken).ConfigureAwait(false);
-        if (beforeRead.Policy is null)
-            return AgentToolInvocationResult.Failure(PermissionDenied, beforeRead.DenialReason);
-        if (beforeRead.Policy.Revision != policy.Revision)
-            return AgentToolInvocationResult.Failure(PermissionDenied, AgentAuditDecisionReason.PolicyRevisionMismatch);
-
-        IReadOnlyList<string> names;
-        bool overflow;
-        try
-        {
-            if (name == ListDatabasesToolName)
-            {
-                var result = await AwaitWithCancellationAsync(
-                    _metadata.ListDatabaseNamesBoundedAsync(profile, 10_000, cancellationToken), cancellationToken)
-                    .ConfigureAwait(false);
-                names = result?.Items!;
-                overflow = result?.Overflow ?? true;
-            }
-            else
-            {
-                var result = await AwaitWithCancellationAsync(
-                    _metadata.ListCollectionNamesBoundedAsync(profile, database!, 10_000, cancellationToken), cancellationToken)
-                    .ConfigureAwait(false);
-                if (result is null || result.Overflow || result.Items is null || result.Items.Count > 10_000)
-                    return AgentToolInvocationResult.Failure(ResultTooLarge, AgentAuditDecisionReason.LimitExceeded);
-                names = result.Items.Select(item => item?.Name!).ToArray();
-                overflow = false;
-            }
-        }
-        catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested) { throw; }
-        catch
-        {
-            cancellationToken.ThrowIfCancellationRequested();
-            return AgentToolInvocationResult.Failure(PermissionDenied, AgentAuditDecisionReason.ExecutionFailed);
-        }
-        if (overflow || names is null || names.Count > 10_000)
-            return AgentToolInvocationResult.Failure(ResultTooLarge, AgentAuditDecisionReason.LimitExceeded);
-
-        var allowed = new List<string>(names.Count);
-        var seen = new HashSet<string>(StringComparer.Ordinal);
-        foreach (var item in names)
-        {
-            cancellationToken.ThrowIfCancellationRequested();
-            if (!IsSafeMetadataName(item) || !seen.Add(item))
-                return AgentToolInvocationResult.Failure(PermissionDenied, AgentAuditDecisionReason.ValidationRejected);
-            var scope = name == ListDatabasesToolName
-                ? AgentNamespaceScope.ForDatabase(connectionId, item)
-                : AgentNamespaceScope.ForCollection(connectionId, database!, item);
-            AgentPermissionDecision decision;
-            try
-            {
-                decision = await AwaitWithCancellationAsync(_permissions.EvaluateAsync(
-                    new AgentPermissionRequest(principal, AgentPermission.ReadMetadata, AgentToolRisk.ReadOnly,
-                        scope, policy.Revision, profile.IsReadOnly, context, generationId, destination, outputScope),
-                    cancellationToken), cancellationToken).ConfigureAwait(false);
-            }
-            catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested) { throw; }
-            catch
-            {
-                cancellationToken.ThrowIfCancellationRequested();
-                return AgentToolInvocationResult.Failure(PermissionDenied, AgentAuditDecisionReason.PolicyUnavailable);
-            }
-            if (decision.PolicyRevision != policy.Revision)
-                return AgentToolInvocationResult.Failure(PermissionDenied, AgentAuditDecisionReason.PolicyRevisionMismatch);
-            if (!decision.IsAllowed)
-            {
-                if (decision.Reason == AgentPermissionDenialReason.MissingGrant) continue;
-                return AgentToolInvocationResult.Failure(PermissionDenied, MapDenialReason(decision.Reason));
-            }
-            allowed.Add(item);
-        }
-
-        // The offset indexes authorized names, not the server's untrusted/unfiltered list.
-        allowed.Sort(StringComparer.Ordinal);
-        var page = allowed.Skip(skip).Take(MaximumConnections).ToArray();
-        var truncated = allowed.Count > skip + page.Length;
-
-        if (await RevalidateMetadataProfileAsync(profile, cancellationToken).ConfigureAwait(false) is { } failure)
-            return AgentToolInvocationResult.Failure(PermissionDenied, failure);
-        var finalLoad = await LoadCurrentPolicyAsync(principal, cancellationToken).ConfigureAwait(false);
-        if (finalLoad.Policy is null)
-            return AgentToolInvocationResult.Failure(PermissionDenied, finalLoad.DenialReason);
-        if (finalLoad.Policy.Revision != policy.Revision)
-            return AgentToolInvocationResult.Failure(PermissionDenied, AgentAuditDecisionReason.PolicyRevisionMismatch);
-        var json = JsonSerializer.Serialize(new NamesResponse(page, truncated), SerializerOptions);
-        if (Utf8ByteCount(json) > MaximumOutputBytes) return AgentToolInvocationResult.Failure(ResultTooLarge);
-        cancellationToken.ThrowIfCancellationRequested();
-        return AgentToolInvocationResult.Success(json, profile);
-    }
-
-    private async Task<AgentAuditDecisionReason?> RevalidateMetadataProfileAsync(
-        ConnectionProfile expected, CancellationToken cancellationToken)
-    {
-        try
-        {
-            var profiles = await AwaitWithCancellationAsync(_profiles.GetAllAsync(cancellationToken), cancellationToken)
-                .ConfigureAwait(false);
-            if (profiles is null) return AgentAuditDecisionReason.ExecutionFailed;
-            var matching = profiles.Where(item => item?.Id == expected.Id).Take(2).ToArray();
-            return matching.Length == 1 && matching[0] == expected
-                ? null : AgentAuditDecisionReason.ValidationRejected;
-        }
-        catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested) { throw; }
-        catch
-        {
-            cancellationToken.ThrowIfCancellationRequested();
-            return AgentAuditDecisionReason.ExecutionFailed;
-        }
-    }
-
-    private static bool IsSafeMetadataName(string? name)
-    {
-        if (name is not { Length: > 0 and <= 255 } || Utf8ByteCount(name) > 255 ||
-            string.IsNullOrWhiteSpace(name) || name != name.Trim() ||
-            name.Any(c => char.IsControl(c) || c is '/' or '\\' or '@')) return false;
-        var remaining = name.AsSpan();
-        while (!remaining.IsEmpty)
-        {
-            if (Rune.DecodeFromUtf16(remaining, out _, out var consumed) != OperationStatus.Done) return false;
-            remaining = remaining[consumed..];
-        }
-        return true;
-    }
-
-    private static bool TryParseMetadataArguments(string name, string? json, out Guid connectionId, out string? database, out int skip)
-    {
-        connectionId = Guid.Empty;
-        database = null;
-        skip = 0;
-        if (name == ListConnectionsToolName) return IsClosedEmptyObject(json);
-        if (json is null || Utf8ByteCount(json) > MaximumInputBytes) return false;
-        try
-        {
-            using var document = JsonDocument.Parse(json, new JsonDocumentOptions { MaxDepth = 8 });
-            var root = document.RootElement;
-            if (root.ValueKind != JsonValueKind.Object) return false;
-            var count = 0;
-            var hasSkip = false;
-            foreach (var property in root.EnumerateObject())
-            {
-                count++;
-                if (property.NameEquals("connectionId") && property.Value.ValueKind == JsonValueKind.String &&
-                    Guid.TryParseExact(property.Value.GetString(), "D", out var parsed) && parsed != Guid.Empty)
-                    connectionId = parsed;
-                else if (name == ListCollectionsToolName && property.NameEquals("database") &&
-                    property.Value.ValueKind == JsonValueKind.String && IsSafeMetadataName(property.Value.GetString()))
-                    database = property.Value.GetString();
-                else if (property.NameEquals("skip") && !hasSkip &&
-                    property.Value.ValueKind == JsonValueKind.Number && property.Value.TryGetInt32(out var parsedSkip) &&
-                    parsedSkip is >= 0 and <= 10_000)
-                {
-                    skip = parsedSkip;
-                    hasSkip = true;
-                }
-                else return false;
-            }
-            return connectionId != Guid.Empty &&
-                (name == ListDatabasesToolName && count == 1 + (hasSkip ? 1 : 0) ||
-                 name == ListCollectionsToolName && count == 2 + (hasSkip ? 1 : 0) && database is not null);
-        }
-        catch (JsonException) { return false; }
-    }
-
-    private sealed record NamesResponse(
-        [property: JsonPropertyName("names")] IReadOnlyList<string> Names,
-        [property: JsonPropertyName("truncated")] bool Truncated);
-
-    private static int Utf8ByteCount(string value) => Encoding.UTF8.GetByteCount(value);
-
-    private async Task<AgentAuditDecisionReason?> RevalidateProfilesAsync(
-        IReadOnlyDictionary<Guid, AuthorizedConnectionSnapshot> expected,
-        CancellationToken cancellationToken, Func<Guid, bool>? inScope = null)
-    {
-        try
-        {
-            var current = await AwaitWithCancellationAsync(_profiles.GetAllAsync(cancellationToken), cancellationToken)
-                .ConfigureAwait(false);
-            if (current is null) return AgentAuditDecisionReason.ExecutionFailed;
-            var remaining = new HashSet<Guid>(expected.Keys);
-            foreach (var profile in current)
-            {
-                cancellationToken.ThrowIfCancellationRequested();
-                if (profile is not null && profile.Id != Guid.Empty && inScope?.Invoke(profile.Id) == false &&
-                    !expected.ContainsKey(profile.Id)) continue;
-                if (profile is null || profile.Id == Guid.Empty ||
-                    profile.SourceGenerationId is not Guid generationId || generationId == Guid.Empty ||
-                    !IsValidProfileName(profile.Name))
-                    return AgentAuditDecisionReason.ValidationRejected;
-                if (!expected.TryGetValue(profile.Id, out var snapshot)) continue;
-                if (!remaining.Remove(profile.Id) || generationId != snapshot.SourceGenerationId ||
-                    !string.Equals(profile.Name, snapshot.OriginalName, StringComparison.Ordinal) ||
-                    profile.IsReadOnly != snapshot.Summary.ReadOnly)
-                    return AgentAuditDecisionReason.ValidationRejected;
-            }
-            cancellationToken.ThrowIfCancellationRequested();
-            return remaining.Count == 0 ? null : AgentAuditDecisionReason.ValidationRejected;
-        }
-        catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
-        {
-            throw;
-        }
-        catch
-        {
-            cancellationToken.ThrowIfCancellationRequested();
-            return AgentAuditDecisionReason.ExecutionFailed;
-        }
     }
 
     private static bool IsAuthenticatedChannelBinding(
@@ -1130,142 +469,119 @@ public sealed partial class AgentToolRegistry : IAgentToolRegistry
         _ => AgentAuditChannel.ProviderExternal
     };
 
-    private static bool IsCompleteInvocationContext(AgentInvocationContext? context) =>
-        context is not null && context.SessionId is { } sessionId && sessionId != Guid.Empty &&
-        context.TurnId is { } turnId && turnId != Guid.Empty;
-
-    private static bool IsValidDestination(AgentOutputDestination destination, AgentInvocationContext context) =>
-        Enum.IsDefined(destination.Kind) &&
-        (destination.Kind == AgentOutputDestinationKind.Local && destination.ProviderId is null ||
-         destination.IsExternal &&
-         IsSafeAuditExternalIdentifier(destination.ProviderId) &&
-         string.Equals(destination.ProviderId, context.ProviderId, StringComparison.Ordinal));
-
-    private static bool IsSafeAuditExternalIdentifier(string? value) =>
-        value is { Length: > 0 and <= 64 } &&
-        (char.IsAsciiLetterLower(value[0]) || char.IsAsciiDigit(value[0])) &&
-        value.All(c => char.IsAsciiLetterLower(c) || char.IsAsciiDigit(c) || c is '_' or '.' or '-');
-
-    private static bool IsValidProfileName(string? name)
+    private async Task<AgentToolInvocationResult> InvokeCreateWorkspaceFileAuditedAsync(AgentPrincipal principal,
+        AgentInvocationContext context, AgentOutputDestination destination, AgentOutputDataScope? outputScope,
+        string? argumentsJson, CancellationToken cancellationToken)
     {
-        if (string.IsNullOrWhiteSpace(name) || name.Any(char.IsControl)) return false;
-        var remaining = name.AsSpan();
-        while (!remaining.IsEmpty)
+        if (!TryParseCreateFile(argumentsJson, out var path, out var content))
+            return AgentToolInvocationResult.Failure(InvalidArguments);
+        if (!_session.IsSessionCallBound(principal, context, destination, outputScope, CreateWorkspaceFileToolName, out var scope) ||
+            !CanCreate(scope) || scope.WorkspaceContext is not { } snapshot || _sessionTools?.FileCreator is not { } creator)
+            return AgentToolInvocationResult.Failure(PermissionDenied);
+        var exclusions = scope.Permissions!.Workspace.EffectiveExclusions.ToArray();
+        if (!AgentWorkspacePaths.TryResolveInside(snapshot.WorkspaceFolder, path, exclusions, out _, out var relative,
+                out var pathError, _sessionTools.PathProbe))
+            return AgentToolFileProposal.Refuse(AgentToolFileProposal.MapProposalPathError(pathError));
+        var native = _sessionTools.NativeChatTurnScopes?.Find(context.SessionId!.Value, context.TurnId!.Value);
+        var intent = (CreateAuditIntent(principal, context, destination, CreateWorkspaceFileToolName, argumentsJson) with
         {
-            if (Rune.DecodeFromUtf16(remaining, out _, out var consumed) != OperationStatus.Done) return false;
-            remaining = remaining[consumed..];
-        }
-        return true;
-    }
-
-    // A profile generation pins the template, not values resolved from ENV or the vault.
-    // Reads that dispatch to MongoDB require a stable target for their namespace grant.
-    private static bool HasDynamicMongoTarget(ConnectionProfile profile) =>
-        profile.ConnectionString.Contains("${", StringComparison.Ordinal) ||
-        profile.ConnectionString.Contains("ENV.get(", StringComparison.OrdinalIgnoreCase) ||
-        profile.TargetHost?.Contains("${", StringComparison.Ordinal) == true ||
-        profile.TargetHost?.Contains("ENV.get(", StringComparison.OrdinalIgnoreCase) == true;
-
-    private static AgentAuditDecisionReason MapDenialReason(AgentPermissionDenialReason reason) => reason switch
-    {
-        AgentPermissionDenialReason.PolicyUnavailable or AgentPermissionDenialReason.InvalidPolicy =>
-            AgentAuditDecisionReason.PolicyUnavailable,
-        AgentPermissionDenialReason.PolicyRevisionMismatch or AgentPermissionDenialReason.InvalidPolicyRevision =>
-            AgentAuditDecisionReason.PolicyRevisionMismatch,
-        _ => AgentAuditDecisionReason.PermissionMissing
-    };
-
-    private readonly record struct PolicyLoadResult(
-        AgentAuthorizationPolicySnapshot? Policy, AgentAuditDecisionReason DenialReason);
-
-    private async Task<PolicyLoadResult> LoadCurrentPolicyAsync(AgentPrincipal principal, CancellationToken cancellationToken)
-    {
-        AgentAuthorizationPolicySnapshot? policy;
+            Risk = AgentToolRisk.Write, Permission = AgentPermission.CreateWorkspaceFiles, ApprovalState = AgentAuditApprovalState.Pending,
+            ApprovalId = Guid.NewGuid()
+        }).Validate();
+        if (!await _confirmation.TryAppendAuditAsync(intent).ConfigureAwait(false)) return AgentToolInvocationResult.Failure(PermissionDenied);
+        using var deadline = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
+        deadline.CancelAfter(_executionTimeout);
+        using var lease = _quota.TryEnter(context.SessionId!.Value, context.TurnId!.Value, null,
+            trackTurn: principal.Origin != AgentPrincipalOrigin.External, out var busy,
+            native is not null ? native.Permissions.MaximumToolCallsPerTurn : AgentToolInvocationQuota.LegacyMaximumPerTurn);
+        var created = false;
+        AgentToolInvocationResult result;
         try
         {
-            policy = await AwaitWithCancellationAsync(_policies.LoadAsync(principal.Id, cancellationToken), cancellationToken).ConfigureAwait(false);
+            if (lease is null) result = AgentToolInvocationResult.Failure(busy ? Busy : ToolCallLimitExceeded);
+            else if (!await AuthorizeCommit(deadline.Token).ConfigureAwait(false)) result = AgentToolInvocationResult.Failure(PermissionDenied);
+            else
+            {
+                // Await actual completion. A timeout never detaches a task that may publish a file later.
+                var status = await creator.CreateAsync(snapshot.WorkspaceFolder!, relative, content!, exclusions,
+                    AuthorizeCommit, deadline.Token).ConfigureAwait(false);
+                created = status == AgentFileCreationStatus.Created;
+                result = created ? AgentToolInvocationResult.Success(JsonSerializer.Serialize(new
+                {
+                    status = "created", path = relative, bytes = Encoding.UTF8.GetByteCount(content!)
+                }, SerializerOptions)) : AgentToolInvocationResult.Failure(status switch
+                {
+                    AgentFileCreationStatus.AlreadyExists => "FileAlreadyExists",
+                    AgentFileCreationStatus.ParentMissing => "ParentDirectoryNotFound",
+                    AgentFileCreationStatus.PermissionDenied => PermissionDenied,
+                    AgentFileCreationStatus.PathRejected => "InvalidPath",
+                    _ => "FileCreationFailed"
+                });
+            }
         }
-        catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
+        catch (OperationCanceledException) { result = AgentToolInvocationResult.Failure("FileCreationCancelled"); }
+        catch (Exception ex) when (ex is not OutOfMemoryException) { result = AgentToolInvocationResult.Failure("FileCreationFailed"); }
+        var terminal = AgentToolConfirmation.ConfirmationTerminal(intent, AgentToolConfirmationDecision.ApprovedOnce, expired: false);
+        if (terminal is null) return AgentToolInvocationResult.Failure(created ? "FileCreatedAuditIncomplete" : PermissionDenied);
+        terminal = terminal with
         {
-            throw;
-        }
-        catch
-        {
-            cancellationToken.ThrowIfCancellationRequested();
-            return new(null, AgentAuditDecisionReason.PolicyUnavailable);
-        }
+            Outcome = created ? AgentAuditOutcome.Succeeded : AgentAuditOutcome.Failed,
+            DecisionReason = created ? AgentAuditDecisionReason.ApprovalGranted : AgentAuditDecisionReason.ExecutionFailed,
+            ItemCount = created ? 1 : 0,
+            OutputBytes = result.StructuredContentJson is { } json ? Encoding.UTF8.GetByteCount(json) : 0
+        };
+        if (!created && result.ErrorCode is PermissionDenied or Busy or ToolCallLimitExceeded or "FileAlreadyExists" or "ParentDirectoryNotFound" or "InvalidPath")
+            terminal = terminal with
+            {
+                Outcome = AgentAuditOutcome.Denied, Decision = AgentAuditDecision.Denied,
+                DecisionReason = result.ErrorCode is Busy or ToolCallLimitExceeded ? AgentAuditDecisionReason.LimitExceeded :
+                    result.ErrorCode == PermissionDenied ? AgentAuditDecisionReason.PermissionMissing : AgentAuditDecisionReason.ValidationRejected
+            };
+        if (result.ErrorCode == "FileCreationCancelled")
+            terminal = terminal with { Outcome = AgentAuditOutcome.Cancelled, DecisionReason = AgentAuditDecisionReason.Cancelled };
+        if (!await _confirmation.TryAppendAuditAsync(terminal).ConfigureAwait(false))
+            return AgentToolInvocationResult.Failure(created ? "FileCreatedAuditIncomplete" : PermissionDenied);
+        return result;
 
-        cancellationToken.ThrowIfCancellationRequested();
-        if (policy is null) return new(null, AgentAuditDecisionReason.PolicyMissing);
-        if (!policy.IsValid || policy.PrincipalId != principal.Id)
-            return new(null, AgentAuditDecisionReason.PolicyUnavailable);
-        if (policy.Revision != principal.PolicyRevision)
-            return new(null, AgentAuditDecisionReason.PolicyRevisionMismatch);
-        return new(policy, AgentAuditDecisionReason.PolicyAllowed);
+        async Task<bool> AuthorizeCommit(CancellationToken token) =>
+            await _execution.CheckPrincipalCurrentAsync(principal, token).ConfigureAwait(false) is null &&
+            await _session.RevalidateSessionReleaseAsync(principal, context, destination, outputScope, CreateWorkspaceFileToolName, token)
+                .ConfigureAwait(false) is null && _session.IsCurrentWorkspaceSnapshot(principal, context, snapshot) &&
+            _session.IsSessionCallBound(principal, context, destination, outputScope, CreateWorkspaceFileToolName, out var current) &&
+            CanCreate(current) &&
+            current.Permissions!.Workspace.EffectiveExclusions.SequenceEqual(exclusions, StringComparer.Ordinal) &&
+            (principal.Origin != AgentPrincipalOrigin.External || current.Generation == scope.Generation) &&
+            (principal.Origin != AgentPrincipalOrigin.Internal ||
+                ReferenceEquals(_sessionTools.NativeChatTurnScopes?.Find(context.SessionId!.Value, context.TurnId!.Value), native));
     }
 
-    private async Task<T> AwaitWithCancellationAsync<T>(Task<T> operation, CancellationToken cancellationToken)
+    private static bool CanCreate(AgentMcpSessionScope scope) => scope.Permissions is { IsWellFormed: true, NativeFileWrite: true, Workspace.UseFilesFolder: true } permissions &&
+        IsConsentSatisfied(scope.ProviderId, permissions) &&
+        scope.Permissions.Workspace.EffectiveExclusions.All(AgentWorkspaceExclusions.IsValidPattern) &&
+        scope.ProviderId is AgentProviderIds.GitHubCopilotSubscription or AgentProviderIds.ClaudeCodeSubscription or "local" &&
+        scope.Plan is { Mode: not AgentOperationMode.Planning } plan &&
+        (plan.ConfirmationCategories & AgentConfirmationCategories.NativeFileWrite) != 0;
+
+    private static bool TryParseCreateFile(string? json, out string? path, out string? content)
     {
-        ArgumentNullException.ThrowIfNull(operation);
+        path = null; content = null;
+        if (json is null || Utf8ByteCount(json) > MaximumInputBytes) return false;
         try
         {
-            return await operation.WaitAsync(cancellationToken).ConfigureAwait(false);
+            using var document = JsonDocument.Parse(json, new JsonDocumentOptions { MaxDepth = 4 });
+            if (document.RootElement.ValueKind != JsonValueKind.Object) return false;
+            var seen = new HashSet<string>(StringComparer.Ordinal);
+            foreach (var item in document.RootElement.EnumerateObject())
+            {
+                if (!seen.Add(item.Name) || item.Value.ValueKind != JsonValueKind.String) return false;
+                if (item.Name == "path") path = item.Value.GetString();
+                else if (item.Name == "content") content = item.Value.GetString();
+                else return false;
+            }
+            return path is { Length: > 0 and <= 1024 } && !Path.IsPathRooted(path) && !AgentWorkspacePaths.HasUnsafeSegment(path) &&
+                content is { Length: <= 65536 } && !content.Contains('\0') &&
+                new UTF8Encoding(false, true).GetByteCount(content) <= AgentToolFileProposal.MaximumProposalTextBytes;
         }
-        catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
-        {
-            HoldQuotaUntilCompletion(operation);
-
-            throw;
-        }
+        catch (Exception ex) when (ex is JsonException or ArgumentException) { return false; }
     }
-
-    private async Task AwaitWithCancellationAsync(Task operation, CancellationToken cancellationToken)
-    {
-        ArgumentNullException.ThrowIfNull(operation);
-        try
-        {
-            await operation.WaitAsync(cancellationToken).ConfigureAwait(false);
-        }
-        catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
-        {
-            HoldQuotaUntilCompletion(operation);
-            throw;
-        }
-    }
-
-    private void HoldQuotaUntilCompletion(Task operation)
-    {
-        if (_activeQuotaLease.Value is { } lease)
-            lease.HoldUntil(operation);
-        else
-            _ = operation.ContinueWith(static completed => _ = completed.Exception,
-                CancellationToken.None,
-                TaskContinuationOptions.OnlyOnFaulted | TaskContinuationOptions.ExecuteSynchronously,
-                TaskScheduler.Default);
-    }
-
-    private static bool IsClosedEmptyObject(string? json)
-    {
-        if (json is null || Encoding.UTF8.GetByteCount(json) > MaximumInputBytes) return false;
-        try
-        {
-            using var document = JsonDocument.Parse(json, new JsonDocumentOptions { MaxDepth = 8 });
-            return document.RootElement.ValueKind == JsonValueKind.Object && !document.RootElement.EnumerateObject().Any();
-        }
-        catch (JsonException)
-        {
-            return false;
-        }
-    }
-
-    private sealed record ListConnectionsResponse(
-        [property: JsonPropertyName("connections")] IReadOnlyList<ConnectionSummary> Connections,
-        [property: JsonPropertyName("truncated")] bool Truncated);
-
-    private sealed record ConnectionSummary(
-        [property: JsonPropertyName("id")] Guid Id,
-        [property: JsonPropertyName("name")] string Name,
-        [property: JsonPropertyName("readOnly")] bool ReadOnly);
-
-    private sealed record AuthorizedConnectionSnapshot(Guid SourceGenerationId, string OriginalName, ConnectionSummary Summary);
 }

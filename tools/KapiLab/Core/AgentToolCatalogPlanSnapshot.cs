@@ -21,13 +21,13 @@ public static class AgentToolCatalogPlanSnapshot
 
     static AgentToolCatalogPlanSnapshot() => JsonOptions.Converters.Add(new JsonStringEnumConverter());
 
-    public static PlanInput? ParseInput(string json)
+    public static AgentToolCatalogPlanInput? ParseInput(string json)
     {
         using (var document = JsonDocument.Parse(json, new JsonDocumentOptions { MaxDepth = 32 }))
             JsonContractValidation.RequireUniqueProperties(document.RootElement);
         try
         {
-            var input = JsonSerializer.Deserialize<PlanInput>(json, JsonOptions);
+            var input = JsonSerializer.Deserialize<AgentToolCatalogPlanInput>(json, JsonOptions);
             return input is not null && Validate(input) ? input : null;
         }
         catch (JsonException)
@@ -36,7 +36,7 @@ public static class AgentToolCatalogPlanSnapshot
         }
     }
 
-    public static Snapshot Export(IAgentToolRegistry registry, string providerId, PlanInput input)
+    public static AgentToolCatalogPlanData Export(IAgentToolRegistry registry, string providerId, AgentToolCatalogPlanInput input)
     {
         ArgumentNullException.ThrowIfNull(registry);
         ArgumentException.ThrowIfNullOrWhiteSpace(providerId);
@@ -57,7 +57,7 @@ public static class AgentToolCatalogPlanSnapshot
             {
                 var inputSchema = registry.GetInProcessInputSchemaJson(providerId, descriptor.Name);
                 var outputSchema = registry.GetInProcessOutputSchemaJson(providerId, descriptor.Name);
-                return new Tool(descriptor.Name, descriptor.Version, descriptor.Risk.ToString(),
+                return new AgentToolCatalogPlanTool(descriptor.Name, descriptor.Version, descriptor.Risk.ToString(),
                     descriptor.RequiredPermissions.Select(static permission => permission.ToString()).ToArray(),
                     AgentToolExposure.StageOf(descriptor.Name)?.ToString(), AgentToolRegistry.IsSessionTool(descriptor.Name),
                     AgentProductToolNames.CategoryOf(descriptor.Name).ToString(),
@@ -65,20 +65,20 @@ public static class AgentToolCatalogPlanSnapshot
                     Hash(inputSchema), Hash(outputSchema));
             }).ToArray();
 
-        var body = new SnapshotContent(OutputSchema, "synthetic-policy-input", true, false, false, false,
+        var body = new AgentToolCatalogPlanSnapshotContent(OutputSchema, "synthetic-policy-input", true, false, false, false,
             providerId, item.Id, item.Mode.ToString(), plan.IsBlocked ? plan.BlockReason.ToString() : null,
             plan.ProductTools.ToArray(), plan.AllowedConnectionIds is null ? "all" : "selected",
             plan.AllowedConnectionIds?.Count ?? 0, tools);
-        return new Snapshot(body.Schema, body.EvidenceKind, body.Synthetic, body.Complete, body.ToolInvocationPerformed,
+        return new AgentToolCatalogPlanData(body.Schema, body.EvidenceKind, body.Synthetic, body.Complete, body.ToolInvocationPerformed,
             body.GrantsVerified, body.ProviderId, body.PlanId, body.Mode, body.BlockReason, body.PlannedProductTools,
             body.AllowedConnectionScope, body.AllowedConnectionCount, body.Tools,
             Hash(JsonSerializer.Serialize(body, JsonOptions))!);
     }
 
-    public static string Serialize(Snapshot snapshot) => JsonSerializer.Serialize(snapshot, JsonOptions);
-    public static string Serialize(PlanInput input) => JsonSerializer.Serialize(input, JsonOptions);
+    public static string Serialize(AgentToolCatalogPlanData snapshot) => JsonSerializer.Serialize(snapshot, JsonOptions);
+    public static string Serialize(AgentToolCatalogPlanInput input) => JsonSerializer.Serialize(input, JsonOptions);
 
-    private static bool Validate(PlanInput input) => input.Schema == InputSchema && input.Case is not null &&
+    private static bool Validate(AgentToolCatalogPlanInput input) => input.Schema == InputSchema && input.Case is not null &&
         IsValidId(input.Case.Id) && Enum.IsDefined(input.Case.Mode) && input.Case.Permissions is not null &&
         input.Case.Permissions.IsWellFormed && input.Case.HasWorkspaceFolder is not null &&
         input.Case.ProductToolsAvailable is not null && input.Case.NativeToolsAvailable is not null;
@@ -89,18 +89,4 @@ public static class AgentToolCatalogPlanSnapshot
     private static string? Hash(string? value) => value is null ? null : Convert.ToHexString(
         SHA256.HashData(Encoding.UTF8.GetBytes(value))).ToLowerInvariant();
 
-    public sealed record PlanInput(string Schema, PlanCaseInput Case);
-    public sealed record PlanCaseInput(string Id, AgentOperationMode Mode, AgentProviderPermissions Permissions,
-        bool? HasWorkspaceFolder, bool? ProductToolsAvailable, bool? NativeToolsAvailable,
-        bool RequireExternalDestinationConsent = true);
-    public sealed record Snapshot(string Schema, string EvidenceKind, bool Synthetic, bool Complete, bool ToolInvocationPerformed,
-        bool GrantsVerified, string ProviderId, string PlanId, string Mode, string? BlockReason,
-        string[] PlannedProductTools, string AllowedConnectionScope, int AllowedConnectionCount, Tool[] Tools,
-        string SnapshotSha256);
-    private sealed record SnapshotContent(string Schema, string EvidenceKind, bool Synthetic, bool Complete, bool ToolInvocationPerformed,
-        bool GrantsVerified, string ProviderId, string PlanId, string Mode, string? BlockReason,
-        string[] PlannedProductTools, string AllowedConnectionScope, int AllowedConnectionCount, Tool[] Tools);
-    public sealed record Tool(string Name, int Version, string Risk, string[] RequiredPermissions,
-        string? Stage, bool IsSessionTool, string ConfirmationCategory, string? OutputScope,
-        string? InputSchemaJson, string? OutputSchemaJson, string? InputSchemaSha256, string? OutputSchemaSha256);
 }

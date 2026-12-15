@@ -16,19 +16,19 @@ internal sealed class ClaudeCodeProcess : IClaudeCodeProcess
     private static readonly UTF8Encoding Utf8 = new(encoderShouldEmitUTF8Identifier: false);
 
     private readonly Process _process;
-    private readonly ProcessTreeNativeMethods.SafeJobHandle? _job;
+    private readonly SafeJobHandle? _job;
     private readonly bool _ownProcessGroup;
-    private readonly BoundedCapture _stderr;
+    private readonly ClaudeCodeBoundedCapture _stderr;
     private readonly Task _stderrPump;
     private int _killed;
     private int _disposed;
 
-    private ClaudeCodeProcess(Process process, ProcessTreeNativeMethods.SafeJobHandle? job, bool ownProcessGroup, int maxStderrBytes)
+    private ClaudeCodeProcess(Process process, SafeJobHandle? job, bool ownProcessGroup, int maxStderrBytes)
     {
         _process = process;
         _job = job;
         _ownProcessGroup = ownProcessGroup;
-        _stderr = new BoundedCapture(maxStderrBytes);
+        _stderr = new ClaudeCodeBoundedCapture(maxStderrBytes, Utf8);
         _stderrPump = _stderr.PumpAsync(process.StandardError.BaseStream);
     }
 
@@ -88,7 +88,7 @@ internal sealed class ClaudeCodeProcess : IClaudeCodeProcess
             info.ArgumentList.Add(argument);
         }
 
-        ProcessTreeNativeMethods.SafeJobHandle? job = null;
+        SafeJobHandle? job = null;
         if (OperatingSystem.IsWindows())
         {
             job = ProcessTreeNativeMethods.CreateKillOnCloseJob();
@@ -238,46 +238,6 @@ internal sealed class ClaudeCodeProcess : IClaudeCodeProcess
             System.ComponentModel.Win32Exception or AggregateException)
         {
             // Já terminou ou não pode ser encerrado; o Job/grupo cobre os descendentes.
-        }
-    }
-
-    /// <summary>Guarda no máximo N bytes do início de um fluxo e descarta o restante sem bloquear o produtor.</summary>
-    internal sealed class BoundedCapture(int maxBytes)
-    {
-        private readonly Lock _gate = new();
-        private readonly byte[] _buffer = new byte[maxBytes];
-        private int _length;
-
-        public async Task PumpAsync(Stream stream)
-        {
-            var chunk = new byte[4096];
-            try
-            {
-                int read;
-                while ((read = await stream.ReadAsync(chunk).ConfigureAwait(false)) > 0)
-                {
-                    lock (_gate)
-                    {
-                        var copy = Math.Min(maxBytes - _length, read);
-                        if (copy > 0)
-                        {
-                            Array.Copy(chunk, 0, _buffer, _length, copy);
-                            _length += copy;
-                        }
-                    }
-                }
-            }
-            catch (Exception exception) when (exception is IOException or ObjectDisposedException or InvalidOperationException)
-            {
-            }
-        }
-
-        public string Snapshot()
-        {
-            lock (_gate)
-            {
-                return Utf8.GetString(_buffer, 0, _length);
-            }
         }
     }
 }

@@ -2,7 +2,7 @@
 
 [Fase 07](../../09-Fases/fase-07.md) · [Índice](../README.md) · [kapibara-review-persistence](../../skills/kapibara-review-persistence/SKILL.md)
 
-**Estado** Pendente · **Prioridade** P1 · **Risco** Alto
+**Estado** Concluída · **Prioridade** P1 · **Risco** Alto
 
 **Responsável** Astra · **Revisão** Sol
 
@@ -27,9 +27,9 @@ Consultar [orientação técnica](../../04-Seguranca/persistencia-e-recuperacao.
 
 ## Prova e aceite
 
-- [ ] Divergência bloqueia retomada e falha parcial conserva progresso confirmado.
-- [ ] Matriz versão, falha, recuperação e risco de retorno.
-- [ ] Compatibilidade conferida e resultado registrado para cada cenário aplicável.
+- [x] Divergência bloqueia retomada e falha parcial conserva progresso confirmado.
+- [x] Matriz versão, falha, recuperação e risco de retorno.
+- [x] Compatibilidade conferida e resultado registrado para cada cenário aplicável.
 
 Após restore e build do [checklist](../../CHECKLIST.md), executar localmente o filtro de referência. A seleção vazia não comprova o critério.
 
@@ -40,4 +40,4 @@ node scripts/check-docs-reader.cjs
 
 **Reversão** — Interromper publicação. Guardar o estado recuperável e testar a versão anterior em cópia compatível antes de reverter adaptadores. Não rebaixar esquema em uso.
 
-**Evidências e pendências** — Sem execução registrada. Preencher o [modelo](../../templates/evidencia.md) com revisão, ambiente, resultado, lacuna e próximo passo. Aplicar o [checklist comum](../../CHECKLIST.md).
+**Evidências e pendências** — As provas antes e depois confirmaram lote registrado, recusa de alterações de fonte e plano e reinício completo. [Registro da execução](../../evidencias/oc-07-006-retomada-avulsa.md)

@@ -66,14 +66,6 @@ public sealed class CopilotSubscriptionAgentProvider : IAgentProvider, IAgentPro
             ? AgentCapabilityEvidence.Homologated : AgentCapabilityEvidence.AutomatedContract;
     }
 
-    private sealed class InjectedAccountCommands(Func<bool> installed) : ICopilotAccountCommands
-    {
-        private readonly Func<bool> _installed = installed ?? throw new ArgumentNullException(nameof(installed));
-        public bool IsCliInstalled() => _installed();
-        public Task<CopilotAccountCommandState> RunVisibleAsync(string action, CancellationToken cancellationToken) =>
-            throw new InvalidOperationException("Inject account commands explicitly for an injected runtime.");
-    }
-
     public string ProviderId => Id;
     public bool IsLocal => false;
 
@@ -377,15 +369,3 @@ public sealed class CopilotSubscriptionAgentProvider : IAgentProvider, IAgentPro
         // Do not dispose the semaphore: callers that were already queued must still acquire/release it safely.
     }
 }
-
-public enum CopilotAccountState
-{
-    Subscription,
-    NotLoggedIn,
-    OtherAuthentication,
-    CliNotInstalled,
-    Unavailable,
-}
-
-/// <summary>Somente classificação fixa; nunca inclui usuário, token ou mensagem nativa.</summary>
-public sealed record CopilotAccountStatus(CopilotAccountState State, CopilotCliAvailability? CliAvailability = null);

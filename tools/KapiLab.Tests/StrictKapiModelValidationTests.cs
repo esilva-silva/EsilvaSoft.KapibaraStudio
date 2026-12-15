@@ -15,26 +15,6 @@ public sealed class StrictKapiModelValidationTests
     private static readonly string[] BasicCapabilities = ["chat", "fim"];
     private static readonly string[] AgentCapabilities = ["chat", "agent", "tools", "reasoning"];
 
-    private sealed class Package : IDisposable
-    {
-        public Package()
-        {
-            Root = Path.Combine(Path.GetTempPath(), "kapilab-strict-model-tests", Guid.NewGuid().ToString("N"));
-            Directory.CreateDirectory(Root);
-        }
-
-        public string Root { get; }
-        public KapiLabModelFileAccess Files { get; } = new();
-        public void Write(string name, string content)
-        {
-            var path = Path.Combine(Root, name);
-            Directory.CreateDirectory(Path.GetDirectoryName(path)!);
-            File.WriteAllText(path, content, new UTF8Encoding(false));
-        }
-
-        public void Dispose() => Directory.Delete(Root, recursive: true);
-    }
-
     private static string Hash(string value) => Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(value)));
 
     private static string Metadata(string minimum = "0.15.2", string schema = StrictKapiModelValidation.MetadataSchema,

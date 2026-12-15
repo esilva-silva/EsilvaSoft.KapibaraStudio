@@ -12,7 +12,7 @@ internal static class KnowledgeCatalogSnapshot
     private static readonly JsonSerializerOptions Options = new(JsonSerializerDefaults.Web) { WriteIndented = true };
 
     // Select sources before querying: metadata must never be consulted, even if it claims language kinds.
-    internal static Snapshot Export(IEnumerable<ICatalogSource> sources, string dialect, Source source)
+    internal static KnowledgeCatalogSnapshotData Export(IEnumerable<ICatalogSource> sources, string dialect, KnowledgeCatalogSnapshotSource source)
     {
         var mask = dialect switch
         {
@@ -46,12 +46,12 @@ internal static class KnowledgeCatalogSnapshot
             Names(MongoSyntaxVocabulary.AggregationStages), Names(MongoSyntaxVocabulary.AtlasSearchOperators),
             Names(MongoSyntaxVocabulary.ExtendedJsonTypes), Names(MongoSyntaxVocabulary.Keywords),
             Names(MongoSyntaxVocabulary.DslFunctions, true), Names(MongoSyntaxVocabulary.DslRoots, true));
-        var counts = new Counts(symbols.Length, symbols.GroupBy(symbol => symbol.Kind).ToDictionary(group => group.Key, group => group.Count()));
+        var counts = new KnowledgeCatalogSnapshotCounts(symbols.Length, symbols.GroupBy(symbol => symbol.Kind).ToDictionary(group => group.Key, group => group.Count()));
         var payload = new { schema = Schema, source, symbols, vocabulary, counts };
         return new(Schema, source, symbols, vocabulary, counts, Hash(JsonSerializer.Serialize(payload, Options)));
     }
 
-    internal static Source EmbeddedSource()
+    internal static KnowledgeCatalogSnapshotSource EmbeddedSource()
     {
         using var stream = typeof(LanguageDefinition).Assembly.GetManifestResourceStream(LanguageDefinition.ResourceName)
             ?? throw new InvalidDataException("Recurso de linguagem ausente.");
@@ -59,12 +59,12 @@ internal static class KnowledgeCatalogSnapshot
         return new("mongodb-language.v1.json", Convert.ToHexStringLower(SHA256.HashData(stream)), environment.IdeCommit, environment.IdeDirty);
     }
 
-    internal static string Serialize(Snapshot snapshot) => JsonSerializer.Serialize(snapshot, Options);
-    internal static Snapshot Parse(string json)
+    internal static string Serialize(KnowledgeCatalogSnapshotData snapshot) => JsonSerializer.Serialize(snapshot, Options);
+    internal static KnowledgeCatalogSnapshotData Parse(string json)
     {
         using var document = JsonDocument.Parse(json);
         JsonContractValidation.RequireUniqueProperties(document.RootElement);
-        var snapshot = JsonSerializer.Deserialize<Snapshot>(json, Options) ?? throw new InvalidDataException("Snapshot ausente.");
+        var snapshot = JsonSerializer.Deserialize<KnowledgeCatalogSnapshotData>(json, Options) ?? throw new InvalidDataException("Snapshot ausente.");
         if (snapshot.Schema != Schema || snapshot.Symbols is null || snapshot.Source is null || snapshot.Vocabulary is null || snapshot.Counts is null ||
             snapshot.Symbols.Any(symbol => symbol is null || string.IsNullOrWhiteSpace(symbol.Id)) ||
             snapshot.Symbols.Select(symbol => symbol.Id).Distinct(StringComparer.Ordinal).Count() != snapshot.Symbols.Length)
@@ -75,7 +75,7 @@ internal static class KnowledgeCatalogSnapshot
         return snapshot;
     }
 
-    internal static string[] Compare(Snapshot expected, Snapshot actual)
+    internal static string[] Compare(KnowledgeCatalogSnapshotData expected, KnowledgeCatalogSnapshotData actual)
     {
         var left = expected.Symbols.ToDictionary(symbol => symbol.Id, StringComparer.Ordinal);
         var right = actual.Symbols.ToDictionary(symbol => symbol.Id, StringComparer.Ordinal);
@@ -88,11 +88,4 @@ internal static class KnowledgeCatalogSnapshot
     }
 
     private static string Hash(string value) => Convert.ToHexStringLower(SHA256.HashData(Encoding.UTF8.GetBytes(value)));
-    internal sealed record Source(string LanguageFile, string LanguageSha256, string? IdeCommit, bool? IdeDirty);
-    internal sealed record Symbol(string Id, string Kind, string Name, string Category, string[] Dialects, string Detail,
-        string? ValueShape, string[] Parameters, string? Returns, string? Snippet, string[] ApplicableTypes, string? Since, string[] Flags);
-    internal sealed record Vocabulary(string[] Functions, string[] Operators, string[] AggregationStages, string[] AtlasSearchOperators,
-        string[] ExtendedJsonTypes, string[] Keywords, string[] DslFunctions, string[] DslRoots);
-    internal sealed record Counts(int Symbols, Dictionary<string, int> ByKind);
-    internal sealed record Snapshot(string Schema, Source Source, Symbol[] Symbols, Vocabulary Vocabulary, Counts Counts, string SnapshotSha256);
 }

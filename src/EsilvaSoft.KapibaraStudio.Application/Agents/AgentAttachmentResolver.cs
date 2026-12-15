@@ -4,58 +4,6 @@ using EsilvaSoft.KapibaraStudio.Core.Agents;
 
 namespace EsilvaSoft.KapibaraStudio.Application.Agents;
 
-/// <summary>
-/// A chip to resolve. <see cref="Path"/> is used only by workspace (relative or absolute) and external files.
-/// <see cref="ToString"/> shows the file name only.
-/// </summary>
-public sealed record AgentAttachmentRequest(AgentAttachmentKind Kind, string? Path = null)
-{
-    public override string ToString() =>
-        $"{nameof(AgentAttachmentRequest)} {{ Kind = {Kind}, Name = {AgentAttachmentResolver.SafeFileName(Path)} }}";
-}
-
-/// <summary>Typed reason an attachment was refused. Codes are safe to show; they never embed paths or content.</summary>
-public enum AgentAttachmentError
-{
-    ConsentMissing,
-    NotPermitted,
-    NoWorkspace,
-    NoActiveFile,
-    NoTabMetadata,
-    InvalidPath,
-
-    /// <summary>Not strictly inside the workspace, or reached through a link/junction.</summary>
-    OutsideWorkspace,
-    Excluded,
-    InvalidExclusion,
-    NotFound,
-    FileTooLarge,
-    MessageTooLarge,
-
-    /// <summary>Binary, invalid UTF-8/UTF-16 or containing an unpaired surrogate.</summary>
-    NotText,
-    Unreadable,
-    RedactionFailed,
-
-    /// <summary>The permissions are malformed (<see cref="AgentProviderPermissions.IsWellFormed"/>); nothing resolves.</summary>
-    InvalidPermissions,
-
-    /// <summary>A path segment is an alias (NTFS stream, 8.3 short name, trailing dot/space).</summary>
-    UnsafePath,
-}
-
-/// <summary>One refused request; <see cref="DisplayName"/> is a file name or chip label, never an absolute path.</summary>
-public sealed record AgentAttachmentFailure(
-    int RequestIndex, AgentAttachmentKind Kind, string DisplayName, AgentAttachmentError Error);
-
-/// <summary>Resolved attachments (in request order) and the refusals. Callers should not send when any refusal exists.</summary>
-public sealed record AgentAttachmentResolution(
-    IReadOnlyList<AgentContextAttachment> Attachments, IReadOnlyList<AgentAttachmentFailure> Failures)
-{
-    public bool Succeeded => Failures.Count == 0;
-
-    public long TotalBytes => Attachments.Sum(static attachment => attachment.SizeBytes);
-}
 
 /// <summary>
 /// Turns chips into redacted runtime attachments. Rules: nothing when the permissions are malformed or without
@@ -150,11 +98,9 @@ public static class AgentAttachmentResolver
         return new AgentAttachmentResolution(attachments, failures);
     }
 
-    private readonly record struct Outcome(AgentContextAttachment? Attachment, string DisplayName, AgentAttachmentError Error);
+    private static AgentAttachmentResolverOutcome Fail(string displayName, AgentAttachmentError error) => new(null, displayName, error);
 
-    private static Outcome Fail(string displayName, AgentAttachmentError error) => new(null, displayName, error);
-
-    private static Task<Outcome> ResolveOneAsync(
+    private static Task<AgentAttachmentResolverOutcome> ResolveOneAsync(
         AgentAttachmentRequest request,
         AgentWorkspaceContext context,
         AgentProviderPermissions permissions,
@@ -181,7 +127,7 @@ public static class AgentAttachmentResolver
         };
     }
 
-    private static Outcome ResolveActiveFile(AgentWorkspaceContext context, IReadOnlyList<string> exclusions, IAgentWorkspacePathProbe? pathProbe)
+    private static AgentAttachmentResolverOutcome ResolveActiveFile(AgentWorkspaceContext context, IReadOnlyList<string> exclusions, IAgentWorkspacePathProbe? pathProbe)
     {
         var displayName = ActiveDisplayName(context);
         if (context.BufferText is not { } buffer)
@@ -219,7 +165,7 @@ public static class AgentAttachmentResolver
         return Build(AgentAttachmentKind.ActiveFile, displayName, pathOrName, buffer);
     }
 
-    private static Outcome ResolveTabMetadata(AgentWorkspaceContext context)
+    private static AgentAttachmentResolverOutcome ResolveTabMetadata(AgentWorkspaceContext context)
     {
         var connectionId = Guid.TryParse(context.ConnectionId, out var id) && id != Guid.Empty
             ? id.ToString("D")
@@ -257,7 +203,7 @@ public static class AgentAttachmentResolver
         return Build(AgentAttachmentKind.TabMetadata, label, null, builder.ToString().TrimEnd('\n'));
     }
 
-    private static async Task<Outcome> ResolveWorkspaceFileAsync(
+    private static async Task<AgentAttachmentResolverOutcome> ResolveWorkspaceFileAsync(
         AgentAttachmentRequest request,
         AgentWorkspaceContext context,
         IReadOnlyList<string> exclusions,
@@ -274,7 +220,7 @@ public static class AgentAttachmentResolver
             .ConfigureAwait(false);
     }
 
-    private static async Task<Outcome> ResolveExternalFileAsync(
+    private static async Task<AgentAttachmentResolverOutcome> ResolveExternalFileAsync(
         AgentAttachmentRequest request,
         AgentWorkspaceContext context,
         IReadOnlyList<string> exclusions,
@@ -303,7 +249,7 @@ public static class AgentAttachmentResolver
         _ => AgentAttachmentError.InvalidPath,
     };
 
-    private static async Task<Outcome> ReadFileAsync(
+    private static async Task<AgentAttachmentResolverOutcome> ReadFileAsync(
         AgentAttachmentKind kind, string fullPath, string displayName, string pathOrName, IAgentBoundedFileReader? fileReader, CancellationToken cancellationToken)
     {
         byte[] bytes;
@@ -341,7 +287,7 @@ public static class AgentAttachmentResolver
         return Build(kind, displayName, pathOrName, text);
     }
 
-    private static Outcome Build(AgentAttachmentKind kind, string displayName, string? pathOrName, string content)
+    private static AgentAttachmentResolverOutcome Build(AgentAttachmentKind kind, string displayName, string? pathOrName, string content)
     {
         string redacted;
         try

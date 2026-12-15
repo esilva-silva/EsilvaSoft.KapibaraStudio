@@ -17,7 +17,7 @@ internal sealed class CopilotSessionErrorTests
     public async Task MissingStructuredErrorPayloadFailsClosedAfterSendWithoutReplay()
     {
         var client = new MemoryCopilotRuntime { CompleteOnSend = false };
-        await using var session = new CopilotSubscriptionAgentSession(new NoTools(),
+        await using var session = new CopilotSubscriptionAgentSession(new CopilotSessionErrorEmptyToolRegistry(),
             new(CopilotSubscriptionAgentProvider.Id, "synthetic-model"), client);
         var request = Request();
         var pending = CollectAsync(session, request);
@@ -54,7 +54,7 @@ internal sealed class CopilotSessionErrorTests
     public async Task UnrequestedRuntimeCancellationAfterSendIsReportedAsFailureWithoutReplay()
     {
         var client = new MemoryCopilotRuntime { SendFailure = new OperationCanceledException(Canary) };
-        await using var session = new CopilotSubscriptionAgentSession(new NoTools(),
+        await using var session = new CopilotSubscriptionAgentSession(new CopilotSessionErrorEmptyToolRegistry(),
             new(CopilotSubscriptionAgentProvider.Id, "synthetic-model"), client);
         var request = Request();
         // CollectAsync uses CancellationToken.None: the runtime exception is not a caller cancellation.
@@ -85,7 +85,7 @@ internal sealed class CopilotSessionErrorTests
     public async Task StructuredSessionErrorIsSanitizedTerminalAndNeverReplaysPrompt(string? category, string expected)
     {
         var client = new MemoryCopilotRuntime { CompleteOnSend = false };
-        await using var session = new CopilotSubscriptionAgentSession(new NoTools(),
+        await using var session = new CopilotSubscriptionAgentSession(new CopilotSessionErrorEmptyToolRegistry(),
             new(CopilotSubscriptionAgentProvider.Id, "synthetic-model"), client);
         var request = Request();
         var pending = CollectAsync(session, request);
@@ -145,7 +145,7 @@ internal sealed class CopilotSessionErrorTests
             case "create": client.CreateFailure = timeout; break;
             case "send": client.SendFailure = timeout; break;
         }
-        await using var session = new CopilotSubscriptionAgentSession(new NoTools(),
+        await using var session = new CopilotSubscriptionAgentSession(new CopilotSessionErrorEmptyToolRegistry(),
             new(CopilotSubscriptionAgentProvider.Id, "synthetic-model"), client);
         var request = Request();
         var events = await CollectAsync(session, request).WaitAsync(Deadline);
@@ -167,7 +167,7 @@ internal sealed class CopilotSessionErrorTests
     public async Task ExceptionTextCannotMasqueradeAsStructuredAuthenticationOrQuotaError()
     {
         var client = new MemoryCopilotRuntime { CreateFailure = new IOException("authentication quota " + Canary) };
-        await using var session = new CopilotSubscriptionAgentSession(new NoTools(),
+        await using var session = new CopilotSubscriptionAgentSession(new CopilotSessionErrorEmptyToolRegistry(),
             new(CopilotSubscriptionAgentProvider.Id, "synthetic-model"), client);
         var events = await CollectAsync(session, Request());
         Assert.That(events.Single(item => item.Kind == AgentEventKind.AgentError).Text, Is.EqualTo("CopilotSessionCreateFailed"));
@@ -180,7 +180,7 @@ internal sealed class CopilotSessionErrorTests
     public async Task SendDisconnectUsesFixedCodeAndDoesNotReplayPossiblyDeliveredPrompt()
     {
         var client = new MemoryCopilotRuntime { SendFailure = new IOException("connection closed " + Canary) };
-        await using var session = new CopilotSubscriptionAgentSession(new NoTools(),
+        await using var session = new CopilotSubscriptionAgentSession(new CopilotSessionErrorEmptyToolRegistry(),
             new(CopilotSubscriptionAgentProvider.Id, "synthetic-model"), client);
         var request = Request();
 
@@ -210,16 +210,5 @@ internal sealed class CopilotSessionErrorTests
         var events = new List<AgentProviderEvent>();
         await foreach (var item in session.RunTurnAsync(request, CancellationToken.None)) events.Add(item);
         return events;
-    }
-
-    private sealed class NoTools : IAgentToolRegistry
-    {
-        public IReadOnlyList<AgentToolDescriptor> GetDescriptors() => [];
-        public AgentToolDescriptor? FindDescriptor(string? name) => null;
-        public string? GetInputSchemaJson(string? name) => null;
-        public string? GetOutputSchemaJson(string? name) => null;
-        public Task<AgentToolInvocationResult> InvokeAsync(AgentPrincipal? principal, AgentInvocationContext? invocationContext,
-            AgentOutputDestination? destination, AgentOutputDataScope? outputDataScope, string? name, string? argumentsJson,
-            CancellationToken cancellationToken = default) => throw new NotSupportedException();
     }
 }

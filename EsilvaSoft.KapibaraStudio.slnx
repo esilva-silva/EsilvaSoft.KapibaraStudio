@@ -5,6 +5,17 @@
     <Project Path="src/EsilvaSoft.KapibaraStudio.LocalAi.Core/EsilvaSoft.KapibaraStudio.LocalAi.Core.csproj" />
   </Folder>
   <Folder Name="/src/" />
+  <Folder Name="/src/Abstractions/">
+    <Project Path="src/Abstractions/EsilvaSoft.KapibaraStudio.Agents.Abstractions/EsilvaSoft.KapibaraStudio.Agents.Abstractions.csproj" />
+    <Project Path="src/Abstractions/EsilvaSoft.KapibaraStudio.Connections.Abstractions/EsilvaSoft.KapibaraStudio.Connections.Abstractions.csproj" />
+    <Project Path="src/Abstractions/EsilvaSoft.KapibaraStudio.Console.Abstractions/EsilvaSoft.KapibaraStudio.Console.Abstractions.csproj" />
+    <Project Path="src/Abstractions/EsilvaSoft.KapibaraStudio.MongoDB.Abstractions/EsilvaSoft.KapibaraStudio.MongoDB.Abstractions.csproj" />
+    <Project Path="src/Abstractions/EsilvaSoft.KapibaraStudio.Operations.Abstractions/EsilvaSoft.KapibaraStudio.Operations.Abstractions.csproj" />
+    <Project Path="src/Abstractions/EsilvaSoft.KapibaraStudio.Persistence.Abstractions/EsilvaSoft.KapibaraStudio.Persistence.Abstractions.csproj" />
+    <Project Path="src/Abstractions/EsilvaSoft.KapibaraStudio.Security.Abstractions/EsilvaSoft.KapibaraStudio.Security.Abstractions.csproj" />
+    <Project Path="src/Abstractions/EsilvaSoft.KapibaraStudio.Updates.Abstractions/EsilvaSoft.KapibaraStudio.Updates.Abstractions.csproj" />
+    <Project Path="src/Abstractions/EsilvaSoft.KapibaraStudio.Workspace.Abstractions/EsilvaSoft.KapibaraStudio.Workspace.Abstractions.csproj" />
+  </Folder>
   <Folder Name="/src/App/">
     <Project Path="src/EsilvaSoft.KapibaraStudio.Desktop/EsilvaSoft.KapibaraStudio.Desktop.csproj" />
     <Project Path="src/EsilvaSoft.KapibaraStudio.McpServer/EsilvaSoft.KapibaraStudio.McpServer.csproj" />

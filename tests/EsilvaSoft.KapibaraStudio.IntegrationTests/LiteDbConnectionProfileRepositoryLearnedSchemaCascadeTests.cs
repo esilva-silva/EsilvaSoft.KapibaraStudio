@@ -16,7 +16,7 @@ public sealed class LiteDbConnectionProfileRepositoryLearnedSchemaCascadeTests
     [Test]
     public async Task DeletingAProfileRemovesItsLearnedSchema()
     {
-        await using var workspace = new TemporaryWorkspace();
+        await using var workspace = new LiteDbConnectionProfileRepositoryLearnedSchemaCascadeTestTemporaryWorkspace();
         using var repository = new LiteDbConnectionProfileRepository(workspace.DatabasePath);
         var profile = ConnectionProfile.Create("aprendido", "mongodb://host-aprendido:27017");
         await repository.SaveAsync(profile);
@@ -32,7 +32,7 @@ public sealed class LiteDbConnectionProfileRepositoryLearnedSchemaCascadeTests
     [Test]
     public async Task DeletingAProfileNeverTouchesLearnedSchemaOfAnotherProfile()
     {
-        await using var workspace = new TemporaryWorkspace();
+        await using var workspace = new LiteDbConnectionProfileRepositoryLearnedSchemaCascadeTestTemporaryWorkspace();
         using var repository = new LiteDbConnectionProfileRepository(workspace.DatabasePath);
         var doomed = ConnectionProfile.Create("removido", "mongodb://host-removido:27017");
         var survivor = ConnectionProfile.Create("mantido", "mongodb://host-mantido:27017");
@@ -58,19 +58,4 @@ public sealed class LiteDbConnectionProfileRepositoryLearnedSchemaCascadeTests
             new SchemaFieldObservationDelta(new LearnedFieldPath(["campo"]), 5, new Dictionary<string, long> { ["string"] = 5 },
                 DateTimeOffset.UtcNow.AddMinutes(-1), DateTimeOffset.UtcNow)
         ]);
-
-    private sealed class TemporaryWorkspace : IAsyncDisposable
-    {
-        private readonly string _directory = Path.Combine(Path.GetTempPath(), "KapibaraStudio.Tests", Guid.NewGuid().ToString("N"));
-
-        public TemporaryWorkspace() => Directory.CreateDirectory(_directory);
-
-        public string DatabasePath => Path.Combine(_directory, "workspace.db");
-
-        public ValueTask DisposeAsync()
-        {
-            if (Directory.Exists(_directory)) Directory.Delete(_directory, recursive: true);
-            return ValueTask.CompletedTask;
-        }
-    }
 }

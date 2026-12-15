@@ -144,7 +144,7 @@ internal static class ContractRenderCommand
         return line.ToString();
     }
 
-    internal static RenderedRecord RenderLine(string line, int lineNumber, bool noEditorContext, EnvironmentReport? environment = null,
+    internal static ContractRenderRenderedRecord RenderLine(string line, int lineNumber, bool noEditorContext, EnvironmentReport? environment = null,
         IAiContextContract? contract = null)
     {
         var settings = new AutocompleteSettings
@@ -279,15 +279,5 @@ internal static class ContractRenderCommand
         _ => "entrada rejeitada.",
     };
 
-    internal sealed record RenderedRecord(string Schema, string Id, string Contract, string ModelPrefix, string Suffix,
-        string ModelPrefixSha256, string SuffixSha256, RequestSummary Request, IdeSummary Ide);
-    internal sealed record ParsedInputRecord(string Id, string Type, AutocompleteRequest Request,
-        int PrefixCharacters, int SuffixCharacters)
-    {
-        /// <summary>Prefixo e sufixo completos do registro (antes da janela do contrato), para o fechamento interno do v2.</summary>
-        public string Prefix { get; init; } = "";
-        public string Suffix { get; init; } = "";
-    }
-    internal sealed record RequestSummary(int PrefixChars, int SuffixChars, int ContextChars, int DictionaryCount);
-    internal sealed record IdeSummary(string? Commit, string GenAi);
+
 }

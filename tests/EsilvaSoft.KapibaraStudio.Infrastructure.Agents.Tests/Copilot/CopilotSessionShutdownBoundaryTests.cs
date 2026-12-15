@@ -16,7 +16,7 @@ internal sealed class CopilotSessionShutdownBoundaryTests
     public async Task ShutdownAfterIdleCannotConvertAnAlreadyCompletedTurnToFailure()
     {
         var client = new MemoryCopilotRuntime { CompleteOnSend = false };
-        await using var session = new CopilotSubscriptionAgentSession(new NoTools(),
+        await using var session = new CopilotSubscriptionAgentSession(new CopilotSessionShutdownBoundaryNoTools(),
             new(CopilotSubscriptionAgentProvider.Id, "synthetic-model"), client);
         var request = Request("completed synthetic message");
         var pending = CollectAsync(session, request);
@@ -46,7 +46,7 @@ internal sealed class CopilotSessionShutdownBoundaryTests
     {
         const string reservedId = "shutdown-recovery-session";
         var client = new MemoryCopilotRuntime { CompleteOnSend = false };
-        await using var session = new CopilotSubscriptionAgentSession(new NoTools(),
+        await using var session = new CopilotSubscriptionAgentSession(new CopilotSessionShutdownBoundaryNoTools(),
             new(CopilotSubscriptionAgentProvider.Id, "synthetic-model") { ReservedProviderSessionId = reservedId }, client);
         var firstRequest = Request("first synthetic message");
         var pending = CollectAsync(session, firstRequest);
@@ -125,16 +125,5 @@ internal sealed class CopilotSessionShutdownBoundaryTests
         var events = new List<AgentProviderEvent>();
         await foreach (var item in session.RunTurnAsync(request, CancellationToken.None)) events.Add(item);
         return events;
-    }
-
-    private sealed class NoTools : IAgentToolRegistry
-    {
-        public IReadOnlyList<AgentToolDescriptor> GetDescriptors() => [];
-        public AgentToolDescriptor? FindDescriptor(string? name) => null;
-        public string? GetInputSchemaJson(string? name) => null;
-        public string? GetOutputSchemaJson(string? name) => null;
-        public Task<AgentToolInvocationResult> InvokeAsync(AgentPrincipal? principal, AgentInvocationContext? invocationContext,
-            AgentOutputDestination? destination, AgentOutputDataScope? outputDataScope, string? name, string? argumentsJson,
-            CancellationToken cancellationToken = default) => throw new NotSupportedException();
     }
 }

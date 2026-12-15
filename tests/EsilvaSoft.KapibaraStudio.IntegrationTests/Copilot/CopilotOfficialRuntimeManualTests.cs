@@ -444,7 +444,7 @@ internal sealed class CopilotOfficialRuntimeManualTests
                 },
             };
             var turnId = AgentTurnId.New();
-            await using (var session = new CopilotSubscriptionAgentSession(new EmptyManualToolRegistry(), options, client, store))
+            await using (var session = new CopilotSubscriptionAgentSession(new CopilotOfficialRuntimeManualTestsEmptyManualToolRegistry(), options, client, store))
             {
                 var request = new AgentTurnRequest(turnId,
                     "Escreva uma resposta detalhada com pelo menos 1200 palavras sobre astronomia. Não use ferramentas.",
@@ -480,17 +480,6 @@ internal sealed class CopilotOfficialRuntimeManualTests
         {
             await store.DisposeAsync();
         }
-    }
-
-    private sealed class EmptyManualToolRegistry : IAgentToolRegistry
-    {
-        public IReadOnlyList<AgentToolDescriptor> GetDescriptors() => [];
-        public AgentToolDescriptor? FindDescriptor(string? name) => null;
-        public string? GetInputSchemaJson(string? name) => null;
-        public string? GetOutputSchemaJson(string? name) => null;
-        public Task<AgentToolInvocationResult> InvokeAsync(AgentPrincipal? principal, AgentInvocationContext? invocationContext,
-            AgentOutputDestination? destination, AgentOutputDataScope? outputDataScope, string? name, string? argumentsJson,
-            CancellationToken cancellationToken = default) => throw new InvalidOperationException("No product tools are allowed in this manual cancellation test.");
     }
 
     private static string SafeDiagnosticToken(string? value) =>

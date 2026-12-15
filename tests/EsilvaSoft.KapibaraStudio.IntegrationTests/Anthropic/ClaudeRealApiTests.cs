@@ -17,11 +17,6 @@ namespace EsilvaSoft.KapibaraStudio.IntegrationTests.Anthropic;
 [Category("ExternalService")]
 public sealed class ClaudeRealApiTests
 {
-    private sealed class EnvironmentCredential(string key) : IAgentCredentialProvider
-    {
-        public Task<SecretStoreResult<string>> ResolveAsync(SecretReference reference, CancellationToken cancellationToken = default) =>
-            Task.FromResult(SecretStoreResults.Success(key));
-    }
 
     [Test]
     [CancelAfter(120_000)]

@@ -61,6 +61,13 @@
     <AvaloniaResource Include="Assets/**/*.png" />
     <AvaloniaResource Include="Assets/*.ico" />
   </ItemGroup>
+  <ItemGroup>
+    <EmbeddedResource Include="Localization/en/*.json" WithCulture="false" LogicalName="EsilvaSoft.KapibaraStudio.Desktop.Localization.en.%(Filename)%(Extension)" />
+    <EmbeddedResource Include="Localization/pt-BR/*.json" WithCulture="false" LogicalName="EsilvaSoft.KapibaraStudio.Desktop.Localization.pt-BR.%(Filename)%(Extension)" />
+    <EmbeddedResource Include="Localization/es/*.json" WithCulture="false" LogicalName="EsilvaSoft.KapibaraStudio.Desktop.Localization.es.%(Filename)%(Extension)" />
+    <EmbeddedResource Include="Localization/zh-CN/*.json" WithCulture="false" LogicalName="EsilvaSoft.KapibaraStudio.Desktop.Localization.zh-CN.%(Filename)%(Extension)" />
+    <EmbeddedResource Include="Localization/key-order.json" WithCulture="false" LogicalName="EsilvaSoft.KapibaraStudio.Desktop.Localization.key-order.json" />
+  </ItemGroup>
   <!-- P7-CLP-3 (ADR-056): development builds launch Claude Code's per-session MCP proxy from "mcp/" beside the app.
        It is copied/published from its own project (no ProjectReference). Release deliberately skips these targets until
        Claude Code product approval is complete. When the Desktop is restored alone, the proxy is restored in locked mode. -->

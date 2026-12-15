@@ -10,7 +10,7 @@ public sealed class SnapdragonProvisioningTests
     // Fully qualified per OS without reading host state; the fake source never touches the disk.
     private static readonly string ModelsDirectory = OperatingSystem.IsWindows() ? @"C:\kapibara-models" : "/kapibara-models";
     private static readonly AiHardwareDevice Qualcomm = new(AiAccelerationMode.Npu, "QNN", "Physical NPU", true) { Vendor = "Qualcomm Technologies, Inc." };
-    private static readonly IReadOnlyList<RemoteModelVariant> Publications = SnapdragonModelPublications.Pinned.Select(item =>
+    internal static readonly IReadOnlyList<RemoteModelVariant> Publications = SnapdragonModelPublications.Pinned.Select(item =>
         new RemoteModelVariant(item.Repository, item.Revision, SnapdragonModelPublications.Folder, item.Repository.Split('/')[1] + "-htp-fim-exact-v1", 10,
             "apache-2.0", new Uri("https://huggingface.co/" + item.Repository), [])).ToArray();
 
@@ -36,7 +36,7 @@ public sealed class SnapdragonProvisioningTests
     public async Task NoDownloadWithoutAPositiveQualcommQnnNpu(AiAccelerationMode kind, string provider, bool available, string? vendor, bool eligible)
     {
         var probe = new Probe([new(kind, provider, "Qualcomm Snapdragon CPU branding is not evidence", available) { Vendor = vendor }]);
-        var source = new Source();
+        var source = new SnapdragonProvisioningTestSource();
         using var service = new SnapdragonModelProvisioner(new SnapdragonRuntimeAvailability(probe, () => true), source, new ApplicationOperationService());
         var result = await service.ProvisionAsync(ModelsDirectory);
         Assert.That(result.Eligible, Is.EqualTo(eligible));
@@ -47,7 +47,7 @@ public sealed class SnapdragonProvisioningTests
     [Test]
     public async Task RegisteredProviderOrArmPlatformAloneNeverStartsMetadataRequests()
     {
-        var source = new Source();
+        var source = new SnapdragonProvisioningTestSource();
         using var service = new SnapdragonModelProvisioner(new SnapdragonRuntimeAvailability(new Probe([]), () => true), source, new ApplicationOperationService());
         Assert.That((await service.ProvisionAsync(ModelsDirectory)).Eligible, Is.False);
         Assert.That(source.ListCalls, Is.Zero);
@@ -57,7 +57,7 @@ public sealed class SnapdragonProvisioningTests
     public async Task BothPackagesAreSerializedAndTheSameDirectoryIsNotRepeatedOnReopening()
     {
         var entered = Signal(); var release = Signal();
-        var source = new Source { Transfer = async (_, token) => { entered.TrySetResult(); await release.Task.WaitAsync(token); return "verified"; } };
+        var source = new SnapdragonProvisioningTestSource { Transfer = async (_, token) => { entered.TrySetResult(); await release.Task.WaitAsync(token); return "verified"; } };
         using var service = Create(source);
         var first = service.ProvisionAsync(ModelsDirectory);
         await entered.Task;
@@ -75,7 +75,7 @@ public sealed class SnapdragonProvisioningTests
     public async Task CancellingAWaitingCallerDoesNotCancelTheActiveBatch()
     {
         var entered = Signal(); var release = Signal();
-        var source = new Source { Transfer = async (_, token) => { entered.TrySetResult(); await release.Task.WaitAsync(token); return "verified"; } };
+        var source = new SnapdragonProvisioningTestSource { Transfer = async (_, token) => { entered.TrySetResult(); await release.Task.WaitAsync(token); return "verified"; } };
         using var service = Create(source);
         var first = service.ProvisionAsync(ModelsDirectory); await entered.Task;
         using var cancellation = new CancellationTokenSource();
@@ -90,7 +90,7 @@ public sealed class SnapdragonProvisioningTests
     public async Task OnePackageFailureDoesNotCancelTheOtherAndExplicitRetryRecoversWithoutRestart()
     {
         var fail = true;
-        var source = new Source { Transfer = (variant, _) => fail && variant.Repository == KapiCatalog.Mist.Repository
+        var source = new SnapdragonProvisioningTestSource { Transfer = (variant, _) => fail && variant.Repository == KapiCatalog.Mist.Repository
             ? Task.FromException<string>(new IOException("network failed")) : Task.FromResult("verified") };
         var operations = new ApplicationOperationService();
         using var service = Create(source, operations);
@@ -109,7 +109,7 @@ public sealed class SnapdragonProvisioningTests
     {
         var operations = new ApplicationOperationService();
         var progressSeen = false;
-        var source = new Source { Transfer = async (variant, token) =>
+        var source = new SnapdragonProvisioningTestSource { Transfer = async (variant, token) =>
         {
             if (variant.Repository == KapiCatalog.Mist.Repository)
             {
@@ -131,7 +131,7 @@ public sealed class SnapdragonProvisioningTests
     public async Task DisposeCancelsActiveAndWaitingCallersWithoutLeavingAnUnobservedOrPendingTask()
     {
         var entered = Signal();
-        var source = new Source { Transfer = async (_, token) => { entered.TrySetResult(); await Task.Delay(Timeout.InfiniteTimeSpan, token); return "unreachable"; } };
+        var source = new SnapdragonProvisioningTestSource { Transfer = async (_, token) => { entered.TrySetResult(); await Task.Delay(Timeout.InfiniteTimeSpan, token); return "unreachable"; } };
         using var service = Create(source);
         var active = service.ProvisionAsync(ModelsDirectory); await entered.Task;
         var waiting = service.ProvisionAsync(ModelsDirectory);
@@ -142,29 +142,6 @@ public sealed class SnapdragonProvisioningTests
     }
 
     private static TaskCompletionSource Signal() => new(TaskCreationOptions.RunContinuationsAsynchronously);
-    private static SnapdragonModelProvisioner Create(Source source, ApplicationOperationService? operations = null) =>
+    private static SnapdragonModelProvisioner Create(SnapdragonProvisioningTestSource source, ApplicationOperationService? operations = null) =>
         new(new SnapdragonRuntimeAvailability(new Probe([Qualcomm]), () => true), source, operations ?? new ApplicationOperationService());
-
-    private sealed class Probe(IReadOnlyList<AiHardwareDevice> devices) : IAiHardwareProbe
-    {
-        public Task<IReadOnlyList<AiHardwareDevice>> GetAvailableHardwareAsync(CancellationToken cancellationToken = default) => Task.FromResult(devices);
-    }
-
-    private sealed class Source : IRemoteModelSource
-    {
-        private int _active;
-        public int MaximumActive { get; private set; }
-        public int ListCalls { get; private set; }
-        public List<string> Transfers { get; } = [];
-        public Func<RemoteModelVariant, CancellationToken, Task<string>>? Transfer { get; init; }
-        public IReadOnlyList<Uri> RepositoryUrls => [];
-        public Task<IReadOnlyList<RemoteModelVariant>> ListAsync(CancellationToken cancellationToken) { ListCalls++; return Task.FromResult(Publications); }
-        public async Task<string> DownloadAsync(RemoteModelVariant variant, string modelsDirectory, IProgress<RemoteModelProgress>? progress, CancellationToken cancellationToken)
-        {
-            Transfers.Add(variant.Repository);
-            MaximumActive = Math.Max(MaximumActive, ++_active);
-            try { progress?.Report(new(5, 10, "weights")); return Transfer is null ? "verified" : await Transfer(variant, cancellationToken); }
-            finally { _active--; }
-        }
-    }
 }

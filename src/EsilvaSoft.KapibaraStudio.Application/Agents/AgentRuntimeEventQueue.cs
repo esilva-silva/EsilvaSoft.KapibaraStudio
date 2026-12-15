@@ -3,13 +3,6 @@ using EsilvaSoft.KapibaraStudio.Core.Agents;
 
 namespace EsilvaSoft.KapibaraStudio.Application.Agents;
 
-internal enum AgentEventEnqueueResult
-{
-    Accepted,
-    Completed,
-    ConsumerUnavailable,
-}
-
 /// <summary>
 /// Single-reader queue of one turn. Sequence numbers are assigned under the queue lock, so queue order equals sequence
 /// order. Flow events from the provider pump wait for space (bounded by count and bytes); control events (tool,
@@ -20,14 +13,14 @@ internal sealed class AgentRuntimeEventQueue
 {
     private const long BaseEventBytes = 256;
     private readonly object _gate = new();
-    private readonly Queue<Entry> _items = new();
+    private readonly Queue<AgentRuntimeEventQueueEntry> _items = new();
     private readonly Func<long> _nextSequence;
     private readonly int _maxEvents;
     private readonly long _maxBytes;
     private readonly int _maxCoalescedChars;
     private TaskCompletionSource _readable = NewSignal();
     private TaskCompletionSource _writable = NewSignal();
-    private Entry? _tail;
+    private AgentRuntimeEventQueueEntry? _tail;
     private long _bytes;
     private bool _completed;
 
@@ -198,7 +191,7 @@ internal sealed class AgentRuntimeEventQueue
 
     private void AddLocked(AgentEvent item)
     {
-        var entry = new Entry(item, EstimateBytes(item.Text));
+        var entry = new AgentRuntimeEventQueueEntry(item, EstimateBytes(item.Text));
         _items.Enqueue(entry);
         _tail = entry;
         _bytes += entry.Bytes;
@@ -206,11 +199,4 @@ internal sealed class AgentRuntimeEventQueue
     }
 
     private static TaskCompletionSource NewSignal() => new(TaskCreationOptions.RunContinuationsAsynchronously);
-
-    private sealed class Entry(AgentEvent item, long bytes)
-    {
-        public AgentEvent Event { get; set; } = item;
-
-        public long Bytes { get; set; } = bytes;
-    }
 }

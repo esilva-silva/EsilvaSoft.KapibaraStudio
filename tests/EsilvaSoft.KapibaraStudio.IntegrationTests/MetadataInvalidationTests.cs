@@ -160,13 +160,3 @@ public sealed class MetadataInvalidationTests
         Assert.Throws<InvalidDataException>(() => new WorkspacePreferences { SchemaSamplingProfileIds = [Guid.Empty] }.ValidateMetadata());
     }
 }
-
-internal sealed class AcknowledgingConsoleSession : IConsoleDatabaseSessionFactory, IConsoleDatabaseSession
-{
-    public IConsoleDatabaseSession Create(IReadOnlyList<ConnectionProfile> resolvedProfiles, int documentLimit, int timeoutMs) => this;
-
-    public Task<string> ExecuteAsync(ConsoleOperation operation, CancellationToken cancellationToken) =>
-        Task.FromResult(operation.Method is "find" or "aggregate" ? """{"value":[],"truncated":false}""" : """{"value":{"acknowledged":true},"truncated":false}""");
-
-    public void Dispose() { }
-}

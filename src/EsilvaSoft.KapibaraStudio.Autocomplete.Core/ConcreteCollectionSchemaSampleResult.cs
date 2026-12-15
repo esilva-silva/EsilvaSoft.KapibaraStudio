@@ -4,10 +4,3 @@ namespace EsilvaSoft.KapibaraStudio.Autocomplete.Core;
 public sealed record ConcreteCollectionSchemaSampleResult(
     ConcreteCollectionSchemaSampleStatus Status,
     IReadOnlyList<SampledDocument> Items);
-
-public enum ConcreteCollectionSchemaSampleStatus
-{
-    Sampled = 0,
-    TargetNotVerifiable = 1,
-    LimitExceeded = 2
-}

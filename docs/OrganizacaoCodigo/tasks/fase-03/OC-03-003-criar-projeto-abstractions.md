@@ -2,7 +2,7 @@
 
 [Fase 03](../../09-Fases/fase-03.md) · [Índice](../README.md) · [kapibara-organize-projects](../../skills/kapibara-organize-projects/SKILL.md)
 
-**Estado** Pendente · **Prioridade** P1 · **Risco** Alto
+**Estado** Concluída · **Prioridade** P1 · **Risco** Alto
 
 **Responsável** Sol · **Revisão** Astra
 
@@ -14,7 +14,7 @@
 
 Adicionar EsilvaSoft.KapibaraStudio.Updates.Abstractions à solução sob src/Abstractions e referenciar apenas Core.
 
-Na revisão inicial, [AppUpdateAvailability](../../../../src/EsilvaSoft.KapibaraStudio.Application/AppUpdateAvailability.cs) está em `Application` (9 linhas no arquivo). Outros projetos ou pastas com menções a conferir como consumidores — Desktop, Infrastructure, Infrastructure.System, IntegrationTests, UnitTests. A prova de referência é [AppSystemBoundaryTests](../../../../tests/EsilvaSoft.KapibaraStudio.UnitTests/AppSystemBoundaryTests.cs) em `UnitTests`. Conferir o alcance da fixture antes de inferir cobertura.
+Na revisão inicial, [AppUpdateAvailability](../../../../src/Abstractions/EsilvaSoft.KapibaraStudio.Updates.Abstractions/AppUpdateAvailability.cs) está em `Application` (9 linhas no arquivo). Outros projetos ou pastas com menções a conferir como consumidores — Desktop, Infrastructure, Infrastructure.System, IntegrationTests, UnitTests. A prova de referência é [AppSystemBoundaryTests](../../../../tests/EsilvaSoft.KapibaraStudio.UnitTests/AppSystemBoundaryTests.cs) em `UnitTests`. Conferir o alcance da fixture antes de inferir cobertura.
 
 ## Execução e limites
 
@@ -27,9 +27,9 @@ Consultar [orientação técnica](../../02-Arquitetura/regras-de-dependencia.md)
 
 ## Prova e aceite
 
-- [ ] Restauração com locks aplicáveis e sem infraestrutura.
-- [ ] Grafo antes e depois e justificativa por arquivo de lock.
-- [ ] Compatibilidade conferida e resultado registrado para cada cenário aplicável.
+- [x] Restauração com locks aplicáveis e sem infraestrutura.
+- [x] Grafo antes e depois e justificativa por arquivo de lock.
+- [x] Compatibilidade conferida e resultado registrado para cada cenário aplicável.
 
 Após restore e build do [checklist](../../CHECKLIST.md), executar localmente o filtro de referência. A seleção vazia não comprova o critério.
 
@@ -40,4 +40,4 @@ node scripts/check-docs-reader.cjs
 
 **Reversão** — Reverter em conjunto referências, arquivos movidos, solução e locks do lote. Recompilar todos os clientes e verificar identidades de tipos.
 
-**Evidências e pendências** — Sem execução registrada. Preencher o [modelo](../../templates/evidencia.md) com revisão, ambiente, resultado, lacuna e próximo passo. Aplicar o [checklist comum](../../CHECKLIST.md).
+**Evidências e pendências** — Sol criou o projeto e validou os quatro locks. Astra conferiu a dependência exclusiva a Core. O chat principal confirmou restore da solução, build e 18 testes focados. [Evidência](../../evidencias/oc-03-003-2026-12-14-2f00200.md).

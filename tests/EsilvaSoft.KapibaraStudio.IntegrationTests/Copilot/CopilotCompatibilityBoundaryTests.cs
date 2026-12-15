@@ -37,7 +37,7 @@ public sealed class CopilotCompatibilityBoundaryTests
     [CancelAfter(30_000)]
     public async Task IncompatibleOrIncompleteRuntimeDoesNotPublishChatOrSendPrompt(string scenario, string expectedCode)
     {
-        using var provider = new CopilotSubscriptionAgentProvider(new NoToolsRegistry(),
+        using var provider = new CopilotSubscriptionAgentProvider(new CopilotCompatibilityBoundaryTestNoToolsRegistry(),
             _ => CreateClient(scenario), () => true, Path.Combine(_root, "sessions"));
         await provider.CheckAccountAndModelsAsync(TestContext.CurrentContext.CancellationToken);
         var status = await provider.GetStatusAsync(TestContext.CurrentContext.CancellationToken);
@@ -56,7 +56,7 @@ public sealed class CopilotCompatibilityBoundaryTests
     [Test, CancelAfter(30_000)]
     public async Task CompatibleRuntimePublishesAccountModelsWithoutOpeningSession()
     {
-        using var provider = new CopilotSubscriptionAgentProvider(new NoToolsRegistry(),
+        using var provider = new CopilotSubscriptionAgentProvider(new CopilotCompatibilityBoundaryTestNoToolsRegistry(),
             _ => CreateClient("Compatible"), () => true, Path.Combine(_root, "sessions"));
         await provider.CheckAccountAndModelsAsync(TestContext.CurrentContext.CancellationToken);
         var status = await provider.GetStatusAsync(TestContext.CurrentContext.CancellationToken);
@@ -78,7 +78,7 @@ public sealed class CopilotCompatibilityBoundaryTests
     public async Task SessionHandshakeFailureStopsBeforeAuthenticationOrPrompt(string scenario)
     {
         var sessionUpdates = new List<AgentProviderSessionUpdate>();
-        await using var session = new CopilotSubscriptionAgentSession(new NoToolsRegistry(),
+        await using var session = new CopilotSubscriptionAgentSession(new CopilotCompatibilityBoundaryTestNoToolsRegistry(),
             new AgentSessionOptions(CopilotSubscriptionAgentProvider.Id, "fake-model")
             {
                 ProviderSessionObserver = sessionUpdates.Add,
@@ -113,7 +113,7 @@ public sealed class CopilotCompatibilityBoundaryTests
     [Test, CancelAfter(30_000)]
     public async Task MissingBuiltInAgentRestrictionMethodBlocksTurnBeforePrompt()
     {
-        await using var session = new CopilotSubscriptionAgentSession(new NoToolsRegistry(),
+        await using var session = new CopilotSubscriptionAgentSession(new CopilotCompatibilityBoundaryTestNoToolsRegistry(),
             new AgentSessionOptions(CopilotSubscriptionAgentProvider.Id, "fake-model"), CreateClient("MissingRestrictions"));
         var request = new AgentTurnRequest(AgentTurnId.New(), "must-not-send", "synthetic-tab", 1)
         {
@@ -158,16 +158,5 @@ public sealed class CopilotCompatibilityBoundaryTests
             if (File.Exists(candidate)) return candidate;
         }
         throw new FileNotFoundException("Compatibility runtime fixture was not found.");
-    }
-
-    private sealed class NoToolsRegistry : IAgentToolRegistry
-    {
-        public IReadOnlyList<AgentToolDescriptor> GetDescriptors() => [];
-        public AgentToolDescriptor? FindDescriptor(string? name) => null;
-        public string? GetInputSchemaJson(string? name) => null;
-        public string? GetOutputSchemaJson(string? name) => null;
-        public Task<AgentToolInvocationResult> InvokeAsync(AgentPrincipal? principal, AgentInvocationContext? invocationContext,
-            AgentOutputDestination? destination, AgentOutputDataScope? outputDataScope, string? name, string? argumentsJson,
-            CancellationToken cancellationToken = default) => throw new InvalidOperationException("Tools must not run in compatibility checks.");
     }
 }

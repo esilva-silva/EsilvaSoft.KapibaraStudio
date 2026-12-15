@@ -16,4 +16,4 @@ Extrair por consumidor compartilhado em src/Abstractions e manter adaptadores em
 
 Reavaliar se um assembly não tiver consumidores independentes.
 
-**Referências na revisão inicial** — [WorkspaceService](../../../src/EsilvaSoft.KapibaraStudio.Application/WorkspaceService.cs) · [WorkspaceBehaviorTests](../../../tests/EsilvaSoft.KapibaraStudio.UnitTests/WorkspaceBehaviorTests.cs) · [IAiCompletionProvider](../../../src/EsilvaSoft.KapibaraStudio.Application/AiCompletionProvider.cs) · [AutocompleteArchitectureTests](../../../tests/EsilvaSoft.KapibaraStudio.UnitTests/AutocompleteArchitectureTests.cs).
+**Referências na revisão inicial** — [WorkspaceService](../../../src/EsilvaSoft.KapibaraStudio.Application/WorkspaceService.cs) · [WorkspaceBehaviorTests](../../../tests/EsilvaSoft.KapibaraStudio.UnitTests/WorkspaceBehaviorTests.cs) · [IAiCompletionProvider](../../../src/EsilvaSoft.KapibaraStudio.Application/IAiCompletionProvider.cs) · [AutocompleteArchitectureTests](../../../tests/EsilvaSoft.KapibaraStudio.UnitTests/AutocompleteArchitectureTests.cs).

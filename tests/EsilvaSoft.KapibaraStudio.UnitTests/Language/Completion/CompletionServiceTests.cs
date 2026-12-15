@@ -22,15 +22,4 @@ public sealed class CompletionServiceTests
         Assert.That(result.Items.Select(x => x.Label), Is.EqualTo(ExpectedLabels));
         Assert.That(result.Version, Is.EqualTo(context.Version));
     }
-
-    private sealed class RecordingCatalog : IKnowledgeCatalog
-    {
-        public CatalogQuery? LastQuery { get; private set; }
-
-        public CatalogResult Query(CatalogQuery query, CancellationToken cancellationToken = default)
-        {
-            LastQuery = query;
-            return new([new(new("field/name", SymbolKind.Field, "Name", "string"), CatalogMatch.Prefix)], CatalogCompleteness.Complete);
-        }
-    }
 }

@@ -130,7 +130,7 @@ internal static class BenchChatCommand
     }
 
     internal static async Task<ChatBenchmarkOutcome> InferAsync(ILocalAiModelService models, AutocompleteSettings settings,
-        ModelRunChatCommand.ChatInput record, CancellationToken cancellationToken = default)
+        ModelRunChatInput record, CancellationToken cancellationToken = default)
     {
         var response = new StringBuilder();
         GeneratedChunk? final = null;

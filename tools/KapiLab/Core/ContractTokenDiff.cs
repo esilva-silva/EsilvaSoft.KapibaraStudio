@@ -78,12 +78,3 @@ internal static class ContractTokenDiff
         return result;
     }
 }
-
-internal sealed record TokenizerPackageIdentity(string Family, string PromptFormat, string GenAiConfigSha256,
-    string TokenizerSha256, string TokenizerConfigSha256, string AdapterConfigSha256);
-internal sealed record TokenizedContractRecord(string Schema, string Id, string Contract, string ModelPrefixSha256,
-    string SuffixSha256, int ContextTokens, TokenizerPackageIdentity Tokenizer, IReadOnlyList<int> TokenIds,
-    int? RequestedContextTokens = null, int? CompletionTokens = null);
-internal sealed record TokenRecordDifference(string Id, IReadOnlyList<string> Fields);
-internal sealed record TokenDiffResult(bool Matches, int ExpectedRecords, int ActualRecords,
-    bool TokenizerIdentityMatches, bool Complete, IReadOnlyList<TokenRecordDifference> Differences);

@@ -10,7 +10,7 @@ public sealed class AgentWorkspaceFileCreationIntegrationTests
     [Test]
     public async Task CreatesUtf8ContentAndNeverOverwritesExistingFile()
     {
-        using var workspace = new Workspace();
+        using var workspace = new AgentWorkspaceFileCreationIntegrationTestWorkspace();
         var creator = new LocalAgentWorkspaceFileCreator();
         const string content = "{\"ação\":\"capivara 🦫\"}\r\n";
         Assert.That(await creator.CreateAsync(workspace.Root, "novo.json", content, [], Allow, default), Is.EqualTo(AgentFileCreationStatus.Created));
@@ -23,7 +23,7 @@ public sealed class AgentWorkspaceFileCreationIntegrationTests
     [Test]
     public async Task ConcurrentSamePathHasOneWinnerAndCancellationLeavesNoPartialFile()
     {
-        using var workspace = new Workspace();
+        using var workspace = new AgentWorkspaceFileCreationIntegrationTestWorkspace();
         var creator = new LocalAgentWorkspaceFileCreator();
         var entered = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
         var release = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
@@ -43,12 +43,41 @@ public sealed class AgentWorkspaceFileCreationIntegrationTests
         Assert.That(await creator.CreateAsync(workspace.Root, "cancel.txt", "recovered", [], Allow, default), Is.EqualTo(AgentFileCreationStatus.Created));
     }
 
+    [Test]
+    public async Task DestinationOccupiedAtCommitKeepsTheOtherWritersBytesAndLeavesNoTemporaryFile()
+    {
+        using var workspace = new AgentWorkspaceFileCreationIntegrationTestWorkspace();
+        const string name = "confirmed.txt";
+        var destination = Path.Combine(workspace.Root, name);
+        byte[] original = [0x00, 0xff, 0x41, 0x0d, 0x0a];
+        var confirmations = 0;
+        using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(5));
+
+        var result = await new LocalAgentWorkspaceFileCreator().CreateAsync(workspace.Root, name, "confirmed", [], token =>
+        {
+            token.ThrowIfCancellationRequested();
+            confirmations++;
+            // An independent writer occupies the approved path outside the application's mutation gate.
+            using var other = new FileStream(destination, FileMode.CreateNew, FileAccess.Write, FileShare.None);
+            other.Write(original);
+            return Task.FromResult(true);
+        }, timeout.Token).WaitAsync(TimeSpan.FromSeconds(10));
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(confirmations, Is.EqualTo(1));
+            Assert.That(result, Is.EqualTo(AgentFileCreationStatus.AlreadyExists));
+            Assert.That(Directory.GetFileSystemEntries(workspace.Root).Single(), Is.EqualTo(destination));
+            Assert.That(File.ReadAllBytes(destination), Is.EqualTo(original));
+        });
+    }
+
     [TestCase("../escape.txt", AgentFileCreationStatus.PathRejected)]
     [TestCase(".env", AgentFileCreationStatus.PathRejected)]
     [TestCase("missing/file.txt", AgentFileCreationStatus.ParentMissing)]
     public async Task RefusesUnsafeExcludedOrMissingParentWithoutPublishing(string path, AgentFileCreationStatus expected)
     {
-        using var workspace = new Workspace();
+        using var workspace = new AgentWorkspaceFileCreationIntegrationTestWorkspace();
         Assert.That(await new LocalAgentWorkspaceFileCreator().CreateAsync(workspace.Root, path, "value",
             [".env"], Allow, default), Is.EqualTo(expected));
         Assert.That(Directory.GetFileSystemEntries(workspace.Root), Is.Empty);
@@ -57,7 +86,7 @@ public sealed class AgentWorkspaceFileCreationIntegrationTests
     [Test]
     public async Task AuthorizationRevokedAtCommitRemovesTemporaryAndNeverCreatesDestination()
     {
-        using var workspace = new Workspace();
+        using var workspace = new AgentWorkspaceFileCreationIntegrationTestWorkspace();
         var result = await new LocalAgentWorkspaceFileCreator().CreateAsync(workspace.Root, "revoked.txt", "private", [],
             _ => Task.FromResult(false), default);
         Assert.That(result, Is.EqualTo(AgentFileCreationStatus.PermissionDenied));
@@ -65,10 +94,4 @@ public sealed class AgentWorkspaceFileCreationIntegrationTests
     }
 
     private static Task<bool> Allow(CancellationToken _) => Task.FromResult(true);
-    private sealed class Workspace : IDisposable
-    {
-        public string Root { get; } = Path.Combine(Path.GetTempPath(), "KapibaraStudio.Tests", "create-file-" + Guid.NewGuid().ToString("N"));
-        public Workspace() => Directory.CreateDirectory(Root);
-        public void Dispose() => Directory.Delete(Root, true);
-    }
 }

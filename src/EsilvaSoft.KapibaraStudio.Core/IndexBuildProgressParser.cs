@@ -76,11 +76,3 @@ public static class IndexBuildProgressParser
             ? value.ToString() : null;
     }
 }
-
-public sealed record IndexBuildProgress(
-    IReadOnlyList<string> IndexNames,
-    string? Message,
-    string? Done,
-    string? Total,
-    string? ObservedCommitQuorum,
-    bool CommitQuorumWasSpecified);

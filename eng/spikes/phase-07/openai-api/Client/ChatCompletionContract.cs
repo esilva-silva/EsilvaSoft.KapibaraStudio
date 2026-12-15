@@ -4,8 +4,6 @@ using OpenAI.Chat;
 
 namespace EsilvaSoft.KapibaraStudio.Spikes.OpenAiApi;
 
-public sealed record ProposedFunction(string CallId, string Name, string Arguments);
-public sealed record ObservedTurn(string Text, IReadOnlyList<ProposedFunction> Functions, ChatFinishReason? FinishReason);
 
 // Stable Chat Completions contract spike. It returns proposals only and never executes tools.
 public static class ChatCompletionContract
@@ -123,10 +121,4 @@ public static class ChatCompletionContract
         return new(call.CallId, call.Name, call.Arguments.ToString());
     }
 
-    private sealed class ToolCallBuilder
-    {
-        public string? CallId { get; set; }
-        public string? Name { get; set; }
-        public StringBuilder Arguments { get; } = new();
-    }
 }

@@ -28,6 +28,8 @@ Baseline documental em 06/11/2026, com os quinze requisitos, os aceites específ
 
 Em 13/12/2026, MVP-011 a MVP-014 passaram a compartilhar a [janela de Preferências](05-guia-de-uso.md#preferências), com navegação por tarefa e busca por ajuste (MVP-D19). Os formatos de sessão e de permissões permanecem os mesmos. A [validação da interface](06-validacao-e-evidencias.md) distingue os ensaios Headless da homologação nativa.
 
+MVP-008 e MVP-011 incluem o controle global de aprendizado de schema em [Preferências → Geral](05-guia-de-uso.md#preferências) desde 14/12/2026. A preferência é aditiva na sessão e não altera permissões de agentes ([MVP-D22](08-decisoes-vigentes.md)). A homologação nativa desse controle continua pendente.
+
 ## Fontes de evidência e limites
 
 MVP-013 inclui a orientação de proposta revisável para consultas em aba anexada e a recuperação de argumentos inválidos ([MVP-D21](08-decisoes-vigentes.md)). A qualidade da consulta depende do pacote e dos campos autorizados no turno. Consulte a [validação da fase](fases/fase-02-v0.11.0.md#evidências-existentes-e-pendências).

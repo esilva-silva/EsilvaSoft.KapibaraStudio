@@ -78,20 +78,3 @@ internal sealed class GpuModelLoadLock : IDisposable
             : nativeCode == 11; // EAGAIN / EWOULDBLOCK from the exclusive file lock
     }
 }
-
-internal sealed record GpuModelLoadLockOwner(
-    string Owner,
-    string RunId,
-    int ProcessId,
-    DateTimeOffset AcquiredAtUtc);
-
-internal sealed class GpuModelLoadLockUnavailableException : IOException
-{
-    public GpuModelLoadLockUnavailableException(string lockPath, Exception innerException)
-        : base("Já existe uma carga de modelo mantendo o lock do KapiLab.", innerException)
-    {
-        LockPath = lockPath;
-    }
-
-    public string LockPath { get; }
-}

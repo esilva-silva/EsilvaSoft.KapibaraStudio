@@ -2,7 +2,7 @@
 
 [Fase 10](../../09-Fases/fase-10.md) · [Índice](../README.md) · [kapibara-review-security](../../skills/kapibara-review-security/SKILL.md)
 
-**Estado** Pendente · **Prioridade** P1 · **Risco** Alto
+**Estado** Concluída · **Prioridade** P1 · **Risco** Alto
 
 **Responsável** Astra · **Revisão** Sol
 
@@ -27,17 +27,17 @@ Consultar [orientação técnica](../../04-Seguranca/modelo-de-ameacas.md) e o [
 
 ## Prova e aceite
 
-- [ ] Sessões não cruzam contas e nenhuma integração passa a ler tokens ou usar autenticação paralela.
-- [ ] Risco, controle observado, lacuna, severidade e teste de regressão.
-- [ ] Compatibilidade conferida e resultado registrado para cada cenário aplicável.
+- [x] Sessões não cruzam contas e nenhuma integração passa a ler tokens ou usar autenticação paralela.
+- [x] Risco, controle observado, lacuna, severidade e teste de regressão.
+- [x] Compatibilidade conferida e resultado registrado para cada cenário aplicável.
 
 Após restore e build do [checklist](../../CHECKLIST.md), executar localmente o filtro de referência. A seleção vazia não comprova o critério.
 
 ```powershell
-dotnet test tests/EsilvaSoft.KapibaraStudio.Infrastructure.Agents.Tests/EsilvaSoft.KapibaraStudio.Infrastructure.Agents.Tests.csproj --no-build --no-restore --filter "FullyQualifiedName~CopilotSessionIsolationTests&TestCategory!=LocalModelIntegration"
+dotnet test tests/EsilvaSoft.KapibaraStudio.Infrastructure.Agents.Tests/EsilvaSoft.KapibaraStudio.Infrastructure.Agents.Tests.csproj --no-build --no-restore --filter "(FullyQualifiedName~CopilotSessionIsolationTests|FullyQualifiedName~CopilotToolResultCorrelationTests|FullyQualifiedName~CopilotSessionShutdownBoundaryTests|FullyQualifiedName~CopilotResourceCleanupTests|FullyQualifiedName~CopilotAccountBoundaryTests|FullyQualifiedName~CopilotProviderIsolationTests)&TestCategory!=LocalModelIntegration"
 node scripts/check-docs-reader.cjs
 ```
 
 **Reversão** — Reverter apenas a unidade alterada e seus chamadores. Repetir a caracterização mantendo fixtures válidas, formatos e proteções existentes.
 
-**Evidências e pendências** — Sem execução registrada. Preencher o [modelo](../../templates/evidencia.md) com revisão, ambiente, resultado, lacuna e próximo passo. Aplicar o [checklist comum](../../CHECKLIST.md).
+**Evidências e pendências** — Passaram 85 testes, incluindo descarte concorrente com callback pendente e conclusão independente da outra sessão. O ensaio usa clientes em memória. A revisão inclui as fronteiras de autenticação existentes. [Registro da execução](../../evidencias/oc-10-006-isolamento-de-providers.md)

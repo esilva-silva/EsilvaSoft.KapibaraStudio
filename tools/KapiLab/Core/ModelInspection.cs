@@ -4,7 +4,6 @@ using System.Text.Json.Serialization;
 
 namespace EsilvaSoft.KapibaraStudio.KapiLab.Core;
 
-internal sealed record ModelInspectionReport(string Schema, IReadOnlyList<ModelInspection> Models);
 
 internal sealed record ModelInspection(string Path, string State, string Message, string? Id, string? Name,
     string? Architecture, string? PromptFormat, LocalModelCapabilities? Capabilities, int? ContextLength,

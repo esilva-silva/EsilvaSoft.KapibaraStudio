@@ -17,7 +17,7 @@ internal static class ReportMerge
     public static MergedEvaluationReport Merge(IEnumerable<string> reportsJson)
     {
         ArgumentNullException.ThrowIfNull(reportsJson);
-        var collected = new List<GateEvaluation.EvaluationReport>();
+        var collected = new List<GateEvaluationReport>();
         long totalCharacters = 0;
         foreach (var json in reportsJson)
         {
@@ -72,17 +72,17 @@ internal static class ReportMerge
 
     public static string Serialize(MergedEvaluationReport report) => JsonSerializer.Serialize(report, JsonOptions);
 
-    private static GateEvaluation.EvaluationReport ParseReport(string json)
+    private static GateEvaluationReport ParseReport(string json)
     {
         if (string.IsNullOrWhiteSpace(json) || json.Length > MaximumReportCharacters)
             throw new InvalidDataException("Relatório vazio ou acima do limite permitido.");
 
-        GateEvaluation.EvaluationReport? report;
+        GateEvaluationReport? report;
         try
         {
             using var document = JsonDocument.Parse(json, new JsonDocumentOptions { MaxDepth = 32 });
             JsonContractValidation.RequireUniqueProperties(document.RootElement);
-            report = JsonSerializer.Deserialize<GateEvaluation.EvaluationReport>(document.RootElement, JsonOptions);
+            report = JsonSerializer.Deserialize<GateEvaluationReport>(document.RootElement, JsonOptions);
         }
         catch (JsonException exception)
         {
@@ -149,14 +149,14 @@ internal static class ReportMerge
         return report;
     }
 
-    private static bool SameGateDefinitions(IReadOnlyList<GateEvaluation.GateResult> left,
-        IReadOnlyList<GateEvaluation.GateResult> right) =>
+    private static bool SameGateDefinitions(IReadOnlyList<GateEvaluationResult> left,
+        IReadOnlyList<GateEvaluationResult> right) =>
         left.Count == right.Count && left.Zip(right).All(static pair =>
             pair.First.Id == pair.Second.Id && pair.First.Owner == pair.Second.Owner &&
             pair.First.Required == pair.Second.Required && pair.First.MetricId == pair.Second.MetricId &&
             pair.First.Operator == pair.Second.Operator && pair.First.Threshold == pair.Second.Threshold);
 
-    private static void EnsureUniqueRunIds(GateEvaluation.EvaluationReport[] reports)
+    private static void EnsureUniqueRunIds(GateEvaluationReport[] reports)
     {
         if (reports.Select(static report => report.RunId).Distinct(StringComparer.Ordinal).Count() != reports.Length)
             throw new InvalidDataException("IDs de execução duplicados no merge.");
@@ -176,8 +176,4 @@ internal static class ReportMerge
         try { _ = Convert.FromHexString(value); }
         catch (FormatException exception) { throw new InvalidDataException($"{label} inválido.", exception); }
     }
-
-    internal sealed record MergedEvaluationReport(string Schema, string GateSetVersion, string GateSourceHash,
-        string GateArtifactSha256, GateEvaluation.RunIdentity Identity, bool Qualified, bool Complete,
-        bool Passed, string Outcome, IReadOnlyList<GateEvaluation.EvaluationReport> Reports);
 }

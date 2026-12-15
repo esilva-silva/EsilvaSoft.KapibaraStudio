@@ -86,12 +86,4 @@ public sealed class AgentEditProposalStoreEventOrderTests
                 "A delayed event must resolve to current state instead of publishing an older snapshot.");
         });
     }
-
-    private sealed class OriginalTextReader(string text) : IAgentBoundedFileReader
-    {
-        public AgentFileReadResult Read(string fullPath, int maximumBytes) =>
-            new(AgentFileReadState.Read, System.Text.Encoding.UTF8.GetBytes(text));
-        public Task<AgentFileReadResult> ReadAsync(string fullPath, int maximumBytes, CancellationToken cancellationToken) =>
-            Task.FromResult(Read(fullPath, maximumBytes));
-    }
 }

@@ -14,10 +14,6 @@ internal static class BenchMatrixCommand
     private static readonly JsonSerializerOptions JsonOptions = new(JsonSerializerDefaults.Web)
     { WriteIndented = true, DefaultIgnoreCondition = JsonIgnoreCondition.WhenWritingNull };
 
-    internal sealed record Cell(string Package, string Hardware, string? Ep, string Scenario, string Id);
-    internal sealed record CellResult(string Id, string Package, string Hardware, string? Ep, string Scenario,
-        string Status, int? ExitCode, long DurationMs, string Output);
-    internal sealed record Report(string Schema, bool Complete, IReadOnlyList<CellResult> Cells);
 
     public static IReadOnlyList<Cell> Parse(string json)
     {
@@ -161,7 +157,7 @@ internal static class BenchMatrixCommand
         return start;
     }
 
-    private static async Task PublishAsync(string path, Report report)
+    private static async Task PublishAsync(string path, BenchMatrixReport report)
     {
         Directory.CreateDirectory(Path.GetDirectoryName(path)!);
         var temp = path + "." + Guid.NewGuid().ToString("N") + ".tmp";

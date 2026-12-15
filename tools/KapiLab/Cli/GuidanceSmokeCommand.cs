@@ -239,7 +239,7 @@ internal static class GuidanceSmokeCommand
         return value;
     }
 
-    private static void WriteReport(GuidanceCliReport report) =>
+    private static void WriteReport(GuidanceSmokeReport report) =>
         Console.Out.WriteLine(JsonSerializer.Serialize(report, JsonOptions));
 
     private static int Usage(string message)
@@ -248,22 +248,4 @@ internal static class GuidanceSmokeCommand
         return (int)ExitCode.Usage;
     }
 
-    private sealed record GenerationMeasurement(TimeSpan Elapsed, int Tokens);
-
-    private sealed record GuidanceCliReport(
-        [property: JsonPropertyName("schema")] string Schema,
-        [property: JsonPropertyName("status")] string Status,
-        [property: JsonPropertyName("supported")] bool Supported,
-        [property: JsonPropertyName("error")] string? Error,
-        [property: JsonPropertyName("grammar_ok")] bool? GrammarOk,
-        [property: JsonPropertyName("overhead_us_per_token")] double? OverheadUsPerToken,
-        [property: JsonPropertyName("baseline_elapsed_ms")] double? BaselineElapsedMilliseconds,
-        [property: JsonPropertyName("guided_elapsed_ms")] double? GuidedElapsedMilliseconds,
-        [property: JsonPropertyName("baseline_tokens")] int? BaselineTokens,
-        [property: JsonPropertyName("guided_tokens")] int? GuidedTokens,
-        [property: JsonPropertyName("provider")] string? Provider,
-        [property: JsonPropertyName("path")] string Path,
-        [property: JsonPropertyName("baseline_executed")] bool BaselineExecuted,
-        [property: JsonPropertyName("guided_executed")] bool GuidedExecuted,
-        [property: JsonPropertyName("executed")] bool Executed = true);
 }

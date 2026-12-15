@@ -23,7 +23,7 @@ public sealed class ClaudeCodeAgentProvider : IAgentProvider
     internal IClaudeCodeSystem System { get; }
     private readonly IAgentMcpChannelProvisioner? _mcpChannel;
     private readonly Lock _gate = new();
-    private InstallationCacheEntry? _installation;
+    private ClaudeCodeInstallationCacheEntry? _installation;
 
     /// <param name="options">Configuração validada na construção.</param>
     /// <param name="system">Adapter explícito de recursos locais; testes usam implementação em memória.</param>
@@ -262,13 +262,6 @@ public sealed class ClaudeCodeAgentProvider : IAgentProvider
             : null;
     }
 
-    private sealed record Availability(
-        ClaudeCodeUnavailableReason Reason,
-        ClaudeCodeLaunchProfile? Profile = null);
-
-    /// <summary>Pasta de workspace já capturada para uma sessão; ausente (null) em consultas de estado.</summary>
-    private sealed record WorkspaceRequest(string? Directory);
-
     private async Task<Availability> CheckAvailabilityAsync(
         ClaudeCodeAgentProviderOptions options, string? model, WorkspaceRequest? session, CancellationToken cancellationToken)
     {
@@ -374,7 +367,7 @@ public sealed class ClaudeCodeAgentProvider : IAgentProvider
 
         lock (_gate)
         {
-            _installation = new InstallationCacheEntry(key, installation);
+            _installation = new ClaudeCodeInstallationCacheEntry(key, installation);
         }
 
         return installation;
@@ -517,8 +510,4 @@ public sealed class ClaudeCodeAgentProvider : IAgentProvider
     // Indisponível não declara capacidades, só o fato restritivo de que dados sairiam da máquina.
     private static AgentProviderStatus Unavailable(ClaudeCodeUnavailableReason reason, AgentProviderAuthState authState) =>
         new(false, authState, AgentProviderCapabilities.None with { UsesNetwork = true }, unavailableCode: reason.ToString());
-
-    private readonly record struct InstallationKey(string Path, DateTime LastWriteUtc, long Length, ClaudeCodeVersion MinimumVersion);
-
-    private sealed record InstallationCacheEntry(InstallationKey Key, ClaudeCodeInstallation Installation);
 }

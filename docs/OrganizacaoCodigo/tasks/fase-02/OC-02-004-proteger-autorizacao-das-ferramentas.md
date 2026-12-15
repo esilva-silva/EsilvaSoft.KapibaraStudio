@@ -2,7 +2,7 @@
 
 [Fase 02](../../09-Fases/fase-02.md) · [Índice](../README.md) · [kapibara-review-security](../../skills/kapibara-review-security/SKILL.md)
 
-**Estado** Pendente · **Prioridade** P1 · **Risco** Alto
+**Estado** Concluída · **Prioridade** P1 · **Risco** Alto
 
 **Responsável** Astra · **Revisão** Sol
 
@@ -27,9 +27,9 @@ Consultar [orientação técnica](../../04-Seguranca/modelo-de-ameacas.md) e o [
 
 ## Prova e aceite
 
-- [ ] Recusa não aciona adaptador de documentos mesmo com aprovação simulada.
-- [ ] Risco, controle observado, lacuna, severidade e teste de regressão.
-- [ ] Compatibilidade conferida e resultado registrado para cada cenário aplicável.
+- [x] Recusa não aciona adaptador de documentos mesmo com aprovação simulada.
+- [x] Risco, controle observado, lacuna, severidade e teste de regressão.
+- [x] Compatibilidade conferida e resultado registrado para cada cenário aplicável.
 
 Após restore e build do [checklist](../../CHECKLIST.md), executar localmente o filtro de referência. A seleção vazia não comprova o critério.
 
@@ -40,4 +40,4 @@ node scripts/check-docs-reader.cjs
 
 **Reversão** — Reverter apenas a unidade alterada e seus chamadores. Repetir a caracterização mantendo fixtures válidas, formatos e proteções existentes.
 
-**Evidências e pendências** — Sem execução registrada. Preencher o [modelo](../../templates/evidencia.md) com revisão, ambiente, resultado, lacuna e próximo passo. Aplicar o [checklist comum](../../CHECKLIST.md).
+**Evidências e pendências** — Astra acrescentou a prova no mesmo turno, Sol revisou e o chat principal confirmou sete aprovações e a detecção do acesso fictício no controle. [Evidência](../../evidencias/oc-02-004-2026-12-14-2f00200.md).

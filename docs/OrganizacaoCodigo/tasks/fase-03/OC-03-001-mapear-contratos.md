@@ -2,7 +2,7 @@
 
 [Fase 03](../../09-Fases/fase-03.md) · [Índice](../README.md) · [kapibara-extract-abstractions](../../skills/kapibara-extract-abstractions/SKILL.md)
 
-**Estado** Pendente · **Prioridade** P1 · **Risco** Alto
+**Estado** Concluída · **Prioridade** P1 · **Risco** Alto
 
 **Responsável** Astra · **Revisão** Sol
 
@@ -14,7 +14,7 @@
 
 Fechar assinaturas de IAppUpdateStorage e IAppUpdateStaging com AppUpdateInstallation, AppUpdateAvailability e StagedAppUpdate.
 
-Na revisão inicial, [IAppUpdateStorage](../../../../src/EsilvaSoft.KapibaraStudio.Application/IAppUpdateStorage.cs) está em `Application` (28 linhas no arquivo, 3 declarações de tipo). Outros projetos ou pastas com menções a conferir como consumidores — Infrastructure, Infrastructure.System, UnitTests. A prova de referência é [AppUpdateStorageContractTests](../../../../tests/EsilvaSoft.KapibaraStudio.UnitTests/AppUpdateStorageContractTests.cs) em `UnitTests`. Conferir o alcance da fixture antes de inferir cobertura.
+Na revisão inicial, [IAppUpdateStorage](../../../../src/Abstractions/EsilvaSoft.KapibaraStudio.Updates.Abstractions/IAppUpdateStorage.cs) está em `Application` (28 linhas no arquivo, 3 declarações de tipo). Outros projetos ou pastas com menções a conferir como consumidores — Infrastructure, Infrastructure.System, UnitTests. A prova de referência é [AppUpdateStorageContractTests](../../../../tests/EsilvaSoft.KapibaraStudio.UnitTests/AppUpdateStorageContractTests.cs) em `UnitTests`. Conferir o alcance da fixture antes de inferir cobertura.
 
 ## Execução e limites
 
@@ -27,9 +27,9 @@ Consultar [orientação técnica](../../02-Arquitetura/abstractions-e-contratos.
 
 ## Prova e aceite
 
-- [ ] Cinco tipos mapeados com AppVersion, LinuxPackageManager e AppUpdateRelease em Core.
-- [ ] Registro vinculado à revisão com localização do símbolo e da prova de referência.
-- [ ] Fontes e limitações registradas sem alterar o produto.
+- [x] Cinco tipos mapeados com AppVersion, LinuxPackageManager e AppUpdateRelease em Core.
+- [x] Registro vinculado à revisão com localização do símbolo e da prova de referência.
+- [x] Fontes e limitações registradas sem alterar o produto.
 
 Comando de inspeção. A seleção vazia não comprova o critério.
 
@@ -40,4 +40,4 @@ node scripts/check-docs-reader.cjs
 
 **Reversão** — Retificar o levantamento mantendo a identificação da revisão anterior. Não editar fontes.
 
-**Evidências e pendências** — Sem execução registrada. Preencher o [modelo](../../templates/evidencia.md) com revisão, ambiente, resultado, lacuna e próximo passo. Aplicar o [checklist comum](../../CHECKLIST.md).
+**Evidências e pendências** — Astra mapeou os cinco tipos e Sol conferiu assinaturas, fechamento em Core, DI e persistência. Os 12 casos de referência passaram. [Evidência](../../evidencias/oc-03-001-2026-12-14-2f00200.md).

@@ -32,31 +32,3 @@ public interface ITextSnapshot
         for (var index = 0; index < destination.Length; index++) destination[index] = this[start + index];
     }
 }
-
-/// <summary>Identity of a document plus a monotonic sequence inside it. Equality means the same text version of the same document.</summary>
-public readonly record struct TextSnapshotVersion(long DocumentId, long Sequence)
-{
-    private static long _lastDocumentId;
-
-    /// <summary>Process-unique identifier for a new document (editor, tab or test document).</summary>
-    public static long NewDocumentId() => Interlocked.Increment(ref _lastDocumentId);
-
-    public bool IsSameDocument(TextSnapshotVersion other) => DocumentId == other.DocumentId;
-
-    /// <summary>True only for a later version of the same document; never compares different documents.</summary>
-    public bool IsNewerThan(TextSnapshotVersion other) => IsSameDocument(other) && Sequence > other.Sequence;
-
-    public TextSnapshotVersion Next() => this with { Sequence = checked(Sequence + 1) };
-}
-
-/// <summary>Replacement of <see cref="OldLength"/> code units at <see cref="Start"/> by <see cref="NewLength"/> code units (AvaloniaEdit Offset/RemovalLength/InsertionLength).</summary>
-public readonly record struct TextChange(int Start, int OldLength, int NewLength)
-{
-    public int Start { get; } = Start >= 0 ? Start : throw new ArgumentOutOfRangeException(nameof(Start), Start, "O início não pode ser negativo.");
-    public int OldLength { get; } = OldLength >= 0 ? OldLength : throw new ArgumentOutOfRangeException(nameof(OldLength), OldLength, "O tamanho removido não pode ser negativo.");
-    public int NewLength { get; } = NewLength >= 0 ? NewLength : throw new ArgumentOutOfRangeException(nameof(NewLength), NewLength, "O tamanho inserido não pode ser negativo.");
-
-    public TextSpan OldSpan => new(Start, OldLength);
-    public TextSpan NewSpan => new(Start, NewLength);
-    public int Delta => NewLength - OldLength;
-}

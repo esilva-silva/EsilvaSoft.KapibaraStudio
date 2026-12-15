@@ -2,7 +2,7 @@
 
 [Fase 04](../../09-Fases/fase-04.md) · [Índice](../README.md) · [kapibara-extract-abstractions](../../skills/kapibara-extract-abstractions/SKILL.md)
 
-**Estado** Pendente · **Prioridade** P1 · **Risco** Médio
+**Estado** Concluída · **Prioridade** P1 · **Risco** Médio
 
 **Responsável** Astra · **Revisão** Sol
 
@@ -27,9 +27,9 @@ Consultar [orientação técnica](../../02-Arquitetura/abstractions-e-contratos.
 
 ## Prova e aceite
 
-- [ ] Progresso, cancelamento e descarte continuam com o dono original sem expor ApplicationOperationService.
-- [ ] Diff da API pública, consumidores recompilados e testes de contrato.
-- [ ] Compatibilidade conferida e resultado registrado para cada cenário aplicável.
+- [x] Progresso, cancelamento e descarte continuam com o dono original sem expor ApplicationOperationService.
+- [x] Diff da API pública, consumidores recompilados e testes de contrato.
+- [x] Compatibilidade conferida e resultado registrado para cada cenário aplicável.
 
 Após restore e build do [checklist](../../CHECKLIST.md), executar localmente o filtro de referência. A seleção vazia não comprova o critério.
 
@@ -40,4 +40,4 @@ node scripts/check-docs-reader.cjs
 
 **Reversão** — Reverter em conjunto referências, arquivos movidos, solução e locks do lote. Recompilar todos os clientes e verificar identidades de tipos.
 
-**Evidências e pendências** — Sem execução registrada. Preencher o [modelo](../../templates/evidencia.md) com revisão, ambiente, resultado, lacuna e próximo passo. Aplicar o [checklist comum](../../CHECKLIST.md).
+**Evidências e pendências** — [Propriedade da operação, API e matriz de validação](../../evidencias/oc-04-001-2026-12-14-2f00200.md).

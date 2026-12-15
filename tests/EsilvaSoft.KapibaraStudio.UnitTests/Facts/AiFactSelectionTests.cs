@@ -16,15 +16,15 @@ namespace EsilvaSoft.KapibaraStudio.UnitTests.Facts;
 [TestFixture]
 public sealed class AiFactSelectionTests
 {
-    private const string Database = "loja";
+    internal const string Database = "loja";
     private const string Target = "pedidos";
-    private static readonly string[] Collections = [.. Enumerable.Range(0, 39)
+    internal static readonly string[] Collections = [.. Enumerable.Range(0, 39)
         .Select(index => "colecao" + index.ToString("00", CultureInfo.InvariantCulture)).Append(Target).Order(StringComparer.Ordinal)];
 
     [Test]
     public void OnlyTheTargetCollectionProducesFactsInADatabaseWithFortyCollections()
     {
-        var selector = new RelevantContextSelector(new WholeDatabaseCatalog());
+        var selector = new RelevantContextSelector(new AiFactSelectionTestWholeDatabaseCatalog());
 
         var facts = selector.SelectFacts(Request("aba-1"));
 
@@ -40,7 +40,7 @@ public sealed class AiFactSelectionTests
     [TestCase("$unionWith", "$unionWith")]
     public void ForeignCollectionsOfJoinStagesAreTheOnlyException(string stageName, string propertyName)
     {
-        var selector = new RelevantContextSelector(new WholeDatabaseCatalog());
+        var selector = new RelevantContextSelector(new AiFactSelectionTestWholeDatabaseCatalog());
         var stage = new PipelineStage(stageName, new PipelineStageProperty(propertyName, PipelineStageValue.Literal("colecao07")));
 
         var facts = selector.SelectFacts(Request("aba-1") with { Pipeline = [stage] });
@@ -52,7 +52,7 @@ public sealed class AiFactSelectionTests
     [Test]
     public void AStageThatDoesNotJoinNeverWidensTheScope()
     {
-        var selector = new RelevantContextSelector(new WholeDatabaseCatalog());
+        var selector = new RelevantContextSelector(new AiFactSelectionTestWholeDatabaseCatalog());
         // "colecao07" aqui é só um literal de $match; citar um nome não é ler a coleção.
         var stage = new PipelineStage("$match", new PipelineStageProperty("from", PipelineStageValue.Literal("colecao07")));
 
@@ -65,7 +65,7 @@ public sealed class AiFactSelectionTests
     [Test]
     public void TheSameRequestProducesTheSameFactsInTheSameOrder()
     {
-        var catalog = new WholeDatabaseCatalog();
+        var catalog = new AiFactSelectionTestWholeDatabaseCatalog();
         var selector = new RelevantContextSelector(catalog, [new ShuffledLearnedSource()]);
         var request = Request("aba-1") with
         {
@@ -83,7 +83,7 @@ public sealed class AiFactSelectionTests
     [Test]
     public void FilteringReturnsANewSetAndLeavesTheOriginalIntact()
     {
-        var selector = new RelevantContextSelector(new WholeDatabaseCatalog());
+        var selector = new RelevantContextSelector(new AiFactSelectionTestWholeDatabaseCatalog());
         var facts = selector.SelectFacts(Request("aba-1") with
         {
             Pipeline = [new PipelineStage("$match", new PipelineStageProperty("total", PipelineStageValue.Expression))]
@@ -107,7 +107,7 @@ public sealed class AiFactSelectionTests
     [Test]
     public void EveryFactDeclaresOriginAndScope()
     {
-        var selector = new RelevantContextSelector(new WholeDatabaseCatalog(), [new ShuffledLearnedSource()]);
+        var selector = new RelevantContextSelector(new AiFactSelectionTestWholeDatabaseCatalog(), [new ShuffledLearnedSource()]);
 
         var facts = selector.SelectFacts(Request("aba-1") with
         {
@@ -128,7 +128,7 @@ public sealed class AiFactSelectionTests
     [Test]
     public void TabsWithTheSameCollectionNeverShareLocalFacts()
     {
-        var selector = new RelevantContextSelector(new WholeDatabaseCatalog());
+        var selector = new RelevantContextSelector(new AiFactSelectionTestWholeDatabaseCatalog());
         var shapeOfFirstTab = new SchemaBuilder().AddDocuments(["{\"somenteDaAba1\":1}"]).Build();
         var first = new AiFactRequest("aba-1", Context() with { LocalSchemas = [shapeOfFirstTab] });
         var second = Request("aba-2");
@@ -163,7 +163,7 @@ public sealed class AiFactSelectionTests
     [Test]
     public void ALearnedSourceOnlySpeaksForItsOwnOriginAndScope()
     {
-        var selector = new RelevantContextSelector(new WholeDatabaseCatalog(), [new TrespassingSource()]);
+        var selector = new RelevantContextSelector(new AiFactSelectionTestWholeDatabaseCatalog(), [new AiFactSelectionTestTrespassingSource()]);
 
         var facts = selector.SelectFacts(Request("aba-1"));
 
@@ -252,57 +252,5 @@ public sealed class AiFactSelectionTests
         Scope = new(ConnectionIdentity.From(Profile), Database, Target)
     };
 
-    private static ConnectionProfile Profile { get; } = new(Guid.Parse("11111111-1111-1111-1111-111111111111"), "local", "mongodb://localhost:27017");
-
-    /// <summary>Catálogo que devolve o banco inteiro a qualquer consulta; recortar é responsabilidade do seletor.</summary>
-    private sealed class WholeDatabaseCatalog : IKnowledgeCatalog
-    {
-        public CatalogResult Query(CatalogQuery query, CancellationToken cancellationToken = default)
-        {
-            var candidates = new List<CatalogCandidate>();
-            foreach (var collection in Collections)
-            {
-                var scope = new CatalogScope(ConnectionIdentity.From(Profile), Database, collection);
-                if (query.Kinds.HasFlag(SymbolKinds.Collection))
-                    candidates.Add(new(new(collection, SymbolKind.Collection, collection, "coleção " + collection) { Scope = scope }, CatalogMatch.Prefix));
-                if (!query.Kinds.HasFlag(SymbolKinds.Field)) continue;
-                var schema = new SchemaBuilder().AddDocuments(["{\"_id\":1,\"" + collection + "Campo\":\"texto\"}"]).Build();
-                foreach (var field in schema.Descendants())
-                    candidates.Add(new(new(collection + ":" + field.Path, SymbolKind.Field, field.Name, "") { Scope = scope, Field = field }, CatalogMatch.Prefix));
-            }
-            return new(candidates, CatalogCompleteness.Complete);
-        }
-    }
-
-    /// <summary>Fonte "aprendida" que responde fora de ordem: se o seletor for determinístico, isso não aparece.</summary>
-    private sealed class ShuffledLearnedSource : IAiFactSource
-    {
-        private int _turn;
-        public AiFactOrigin Origin => AiFactOrigin.LearnedSchema;
-        public AiFactKind ProvidedKinds => AiFactKind.LearnedFieldSchema;
-
-        public void Collect(AiFactRequest request, AiFactScope scope, ICollection<AiFact> facts, CancellationToken cancellationToken)
-        {
-            if (scope.Kind != AiFactScopeKind.Collection) return;
-            string[] names = ["zeta", "alfa", "meio"];
-            foreach (var name in _turn++ % 2 == 0 ? names : names.Reverse())
-                facts.Add(new(AiFactKind.LearnedFieldSchema, AiFactOrigin.LearnedSchema, scope, new(name) { Confidence = 0.5 }));
-        }
-    }
-
-    /// <summary>Fonte que tenta declarar outra origem, outra coleção e outra aba; o seletor descarta os três.</summary>
-    private sealed class TrespassingSource : IAiFactSource
-    {
-        public AiFactOrigin Origin => AiFactOrigin.LearnedSchema;
-        public AiFactKind ProvidedKinds => AiFactKind.LearnedFieldSchema;
-
-        public void Collect(AiFactRequest request, AiFactScope scope, ICollection<AiFact> facts, CancellationToken cancellationToken)
-        {
-            if (scope.Kind != AiFactScopeKind.Collection) return;
-            facts.Add(new(AiFactKind.LearnedFieldSchema, AiFactOrigin.LearnedSchema, scope, new("aprendido")));
-            facts.Add(new(AiFactKind.LearnedFieldSchema, AiFactOrigin.LearnedSchema, AiFactScope.ForCollection(Database, "colecao13"), new("vizinha")));
-            facts.Add(new(AiFactKind.LearnedFieldSchema, AiFactOrigin.LearnedSchema, AiFactScope.ForDocument("outra-aba"), new("de-outra-aba")));
-            facts.Add(new(AiFactKind.Collection, AiFactOrigin.CatalogSchema, scope, new("origem-mentida")));
-        }
-    }
+    internal static ConnectionProfile Profile { get; } = new(Guid.Parse("11111111-1111-1111-1111-111111111111"), "local", "mongodb://localhost:27017");
 }

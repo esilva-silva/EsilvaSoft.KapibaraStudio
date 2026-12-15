@@ -8,7 +8,7 @@ namespace EsilvaSoft.KapibaraStudio.KapiLab.Tests;
 [TestFixture]
 public sealed class KnowledgeCatalogTests
 {
-    private static KnowledgeCatalogSnapshot.Snapshot Export(string dialect = "all") =>
+    private static KnowledgeCatalogSnapshotData Export(string dialect = "all") =>
         KnowledgeCatalogSnapshot.Export([new LanguageCatalogSource(), new RefusedMetadataSource()], dialect,
             new("mongodb-language.v1.json", new string('a', 64), "test", false));
 
@@ -67,12 +67,5 @@ public sealed class KnowledgeCatalogTests
             Assert.ThrowsAsync<UnauthorizedAccessException>(() => KnowledgeCatalogCommand.ExportAsync("all", "outside.json", root));
         }
         finally { if (Directory.Exists(root)) Directory.Delete(root, true); }
-    }
-
-    private sealed class RefusedMetadataSource : ICatalogSource
-    {
-        public SymbolKinds ProvidedKinds => SymbolKinds.Field | SymbolKinds.QueryOperator;
-        public CatalogCompleteness Collect(CatalogQuery query, ICollection<CatalogCandidate> sink, CancellationToken cancellationToken) =>
-            throw new AssertionException("Fonte de metadados não pode ser consultada pelo export.");
     }
 }

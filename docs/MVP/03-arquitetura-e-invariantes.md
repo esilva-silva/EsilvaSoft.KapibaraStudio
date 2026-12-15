@@ -18,6 +18,8 @@ LiteDB tem proprietário único registrado em DI. Migrações são aditivas/vers
 
 Rascunhos respeitam opt-out geral/por conexão. Entrada JSON exige opt-in. Não persistir resultados nem credenciais em snapshots de sessão. Mudanças de contexto, sessão e retenção exigem falha, concorrência e recuperação verificadas.
 
+O aprendizado de schema usa apenas resultados completos de `find` e `findOne` já entregues ao usuário. A aba captura a autorização global antes de iniciar a execução. Desativar invalida essa autorização para a entrega, a fila e a gravação. O consumidor confere a autorização antes da análise e faz a última leitura atômica imediatamente antes de chamar o repositório. Essa leitura autoriza a gravação, que pode terminar mesmo após revogação posterior. Uma reativação gera uma nova autorização. A sessão guarda apenas a preferência de coleta, separada da amostragem e da exibição do schema aprendido ([MVP-D22](08-decisoes-vigentes.md)).
+
 ## Agentes
 
 Tools nunca leem documentos nem escrevem diretamente no MongoDB, mesmo com aprovação. Podem consultar metadados/índices comuns e Atlas Search; resultados, erros e logs vêm exclusivamente de execução humana já capturada. Cache/schema não amostra documentos nem atualiza por consulta implícita.

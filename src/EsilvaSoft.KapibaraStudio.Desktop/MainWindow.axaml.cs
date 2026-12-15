@@ -17,6 +17,10 @@ public partial class MainWindow : Window
 {
     private static string T(string key) => LocalizationViewModel.Current.Resolve(key);
     private static string F(string key, params object?[] args) => LocalizationViewModel.Current.Format(key, args);
+    private readonly MainWindowLayout _windowLayout;
+    private readonly MainWindowPreferences _preferences = new();
+    private readonly MainWindowExplorerActions _explorerActions;
+    private readonly MainWindowAgentPanel _agentPanel;
     private bool _allowClose;
     private bool _closing;
     private bool _restartAfterClose;
@@ -26,20 +30,35 @@ public partial class MainWindow : Window
     public Task ConnectionDialogTask { get; private set; } = Task.CompletedTask;
     public MainWindow()
     {
+        _windowLayout = new MainWindowLayout(this);
+        _explorerActions = new MainWindowExplorerActions(this);
+        _agentPanel = new MainWindowAgentPanel(this, PreferredExplorerWidth);
         InitializeComponent();
         Explorer.AddHandler(PointerPressedEvent, ExplorerPointerPressed, RoutingStrategies.Tunnel, handledEventsToo: true);
         Explorer.AddHandler(KeyDownEvent, ExplorerKeyDown, RoutingStrategies.Tunnel);
         Opened += InitializeWorkspace;
         AddHandler(KeyDownEvent, OnWorkspaceKeyDown, RoutingStrategies.Tunnel);
     }
+    public const double AgentPanelMinWidth = 320;
+    public const double AgentPanelMaxWidth = 560;
+    public const double AgentPanelPreferredWidth = 340;
+
+    /// <summary>The hosted panel (its DataContext is the active tab's chat while open).</summary>
+    public AgentChatPanel AgentChatPanel => AgentChat;
+    public bool IsAgentPanelOverlay => _agentPanel.IsOverlay;
+
+    private void AgentPanelResized(object? sender, VectorEventArgs e) => _agentPanel.RecordPanelWidth();
+
+    public void FocusEditorForAgent(WorkspaceTabViewModel tab) => _agentPanel.FocusEditorForAgent(tab);
+
     public WorkspaceViewModel? WorkspaceModel => DataContext as WorkspaceViewModel;
     private void InitializeWorkspace(object? sender, EventArgs e)
     {
         if (WorkspaceModel is not { } vm) return;
         vm.ThemeChanged += (_, _) => ApplyTheme();
         vm.LayoutChanged += (_, _) => ApplyWorkspaceColumns(vm);
-        vm.WindowLayoutRestored += (_, _) => ApplyRestoredWindowLayout(vm);
-        InitializeAgentPanel(vm);
+        vm.WindowLayoutRestored += (_, _) => _windowLayout.ApplyRestoredWindowLayout(vm);
+        _agentPanel.InitializeAgentPanel(vm);
         InitializationTask = vm.InitializeAsync();
         ApplyTheme();
     }
@@ -96,6 +115,20 @@ public partial class MainWindow : Window
     {
         if (WorkspaceModel is { } vm) vm.ExplorerWidth = Math.Clamp(WorkspaceGrid.ColumnDefinitions[1].ActualWidth, 200, 420);
     }
+    private void ExplorerContextRequested(object? sender, ContextRequestedEventArgs e) => _explorerActions.ExplorerContextRequested(sender);
+    private async void ExplorerConnect(object? sender, RoutedEventArgs e) => await _explorerActions.ExplorerConnect(sender);
+    private void ExplorerDisconnect(object? sender, RoutedEventArgs e) => _explorerActions.ExplorerDisconnect(sender);
+    private async void ExplorerRefresh(object? sender, RoutedEventArgs e) => await _explorerActions.ExplorerRefresh(sender);
+    private void ExplorerOpenDocuments(object? sender, RoutedEventArgs e) => _explorerActions.ExplorerOpenDocuments(sender);
+    private async void ExplorerViewIndexes(object? sender, RoutedEventArgs e) => await _explorerActions.ExplorerViewIndexes(sender);
+    private void ExplorerDetails(object? sender, RoutedEventArgs e) => _explorerActions.ExplorerDetails(sender);
+    private void ExplorerServerInfo(object? sender, RoutedEventArgs e) => _explorerActions.ExplorerServerInfo(sender);
+    private void ExplorerGenerate(object? sender, RoutedEventArgs e) => _explorerActions.ExplorerGenerate(sender);
+    private void ExplorerTools(object? sender, RoutedEventArgs e) => _explorerActions.ExplorerTools(sender);
+    private async void ExplorerDropIndex(object? sender, RoutedEventArgs e) => await _explorerActions.ExplorerDropIndex(sender);
+    private async void ExplorerCopyDefinition(object? sender, RoutedEventArgs e) => await _explorerActions.ExplorerCopyDefinition(sender);
+    private async void SelectExplorerInstance(object? sender, RoutedEventArgs e) => await _explorerActions.SelectExplorerInstance();
+
     private async void OpenFile(object? sender, RoutedEventArgs e)
     {
         if (WorkspaceModel is not { } vm) return;
@@ -111,7 +144,7 @@ public partial class MainWindow : Window
     {
         WorkspaceGrid.ColumnDefinitions[0].Width = new GridLength(IsCompactLayout ? 32 : 40);
         WorkspaceGrid.ColumnDefinitions[1].Width = new GridLength(PreferredExplorerWidth(vm));
-        ApplyAgentPanelLayout();
+        _agentPanel.ApplyAgentPanelLayout();
     }
     private void ShowConnectionsPanel(object? sender, RoutedEventArgs e) { if (WorkspaceModel is { } vm) vm.SelectedSidebar = "Connections"; }
     private void ShowFilesPanel(object? sender, RoutedEventArgs e) { if (WorkspaceModel is { } vm) vm.SelectedSidebar = "Files"; }
@@ -259,6 +292,9 @@ public partial class MainWindow : Window
         _ = window.ShowDialog(this);
     }
 
+    public PreferencesWindow? ShowPreferences(PreferencesSection section = PreferencesSection.General) =>
+        _preferences.Show(this, section, () => MoreActionsButton.Focus());
+
     private void OpenPreferences(object? sender, RoutedEventArgs e) => ShowPreferences();
     private async void OpenThirdPartyLicenses(object? sender, RoutedEventArgs e)
     {
@@ -278,7 +314,7 @@ public partial class MainWindow : Window
         // tab's MongoDB operation (Ctrl+Enter in the composer only reviews/sends the chat message).
         var inAgentPanel = AgentPanelHost.IsKeyboardFocusWithin;
         if (control && e.KeyModifiers.HasFlag(KeyModifiers.Shift) && e.Key == Key.A)
-        { e.Handled = true; HandleAgentShortcut(vm, inAgentPanel); return; }
+        { e.Handled = true; _agentPanel.HandleAgentShortcut(vm, inAgentPanel); return; }
         if (inAgentPanel && (e.Key is Key.F5 or Key.Escape || (control && e.Key == Key.Enter))) return;
         if (inAgentPanel && e.Key == Key.F6 && IsAgentPanelOverlay) { e.Handled = true; vm.IsAgentPanelOpen = false; return; }
         if (e.Key == Key.Escape && this.GetVisualDescendants().OfType<WorkspaceTabView>()
@@ -341,11 +377,11 @@ public partial class MainWindow : Window
             if (UpdateButton is not null) UpdateButton.Classes.Set("compact", ClientSize.Width < CompactTopBarWidth);
             if (AgentPanelButton is not null) AgentPanelButton.Classes.Set("compact", ClientSize.Width < CompactTopBarWidth);
             if (WorkspaceModel is { } vm) ApplyWorkspaceColumns(vm);
-            ScheduleWindowLayoutRecord();
+            _windowLayout?.ScheduleWindowLayoutRecord();
         }
         else if (change.Property == WindowStateProperty)
         {
-            ScheduleWindowLayoutRecord();
+            _windowLayout?.ScheduleWindowLayoutRecord();
         }
     }
 

@@ -1,9 +1,10 @@
 <Window xmlns="https://github.com/avaloniaui"
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        xmlns:local="using:EsilvaSoft.KapibaraStudio.Desktop"
         x:Class="EsilvaSoft.KapibaraStudio.Desktop.ThirdPartyLicensesWindow"
         Width="900" Height="700" MinWidth="560" MinHeight="420"
         WindowStartupLocation="CenterOwner"
-        Title="Licenças e avisos de terceiros">
+        Title="{local:Loc Key=thirdPartyLicensesTitle}">
   <Window.Styles>
     <Style Selector="Run.markdown-link">
       <Setter Property="Foreground" Value="{DynamicResource AccentBrush}" />
@@ -29,18 +30,18 @@
     </Style>
   </Window.Styles>
   <Grid RowDefinitions="Auto,Auto,*,Auto" Margin="20" RowSpacing="12">
-    <TextBlock x:Name="TitleText" FontSize="20" FontWeight="SemiBold" />
-    <TextBlock x:Name="DescriptionText" Grid.Row="1" TextWrapping="Wrap" Classes="metadata" />
+    <TextBlock x:Name="TitleText" Text="{local:Loc Key=thirdPartyLicensesTitle}" FontSize="20" FontWeight="SemiBold" />
+    <TextBlock x:Name="DescriptionText" Text="{local:Loc Key=thirdPartyLicensesDescription}" Grid.Row="1" TextWrapping="Wrap" Classes="metadata" />
     <Border Grid.Row="2" Background="{DynamicResource WorkspaceBackground}"
             BorderBrush="{DynamicResource DividerBrush}" BorderThickness="1" CornerRadius="4">
       <ScrollViewer VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled"
-                    AutomationProperties.Name="Avisos de licenças de terceiros">
+                    AutomationProperties.Name="{local:Loc Key=thirdPartyLicensesTitle}">
         <StackPanel x:Name="NoticeContent" Margin="16" Spacing="6" />
       </ScrollViewer>
     </Border>
     <Button x:Name="CloseButton" Grid.Row="3" HorizontalAlignment="Right" MinWidth="100" Click="CloseClick"
-            AutomationProperties.Name="Fechar">
-      <TextBlock x:Name="CloseText" />
+            AutomationProperties.Name="{local:Loc Key=close}">
+      <TextBlock x:Name="CloseText" Text="{local:Loc Key=close}" />
     </Button>
   </Grid>
 </Window>

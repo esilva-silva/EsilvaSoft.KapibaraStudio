@@ -128,7 +128,7 @@ public sealed class MongoLexerTests
     public void RandomTextsAreCoveredInOrderAndResumeFromAnyLineBoundary(int seed)
     {
         var alphabet = "{}[]()\"'`/\\*:,;.$-+=!<>0123456789eExab_ \n\r\t" + CCedilla + Name + Emoji;
-        var random = new HighlightingGoldenCorpus.SplitMix64((ulong)seed);
+        var random = new global::EsilvaSoft.KapibaraStudio.UnitTests.Language.Syntax.HighlightingGoldenCorpusSplitMix64((ulong)seed);
         var text = new string(Enumerable.Range(0, 4096).Select(_ => alphabet[random.Next(alphabet.Length)]).ToArray());
         foreach (var mode in new[] { MongoLexerMode.Script, MongoLexerMode.Json })
         {

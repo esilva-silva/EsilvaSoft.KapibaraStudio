@@ -17,7 +17,6 @@ internal static class MongoDocumentMutator
 
     public static async Task<long> InsertManyAsync(MongoOperationContext context, BulkInsertRequest request, CancellationToken cancellationToken)
     {
-        request.Validate();
         var array = context.ParseArray(request.DocumentsJson, "array de documentos");
 
         if (array.Count is < 1 or > 10_000 || array.Count > request.MaximumDocuments)
@@ -50,7 +49,6 @@ internal static class MongoDocumentMutator
 
     public static async Task<DocumentMutationResult> UpdateAsync(MongoOperationContext context, DocumentUpdateRequest request, CancellationToken cancellationToken)
     {
-        request.Validate();
         var filter = context.ParseNonEmptyFilter(request.FilterJson);
         var options = new UpdateOptions
         {
@@ -83,7 +81,6 @@ internal static class MongoDocumentMutator
 
     public static async Task<FindAndModifyResult> FindAndModifyAsync(MongoOperationContext context, DocumentUpdateRequest request, CancellationToken cancellationToken)
     {
-        request.Validate();
         var filter = context.ParseNonEmptyFilter(request.FilterJson);
         var options = new FindOneAndUpdateOptions<BsonDocument>
         {

@@ -1,4 +1,5 @@
 using System.Collections.Concurrent;
+using System.Runtime.CompilerServices;
 using EsilvaSoft.KapibaraStudio.Core;
 using EsilvaSoft.KapibaraStudio.Core.Agents;
 
@@ -11,18 +12,20 @@ namespace EsilvaSoft.KapibaraStudio.Application.Agents;
 /// <see cref="SubmitToolResultAsync"/>; approvals only come from <see cref="IAgentInteractionAuthority"/>-verified
 /// human decisions. No transcript is persisted.
 /// </summary>
-public sealed partial class AgentRuntime : IAgentRuntime, IAsyncDisposable
+public sealed class AgentRuntime : IAgentRuntime, IAsyncDisposable
 {
     private readonly Dictionary<string, IAgentProvider> _providers;
-    private readonly IAgentInteractionAuthority? _interactionAuthority;
+    private readonly AgentRuntimeInteractionGuard _interactionGuard;
+    private readonly AgentRuntimeToolDispatcher _toolDispatcher;
+    private readonly AgentRuntimeApprovals _approvals;
     private readonly IAgentToolRegistry? _toolRegistry;
-    private readonly IAgentToolBindingProvider? _toolBindings;
-    private readonly IAgentPrincipalAuthority? _principalAuthority;
     private readonly IAgentNativeChatTurnScopes? _nativeChatTurnScopes;
     private readonly AgentRuntimeOptions _options;
+    private readonly AgentRuntimeTurnPump _turnPump;
+    // Uma chamada ainda pode devolver sua vaga após o prazo de encerramento da sessão.
     private readonly SemaphoreSlim _globalToolSlots;
     private readonly bool _writeApprovalsBridged;
-    private readonly ConcurrentDictionary<AgentSessionId, SessionState> _sessions = new();
+    private readonly ConcurrentDictionary<AgentSessionId, AgentRuntimeSessionState> _sessions = new();
     private int _disposed;
 
     public AgentRuntime(
@@ -44,10 +47,7 @@ public sealed partial class AgentRuntime : IAgentRuntime, IAsyncDisposable
                 "Tool dispatch requires the registry, a trusted binding provider and the principal authority together.");
         }
 
-        _interactionAuthority = interactionAuthority;
         _toolRegistry = toolRegistry;
-        _toolBindings = toolBindings;
-        _principalAuthority = principalAuthority;
         _nativeChatTurnScopes = nativeChatTurnScopes;
         _globalToolSlots = new SemaphoreSlim(_options.MaxConcurrentToolsGlobal, _options.MaxConcurrentToolsGlobal);
         var byId = new Dictionary<string, IAgentProvider>(StringComparer.Ordinal);
@@ -66,6 +66,19 @@ public sealed partial class AgentRuntime : IAgentRuntime, IAsyncDisposable
         }
 
         _providers = byId;
+        _interactionGuard = new AgentRuntimeInteractionGuard(_sessions, interactionAuthority);
+        _toolDispatcher = new AgentRuntimeToolDispatcher(_options, _interactionGuard, _toolRegistry,
+            toolBindings, principalAuthority, writeApprovalBridge is not null);
+        _approvals = new AgentRuntimeApprovals(_options, _interactionGuard,
+            isDisposed: () => Volatile.Read(ref _disposed) != 0);
+        var providerEvents = new AgentRuntimeProviderEvents(_options,
+            isRegistryTool: name => _toolRegistry?.FindDescriptor(name) is not null,
+            handleToolRequestAsync: (session, turn, item) =>
+                _toolDispatcher.HandleToolRequestAsync(session, turn, item, _globalToolSlots),
+            handleApprovalRequestAsync: _approvals.HandleApprovalRequestAsync,
+            safeCode: AgentRuntimeToolDispatcher.SafeCode);
+        _turnPump = new AgentRuntimeTurnPump(_options, _nativeChatTurnScopes, providerEvents,
+            InterruptProviderAsync, BeginCloseSession);
         // Registry write approvals are announced on this runtime's streams and decided through its authority.
         writeApprovalBridge?.Attach(this);
         _writeApprovalsBridged = writeApprovalBridge is not null;
@@ -129,7 +142,7 @@ public sealed partial class AgentRuntime : IAgentRuntime, IAsyncDisposable
         var destination = provider.IsLocal
             ? AgentOutputDestination.Local()
             : AgentOutputDestination.ProviderExternal(provider.ProviderId);
-        if (!_sessions.TryAdd(id, new SessionState(providerSession, provider.ProviderId, destination,
+        if (!_sessions.TryAdd(id, new AgentRuntimeSessionState(providerSession, provider.ProviderId, destination,
                 _options.MaxConcurrentToolsPerSession)
             {
                 ObservableNativeTools = SnapshotObservableTools(providerSession),
@@ -150,16 +163,131 @@ public sealed partial class AgentRuntime : IAgentRuntime, IAsyncDisposable
         return id;
     }
 
+    public async IAsyncEnumerable<AgentEvent> RunTurnAsync(
+        AgentSessionId sessionId,
+        AgentTurnRequest request,
+        [EnumeratorCancellation] CancellationToken cancellationToken = default)
+    {
+        AgentRuntimeInteractionGuard.ValidateSessionId(sessionId);
+        ArgumentNullException.ThrowIfNull(request);
+        // The request is an immutable snapshot captured by the originating tab before calling the runtime; it is read
+        // once here and never re-derived from mutable UI or explorer state.
+        if (!request.TurnId.IsValid || string.IsNullOrWhiteSpace(request.TabId) || request.UserMessage is null ||
+            request.DocumentVersion < 0)
+        {
+            throw new AgentRuntimeException("InvalidTurn", "Turn request is invalid.");
+        }
+
+        var session = _interactionGuard.FindSession(sessionId);
+        if (request.Reasoning is not null && !session.SupportsReasoning)
+            throw new AgentRuntimeException("ReasoningUnavailable", "Reasoning is unavailable for this provider.");
+        var turn = new AgentRuntimeTurnState(sessionId, session, request, _options);
+        lock (session.Gate)
+        {
+            if (session.Closed)
+            {
+                throw new AgentRuntimeException("UnknownSession", "Session is unavailable.");
+            }
+
+            if (session.TurnIds.Contains(request.TurnId))
+            {
+                throw new AgentRuntimeException("DuplicateTurnId", "Turn ID is duplicated.");
+            }
+
+            if (session.ActiveTurn is not null)
+            {
+                throw new AgentRuntimeException("SessionBusy", "Session already has an active turn.");
+            }
+
+            session.TurnIds.Add(request.TurnId);
+            session.ActiveTurn = turn;
+            session.TurnDrained = turn.Drained.Task;
+            session.InterruptTask = null;
+            session.ProviderCancelTask = null;
+            turn.Queue.TryEnqueueControl(sequence => turn.Create(sequence, AgentEventKind.TaskStarted));
+        }
+
+        if (_nativeChatTurnScopes is not null && request.Plan is { IsBlocked: false } plan &&
+            request.Permissions is { } permissions && request.ConversationId is { } conversationId && conversationId != Guid.Empty &&
+            plan.ProductTools.Count > 0)
+        {
+            var keySession = Guid.ParseExact(sessionId.Value, "N");
+            var keyTurn = Guid.ParseExact(request.TurnId.Value, "N");
+            if (!_nativeChatTurnScopes.Register(new AgentNativeChatTurnScope(keySession, keyTurn, session.ProviderId,
+                    plan, permissions, request.WorkspaceContext)
+                {
+                    ConversationId = conversationId,
+                    ActiveFileAttachmentResolved = AgentActiveFileAttachmentAttestation.HasActiveFileAttachment(request),
+                    ActiveFileAttachmentMatchesSnapshot = AgentActiveFileAttachmentAttestation.MatchesCapturedBuffer(request),
+                }))
+            {
+                turn.RequestCancel(AgentRuntimeTurnCancelReason.Failed);
+                lock (session.Gate)
+                {
+                    if (ReferenceEquals(session.ActiveTurn, turn)) session.ActiveTurn = null;
+                    session.TurnDrained = Task.CompletedTask;
+                }
+                throw new AgentRuntimeException("DuplicateTurnScope", "Turn scope is already registered.");
+            }
+        }
+
+        turn.AttachCancellation(cancellationToken, session.Lifetime.Token);
+        _ = _turnPump.RunTurnTimerAsync(turn);
+        // The pump owns its lifetime through the turn token; the consumer token only requests cancellation.
+        turn.PumpTask = Task.Run(() => _turnPump.RunPumpAsync(session, turn), CancellationToken.None);
+        try
+        {
+            // The consumer only takes the queue's private lock; tool results and approvals never wait for it.
+            while (await turn.Queue.DequeueAsync().ConfigureAwait(false) is { } item)
+            {
+                yield return item;
+            }
+        }
+        finally
+        {
+            if (!turn.Queue.IsCompleted)
+            {
+                turn.RequestCancel(AgentRuntimeTurnCancelReason.ConsumerAbandoned);
+            }
+
+            try
+            {
+                await turn.PumpTask.WaitAsync(_options.StopTimeout * 2, CancellationToken.None).ConfigureAwait(false);
+            }
+            catch (Exception)
+            {
+                // The pump publishes its own terminal state and closes the session if the adapter never stops.
+            }
+        }
+    }
+
+    public Task SubmitToolResultAsync(AgentToolResult result, CancellationToken cancellationToken) =>
+        _toolDispatcher.SubmitToolResultAsync(result, cancellationToken);
+
+    public Task DecideApprovalAsync(AgentApprovalDecision decision, CancellationToken cancellationToken) =>
+        _approvals.DecideApprovalAsync(decision, cancellationToken);
+
+    /// <summary>
+    /// Entry point of <see cref="AgentRuntimeWriteApprovalBridge"/>. Accepts only the approval of the registry write this
+    /// runtime is dispatching right now in the same session and turn; publishes <see cref="AgentEventKind.ApprovalRequested"/>
+    /// with the approval ID and expiry and waits (bounded) for the verified human decision. Expiry, cancellation of the
+    /// turn or of the call and a finished turn deny. Anything that does not match answers <see langword="null"/>
+    /// (unavailable): the coordinator then issues no ticket.
+    /// </summary>
+    internal Task<AgentApprovalOutcome?> RequestRegistryWriteApprovalAsync(
+        AgentWriteApprovalPrompt prompt, CancellationToken cancellationToken) =>
+        _approvals.RequestRegistryWriteApprovalAsync(prompt, cancellationToken);
+
     public async Task CancelTurnAsync(AgentSessionId sessionId, AgentTurnId turnId, CancellationToken cancellationToken)
     {
-        ValidateSessionId(sessionId);
+        AgentRuntimeInteractionGuard.ValidateSessionId(sessionId);
         if (!turnId.IsValid)
         {
             throw new AgentRuntimeException("InvalidTurnId", "Turn ID is invalid.");
         }
 
-        var session = FindSession(sessionId);
-        TurnState turn;
+        var session = _interactionGuard.FindSession(sessionId);
+        AgentRuntimeTurnState turn;
         lock (session.Gate)
         {
             if (session.ActiveTurn is not { } active || active.TurnId != turnId)
@@ -171,7 +299,7 @@ public sealed partial class AgentRuntime : IAgentRuntime, IAsyncDisposable
         }
 
         // Only this turn's CTS is signalled. Anything already dispatched may have taken effect: no rollback is implied.
-        turn.RequestCancel(TurnCancelReason.User);
+        turn.RequestCancel(AgentRuntimeTurnCancelReason.User);
         var confirmed = await InterruptProviderAsync(session, turnId).WaitAsync(cancellationToken).ConfigureAwait(false);
         if (!confirmed)
         {
@@ -182,7 +310,7 @@ public sealed partial class AgentRuntime : IAgentRuntime, IAsyncDisposable
 
     public async Task CloseSessionAsync(AgentSessionId sessionId, CancellationToken cancellationToken)
     {
-        ValidateSessionId(sessionId);
+        AgentRuntimeInteractionGuard.ValidateSessionId(sessionId);
         if (!_sessions.TryGetValue(sessionId, out var session))
         {
             throw new AgentRuntimeException("UnknownSession", "Session is unavailable.");
@@ -237,19 +365,6 @@ public sealed partial class AgentRuntime : IAgentRuntime, IAsyncDisposable
         }
     }
 
-    private SessionState FindSession(AgentSessionId id) =>
-        _sessions.TryGetValue(id, out var session)
-            ? session
-            : throw new AgentRuntimeException("UnknownSession", "Session is unavailable.");
-
-    private static void ValidateSessionId(AgentSessionId id)
-    {
-        if (!id.IsValid)
-        {
-            throw new AgentRuntimeException("InvalidSessionId", "Session ID is invalid.");
-        }
-    }
-
     /// <summary>
     /// Sanitized snapshot of the provider-native tools a session may report for display. A name must be a short ASCII
     /// token, outside the MCP namespace and different (ignoring case) from every registry tool, so an observation can
@@ -286,7 +401,7 @@ public sealed partial class AgentRuntime : IAgentRuntime, IAsyncDisposable
         {
             foreach (var code in session.ProviderErrorCodes ?? [])
             {
-                if (codes.Count < 64 && code is not null && SafeCode(code) == code)
+                if (codes.Count < 64 && code is not null && AgentRuntimeToolDispatcher.SafeCode(code) == code)
                 {
                     codes.Add(code);
                 }
@@ -320,7 +435,7 @@ public sealed partial class AgentRuntime : IAgentRuntime, IAsyncDisposable
         }
     }
 
-    private Task<bool> BeginCloseSession(AgentSessionId id, SessionState session)
+    private Task<bool> BeginCloseSession(AgentSessionId id, AgentRuntimeSessionState session)
     {
         lock (session.Gate)
         {
@@ -342,7 +457,7 @@ public sealed partial class AgentRuntime : IAgentRuntime, IAsyncDisposable
         }
     }
 
-    private async Task<bool> ShutdownSessionAsync(SessionState session)
+    private async Task<bool> ShutdownSessionAsync(AgentRuntimeSessionState session)
     {
         Task? lifetimeCancellation;
         lock (session.Gate)
@@ -413,7 +528,7 @@ public sealed partial class AgentRuntime : IAgentRuntime, IAsyncDisposable
         }
     }
 
-    private Task<bool> InterruptProviderAsync(SessionState session, AgentTurnId turnId)
+    private Task<bool> InterruptProviderAsync(AgentRuntimeSessionState session, AgentTurnId turnId)
     {
         lock (session.Gate)
         {
@@ -421,7 +536,7 @@ public sealed partial class AgentRuntime : IAgentRuntime, IAsyncDisposable
         }
     }
 
-    private Task<bool> StartInterruptProvider(SessionState session, AgentTurnId turnId)
+    private Task<bool> StartInterruptProvider(AgentRuntimeSessionState session, AgentTurnId turnId)
     {
         session.ProviderCancelTask = Task.Run(() => session.ProviderSession.CancelTurnAsync(turnId, CancellationToken.None));
         return AwaitInterruptionAsync(session.ProviderCancelTask, _options.StopTimeout);

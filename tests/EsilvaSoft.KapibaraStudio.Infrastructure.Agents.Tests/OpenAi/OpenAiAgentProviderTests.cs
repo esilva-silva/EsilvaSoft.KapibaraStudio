@@ -680,17 +680,4 @@ public sealed class OpenAiAgentProviderTests
         Assert.That(exception!.Code, Is.EqualTo("ProviderUnavailable"));
         Assert.That(handler.Requests, Is.Empty);
     }
-
-    private sealed class SwitchableCredentials : IAgentCredentialProvider
-    {
-        private volatile bool _removed;
-
-        public void Remove() => _removed = true;
-
-        public Task<SecretStoreResult<string>> ResolveAsync(
-            SecretReference reference, CancellationToken cancellationToken = default) =>
-            Task.FromResult(_removed
-                ? SecretStoreResults.Failed<string>(SecretStoreFailureCode.NotFound)
-                : SecretStoreResults.Success(FakeCredentialProvider.FixtureKey));
-    }
 }

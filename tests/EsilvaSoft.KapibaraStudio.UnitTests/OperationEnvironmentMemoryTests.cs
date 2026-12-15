@@ -57,24 +57,8 @@ public sealed class OperationEnvironmentMemoryTests
         var host = new MemoryHost();
         host.Values["PATH"] = "captured-path";
         var operation = new OperationEnvironment(null, null, Guid.NewGuid(), hostEnvironment: host,
-            hostPlatform: new FakePlatform(windows));
+            hostPlatform: new OperationEnvironmentMemoryTestFakePlatform(windows));
 
         Assert.That(operation.GetLegacy(lookup), Is.EqualTo(expected is null ? null : "captured-path"));
-    }
-
-    private sealed class MemoryHost : IHostEnvironmentSnapshot
-    {
-        public Dictionary<string, string> Values { get; } = new(StringComparer.Ordinal);
-        public int Captures { get; private set; }
-        public IReadOnlyDictionary<string, string> Capture()
-        {
-            Captures++;
-            return Values;
-        }
-    }
-
-    private sealed record FakePlatform(bool IsWindows) : IHostPlatformSnapshot
-    {
-        public bool IsLinux => !IsWindows;
     }
 }

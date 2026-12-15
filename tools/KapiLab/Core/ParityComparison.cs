@@ -85,9 +85,3 @@ internal static class ParityComparison
             throw new InvalidDataException("Arquivo de tolerâncias de paridade inválido ou não versionado.");
     }
 }
-
-internal sealed record ParityTolerances(string Schema, string Version, double GreedyMaximumTokenMismatchRate,
-    double TeacherMaximumAbsoluteLogitDifference);
-
-internal sealed record ParityResult(string Level, string Status, int ExpectedCount, int ActualCount,
-    int? DifferenceCount, double? Observed, double? Tolerance, string? Path);

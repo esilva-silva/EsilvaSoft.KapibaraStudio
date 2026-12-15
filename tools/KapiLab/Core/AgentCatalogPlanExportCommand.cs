@@ -21,7 +21,7 @@ internal static class AgentCatalogPlanExportCommand
         if (outputPath is not null) LabWorkspace.RefuseInputOverwrite(root, outputPath, [inputPath]);
         var tempRoot = Path.Combine(Path.GetTempPath(), "kapilab-agent-catalog-plan-export", Guid.NewGuid().ToString("N"));
         Directory.CreateDirectory(tempRoot);
-        AgentToolCatalogPlanSnapshot.Snapshot snapshot;
+        AgentToolCatalogPlanData snapshot;
         try
         {
             var services = new ServiceCollection();

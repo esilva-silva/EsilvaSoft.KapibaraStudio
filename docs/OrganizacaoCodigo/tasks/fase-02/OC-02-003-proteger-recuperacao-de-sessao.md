@@ -2,7 +2,7 @@
 
 [Fase 02](../../09-Fases/fase-02.md) · [Índice](../README.md) · [kapibara-review-persistence](../../skills/kapibara-review-persistence/SKILL.md)
 
-**Estado** Pendente · **Prioridade** P1 · **Risco** Alto
+**Estado** Concluída · **Prioridade** P1 · **Risco** Alto
 
 **Responsável** Sol · **Revisão** Astra
 
@@ -14,7 +14,7 @@
 
 Simular leitura inválida, recusa de escrita e reinício.
 
-Na revisão inicial, [IWorkspaceSessionRepository](../../../../src/EsilvaSoft.KapibaraStudio.Application/IWorkspaceSessionRepository.cs) está em `Application` (10 linhas no arquivo). Outros projetos ou pastas com menções a conferir como consumidores — Desktop, Infrastructure, Infrastructure.System, IntegrationTests, TestSupport, UnitTests. A prova de referência é [WorkspaceStorageContractTests](../../../../tests/EsilvaSoft.KapibaraStudio.IntegrationTests/WorkspaceStorageContractTests.cs) em `IntegrationTests`. Conferir o alcance da fixture antes de inferir cobertura.
+Na revisão inicial, [IWorkspaceSessionRepository](../../../../src/Abstractions/EsilvaSoft.KapibaraStudio.Workspace.Abstractions/IWorkspaceSessionRepository.cs) está em `Application` (10 linhas no arquivo). Outros projetos ou pastas com menções a conferir como consumidores — Desktop, Infrastructure, Infrastructure.System, IntegrationTests, TestSupport, UnitTests. A prova de referência é [WorkspaceStorageContractTests](../../../../tests/EsilvaSoft.KapibaraStudio.IntegrationTests/WorkspaceStorageContractTests.cs) em `IntegrationTests`. Conferir o alcance da fixture antes de inferir cobertura.
 
 ## Execução e limites
 
@@ -27,9 +27,9 @@ Consultar [orientação técnica](../../04-Seguranca/persistencia-e-recuperacao.
 
 ## Prova e aceite
 
-- [ ] Falha é visível e sessão ilegível nunca é sobrescrita com estado vazio.
-- [ ] Matriz versão, falha, recuperação e risco de retorno.
-- [ ] Compatibilidade conferida e resultado registrado para cada cenário aplicável.
+- [x] Falha é visível e sessão ilegível nunca é sobrescrita com estado vazio.
+- [x] Matriz versão, falha, recuperação e risco de retorno.
+- [x] Compatibilidade conferida e resultado registrado para cada cenário aplicável.
 
 Após restore e build do [checklist](../../CHECKLIST.md), executar localmente o filtro de referência. Integração manual fora do CI. A seleção vazia não comprova o critério.
 
@@ -40,4 +40,4 @@ node scripts/check-docs-reader.cjs
 
 **Reversão** — Interromper publicação. Guardar o estado recuperável e testar a versão anterior em cópia compatível antes de reverter adaptadores. Não rebaixar esquema em uso.
 
-**Evidências e pendências** — Sem execução registrada. Preencher o [modelo](../../templates/evidencia.md) com revisão, ambiente, resultado, lacuna e próximo passo. Aplicar o [checklist comum](../../CHECKLIST.md).
+**Evidências e pendências** — Sol cobriu os formatos v1 e v2, Astra revisou e o chat principal confirmou quatro aprovações e duas falhas esperadas quando a leitura prévia à escrita foi omitida em cópia isolada. [Evidência](../../evidencias/oc-02-003-2026-12-14-2f00200.md).

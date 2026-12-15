@@ -128,31 +128,4 @@ public sealed class MongoAgentReadCredentialTests
             _ => find.FindAsync(profile, new("app", "items", "{}", null, null, 1, 0, 1_000), token)
         };
     }
-
-    private sealed class ClientRequestedException : Exception;
-    private sealed class RecordingPool : IMongoClientPool
-    {
-        public ConcurrentQueue<(string User, string Host)> Requests { get; } = new();
-        public IMongoClient GetClient(MongoClientSettings settings)
-        {
-            Requests.Enqueue((settings.Credential.Username, settings.Server.Host));
-            throw new ClientRequestedException(); // Stops before any driver/network operation.
-        }
-    }
-
-    private sealed class CredentialStore(Func<SecretReference, CancellationToken, Task<SecretStoreResult<string>>> read) : ISecretStore
-    {
-        public ConcurrentQueue<SecretReference> Reads { get; } = new();
-        public Task<SecretStoreResult<string>> GetAsync(SecretReference reference, CancellationToken cancellationToken = default)
-        {
-            Reads.Enqueue(reference);
-            return read(reference, cancellationToken);
-        }
-        public Task<SecretStoreResult<SecretStoreAvailability>> GetAvailabilityAsync(CancellationToken cancellationToken = default) =>
-            Task.FromResult(SecretStoreResults.Success(SecretStoreAvailability.Available));
-        public Task<SecretStoreOperationResult> SetAsync(SecretReference reference, string secret,
-            CancellationToken cancellationToken = default) => throw new AssertionException("Não pode gravar credencial.");
-        public Task<SecretStoreOperationResult> DeleteAsync(SecretReference reference,
-            CancellationToken cancellationToken = default) => throw new AssertionException("Não pode apagar credencial.");
-    }
 }

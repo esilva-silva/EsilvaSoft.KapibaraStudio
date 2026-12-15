@@ -10,25 +10,11 @@ using System.Threading.Tasks;
 // Spike-only transport. Never returns subprocess text, paths, or diagnostic content.
 public static class SlopCodexHandshake
 {
-    public sealed class Evidence
-    {
-        public string PlatformFamily { get; set; }
-        public string PlatformOs { get; set; }
-        public bool CodexHomeMatchesScratch { get; set; }
-        public int ResponseBytes { get; set; }
-        public int TrailingStdoutBytes { get; set; }
-        public int StderrBytes { get; set; }
-        public int ExitCode { get; set; }
-    }
+
 
     private const int MaxFrameBytes = 16384;
     private const int MaxDrainBytes = 65536;
 
-    public sealed class Manifest
-    {
-        public string Sha256 { get; set; }
-        public string Version { get; set; }
-    }
 
     public static Manifest ReadSchemaManifest(string path)
     {

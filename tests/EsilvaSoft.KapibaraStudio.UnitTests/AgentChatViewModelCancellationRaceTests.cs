@@ -6,19 +6,17 @@ namespace EsilvaSoft.KapibaraStudio.UnitTests;
 
 /// <summary>
 /// Regression coverage for the race between the "cancel this turn" command and the turn's own CTS disposal in
-/// <c>AgentChatViewModel.Turn.cs</c> (AC-11). Before the fix, a cancel arriving in the narrow window after
+/// <c>AgentChatTurnRun.cs</c> (AC-11). Before the fix, a cancel arriving in the narrow window after
 /// <c>RunTurnAsync</c>'s <c>finally</c> block disposed the turn's <see cref="CancellationTokenSource"/> made
 /// <c>CancelAsync()</c> throw an unhandled <see cref="ObjectDisposedException"/>. These tests exercise the private
-/// <c>TurnRun</c> helper directly (via reflection, matching the style already used elsewhere in this suite for
+/// <c>AgentChatTurnRun</c> helper directly (via reflection, matching the style already used elsewhere in this suite for
 /// private members) so the exact interaction is proven deterministically, without relying on timing across the
 /// dispatcher, the runtime pump and the provider adapter.
 /// </summary>
 [TestFixture]
 public sealed class AgentChatViewModelCancellationRaceTests
 {
-    private static readonly Type TurnRunType =
-        typeof(AgentChatViewModel).GetNestedType("TurnRun", BindingFlags.Public | BindingFlags.NonPublic)
-        ?? throw new InvalidOperationException("AgentChatViewModel.TurnRun was not found; the ViewModel's shape changed.");
+    private static readonly Type TurnRunType = typeof(AgentChatTurnRun);
 
     private static object NewTurnRun(CancellationTokenSource cancellation)
     {

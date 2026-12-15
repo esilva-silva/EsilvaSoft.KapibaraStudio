@@ -58,9 +58,4 @@ public sealed class TraditionalPreemptiveLatencyTests
         Assert.That(p95, Is.LessThan(50), "A computação automática não pode chegar perto de travar a digitação.");
         Assert.That(heavySamples[(int)(heavySamples.Length * .95)], Is.LessThan(50));
     }
-    private sealed class StaticCatalog(CatalogCompleteness completeness, params CatalogSymbol[] symbols) : IKnowledgeCatalog
-    {
-        public CatalogResult Query(CatalogQuery query, CancellationToken cancellationToken = default) =>
-            new(symbols.Select(symbol => new CatalogCandidate(symbol, CatalogMatch.Prefix)).ToArray(), completeness);
-    }
 }

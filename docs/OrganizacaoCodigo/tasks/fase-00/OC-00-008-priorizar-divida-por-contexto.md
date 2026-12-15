@@ -2,7 +2,7 @@
 
 [Fase 00](../../09-Fases/fase-00.md) · [Índice](../README.md) · [kapibara-audit-code](../../skills/kapibara-audit-code/SKILL.md)
 
-**Estado** Pendente · **Prioridade** P1 · **Risco** Baixo
+**Estado** Concluída · **Prioridade** P1 · **Risco** Baixo
 
 **Responsável** Astra · **Revisão** Sol
 
@@ -27,9 +27,9 @@ Consultar [orientação técnica](../../01-Diagnostico/inventario-classes.md) e 
 
 ## Prova e aceite
 
-- [ ] Sete candidatos prioritários com sequência, riscos e provas necessárias.
-- [ ] Registro vinculado à revisão com localização do símbolo e da prova de referência.
-- [ ] Fontes e limitações registradas sem alterar o produto.
+- [x] Sete candidatos prioritários com sequência, riscos e provas necessárias.
+- [x] Registro vinculado à revisão com localização do símbolo e da prova de referência.
+- [x] Fontes e limitações registradas sem alterar o produto.
 
 Comando de inspeção. A seleção vazia não comprova o critério.
 
@@ -40,4 +40,4 @@ node scripts/check-docs-reader.cjs
 
 **Reversão** — Retificar o levantamento mantendo a identificação da revisão anterior. Não editar fontes.
 
-**Evidências e pendências** — Sem execução registrada. Preencher o [modelo](../../templates/evidencia.md) com revisão, ambiente, resultado, lacuna e próximo passo. Aplicar o [checklist comum](../../CHECKLIST.md).
+**Evidências e pendências** — Astra registrou a sequência de risco, os sete candidatos e as provas necessárias. Sol aprovou o recorte e as limitações. O chat principal executou 11 casos de `WorkspaceBehaviorTests` no build local existente. [Evidência](../../evidencias/oc-00-008-2026-12-14-2f00200.md).

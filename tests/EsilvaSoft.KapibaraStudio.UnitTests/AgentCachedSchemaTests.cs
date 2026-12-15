@@ -132,7 +132,7 @@ public sealed class AgentCachedSchemaTests
     {
         using var rig = new AgentSessionToolsTestRig();
         rig.Cache.Schema = new SchemaBuilder().AddDocuments(["{\"private-field-canary\":1}"]).Build();
-        var profiles = new MutableProfiles(rig.Profile);
+        var profiles = new AgentCachedSchemaTestMutableProfiles(rig.Profile);
         var permissions = new GatedPermissions(new AgentPermissionEvaluator(rig.Policies));
         var registry = new AgentToolRegistry(profiles, rig.Policies, permissions, rig.Audit,
             metadata: rig.Metadata, exposure: AgentToolExposure.Through(AgentToolExposureStage.Metadata),
@@ -181,32 +181,6 @@ public sealed class AgentCachedSchemaTests
         {
             permissions.Release.TrySetResult();
             await pending.WaitAsync(TimeSpan.FromSeconds(2));
-        }
-    }
-
-    private sealed class MutableProfiles(ConnectionProfile profile) : IConnectionProfileRepository
-    {
-        public ConnectionProfile Current { get; set; } = profile;
-        public Task<IReadOnlyList<ConnectionProfile>> GetAllAsync(CancellationToken cancellationToken = default)
-            => Task.FromResult<IReadOnlyList<ConnectionProfile>>([Current]);
-        public Task SaveAsync(ConnectionProfile profile, CancellationToken cancellationToken = default)
-            => throw new NotSupportedException();
-        public Task DeleteAsync(Guid profileId, CancellationToken cancellationToken = default)
-            => throw new NotSupportedException();
-    }
-
-    private sealed class GatedPermissions(IAgentPermissionEvaluator inner) : IAgentPermissionEvaluator
-    {
-        public TaskCompletionSource Entered { get; } = new(TaskCreationOptions.RunContinuationsAsynchronously);
-        public TaskCompletionSource Release { get; } = new(TaskCreationOptions.RunContinuationsAsynchronously);
-
-        public async Task<AgentPermissionDecision> EvaluateAsync(AgentPermissionRequest request,
-            CancellationToken cancellationToken)
-        {
-            var decision = await inner.EvaluateAsync(request, cancellationToken);
-            Entered.TrySetResult();
-            await Release.Task.WaitAsync(cancellationToken);
-            return decision;
         }
     }
 }

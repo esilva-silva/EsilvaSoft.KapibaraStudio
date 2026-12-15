@@ -7,9 +7,6 @@ using EsilvaSoft.KapibaraStudio.Desktop.Agents;
 
 namespace EsilvaSoft.KapibaraStudio.Desktop.ViewModels;
 
-/// <summary>Texts of the global sign-out confirmation, built by the ViewModel and shown by the view.</summary>
-public sealed record AgentCliSignOutPrompt(string Title, string Message, string ConfirmText, string CancelText);
-
 /// <summary>
 /// Provider configuration driven by capabilities. Opening it only lists the catalog: it never starts authentication,
 /// runs a CLI or touches the vault. Only officially supported methods appear. Storing a key is an explicit action and

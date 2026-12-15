@@ -28,28 +28,3 @@ public enum AiFactKind
     /// <summary>Tudo o que o seletor sabe produzir.</summary>
     All = FieldSchema | Collection | Operator | LocalVariable | LearnedFieldSchema
 }
-
-/// <summary>
-/// Proveniência obrigatória de um fato. Registrar a origem é requisito de privacidade: nenhum fato entra no prompt sem
-/// que se saiba de onde veio.
-/// </summary>
-public enum AiFactOrigin
-{
-    /// <summary>Valor inválido; existe apenas para que o <c>default</c> não passe por uma origem real.</summary>
-    Unspecified = 0,
-    /// <summary>Catálogo de conhecimento da Fase 1 (validator, índices, amostragem já em memória).</summary>
-    CatalogSchema,
-    /// <summary>Schema aprendido e persistido; participa como metadado probabilístico, sem valores.</summary>
-    LearnedSchema,
-    /// <summary>Sintaxe do próprio editor: pipeline, operadores e declarações da aba atual.</summary>
-    EditorSyntax
-}
-
-/// <summary>A que o fato pertence: uma coleção nomeada ou apenas o documento/aba que o originou.</summary>
-public enum AiFactScopeKind
-{
-    /// <summary>Fato de uma coleção específica; nunca do banco inteiro.</summary>
-    Collection,
-    /// <summary>Fato local da aba: não sobrevive à troca de documento nem vaza para outra aba.</summary>
-    Document
-}

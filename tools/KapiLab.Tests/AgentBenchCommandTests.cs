@@ -57,7 +57,7 @@ public sealed class AgentBenchCommandTests
         const string prompt = "prompt-canary-never-export";
         const string reasoning = "reasoning-canary-never-export";
         const string answer = "answer-canary-never-export";
-        var provider = new FakeProvider(seed => seed switch
+        var provider = new AgentBenchCommandTestsFakeProvider(seed => seed switch
         {
             3 => [Rejected(LocalToolCallRejection.InvalidEnvelope)],
             4 => [Rejected(LocalToolCallRejection.OutsideTurnPlan)],
@@ -65,7 +65,7 @@ public sealed class AgentBenchCommandTests
             _ => Answer(reasoning, answer, truncated: seed == 1),
         });
         await using var runtime = new AgentRuntime([provider]);
-        var samples = new List<AgentBenchCommand.Sample>();
+        var samples = new List<AgentBenchSample>();
         foreach (var repetition in AgentBenchCommand.Repetitions(options))
         {
             var capture = AgentBenchCommand.StartTurn(options, repetition);
@@ -85,7 +85,7 @@ public sealed class AgentBenchCommandTests
         }
 
         var summary = AgentBenchCommand.Summarize(samples, peakWorkingSetBytes: 4096);
-        var report = new AgentBenchCommand.Report(AgentBenchCommand.ReportSchema, 1, 5, "cpu", "reuse-requested",
+        var report = new AgentBenchReport(AgentBenchCommand.ReportSchema, 1, 5, "cpu", "reuse-requested",
             KapiSimFixture.Hash("model"), KapiSimFixture.Hash("fixture"), 4096, "on", 64, [], 25, summary, samples, "commit", "runtime");
         var json = JsonSerializer.Serialize(report, KapiSimFixture.JsonOptions);
         Assert.Multiple(() =>
@@ -130,35 +130,5 @@ public sealed class AgentBenchCommandTests
         ];
     }
 
-    private sealed class FakeProvider(Func<int?, AgentProviderEvent[]> steps) : IAgentProvider
-    {
-        public string ProviderId => LocalAgentProvider.Id;
-        public bool IsLocal => true;
-        public List<int?> SeenSeeds { get; } = [];
-        public Task<IAgentSession> CreateSessionAsync(AgentSessionOptions options, CancellationToken cancellationToken) =>
-            Task.FromResult<IAgentSession>(new Session(this));
 
-        private sealed class Session(FakeProvider provider) : IAgentSession
-        {
-            public bool SupportsReasoning => true;
-            public IReadOnlyCollection<string> ProviderErrorCodes => ["InvalidToolCallFormat"];
-            public async IAsyncEnumerable<AgentProviderEvent> RunTurnAsync(AgentTurnRequest request,
-                [EnumeratorCancellation] CancellationToken cancellationToken)
-            {
-                provider.SeenSeeds.Add(request.SamplingSeed);
-                foreach (var item in provider.GetSteps(request.SamplingSeed))
-                {
-                    cancellationToken.ThrowIfCancellationRequested();
-                    await Task.Yield();
-                    yield return item;
-                }
-            }
-            public Task SubmitApprovalAsync(AgentApprovalDecision decision, CancellationToken cancellationToken) => throw new NotSupportedException();
-            public Task SubmitToolResultAsync(AgentToolResult result, CancellationToken cancellationToken) => throw new NotSupportedException();
-            public Task CancelTurnAsync(AgentTurnId turnId, CancellationToken cancellationToken) => Task.CompletedTask;
-            public ValueTask DisposeAsync() => ValueTask.CompletedTask;
-        }
-
-        private AgentProviderEvent[] GetSteps(int? seed) => steps(seed);
-    }
 }

@@ -346,17 +346,31 @@ public sealed class MongoWorkspaceService : IMongoWorkspaceService
             _importCheckpoints, cancellationToken).ConfigureAwait(false);
     }
 
+    private static void EnsureWriteAllowed(ConnectionProfile profile, CancellationToken cancellationToken)
+    {
+        cancellationToken.ThrowIfCancellationRequested();
+        profile.EnsureWriteAllowed();
+    }
+
+    private static void EnsureWriteAllowed(ConnectionProfile profile, string database, string collection, CancellationToken cancellationToken)
+    {
+        EnsureWriteAllowed(profile, cancellationToken);
+        ArgumentException.ThrowIfNullOrWhiteSpace(database);
+        ArgumentException.ThrowIfNullOrWhiteSpace(collection);
+    }
+
     public async Task<DocumentMutationResult> InsertAsync(ConnectionProfile profile, string database, string collection, string documentJson, CancellationToken cancellationToken = default)
     {
+        EnsureWriteAllowed(profile, database, collection, cancellationToken);
         var context = await PrepareAsync(profile, cancellationToken).ConfigureAwait(false);
-        profile.EnsureWriteAllowed();
         return await MongoDocumentMutator.InsertAsync(context, database, collection, documentJson, cancellationToken).ConfigureAwait(false);
     }
 
     public async Task<long> InsertManyAsync(ConnectionProfile profile, BulkInsertRequest request, CancellationToken cancellationToken = default)
     {
+        EnsureWriteAllowed(profile, cancellationToken);
+        request.Validate();
         var context = await PrepareAsync(profile, cancellationToken).ConfigureAwait(false);
-        profile.EnsureWriteAllowed();
         return await MongoDocumentMutator.InsertManyAsync(context, request, cancellationToken).ConfigureAwait(false);
     }
 
@@ -365,22 +379,24 @@ public sealed class MongoWorkspaceService : IMongoWorkspaceService
 
     public async Task<DocumentMutationResult> ReplaceAsync(ConnectionProfile profile, string database, string collection, string filterJson, string documentJson, bool useSimpleCollation, CancellationToken cancellationToken = default)
     {
+        EnsureWriteAllowed(profile, database, collection, cancellationToken);
         var context = await PrepareAsync(profile, cancellationToken).ConfigureAwait(false);
-        profile.EnsureWriteAllowed();
         return await MongoDocumentMutator.ReplaceAsync(context, database, collection, filterJson, documentJson, useSimpleCollation, cancellationToken).ConfigureAwait(false);
     }
 
     public async Task<DocumentMutationResult> UpdateAsync(ConnectionProfile profile, DocumentUpdateRequest request, CancellationToken cancellationToken = default)
     {
+        EnsureWriteAllowed(profile, cancellationToken);
+        request.Validate();
         var context = await PrepareAsync(profile, cancellationToken).ConfigureAwait(false);
-        profile.EnsureWriteAllowed();
         return await MongoDocumentMutator.UpdateAsync(context, request, cancellationToken).ConfigureAwait(false);
     }
 
     public async Task<FindAndModifyResult> FindAndModifyAsync(ConnectionProfile profile, DocumentUpdateRequest request, CancellationToken cancellationToken = default)
     {
+        EnsureWriteAllowed(profile, cancellationToken);
+        request.Validate();
         var context = await PrepareAsync(profile, cancellationToken).ConfigureAwait(false);
-        profile.EnsureWriteAllowed();
         return await MongoDocumentMutator.FindAndModifyAsync(context, request, cancellationToken).ConfigureAwait(false);
     }
 
@@ -389,15 +405,15 @@ public sealed class MongoWorkspaceService : IMongoWorkspaceService
 
     public async Task<DocumentMutationResult> DeleteAsync(ConnectionProfile profile, string database, string collection, string filterJson, bool useSimpleCollation, CancellationToken cancellationToken = default)
     {
+        EnsureWriteAllowed(profile, database, collection, cancellationToken);
         var context = await PrepareAsync(profile, cancellationToken).ConfigureAwait(false);
-        profile.EnsureWriteAllowed();
         return await MongoDocumentMutator.DeleteAsync(context, database, collection, filterJson, useSimpleCollation, cancellationToken).ConfigureAwait(false);
     }
 
     public async Task<DocumentMutationResult> DeleteManyAsync(ConnectionProfile profile, string database, string collection, string filterJson, CancellationToken cancellationToken = default)
     {
+        EnsureWriteAllowed(profile, database, collection, cancellationToken);
         var context = await PrepareAsync(profile, cancellationToken).ConfigureAwait(false);
-        profile.EnsureWriteAllowed();
         return await MongoDocumentMutator.DeleteManyAsync(context, database, collection, filterJson, cancellationToken).ConfigureAwait(false);
     }
 
@@ -415,22 +431,25 @@ public sealed class MongoWorkspaceService : IMongoWorkspaceService
 
     public async Task<string> CreateIndexAsync(ConnectionProfile profile, IndexCreateRequest request, CancellationToken cancellationToken = default)
     {
+        EnsureWriteAllowed(profile, cancellationToken);
+        request.Validate();
         var context = await PrepareAsync(profile, cancellationToken).ConfigureAwait(false);
-        profile.EnsureWriteAllowed();
         return await MongoIndexManager.CreateIndexAsync(context, request, cancellationToken).ConfigureAwait(false);
     }
 
     public async Task SetIndexVisibilityAsync(ConnectionProfile profile, IndexVisibilityRequest request, CancellationToken cancellationToken = default)
     {
+        EnsureWriteAllowed(profile, cancellationToken);
+        request.Validate();
         var context = await PrepareAsync(profile, cancellationToken).ConfigureAwait(false);
-        profile.EnsureWriteAllowed();
         await MongoIndexManager.SetIndexVisibilityAsync(context, request, cancellationToken).ConfigureAwait(false);
     }
 
     public async Task DropIndexAsync(ConnectionProfile profile, IndexDropRequest request, CancellationToken cancellationToken = default)
     {
+        EnsureWriteAllowed(profile, cancellationToken);
+        request.Validate();
         var context = await PrepareAsync(profile, cancellationToken).ConfigureAwait(false);
-        profile.EnsureWriteAllowed();
         await MongoIndexManager.DropIndexAsync(context, request, cancellationToken).ConfigureAwait(false);
     }
 

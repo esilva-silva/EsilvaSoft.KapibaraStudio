@@ -1,6 +1,6 @@
 #requires -Version 7.4
 $ErrorActionPreference = 'Stop'
-Add-Type -Path (Join-Path $PSScriptRoot 'BoundedHandshake.cs')
+Add-Type -Path @((Join-Path $PSScriptRoot 'BoundedHandshake.cs'), (Join-Path $PSScriptRoot 'Evidence.cs'), (Join-Path $PSScriptRoot 'Manifest.cs'))
 $testParent = [IO.Path]::GetFullPath([IO.Path]::GetTempPath()).TrimEnd([IO.Path]::DirectorySeparatorChar)
 $testLeaf = 'slop-manifest-test-' + [guid]::NewGuid().ToString('N')
 $testRoot = Join-Path $testParent $testLeaf

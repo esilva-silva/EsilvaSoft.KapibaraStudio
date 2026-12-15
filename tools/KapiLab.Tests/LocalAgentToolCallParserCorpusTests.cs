@@ -9,9 +9,8 @@ public sealed class LocalAgentToolCallParserCorpusTests
 {
     private static readonly JsonSerializerOptions SerializerOptions = new() { PropertyNameCaseInsensitive = true };
 
-    private sealed record Corpus(string Schema, string Contract, string ContractSource, Vector[] Vectors);
-    private sealed record Vector(string Id, string[] Fragments, Expected Expected);
-    private sealed record Expected(bool Valid, string? ToolName, string? ArgumentsJson, string? ErrorCode);
+
+
 
     [Test]
     public void VersionedIndependentCorpusProcessesAllUniqueParserVectors()
@@ -23,7 +22,7 @@ public sealed class LocalAgentToolCallParserCorpusTests
         Assert.That(root.GetProperty("contract").GetString(), Is.EqualTo("qwen3-hermes-tool-call-envelope-v1"));
         Assert.That(root.GetProperty("contractSource").GetString(), Does.Contain("arguments object depth maximum 8"));
 
-        var corpus = JsonSerializer.Deserialize<Corpus>(document.RootElement.GetRawText(), SerializerOptions)!;
+        var corpus = JsonSerializer.Deserialize<LocalAgentToolCallParserCorpus>(document.RootElement.GetRawText(), SerializerOptions)!;
         Assert.That(corpus.Vectors, Has.Length.EqualTo(200));
         Assert.That(LocalAgentToolCallParser.MaximumArgumentsJsonDepth, Is.EqualTo(8));
         Assert.That(corpus.Vectors.Select(vector => vector.Id).Distinct(StringComparer.Ordinal).Count(), Is.EqualTo(200));

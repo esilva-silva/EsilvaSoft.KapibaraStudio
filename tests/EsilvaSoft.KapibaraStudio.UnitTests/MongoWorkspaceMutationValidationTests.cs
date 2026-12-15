@@ -8,7 +8,7 @@ namespace EsilvaSoft.KapibaraStudio.UnitTests;
 public sealed class MongoWorkspaceMutationValidationTests
 {
     private readonly RefusingMongoDatabaseExportFileAccess _files = new();
-    private readonly RefusingMongoClientPool _clients = new();
+    private readonly MongoWorkspaceMutationValidationTestRefusingMongoClientPool _clients = new();
 
     [TearDown]
     public void NoFileRequestsWereMade()
@@ -19,6 +19,66 @@ public sealed class MongoWorkspaceMutationValidationTests
 
     [Test]
     public void MissingFilePortFailsClosed() => Assert.Throws<ArgumentNullException>(() => new MongoWorkspaceService(null!));
+
+    [TestCase(nameof(MongoWorkspaceService.InsertAsync))]
+    [TestCase(nameof(MongoWorkspaceService.InsertManyAsync))]
+    [TestCase(nameof(MongoWorkspaceService.ReplaceAsync))]
+    [TestCase(nameof(MongoWorkspaceService.UpdateAsync))]
+    [TestCase(nameof(MongoWorkspaceService.FindAndModifyAsync))]
+    [TestCase(nameof(MongoWorkspaceService.DeleteAsync))]
+    [TestCase(nameof(MongoWorkspaceService.DeleteManyAsync))]
+    [TestCase(nameof(MongoWorkspaceService.CreateIndexAsync))]
+    [TestCase(nameof(MongoWorkspaceService.SetIndexVisibilityAsync))]
+    [TestCase(nameof(MongoWorkspaceService.DropIndexAsync))]
+    public void ReadOnlyWritesAreRefusedBeforeResolvingTheEnvironment(string operation)
+    {
+        var host = new MemoryHost();
+        var service = new MongoWorkspaceService(_files, clients: _clients, hostEnvironment: host);
+        var profile = ConnectionProfile.Create("Leitura", "mongodb://host", isReadOnly: true);
+        const string filter = """{"_id":1}""";
+        var update = new DocumentUpdateRequest("db", "col", filter, """{"$set":{"ativo":true}}""");
+
+        Assert.ThrowsAsync<InvalidOperationException>(() => operation switch
+        {
+            nameof(service.InsertAsync) => service.InsertAsync(profile, "db", "col", filter),
+            nameof(service.InsertManyAsync) => service.InsertManyAsync(profile, new("db", "col", "[{}]")),
+            nameof(service.ReplaceAsync) => service.ReplaceAsync(profile, "db", "col", filter, "{}"),
+            nameof(service.UpdateAsync) => service.UpdateAsync(profile, update),
+            nameof(service.FindAndModifyAsync) => service.FindAndModifyAsync(profile, update),
+            nameof(service.DeleteAsync) => service.DeleteAsync(profile, "db", "col", filter),
+            nameof(service.DeleteManyAsync) => service.DeleteManyAsync(profile, "db", "col", filter),
+            nameof(service.CreateIndexAsync) => service.CreateIndexAsync(profile, new("db", "col", """{"a":1}""")),
+            nameof(service.SetIndexVisibilityAsync) => service.SetIndexVisibilityAsync(profile, new("db", "col", "a_1", "a_1", true)),
+            nameof(service.DropIndexAsync) => service.DropIndexAsync(profile, new("db", "col", "a_1")),
+            _ => throw new ArgumentOutOfRangeException(nameof(operation))
+        });
+        Assert.That(host.Captures, Is.Zero);
+    }
+
+    [TestCase(" ", "a_1")]
+    [TestCase("col", "")]
+    [TestCase("col", "A_1")]
+    public void InvalidIndexTargetOrConfirmationDoesNotResolveTheEnvironment(string collection, string confirmation)
+    {
+        var host = new MemoryHost();
+        var service = new MongoWorkspaceService(_files, clients: _clients, hostEnvironment: host);
+        var profile = ConnectionProfile.Create("Local", "mongodb://host");
+        var request = new IndexVisibilityRequest("db", collection, "a_1", confirmation, true);
+
+        Assert.ThrowsAsync<ArgumentException>(() => service.SetIndexVisibilityAsync(profile, request));
+        Assert.That(host.Captures, Is.Zero);
+    }
+
+    [Test]
+    public void BlankDocumentTargetDoesNotResolveTheEnvironment()
+    {
+        var host = new MemoryHost();
+        var service = new MongoWorkspaceService(_files, clients: _clients, hostEnvironment: host);
+        var profile = ConnectionProfile.Create("Local", "mongodb://host");
+
+        Assert.ThrowsAsync<ArgumentException>(() => service.DeleteAsync(profile, "db", " ", """{"_id":1}"""));
+        Assert.That(host.Captures, Is.Zero);
+    }
 
     [Test]
     public void DeleteManyWithEmptyFilterFailsBeforeOpeningConnection()
@@ -87,15 +147,4 @@ public sealed class MongoWorkspaceMutationValidationTests
     }
 
     private MongoWorkspaceService CreateService() => new(_files, clients: _clients);
-
-    private sealed class RefusingMongoClientPool : IMongoClientPool
-    {
-        public int Requests { get; private set; }
-
-        public IMongoClient GetClient(MongoClientSettings settings)
-        {
-            Requests++;
-            throw new AssertionException("O teste de validação não pode solicitar um cliente MongoDB.");
-        }
-    }
 }

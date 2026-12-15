@@ -5,15 +5,6 @@ using System.Text.RegularExpressions;
 
 namespace EsilvaSoft.KapibaraStudio.KapiLab.Core;
 
-internal sealed record ProcessMatrixCase(string Id, string Executable, IReadOnlyList<string> Arguments,
-    string WorkingDirectory, int TimeoutSeconds, IReadOnlySet<string> EnvironmentAllowlist,
-    IReadOnlyDictionary<string, string> Environment);
-
-internal sealed record ProcessMatrixDefinition(IReadOnlyList<ProcessMatrixCase> Cases);
-
-internal sealed record ProcessMatrixCaseResult(string Id, string Status, int? ExitCode, long DurationMs);
-
-internal sealed record ProcessMatrixReport(string Schema, bool Complete, IReadOnlyList<ProcessMatrixCaseResult> Cases);
 
 /// <summary>Runs explicit, isolated process cases sequentially. Child output and environment are never captured into the report.</summary>
 internal static partial class LocalProcessMatrix

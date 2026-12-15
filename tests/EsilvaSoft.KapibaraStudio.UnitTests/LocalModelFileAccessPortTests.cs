@@ -61,33 +61,4 @@ public sealed class LocalModelFileAccessPortTests
         Assert.That(catalog.DefaultDirectory, Is.EqualTo("/selected"));
         Assert.That(paths.ModelsRequests, Is.Zero);
     }
-
-    private sealed class FakeWorkspacePaths : ILocalWorkspacePaths
-    {
-        public int ModelsRequests { get; private set; }
-        public string GetModelsDirectory() { ModelsRequests++; return "/models"; }
-        public string GetDatabasePath() => throw new AssertionException("The model catalog must not request the database path.");
-        public string GetUpdatesDirectory() => throw new AssertionException("The model catalog must not request updates.");
-        public string GetExportsDirectory() => throw new AssertionException("The model catalog must not request exports.");
-    }
-
-    private sealed class FakeLocalModelFileAccess : ILocalModelFileAccess
-    {
-        public string? EnumeratedDirectories { get; private set; }
-
-        public bool DirectoryExists(string path) => path is "/models" or "/models/model-a" or "/models/.hidden";
-
-        public IReadOnlyList<string> EnumerateDirectories(string path)
-        {
-            EnumeratedDirectories = path;
-            return ["/models/model-a", "/models/.hidden"];
-        }
-
-        public string NormalizeDirectoryPath(string path) => path.TrimEnd('/');
-        public string GetDirectoryName(string path) => path[(path.LastIndexOf('/') + 1)..];
-        public bool FileExists(string path) => false;
-        public long GetFileLength(string path) => throw new InvalidOperationException("A missing file has no length.");
-        public IReadOnlyList<(string Path, long Length)> EnumerateTopLevelFiles(string path) => throw new InvalidOperationException("A missing config must stop validation.");
-        public Stream OpenRead(string path) => throw new InvalidOperationException("A missing config must stop validation.");
-    }
 }

@@ -14,10 +14,6 @@ namespace EsilvaSoft.KapibaraStudio.Infrastructure.Agents.Tests.Codex;
 internal sealed class CodexSubscriptionAgentProviderTests
 {
     private static string Workspace => OperatingSystem.IsWindows() ? @"C:\unit-workspace" : "/unit-workspace";
-    private sealed class FakeDirectoryProbe : IAgentWorkspaceDirectoryProbe
-    {
-        public bool Exists(string path) => path == Workspace;
-    }
 
     private static readonly string[] ExpectedModels = ["gpt-6-sol"];
     [Test]
@@ -166,7 +162,7 @@ internal sealed class CodexSubscriptionAgentProviderTests
         var handle = updates.Single(item => item.Change == AgentProviderSessionChange.Established).ProviderSessionId;
         var changedConnection = new FakeConnection("chatgpt");
         var changedProvider = new CodexSubscriptionAgentProvider(new CodexSubscriptionAgentProviderOptions("unused-codex-home"),
-            new ReadOnlyToolRegistry(), _ => Task.FromResult<ICodexAppServerConnection>(changedConnection), new FakeDirectoryProbe());
+            new ReadOnlyToolRegistry(), _ => Task.FromResult<ICodexAppServerConnection>(changedConnection), new CodexSubscriptionDirectoryProbeFake(Workspace));
         await using (var changed = await changedProvider.CreateSessionAsync(
                          new AgentSessionOptions(CodexSubscriptionAgentProvider.Id)
                          {
@@ -196,7 +192,7 @@ internal sealed class CodexSubscriptionAgentProviderTests
     {
         var connection = new FakeConnection("chatgpt");
         var provider = new CodexSubscriptionAgentProvider(new CodexSubscriptionAgentProviderOptions("unused-codex-home"),
-            new ReadOnlyToolRegistry(), _ => Task.FromResult<ICodexAppServerConnection>(connection), new FakeDirectoryProbe());
+            new ReadOnlyToolRegistry(), _ => Task.FromResult<ICodexAppServerConnection>(connection), new CodexSubscriptionDirectoryProbeFake(Workspace));
         var updates = new List<AgentProviderSessionUpdate>();
         await using var session = await provider.CreateSessionAsync(new AgentSessionOptions(CodexSubscriptionAgentProvider.Id)
         {
@@ -235,7 +231,7 @@ internal sealed class CodexSubscriptionAgentProviderTests
     private static CodexSubscriptionAgentProvider CreateProvider(
         Func<CancellationToken, Task<ICodexAppServerConnection>>? connect = null) =>
         new(new CodexSubscriptionAgentProviderOptions("unused-codex-home"), tools: null,
-            connect ?? (_ => Task.FromResult<ICodexAppServerConnection>(new FakeConnection("chatgpt"))), new FakeDirectoryProbe());
+            connect ?? (_ => Task.FromResult<ICodexAppServerConnection>(new FakeConnection("chatgpt"))), new CodexSubscriptionDirectoryProbeFake(Workspace));
 
     private static AgentTurnPlan EmptyPlan() => new(AgentOperationMode.Agent, [], [], [], [],
         AgentProposalHandling.Disabled, false, AgentConfirmationCategories.None);
@@ -255,108 +251,5 @@ internal sealed class CodexSubscriptionAgentProviderTests
     private static async Task DrainAsync(IAgentSession session, AgentTurnRequest request)
     {
         await foreach (var _ in session.RunTurnAsync(request, CancellationToken.None)) { }
-    }
-
-    private sealed class ReadOnlyToolRegistry : IAgentToolRegistry
-    {
-        private static readonly AgentToolDescriptor Descriptor = new("list_databases", 1, AgentToolRisk.ReadOnly,
-            [AgentPermission.ReadMetadata]);
-
-        public IReadOnlyList<AgentToolDescriptor> GetDescriptors() => [Descriptor];
-        public IReadOnlyList<AgentToolDescriptor> GetChannelDescriptors() => [Descriptor];
-        public AgentToolDescriptor? FindDescriptor(string? name) => name == Descriptor.Name ? Descriptor : null;
-        public string? GetInputSchemaJson(string? name) => name == Descriptor.Name
-            ? "{\"type\":\"object\",\"properties\":{},\"required\":[],\"additionalProperties\":false}"
-            : null;
-        public string? GetOutputSchemaJson(string? name) => name == Descriptor.Name ? "{\"type\":\"object\"}" : null;
-        public Task<AgentToolInvocationResult> InvokeAsync(AgentPrincipal? principal, AgentInvocationContext? invocationContext,
-            AgentOutputDestination? destination, AgentOutputDataScope? outputDataScope, string? name, string? argumentsJson,
-            CancellationToken cancellationToken = default) => throw new NotSupportedException();
-    }
-
-    private sealed class FakeConnection(string authMode, bool nativeWork = false) : ICodexAppServerConnection
-    {
-        private readonly Channel<CodexAppServerInboundMessage> _messages = Channel.CreateUnbounded<CodexAppServerInboundMessage>();
-        private string? _threadId;
-        private int _threadSequence;
-        private int _turnSequence;
-        private readonly List<(string Method, JsonElement Parameters)> _requests = [];
-
-        public IReadOnlyList<(string Method, JsonElement Parameters)> Requests => _requests;
-
-        public IAsyncEnumerable<CodexAppServerInboundMessage> Messages => _messages.Reader.ReadAllAsync();
-
-        public Task<JsonElement> RequestAsync(string method, object? parameters = null, CancellationToken cancellationToken = default)
-        {
-            cancellationToken.ThrowIfCancellationRequested();
-            using var parameterDoc = JsonDocument.Parse(JsonSerializer.Serialize(parameters ?? new { }));
-            var captured = parameterDoc.RootElement.Clone();
-            _requests.Add((method, captured));
-            return Task.FromResult(method switch
-            {
-                "initialize" => Parse("{\"userAgent\":\"fake\"}"),
-                "account/read" => Parse(authMode == "chatgpt"
-                    ? "{\"requiresOpenaiAuth\":true,\"account\":{\"type\":\"chatgpt\",\"email\":\"private@example.invalid\",\"planType\":\"pro\"}}"
-                    : "{\"requiresOpenaiAuth\":true,\"account\":{\"type\":\"apiKey\"}}"),
-                "model/list" => Parse("{\"data\":[{\"model\":\"gpt-6-sol\",\"id\":\"gpt-6-sol\"}]}"),
-                "thread/start" => StartThread(),
-                "thread/resume" => ResumeThread(captured),
-                "turn/start" => StartTurn(),
-                "turn/interrupt" => Parse("{}"),
-                _ => throw new InvalidOperationException("Unexpected fake App Server request."),
-            });
-        }
-
-        public Task NotifyAsync(string method, object? parameters = null, CancellationToken cancellationToken = default)
-        {
-            cancellationToken.ThrowIfCancellationRequested();
-            return Task.CompletedTask;
-        }
-
-        public Task RespondAsync(JsonElement id, object? result, CancellationToken cancellationToken = default) => Task.CompletedTask;
-
-        public Task RespondErrorAsync(JsonElement id, int code, string message, CancellationToken cancellationToken = default) => Task.CompletedTask;
-
-        public ValueTask DisposeAsync()
-        {
-            _messages.Writer.TryComplete();
-            return ValueTask.CompletedTask;
-        }
-
-        private JsonElement StartThread()
-        {
-            _threadId = $"thread-{++_threadSequence}";
-            return Parse(JsonSerializer.Serialize(new { thread = new { id = _threadId } }));
-        }
-
-        private JsonElement ResumeThread(JsonElement parameters)
-        {
-            _threadId = parameters.GetProperty("threadId").GetString();
-            return Parse(JsonSerializer.Serialize(new { thread = new { id = _threadId } }));
-        }
-
-        private JsonElement StartTurn()
-        {
-            var turnId = $"turn-{++_turnSequence}";
-            if (nativeWork)
-            {
-                _messages.Writer.TryWrite(Message("item/started", new
-                {
-                    threadId = _threadId, turnId, item = new { id = "command-1", type = "commandExecution", status = "inProgress" },
-                }));
-            }
-            _messages.Writer.TryWrite(Message("item/agentMessage/delta", new { threadId = _threadId, turnId, delta = "Olá Codex" }));
-            _messages.Writer.TryWrite(Message("turn/completed", new { threadId = _threadId, turnId, turn = new { id = turnId, status = "completed" } }));
-            return Parse(JsonSerializer.Serialize(new { turn = new { id = turnId, status = "inProgress" } }));
-        }
-
-        private static JsonElement Parse(string json)
-        {
-            using var document = JsonDocument.Parse(json);
-            return document.RootElement.Clone();
-        }
-
-        private static CodexAppServerInboundMessage Message(string method, object parameters) =>
-            new(method, Parse(JsonSerializer.Serialize(parameters)), null);
     }
 }

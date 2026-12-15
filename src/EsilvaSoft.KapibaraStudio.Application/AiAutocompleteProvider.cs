@@ -85,8 +85,3 @@ public sealed class AiAutocompleteProvider : IAsyncDisposable, IDisposable
 
     public void Dispose() => DisposeAsync().AsTask().GetAwaiter().GetResult();
 }
-
-internal sealed record AutocompleteCapture(string RawText, AutocompleteResult Completion, bool IsComplete)
-{
-    public int PrefixCacheReusedTokens { get; init; }
-}

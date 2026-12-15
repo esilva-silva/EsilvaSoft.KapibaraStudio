@@ -1,4 +1,3 @@
-using System.Diagnostics;
 using System.Globalization;
 using System.Runtime.CompilerServices;
 using EsilvaSoft.KapibaraStudio.Autocomplete.Core;
@@ -794,7 +793,7 @@ public sealed class LocalAiModelService(ILocalModelCatalog catalog, Func<ILocalM
         var name = ModelName(key.Path);
         using var operation = operations?.Begin(F("aiValidating", "Validando modelo {0}…", name), ApplicationOperationPriority.Low, canCancel: true, cancellationToken);
         var token = operation?.Token ?? cancellationToken;
-        ILocalModelRuntime? runtime = null;
+        var load = new LocalAiRuntimeLoad(runtimeFactory);
         SetStatus(new(LocalModelState.Loading, F("aiValidating", "Validando modelo {0}…", name)) { ModelName = name, RequestedHardware = key.Hardware });
         try
         {
@@ -814,27 +813,25 @@ public sealed class LocalAiModelService(ILocalModelCatalog catalog, Func<ILocalM
             operation?.Report(0, 0, F("aiLoading", "Carregando {0}…", name));
             SetStatus(new(LocalModelState.Loading, F("aiLoading", "Carregando {0}…", name)) { ModelName = name, RequestedHardware = key.Hardware });
             diagnostics?.Record("model.load", model.Id + " | " + model.Path);
-            runtime = runtimeFactory();
-            runtime.SetLocalization(_localize ?? (static key => key));
-            var watch = Stopwatch.StartNew();
-            await runtime.InitializeAsync(model, settings, new InlineProgress(stage =>
-            {
-                operation?.Report(0, 0, stage);
-                SetStatus(new(LocalModelState.Loading, stage) { ModelName = model.Name, RequestedHardware = key.Hardware });
-            }), token).ConfigureAwait(false);
-            token.ThrowIfCancellationRequested();
-            var info = runtime.RuntimeInfo;
-            var loaded = new ActiveModel(model, runtime, info);
+            load.CreateRuntime().SetLocalization(_localize ?? (static key => key));
+            var loaded = await load.InitializeAsync(model, settings,
+                new LocalAiModelServiceInlineProgress(stage =>
+                {
+                    operation?.Report(0, 0, stage);
+                    SetStatus(new(LocalModelState.Loading, stage) { ModelName = model.Name, RequestedHardware = key.Hardware });
+                }), token).ConfigureAwait(false);
+            var info = loaded.Info;
             ClearRetry();
-            SetStatus(LoadedStatus(loaded, key, watch.Elapsed));
+            SetStatus(LoadedStatus(loaded, key, load.Elapsed));
             operation?.Complete(ApplicationOperationStatus.Success, info is null ? F("aiLoaded", "Modelo carregado — {0}", name)
                 : F("aiLoadedHardware", "Modelo carregado — {0}", LocalAiStatusFormatter.HardwareLabel(info.Backend, _localize)));
-            diagnostics?.Record("model.ready", model.Id + " | " + (info?.Provider ?? "?"), watch.Elapsed);
+            diagnostics?.Record("model.ready", model.Id + " | " + (info?.Provider ?? "?"), load.Elapsed);
+            load.TransferOwnership();
             return loaded;
         }
         catch (AiProviderUnavailableException ex)
         {
-            await DisposeQuietlyAsync(runtime).ConfigureAwait(false);
+            await load.DiscardAsync().ConfigureAwait(false);
             var localized = ex.Localize(_localize);
             diagnostics?.Record("provider.unavailable", LocalAiStatusFormatter.HardwareLabel(ex.Hardware));
             MarkFailed(key, new(LocalModelState.Failed, localized.Message) { ModelName = name, RequestedHardware = key.Hardware }, LocalModelUnavailableReason.ProviderUnavailable);
@@ -843,19 +840,19 @@ public sealed class LocalAiModelService(ILocalModelCatalog catalog, Func<ILocalM
         }
         catch (LocalModelUnavailableException)
         {
-            await DisposeQuietlyAsync(runtime).ConfigureAwait(false);
+            await load.DiscardAsync().ConfigureAwait(false);
             throw;
         }
         catch (OperationCanceledException) when (token.IsCancellationRequested)
         {
-            await DisposeQuietlyAsync(runtime).ConfigureAwait(false);
+            await load.DiscardAsync().ConfigureAwait(false);
             SetStatus(new(LocalModelState.NotLoaded, L("aiLoadCancelledDemand", "Carregamento cancelado; o modelo será carregado sob demanda.")) { ModelName = name, RequestedHardware = key.Hardware });
             operation?.Complete(ApplicationOperationStatus.Cancelled, F("aiLoadCancelled", "Carregamento de {0} cancelado", name));
             throw new LocalModelUnavailableException(L("aiLoadCancelledException", "Carregamento do modelo cancelado."));
         }
         catch (Exception ex)
         {
-            await DisposeQuietlyAsync(runtime).ConfigureAwait(false);
+            await load.DiscardAsync().ConfigureAwait(false);
             // Exception messages from native/model code can include paths or input; log only the type.
             diagnostics?.Record("model.load.failure", ex.GetType().Name);
             var message = ex switch
@@ -910,13 +907,6 @@ public sealed class LocalAiModelService(ILocalModelCatalog catalog, Func<ILocalM
         diagnostics?.Record("model.unload", loaded.Model.Id);
     }
 
-    private static async Task DisposeQuietlyAsync(ILocalModelRuntime? runtime)
-    {
-        if (runtime is null) return;
-        try { await runtime.DisposeAsync().ConfigureAwait(false); }
-        catch (Exception) { /* The original failure is the one reported. */ }
-    }
-
     /// <summary>Abre a janela de recusa desta chave e guarda a causa, que sobrevive à janela inteira.</summary>
     private void MarkFailed(ModelKey key, LocalModelStatus status, LocalModelUnavailableReason cause = LocalModelUnavailableReason.RuntimeFailure)
     {
@@ -967,14 +957,5 @@ public sealed class LocalAiModelService(ILocalModelCatalog catalog, Func<ILocalM
             DewRoute = key.DewRoute, ModelName = loaded.Model.Name, RequestedHardware = key.Hardware, Backend = info?.Backend, Device = info?.Device, LoadTime = info?.LoadTime,
             ProcessMemoryBytes = info?.ProcessMemoryBytes, FirstToken = generated.TimeToFirstToken, TokensPerSecond = TokensPerSecond(generated), UsedFallback = fallback
         };
-    }
-
-    private sealed record ModelKey(string Path, AiAccelerationMode Hardware, AiExecutionProvider Provider,
-        PrefixCacheMode PrefixCacheMode, int PrefixCacheMaxSessions, DewExecution? DewRoute);
-    private sealed record ActiveModel(LocalModelDefinition Model, ILocalModelRuntime Runtime, LocalModelRuntimeInfo? Info);
-
-    private sealed class InlineProgress(Action<string> report) : IProgress<string>
-    {
-        public void Report(string value) => report(value);
     }
 }

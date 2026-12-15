@@ -159,6 +159,6 @@ public sealed class ReportMergeTests : GateEvidenceFixture
         _ => throw new ArgumentOutOfRangeException(nameof(field))
     };
 
-    private static string Serialize(GateEvaluation.EvaluationReport report) =>
+    private static string Serialize(GateEvaluationReport report) =>
         JsonSerializer.Serialize(report, SerializerOptions);
 }

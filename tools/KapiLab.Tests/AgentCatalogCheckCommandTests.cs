@@ -13,7 +13,7 @@ public sealed class AgentCatalogCheckCommandTests
     [Test]
     public async Task CliReturnsDriftAndEmitsAnExplicitlyIncompleteCheckEnvelope()
     {
-        using var workspace = new TemporaryWorkspace();
+        using var workspace = new AgentCatalogCheckCommandTestsTemporaryWorkspace();
         var expected = Snapshot("{\"type\":\"object\"}");
         var actual = Snapshot("{\"type\":\"string\"}");
         await File.WriteAllTextAsync(Path.Combine(workspace.Path, "data", "lab", "expected.json"),
@@ -61,7 +61,7 @@ public sealed class AgentCatalogCheckCommandTests
     [Test]
     public async Task CliMapsInvalidSnapshotToInputErrorWithoutWritingAReport()
     {
-        using var workspace = new TemporaryWorkspace();
+        using var workspace = new AgentCatalogCheckCommandTestsTemporaryWorkspace();
         await File.WriteAllTextAsync(Path.Combine(workspace.Path, "data", "lab", "expected.json"), "{\"schema\":\"unknown\"}");
         await File.WriteAllTextAsync(Path.Combine(workspace.Path, "data", "lab", "actual.json"),
             AgentToolCatalogSnapshot.Serialize(Snapshot("{\"type\":\"object\"}")));
@@ -97,23 +97,14 @@ public sealed class AgentCatalogCheckCommandTests
         });
     }
 
-    private static AgentToolCatalogSnapshot.Snapshot Snapshot(string inputSchema)
+    private static AgentToolCatalogData Snapshot(string inputSchema)
     {
-        var tool = new AgentToolCatalogSnapshot.Tool("local_tool", 1, "ReadOnly", ["ReadMetadata"],
+        var tool = new AgentToolCatalogTool("local_tool", 1, "ReadOnly", ["ReadMetadata"],
             inputSchema, null, Hash(inputSchema), null);
         return new("kapilab-agent-catalog-v1", "local", "in-process", "provider-maximum", false, [tool]);
     }
 
     private static string Hash(string value) => Convert.ToHexStringLower(SHA256.HashData(Encoding.UTF8.GetBytes(value)));
 
-    private sealed class TemporaryWorkspace : IDisposable
-    {
-        public TemporaryWorkspace()
-        {
-            Path = System.IO.Path.Combine(System.IO.Path.GetTempPath(), "kapilab-catalog-check-" + Guid.NewGuid().ToString("N"));
-            Directory.CreateDirectory(System.IO.Path.Combine(Path, "data", "lab"));
-        }
-        public string Path { get; }
-        public void Dispose() => Directory.Delete(Path, recursive: true);
-    }
+
 }

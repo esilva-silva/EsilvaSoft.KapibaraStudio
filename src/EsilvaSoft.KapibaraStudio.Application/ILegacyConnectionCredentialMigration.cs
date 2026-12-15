@@ -1,25 +1,5 @@
 namespace EsilvaSoft.KapibaraStudio.Application;
 
-public enum LegacyConnectionCredentialMigrationStatus
-{
-    Migrated,
-    AlreadyMigrated,
-    NotEligible,
-    ProfileNotFound,
-    Conflict,
-    OrphanCleaned,
-    SecretStoreFailed,
-    VerificationFailed
-}
-
-/// <summary>A secret-free outcome. FailureCode is set only for a typed store failure.</summary>
-public sealed record LegacyConnectionCredentialMigrationResult(
-    LegacyConnectionCredentialMigrationStatus Status,
-    SecretStoreFailureCode? FailureCode = null);
-
-/// <summary>Secret-free counts of one resume pass. Remaining work stays durable and visible.</summary>
-public sealed record LegacyConnectionCredentialRecoveryResult(int Completed, int Remaining);
-
 /// <summary>Explicit, restartable migration of one legacy MongoDB profile.</summary>
 public interface ILegacyConnectionCredentialMigration
 {

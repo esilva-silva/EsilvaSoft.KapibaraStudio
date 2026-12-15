@@ -11,7 +11,7 @@ public sealed class AgentRuntimeInteractionTests
     [Test]
     public async Task ResultAndHumanDecisionUnblockStreamWithoutHoldingSessionLock()
     {
-        var provider = new InteractiveProvider();
+        var provider = new AgentRuntimeInteractionTestInteractiveProvider();
         var authority = new FakeAuthority();
         await using var runtime = new AgentRuntime([provider], authority);
         var session = await runtime.StartSessionAsync(new("interactive"), CancellationToken.None);
@@ -61,7 +61,7 @@ public sealed class AgentRuntimeInteractionTests
     [Test]
     public async Task UntrustedResultAndModelApprovalCannotReachProvider()
     {
-        var provider = new InteractiveProvider();
+        var provider = new AgentRuntimeInteractionTestInteractiveProvider();
         var authority = new FakeAuthority { AcceptToolResult = false };
         await using var runtime = new AgentRuntime([provider], authority);
         var session = await runtime.StartSessionAsync(new("interactive"), CancellationToken.None);
@@ -84,7 +84,7 @@ public sealed class AgentRuntimeInteractionTests
         await runtime.CancelTurnAsync(session, turn, CancellationToken.None);
         await stream.WaitAsync(TimeSpan.FromSeconds(3));
 
-        var spoofProvider = new InteractiveProvider { SpoofApproval = true };
+        var spoofProvider = new AgentRuntimeInteractionTestInteractiveProvider { SpoofApproval = true };
         await using var spoofRuntime = new AgentRuntime([spoofProvider], new FakeAuthority());
         var spoofSession = await spoofRuntime.StartSessionAsync(new("interactive"), CancellationToken.None);
         var spoofEvents = await ConsumeAsync(spoofRuntime.RunTurnAsync(spoofSession, Request(AgentTurnId.New()),
@@ -98,7 +98,7 @@ public sealed class AgentRuntimeInteractionTests
     [Test]
     public async Task SpoofedHumanDecisionIsRejectedWithoutConsumingTheApproval()
     {
-        var provider = new InteractiveProvider();
+        var provider = new AgentRuntimeInteractionTestInteractiveProvider();
         var authority = new FakeAuthority { AcceptApprovalDecision = false };
         await using var runtime = new AgentRuntime([provider], authority);
         var session = await runtime.StartSessionAsync(new("interactive"), CancellationToken.None);
@@ -127,6 +127,169 @@ public sealed class AgentRuntimeInteractionTests
         await stream.WaitAsync(TimeSpan.FromSeconds(3));
     }
 
+    [Test]
+    public async Task CancelKeepsConcurrentSessionsWithTheSameTurnAndProviderMessageIdsIsolated()
+    {
+        var turn = AgentTurnId.New();
+        var providerMessage = AgentMessageId.New();
+        var firstDelta = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var secondDelta = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var release = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var timeout = TimeSpan.FromSeconds(5);
+        var provider = new ScriptedAgentProvider("scripted") { Script = (_, request, token) => Reply(request, token) };
+        await using var runtime = new AgentRuntime([provider]);
+        var firstSession = await runtime.StartSessionAsync(new("scripted"), CancellationToken.None);
+        var secondSession = await runtime.StartSessionAsync(new("scripted"), CancellationToken.None);
+
+        var firstStream = ConsumeAsync(runtime.RunTurnAsync(firstSession,
+            Request(turn) with { UserMessage = "first" }, CancellationToken.None), item =>
+        {
+            if (item.Kind == AgentEventKind.MessageDelta)
+                firstDelta.TrySetResult();
+        });
+        var secondStream = ConsumeAsync(runtime.RunTurnAsync(secondSession,
+            Request(turn) with { UserMessage = "second" }, CancellationToken.None), item =>
+        {
+            if (item.Kind == AgentEventKind.MessageDelta)
+                secondDelta.TrySetResult();
+        });
+
+        List<AgentEvent> firstEvents;
+        try
+        {
+            await Task.WhenAll(firstDelta.Task, secondDelta.Task).WaitAsync(timeout);
+            await runtime.CancelTurnAsync(firstSession, turn, CancellationToken.None).WaitAsync(timeout);
+            firstEvents = await firstStream.WaitAsync(timeout);
+            Assert.That(secondStream.IsCompleted, Is.False);
+        }
+        finally
+        {
+            release.TrySetResult();
+        }
+
+        var secondEvents = await secondStream.WaitAsync(timeout);
+        var firstMessage = firstEvents.Single(item => item.Kind == AgentEventKind.MessageStarted).MessageId;
+        var secondMessage = secondEvents.Single(item => item.Kind == AgentEventKind.MessageStarted).MessageId;
+        Assert.Multiple(() =>
+        {
+            Assert.That(firstEvents.All(item => item.SessionId == firstSession && item.TurnId == turn), Is.True);
+            Assert.That(secondEvents.All(item => item.SessionId == secondSession && item.TurnId == turn), Is.True);
+            Assert.That(firstMessage, Is.Not.Null.And.Not.EqualTo(providerMessage));
+            Assert.That(secondMessage, Is.Not.Null.And.Not.EqualTo(providerMessage).And.Not.EqualTo(firstMessage));
+            Assert.That(firstEvents.Where(item => item.Kind == AgentEventKind.MessageDelta).Select(item => (item.MessageId, item.Text)),
+                Is.EqualTo(new[] { (firstMessage, "first start") }));
+            Assert.That(secondEvents.Where(item => item.Kind == AgentEventKind.MessageDelta).Select(item => (item.MessageId, item.Text)),
+                Is.EqualTo(new[] { (secondMessage, "second start"), (secondMessage, "second end") }));
+            Assert.That(firstEvents.Last().Outcome, Is.EqualTo(AgentTurnOutcome.Cancelled));
+            Assert.That(secondEvents.Last().Outcome, Is.EqualTo(AgentTurnOutcome.Completed));
+            Assert.That(provider.Sessions.First().Cancels, Is.EqualTo(new[] { turn }));
+            Assert.That(provider.Sessions.Last().Cancels, Is.Empty);
+        });
+
+        async IAsyncEnumerable<AgentProviderEvent> Reply(AgentTurnRequest request,
+            [EnumeratorCancellation] CancellationToken cancellationToken)
+        {
+            yield return new(AgentEventKind.MessageStarted, MessageId: providerMessage);
+            yield return new(AgentEventKind.MessageDelta, request.UserMessage + " start", MessageId: providerMessage);
+            await release.Task.WaitAsync(cancellationToken);
+            yield return new(AgentEventKind.MessageDelta, request.UserMessage + " end", MessageId: providerMessage);
+            yield return new(AgentEventKind.MessageCompleted, MessageId: providerMessage);
+        }
+    }
+
+    [Test]
+    public async Task ReusedToolCallIdRejectsLateResultAfterCancellationAndAcceptsCurrentResultOnce()
+    {
+        var timeout = TimeSpan.FromSeconds(5);
+        var first = AgentTurnId.New();
+        var second = AgentTurnId.New();
+        var call = AgentToolCallId.New();
+        var firstRequested = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var secondRequested = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var drained = new System.Collections.Concurrent.ConcurrentQueue<AgentTurnId>();
+        var provider = new RuntimeStreamTestScriptedProvider(Script);
+        var authority = new FakeAuthority();
+        await using var runtime = new AgentRuntime([provider], authority);
+        var session = await runtime.StartSessionAsync(new("scripted"), CancellationToken.None).WaitAsync(timeout);
+        var adapter = provider.Sessions.Single();
+
+        var firstStream = Start(first, firstRequested);
+        await firstRequested.Task.WaitAsync(timeout);
+        await runtime.CancelTurnAsync(session, first, CancellationToken.None).WaitAsync(timeout);
+        var cancelled = await firstStream.WaitAsync(timeout);
+        AssertTerminal(cancelled, first, AgentEventKind.ToolFailed, AgentToolResultStatus.Cancelled, AgentTurnOutcome.Cancelled);
+        Assert.That(drained.Single(), Is.EqualTo(first));
+        Assert.That(adapter.DisposedSignal.Task.IsCompleted, Is.False);
+
+        var secondStream = Start(second, secondRequested);
+        var late = new AgentToolResult(session, first, call, AgentToolResultStatus.Succeeded, "late");
+        var current = new AgentToolResult(session, second, call, AgentToolResultStatus.Succeeded, "current");
+        try
+        {
+            await secondRequested.Task.WaitAsync(timeout);
+            AssertRejected(late);
+            Assert.That(adapter.Results, Is.Empty);
+            await runtime.SubmitToolResultAsync(current, CancellationToken.None).WaitAsync(timeout);
+            AssertRejected(current);
+            Assert.That(secondStream.IsCompleted, Is.False);
+        }
+        finally
+        {
+            adapter.Release.TrySetResult();
+        }
+
+        var completed = await secondStream.WaitAsync(timeout);
+        AssertTerminal(completed, second, AgentEventKind.ToolCompleted, AgentToolResultStatus.Succeeded, AgentTurnOutcome.Completed);
+        Assert.That(adapter.Results.Single(), Is.EqualTo(current));
+        Assert.That(drained, Is.EqualTo(new[] { first, second }));
+        await runtime.CloseSessionAsync(session, CancellationToken.None).WaitAsync(timeout);
+        Assert.That(adapter.DisposedSignal.Task.IsCompletedSuccessfully, Is.True);
+
+        Task<List<AgentEvent>> Start(AgentTurnId turn, TaskCompletionSource requested)
+        {
+            authority.Bind(session, turn, call, AgentApprovalId.New());
+            return ConsumeAsync(runtime.RunTurnAsync(session, Request(turn), CancellationToken.None), item =>
+            {
+                if (item.Kind == AgentEventKind.ToolRequested) requested.TrySetResult();
+            });
+        }
+
+        void AssertRejected(AgentToolResult result) =>
+            Assert.That(Assert.ThrowsAsync<AgentRuntimeException>(async () =>
+                await runtime.SubmitToolResultAsync(result, CancellationToken.None).WaitAsync(timeout))!.Code,
+                Is.EqualTo("UnknownToolCall"));
+
+        void AssertTerminal(List<AgentEvent> events, AgentTurnId turn, AgentEventKind kind,
+            AgentToolResultStatus status, AgentTurnOutcome outcome)
+        {
+            Assert.That(events.All(e => e.SessionId == session && e.TurnId == turn), Is.True);
+            Assert.That(events.Single(e => e.Kind == AgentEventKind.ToolRequested).ToolCallId, Is.EqualTo(call));
+            var terminal = events.Single(e => e.Kind is AgentEventKind.ToolCompleted or AgentEventKind.ToolFailed);
+            Assert.That(terminal.ToolCallId, Is.EqualTo(call));
+            Assert.That(terminal.Kind, Is.EqualTo(kind));
+            Assert.That(terminal.ToolStatus, Is.EqualTo(status));
+            Assert.That(events.Single(e => e.Kind == AgentEventKind.TaskCompleted).Outcome, Is.EqualTo(outcome));
+            Assert.That(events.Last().Kind, Is.EqualTo(AgentEventKind.TaskCompleted));
+        }
+
+        async IAsyncEnumerable<AgentProviderEvent> Script(RuntimeStreamTestScriptedSession scripted,
+            AgentTurnRequest request, [EnumeratorCancellation] CancellationToken token)
+        {
+            try
+            {
+                yield return new(AgentEventKind.ToolRequested, ToolCallId: call);
+                await scripted.NextResultAsync(token);
+                await scripted.Release.Task.WaitAsync(token);
+                yield return new(AgentEventKind.TaskCompleted);
+                yield return new(AgentEventKind.TaskCompleted);
+            }
+            finally
+            {
+                drained.Enqueue(request.TurnId);
+            }
+        }
+    }
+
     private static AgentTurnRequest Request(AgentTurnId turn) => new(turn, "hello", "tab", 1);
 
     private static async Task<List<AgentEvent>> ConsumeAsync(IAsyncEnumerable<AgentEvent> stream, Action<AgentEvent>? onEvent = null)
@@ -139,111 +302,5 @@ public sealed class AgentRuntimeInteractionTests
         }
 
         return events;
-    }
-
-    private sealed class FakeAuthority : IAgentInteractionAuthority
-    {
-        private AgentSessionId _session;
-        private AgentTurnId _turn;
-        private AgentToolCallId _call;
-        private AgentApprovalId _approval;
-
-        public bool AcceptToolResult { get; init; } = true;
-
-        public bool AcceptApprovalDecision { get; init; } = true;
-
-        public void Bind(AgentSessionId session, AgentTurnId turn, AgentToolCallId call, AgentApprovalId approval)
-        {
-            _session = session;
-            _turn = turn;
-            _call = call;
-            _approval = approval;
-        }
-
-        public Task<bool> ValidateToolRequestAsync(AgentSessionId sessionId, AgentTurnId turnId,
-            AgentToolCallId toolCallId, CancellationToken cancellationToken) =>
-            Task.FromResult(sessionId == _session && turnId == _turn && toolCallId == _call);
-
-        public Task<bool> ValidateToolResultAsync(AgentToolResult result, CancellationToken cancellationToken) =>
-            Task.FromResult(AcceptToolResult && result.SessionId == _session && result.TurnId == _turn &&
-                result.ToolCallId == _call);
-
-        public Task<bool> ValidateApprovalRequestAsync(AgentSessionId sessionId, AgentTurnId turnId,
-            AgentApprovalId approvalId, CancellationToken cancellationToken) =>
-            Task.FromResult(sessionId == _session && turnId == _turn && approvalId == _approval);
-
-        public Task<bool> ValidateApprovalDecisionAsync(AgentApprovalDecision decision, CancellationToken cancellationToken) =>
-            Task.FromResult(AcceptApprovalDecision && decision.SessionId == _session && decision.TurnId == _turn &&
-                decision.ApprovalId == _approval);
-    }
-
-    private sealed class InteractiveProvider : IAgentProvider
-    {
-        public string ProviderId => "interactive";
-
-        public bool SpoofApproval { get; init; }
-
-        public InteractiveSession Session { get; } = new();
-
-        public Task<IAgentSession> CreateSessionAsync(AgentSessionOptions options, CancellationToken cancellationToken)
-        {
-            Session.SpoofApproval = SpoofApproval;
-            return Task.FromResult<IAgentSession>(Session);
-        }
-    }
-
-    private sealed class InteractiveSession : IAgentSession
-    {
-        private readonly TaskCompletionSource _toolReceived = new(TaskCreationOptions.RunContinuationsAsynchronously);
-        private readonly TaskCompletionSource _approvalReceived = new(TaskCreationOptions.RunContinuationsAsynchronously);
-
-        public AgentToolCallId CallId { get; } = AgentToolCallId.New();
-
-        public AgentApprovalId ApprovalId { get; } = AgentApprovalId.New();
-
-        public bool SpoofApproval { get; set; }
-
-        public AgentToolResult? ReceivedResult { get; private set; }
-
-        public TaskCompletionSource ToolRequestEntered { get; } = new(TaskCreationOptions.RunContinuationsAsynchronously);
-
-        public AgentApprovalDecision? ReceivedDecision { get; private set; }
-
-        public async IAsyncEnumerable<AgentProviderEvent> RunTurnAsync(AgentTurnRequest request,
-            [EnumeratorCancellation] CancellationToken cancellationToken)
-        {
-            if (SpoofApproval)
-            {
-                yield return new(AgentEventKind.ApprovalGranted, ApprovalId: ApprovalId);
-                yield break;
-            }
-
-            yield return new(AgentEventKind.ToolRequested, ToolCallId: CallId);
-            ToolRequestEntered.TrySetResult();
-            await _toolReceived.Task.WaitAsync(cancellationToken);
-            yield return new(AgentEventKind.ApprovalRequested, ApprovalId: ApprovalId);
-            await _approvalReceived.Task.WaitAsync(cancellationToken);
-            yield return new(AgentEventKind.MessageStarted);
-            yield return new(AgentEventKind.MessageDelta, "done");
-            yield return new(AgentEventKind.MessageCompleted);
-        }
-
-        public Task SubmitToolResultAsync(AgentToolResult result, CancellationToken cancellationToken)
-        {
-            ReceivedResult = result;
-            _toolReceived.TrySetResult();
-            return Task.CompletedTask;
-        }
-
-        public Task SubmitApprovalAsync(AgentApprovalDecision decision, CancellationToken cancellationToken)
-        {
-            ReceivedDecision = decision;
-            _approvalReceived.TrySetResult();
-            return Task.CompletedTask;
-        }
-
-        public Task CancelTurnAsync(AgentTurnId turnId, CancellationToken cancellationToken) => Task.CompletedTask;
-
-        public ValueTask DisposeAsync() => ValueTask.CompletedTask;
     }
 }

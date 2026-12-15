@@ -28,12 +28,12 @@ public sealed class HuggingFaceKapiCoderCatalogTests
         }
     }
 
-    private const string Small = "esilva/KapiCoder-Stream-Mongo";
-    private const string Nano = "esilva/KapiCoder-Mist-Mongo";
-    private const string SmallRevision = "4ba57bc1f56a5b3cbe486dd314321ce4cdb2cae6";
-    private const string NanoRevision = "c03bfe15ba1ff4e5b58a4b0953349eca82bb43f1";
-    private const string BlobSha1 = "ce013625030ba8dba906f756967f9e9ca394464a";
-    private const string AbcSha256 = "ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad";
+    internal const string Small = "esilva/KapiCoder-Stream-Mongo";
+    internal const string Nano = "esilva/KapiCoder-Mist-Mongo";
+    internal const string SmallRevision = "4ba57bc1f56a5b3cbe486dd314321ce4cdb2cae6";
+    internal const string NanoRevision = "c03bfe15ba1ff4e5b58a4b0953349eca82bb43f1";
+    internal const string BlobSha1 = "ce013625030ba8dba906f756967f9e9ca394464a";
+    internal const string AbcSha256 = "ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad";
     private static readonly RemoteModelRepository[] OriginalRepositories = [new(Small, Small, []), new(Nano, Nano, [])];
     private static readonly string[] ExpectedRepositoryUrls = ["https://huggingface.co/" + Small, "https://huggingface.co/" + Nano];
     private static readonly string[] ExpectedFamilies = ["KapiCoder-Stream-Mongo", "KapiCoder-Mist-Mongo"];
@@ -103,7 +103,7 @@ public sealed class HuggingFaceKapiCoderCatalogTests
     [Test]
     public async Task ConfiguredSourcePublicationsShowBothFamiliesWhenOnlySafetensorsArePublished()
     {
-        using var handler = new CatalogHandler();
+        using var handler = new HuggingFaceKapiCoderCatalogTestsCatalogHandler();
         using var source = new HuggingFaceModelSource(new RemoteModelStorage(), OriginalRepositories, handler);
 
         var variants = await source.ListAsync(CancellationToken.None);
@@ -134,7 +134,7 @@ public sealed class HuggingFaceKapiCoderCatalogTests
     [Test]
     public async Task SafetensorsCannotBeInstalledEvenWhenTheDownloaderIsCalledDirectly()
     {
-        using var handler = new CatalogHandler();
+        using var handler = new HuggingFaceKapiCoderCatalogTestsCatalogHandler();
         using var source = new HuggingFaceModelSource(new RemoteModelStorage(), OriginalRepositories, handler);
         var variants = await source.ListAsync(CancellationToken.None);
         var requestsBeforeDownload = handler.Requests.Count;
@@ -152,7 +152,7 @@ public sealed class HuggingFaceKapiCoderCatalogTests
     [Test]
     public async Task FutureOnnxVariantsCoexistWithTheIncompatibleOriginalPublication()
     {
-        using var handler = new CatalogHandler { IncludeOnnx = true };
+        using var handler = new HuggingFaceKapiCoderCatalogTestsCatalogHandler { IncludeOnnx = true };
         using var source = new HuggingFaceModelSource(new RemoteModelStorage(), OriginalRepositories, handler);
 
         var variants = await source.ListAsync(CancellationToken.None);
@@ -178,7 +178,7 @@ public sealed class HuggingFaceKapiCoderCatalogTests
     [Test]
     public async Task UnreachableFamilyDoesNotHideTheOtherFamilysIncompatiblePublication()
     {
-        using var handler = new CatalogHandler { MissingSmall = true };
+        using var handler = new HuggingFaceKapiCoderCatalogTestsCatalogHandler { MissingSmall = true };
         using var source = new HuggingFaceModelSource(new RemoteModelStorage(), OriginalRepositories, handler);
 
         var variant = (await source.ListAsync(CancellationToken.None)).Single();
@@ -191,7 +191,7 @@ public sealed class HuggingFaceKapiCoderCatalogTests
     [Test]
     public async Task OverflowingWeightSizesAreReportedAsInvalidDataAndDoNotHideOtherRepositories()
     {
-        using var handler = new CatalogHandler { OverflowSmallWeightSizes = true };
+        using var handler = new HuggingFaceKapiCoderCatalogTestsCatalogHandler { OverflowSmallWeightSizes = true };
         using var source = new HuggingFaceModelSource(new RemoteModelStorage(), OriginalRepositories, handler);
 
         var variant = (await source.ListAsync(CancellationToken.None)).Single();
@@ -206,7 +206,7 @@ public sealed class HuggingFaceKapiCoderCatalogTests
     public async Task CustomRepositoryKeepsItsBaseCardAndSafetensorsShardSizes()
     {
         const string custom = "custom/model";
-        using var handler = new CatalogHandler { CustomRepository = custom };
+        using var handler = new HuggingFaceKapiCoderCatalogTestsCatalogHandler { CustomRepository = custom };
         using var source = new HuggingFaceModelSource(new RemoteModelStorage(),
             [new RemoteModelRepository(custom, "custom/original", [])], handler);
 
@@ -337,148 +337,4 @@ public sealed class HuggingFaceKapiCoderCatalogTests
         Assert.That(variants[^1].Repository, Is.EqualTo(AgentModelPublications.OptionBRepository));
         Assert.That(variants, Has.Count.EqualTo(7));
     }
-
-    private sealed class GateHandler(HttpMessageHandler inner, Func<string, CancellationToken, Task> gate) : DelegatingHandler(inner)
-    {
-        protected override async Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken)
-        {
-            await gate(request.RequestUri!.PathAndQuery.TrimStart('/'), cancellationToken);
-            return await base.SendAsync(request, cancellationToken);
-        }
-    }
-
-    private sealed class CatalogHandler : HttpMessageHandler
-    {
-        // Revisions and license match public metadata; sizes and file hashes below are synthetic.
-        public bool IncludeOnnx { get; init; }
-        public bool MissingSmall { get; init; }
-        public bool OverflowSmallWeightSizes { get; init; }
-        public string? CustomRepository { get; init; }
-        public List<string> Requests { get; } = [];
-
-        protected override Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken)
-        {
-            cancellationToken.ThrowIfCancellationRequested();
-            Assert.That(request.Headers.Authorization, Is.Null);
-            var relative = request.RequestUri!.PathAndQuery.TrimStart('/');
-            lock (Requests) Requests.Add(relative); // Repositories are listed in parallel.
-            foreach (var repository in new[] { Small, Nano, CustomRepository }.OfType<string>())
-            {
-                if (repository == Small && MissingSmall) continue;
-                var revision = repository == Small ? SmallRevision : NanoRevision;
-                if (relative == $"api/models/{repository}")
-                    return Task.FromResult(Json(new { sha = revision, cardData = new { license = "apache-2.0" } }));
-                if (relative != $"api/models/{repository}/tree/{revision}?recursive=true") continue;
-                var tree = new List<object>
-                {
-                    Blob("README.md", 6), Blob("config.json", 6), Blob("tokenizer.json", 6),
-                    Blob("../escape.safetensors", 100_000)
-                };
-                if (repository == Small)
-                {
-                    tree.Add(Blob("model.safetensors", 1_234));
-                    if (OverflowSmallWeightSizes) tree.Add(Blob("extra.safetensors", long.MaxValue));
-                }
-                else
-                {
-                    tree.Add(Blob("model-00001-of-00002.safetensors", 400));
-                    tree.Add(Blob("model-00002-of-00002.safetensors", 167));
-                }
-                if (repository == Small && IncludeOnnx)
-                {
-                    tree.Add(Blob("int4/genai_config.json", 6));
-                    tree.Add(new { type = "file", oid = new string('2', 40), size = 3, path = "int4/model.onnx.data", lfs = new { oid = AbcSha256 } });
-                }
-                return Task.FromResult(Json(tree));
-            }
-            return Task.FromResult(new HttpResponseMessage(HttpStatusCode.NotFound));
-        }
-
-        private static object Blob(string path, long size) => new { type = "file", oid = BlobSha1, size, path };
-        private static HttpResponseMessage Json(object value) =>
-            new(HttpStatusCode.OK) { Content = new StringContent(JsonSerializer.Serialize(value), Encoding.UTF8, "application/json") };
-    }
-}
-
-/// <summary>Synthetic public hub responses; the export repositories do not need to be published to exercise the catalog.</summary>
-internal sealed class KapiCoderOnnxCatalogHandler : HttpMessageHandler
-{
-    internal static string NanoRevision => KapiCatalog.Mist.Revision!;
-    private static string SmallRevision => KapiCatalog.Stream.Revision!;
-    private const string BlobSha1 = "ce013625030ba8dba906f756967f9e9ca394464a";
-    private const string AbcSha256 = "ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad";
-    private static readonly string[] NanoFolders = ["dml-fp16", "cpu-int8", "cpu-int4"];
-    private static readonly string[] SmallFolders = ["dml-fp16", "cpu-int8"];
-    private static readonly string[] Families = ["Nano", "Small"];
-    public bool UseRepresentativePackageSizes { get; init; }
-    public bool WrongAgentRevision { get; init; }
-    public List<string> Requests { get; } = [];
-
-    protected override Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken)
-    {
-        cancellationToken.ThrowIfCancellationRequested();
-        Assert.That(request.Headers.Authorization, Is.Null);
-        var relative = request.RequestUri!.PathAndQuery.TrimStart('/');
-        lock (Requests) Requests.Add(relative); // Repositories are listed in parallel.
-        if (AgentResponse(relative, AgentModelPublications.Repository, AgentModelPublications.Revision, "Agent", WrongAgentRevision) is { } agent) return Task.FromResult(agent);
-        if (AgentResponse(relative, AgentModelPublications.OptionBRepository, AgentModelPublications.OptionBRevision, "Agent-B", wrongRevision: false) is { } optionB) return Task.FromResult(optionB);
-        foreach (var family in Families)
-        {
-            var repository = family == "Nano" ? KapiCatalog.Mist.Repository : KapiCatalog.Stream.Repository;
-            var revision = family == "Nano" ? NanoRevision : SmallRevision;
-            if (relative == $"api/models/{repository}/revision/{revision}")
-                return Task.FromResult(Json(new { sha = revision, cardData = new { license = "apache-2.0" } }));
-            if (relative == $"api/models/{repository}/tree/{revision}?recursive=true")
-            {
-                var folders = family == "Nano" ? NanoFolders : SmallFolders;
-                var tree = folders.SelectMany(folder => new object[]
-                {
-                    new { type = "file", path = folder + "/genai_config.json", size = 6, oid = BlobSha1 },
-                    new { type = "file", path = folder + "/model.onnx.data", size = UseRepresentativePackageSizes ? RepresentativePackageSize(family, folder) - 6 : 3, oid = new string('a', 40), lfs = new { oid = AbcSha256 } }
-                });
-                return Task.FromResult(Json(tree));
-            }
-            if (relative.StartsWith($"{repository}/resolve/{revision}/", StringComparison.Ordinal))
-            {
-                if (UseRepresentativePackageSizes) throw new InvalidOperationException("The UI fixture lists metadata only; model downloads are not allowed.");
-                var body = relative.EndsWith("/genai_config.json", StringComparison.Ordinal) ? "hello\n" : "abc";
-                return Task.FromResult(new HttpResponseMessage(HttpStatusCode.OK) { Content = new ByteArrayContent(Encoding.ASCII.GetBytes(body)) });
-            }
-        }
-        return Task.FromResult(new HttpResponseMessage(HttpStatusCode.NotFound));
-    }
-
-    // Agent repositories are pinned: metadata is read at /revision/{sha} and the tree at that same commit.
-    private HttpResponseMessage? AgentResponse(string relative, string repository, string revision, string family, bool wrongRevision)
-    {
-        if (relative == $"api/models/{repository}/revision/{revision}")
-            return Json(new { sha = wrongRevision ? new string('3', 40) : revision, cardData = new { license = "apache-2.0" } });
-        if (relative == $"api/models/{repository}/tree/{revision}?recursive=true")
-            return Json(new object[]
-            {
-                new { type = "file", path = "README.md", size = 6, oid = BlobSha1 },
-                new { type = "file", path = "dml-fp16/genai_config.json", size = 6, oid = BlobSha1 },
-                new { type = "file", path = "dml-fp16/model.onnx.data", size = UseRepresentativePackageSizes ? RepresentativePackageSize(family, "dml-fp16") - 6 : 3, oid = new string('a', 40), lfs = new { oid = AbcSha256 } }
-            });
-        if (!relative.StartsWith($"{repository}/resolve/{revision}/dml-fp16/", StringComparison.Ordinal)) return null;
-        if (UseRepresentativePackageSizes) throw new InvalidOperationException("The UI fixture lists metadata only; model downloads are not allowed.");
-        var body = relative.EndsWith("/genai_config.json", StringComparison.Ordinal) ? "hello\n" : "abc";
-        return new HttpResponseMessage(HttpStatusCode.OK) { Content = new ByteArrayContent(Encoding.ASCII.GetBytes(body)) };
-    }
-
-    // Totals represent the staged package snapshots for UI sizing. These are synthetic tree entries, not individual file sizes or weights.
-    private static long RepresentativePackageSize(string family, string folder) => (family, folder) switch
-    {
-        ("Nano", "cpu-int4") => 410_666_723,
-        ("Nano", "cpu-int8") => 1_123_062_556,
-        ("Nano", "dml-fp16") => 1_005_607_530,
-        ("Small", "cpu-int8") => 2_703_298_435,
-        ("Small", "dml-fp16") => 3_107_611_211,
-        ("Agent", "dml-fp16") => 8_128_309_601,
-        ("Agent-B", "dml-fp16") => 8_128_309_617,
-        _ => throw new ArgumentOutOfRangeException(nameof(folder))
-    };
-
-    private static HttpResponseMessage Json(object value) =>
-        new(HttpStatusCode.OK) { Content = new StringContent(JsonSerializer.Serialize(value), Encoding.UTF8, "application/json") };
 }

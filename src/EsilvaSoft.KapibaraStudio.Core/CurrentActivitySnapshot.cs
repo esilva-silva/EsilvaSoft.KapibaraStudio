@@ -5,19 +5,6 @@ using System.Text.Json;
 
 namespace EsilvaSoft.KapibaraStudio.Core;
 
-public sealed record CurrentActivityEntry(
-    string Kind,
-    long? OperationId,
-    string? Host,
-    string? Operation,
-    string? Namespace,
-    bool? Active,
-    long? SecondsRunning,
-    bool? WaitingForLock,
-    string? Locks,
-    string? SessionTag,
-    string? CommentTag);
-
 public sealed record CurrentActivitySnapshot(string Source, IReadOnlyList<CurrentActivityEntry> Entries, bool LimitReached)
 {
     public const int MaximumEntries = 200;

@@ -1,7 +1,5 @@
 namespace EsilvaSoft.KapibaraStudio.Core.Agents;
 
-public enum AgentUsageScope { CallTotal, TurnTotal }
-
 /// <summary>Official usage observation; missing values are not zero. Cache is shown separately and never added
 /// to input. This is consumption, not context-window occupancy or an account quota. Memory only.</summary>
 public sealed record AgentUsageMetrics(

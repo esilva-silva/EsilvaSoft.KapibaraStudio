@@ -35,7 +35,7 @@ public sealed class AgentEditProposalReviewUiTests
                     AgentEditProposalStore.Sha256(original), original, proposed, hunks, DateTimeOffset.UtcNow);
                 Assert.That(store.Submit(proposal).Registered, Is.True);
                 Assert.That(store.TryGet(proposal.Id, out var entry), Is.True);
-                var viewModel = new AgentEditProposalReviewViewModel(entry, new Buffer(original), store, automatic: false);
+                var viewModel = new AgentEditProposalReviewViewModel(entry, new AgentEditProposalReviewUiTestBuffer(original), store, automatic: false);
                 var window = new AgentEditProposalReviewWindow { DataContext = viewModel, Width = 900, Height = 680 };
                 window.Show();
                 window.UpdateLayout();
@@ -62,11 +62,5 @@ public sealed class AgentEditProposalReviewUiTests
         {
             File.Delete(path);
         }
-    }
-
-    private sealed class Buffer(string text) : IAgentBufferEditor
-    {
-        public string Text { get; private set; } = text;
-        public bool TryApply(IReadOnlyList<LineDiffTextEdit> edits) => false;
     }
 }

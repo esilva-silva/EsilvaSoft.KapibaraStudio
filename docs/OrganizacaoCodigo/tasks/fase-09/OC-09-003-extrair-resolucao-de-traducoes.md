@@ -2,7 +2,7 @@
 
 [Fase 09](../../09-Fases/fase-09.md) · [Índice](../README.md) · [kapibara-localize](../../skills/kapibara-localize/SKILL.md)
 
-**Estado** Pendente · **Prioridade** P2 · **Risco** Médio
+**Estado** Concluída · **Prioridade** P2 · **Risco** Médio
 
 **Responsável** Sol · **Revisão** Terra
 
@@ -27,17 +27,17 @@ Consultar [orientação técnica](../../06-Internacionalizacao/catalogos-de-trad
 
 ## Prova e aceite
 
-- [ ] Idioma inicial pt-BR, normalização inválida para en e chave ausente gera marcador duplo.
-- [ ] Diferenças por chave e evidência visual com contexto.
-- [ ] Compatibilidade conferida e resultado registrado para cada cenário aplicável.
+- [x] Idioma inicial pt-BR, normalização inválida para en e chave ausente gera marcador duplo.
+- [x] Diferenças por chave e evidência visual com contexto.
+- [x] Compatibilidade conferida e resultado registrado para cada cenário aplicável.
 
 Após restore e build do [checklist](../../CHECKLIST.md), executar localmente o filtro de referência. A seleção vazia não comprova o critério.
 
 ```powershell
-dotnet test tests/EsilvaSoft.KapibaraStudio.UnitTests/EsilvaSoft.KapibaraStudio.UnitTests.csproj --no-build --no-restore --filter "FullyQualifiedName~ApplicationLanguageTests&TestCategory!=LocalModelIntegration"
+dotnet test tests/EsilvaSoft.KapibaraStudio.UnitTests/EsilvaSoft.KapibaraStudio.UnitTests.csproj --no-build --no-restore --filter "(FullyQualifiedName~ApplicationLanguageTests|FullyQualifiedName~LocalizationEffectiveCatalogCharacterizationTests|FullyQualifiedName~LocalizationViewModelTests)&TestCategory!=LocalModelIntegration"
 node scripts/check-docs-reader.cjs
 ```
 
 **Reversão** — Restaurar catálogo e consumidor juntos. Repetir a troca de idioma com as preferências anteriores.
 
-**Evidências e pendências** — Sem execução registrada. Preencher o [modelo](../../templates/evidencia.md) com revisão, ambiente, resultado, lacuna e próximo passo. Aplicar o [checklist comum](../../CHECKLIST.md).
+**Evidências e pendências** — As duas camadas agora são somente leitura. Passaram 50 unitários, uma integração explícita com snapshots idênticos e 20 integrações selecionadas. [Registro da execução](../../evidencias/oc-09-003-resolucao-e-imutabilidade.md)

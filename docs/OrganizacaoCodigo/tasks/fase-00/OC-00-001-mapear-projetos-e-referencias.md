@@ -2,7 +2,7 @@
 
 [Fase 00](../../09-Fases/fase-00.md) · [Índice](../README.md) · [kapibara-audit-code](../../skills/kapibara-audit-code/SKILL.md)
 
-**Estado** Pendente · **Prioridade** P1 · **Risco** Baixo
+**Estado** Concluída · **Prioridade** P1 · **Risco** Baixo
 
 **Responsável** Luna · **Revisão** Sol
 
@@ -14,7 +14,7 @@
 
 Ler a solução e cada ProjectReference, incluindo a fachada LocalAi sem fontes próprias.
 
-Na revisão inicial, [App](../../../../src/EsilvaSoft.KapibaraStudio.Desktop/App.AgentAccountOperations.cs) está em `Desktop` (155 linhas no arquivo). Outros projetos ou pastas com menções a conferir como consumidores — Core, Infrastructure, Infrastructure.Agents, Infrastructure.Agents.Tests, Infrastructure.System, IntegrationTests, UnitTests. A prova de referência é [AppSystemBoundaryTests](../../../../tests/EsilvaSoft.KapibaraStudio.UnitTests/AppSystemBoundaryTests.cs) em `UnitTests`. Conferir o alcance da fixture antes de inferir cobertura.
+Na revisão inicial, [App](../../../../src/EsilvaSoft.KapibaraStudio.Desktop/App.axaml.cs) está em `Desktop` (155 linhas no arquivo). Outros projetos ou pastas com menções a conferir como consumidores — Core, Infrastructure, Infrastructure.Agents, Infrastructure.Agents.Tests, Infrastructure.System, IntegrationTests, UnitTests. A prova de referência é [AppSystemBoundaryTests](../../../../tests/EsilvaSoft.KapibaraStudio.UnitTests/AppSystemBoundaryTests.cs) em `UnitTests`. Conferir o alcance da fixture antes de inferir cobertura.
 
 ## Execução e limites
 
@@ -27,9 +27,9 @@ Consultar [orientação técnica](../../01-Diagnostico/inventario-classes.md) e 
 
 ## Prova e aceite
 
-- [ ] 11 projetos da revisão inicial comparados com o grafo atual e diferenças explicadas.
-- [ ] Registro vinculado à revisão com localização do símbolo e da prova de referência.
-- [ ] Fontes e limitações registradas sem alterar o produto.
+- [x] 11 projetos da revisão inicial comparados com o grafo atual e diferenças explicadas.
+- [x] Registro vinculado à revisão com localização do símbolo e da prova de referência.
+- [x] Fontes e limitações registradas sem alterar o produto.
 
 Comando de inspeção. A seleção vazia não comprova o critério.
 
@@ -40,4 +40,4 @@ node scripts/check-docs-reader.cjs
 
 **Reversão** — Retificar o levantamento mantendo a identificação da revisão anterior. Não editar fontes.
 
-**Evidências e pendências** — Sem execução registrada. Preencher o [modelo](../../templates/evidencia.md) com revisão, ambiente, resultado, lacuna e próximo passo. Aplicar o [checklist comum](../../CHECKLIST.md).
+**Evidências e pendências** — Luna executou o inventário, Sol revisou o grafo e o chat principal conferiu os sete casos da fixture. Os limites de cobertura estão no [registro de 14/12/2026](../../evidencias/oc-00-001-2026-12-14-2f00200.md).

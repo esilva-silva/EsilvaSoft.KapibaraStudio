@@ -2,7 +2,7 @@
 
 [Fase 10](../../09-Fases/fase-10.md) · [Índice](../README.md) · [kapibara-design-context](../../skills/kapibara-design-context/SKILL.md)
 
-**Estado** Pendente · **Prioridade** P1 · **Risco** Alto
+**Estado** Concluída · **Prioridade** P1 · **Risco** Alto
 
 **Responsável** Sol · **Revisão** Astra
 
@@ -27,9 +27,9 @@ Consultar [orientação técnica](../../02-Arquitetura/contextos-e-responsabilid
 
 ## Prova e aceite
 
-- [ ] Fluxo tradicional continua offline e não dispara geração por conta própria.
-- [ ] Mapa de entradas, saídas, consumidores, riscos e destino por tipo.
-- [ ] Compatibilidade conferida e resultado registrado para cada cenário aplicável.
+- [x] Fluxo tradicional continua offline e não dispara geração por conta própria.
+- [x] Mapa de entradas, saídas, consumidores, riscos e destino por tipo.
+- [x] Compatibilidade conferida e resultado registrado para cada cenário aplicável.
 
 Após restore e build do [checklist](../../CHECKLIST.md), executar localmente o filtro de referência. A seleção vazia não comprova o critério.
 
@@ -40,4 +40,4 @@ node scripts/check-docs-reader.cjs
 
 **Reversão** — Reverter apenas a unidade alterada e seus chamadores. Repetir a caracterização mantendo fixtures válidas, formatos e proteções existentes.
 
-**Evidências e pendências** — Sem execução registrada. Preencher o [modelo](../../templates/evidencia.md) com revisão, ambiente, resultado, lacuna e próximo passo. Aplicar o [checklist comum](../../CHECKLIST.md).
+**Evidências e pendências** — Passaram 39 unitários nas duas execuções, 13 provas de ranking e três testes Headless do editor. A fronteira existente atende ao autocomplete tradicional e à preferência explícita de IA. [Registro da execução](../../evidencias/oc-10-005-autocomplete-offline.md)

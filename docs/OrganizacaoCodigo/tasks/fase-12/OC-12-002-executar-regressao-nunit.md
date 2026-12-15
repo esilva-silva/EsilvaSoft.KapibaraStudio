@@ -2,7 +2,7 @@
 
 [Fase 12](../../09-Fases/fase-12.md) · [Índice](../README.md) · [kapibara-validate-task](../../skills/kapibara-validate-task/SKILL.md)
 
-**Estado** Pendente · **Prioridade** P2 · **Risco** Médio
+**Estado** Concluída · **Prioridade** P2 · **Risco** Médio
 
 **Responsável** Sol · **Revisão** Astra
 
@@ -14,7 +14,7 @@
 
 Restaurar, compilar, executar suítes e guardas manuais em Windows e Linux.
 
-Na revisão inicial, [IAppUpdateStorage](../../../../src/EsilvaSoft.KapibaraStudio.Application/IAppUpdateStorage.cs) está em `Application` (28 linhas no arquivo, 3 declarações de tipo). Outros projetos ou pastas com menções a conferir como consumidores — Infrastructure, Infrastructure.System, UnitTests. A prova de referência é [AppUpdateStorageContractTests](../../../../tests/EsilvaSoft.KapibaraStudio.UnitTests/AppUpdateStorageContractTests.cs) em `UnitTests`. Conferir o alcance da fixture antes de inferir cobertura.
+Na revisão inicial, [IAppUpdateStorage](../../../../src/Abstractions/EsilvaSoft.KapibaraStudio.Updates.Abstractions/IAppUpdateStorage.cs) está em `Application` (28 linhas no arquivo, 3 declarações de tipo). Outros projetos ou pastas com menções a conferir como consumidores — Infrastructure, Infrastructure.System, UnitTests. A prova de referência é [AppUpdateStorageContractTests](../../../../tests/EsilvaSoft.KapibaraStudio.UnitTests/AppUpdateStorageContractTests.cs) em `UnitTests`. Conferir o alcance da fixture antes de inferir cobertura.
 
 ## Execução e limites
 
@@ -27,9 +27,9 @@ Consultar [orientação técnica](../../07-Qualidade/criterios-de-aceite.md) e o
 
 ## Prova e aceite
 
-- [ ] Resultados por projeto e plataforma distinguem executados, ignorados, explícitos e bloqueios.
-- [ ] Parecer por critério e estado justificado sem promover fase do MVP.
-- [ ] Compatibilidade conferida e resultado registrado para cada cenário aplicável.
+- [x] Resultados por projeto e plataforma distinguem executados, ignorados, explícitos e bloqueios.
+- [x] Parecer por critério e estado justificado sem promover fase do MVP.
+- [x] Compatibilidade conferida e resultado registrado para cada cenário aplicável.
 
 Após restore e build do [checklist](../../CHECKLIST.md), executar localmente o filtro de referência. A seleção vazia não comprova o critério.
 
@@ -40,4 +40,4 @@ node scripts/check-docs-reader.cjs
 
 **Reversão** — Interromper publicação. Guardar o estado recuperável e testar a versão anterior em cópia compatível antes de reverter adaptadores. Não rebaixar esquema em uso.
 
-**Evidências e pendências** — Sem execução registrada. Preencher o [modelo](../../templates/evidencia.md) com revisão, ambiente, resultado, lacuna e próximo passo. Aplicar o [checklist comum](../../CHECKLIST.md).
+**Evidências e pendências** — [Regressão NUnit em Windows e Ubuntu](../../evidencias/oc-12-002-regressao-windows-linux.md). A matriz final manteve todo o inventário de casos sintéticos. Testes reais e homologação nativa têm recortes próprios.

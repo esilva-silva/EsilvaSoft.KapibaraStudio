@@ -17,6 +17,6 @@ Transformar parciais manuais em colaboradores. Manter só a declaração manual 
 | [OC-05-007](../tasks/fase-05/OC-05-007-recompor-parciais-de-persistencia.md) | Recompor parciais de persistência | Uma declaração manual e um encerramento do banco por contêiner |
 | [OC-05-008](../tasks/fase-05/OC-05-008-recompor-parciais-de-interface.md) | Recompor parciais de interface | Bindings do shell, foco e comandos preservados sem fragmentação manual |
 | [OC-05-009](../tasks/fase-05/OC-05-009-recompor-parciais-de-agentes.md) | Recompor parciais de agentes | Uma declaração manual do registro e nenhum caminho contorna a política |
-| [OC-05-010](../tasks/fase-05/OC-05-010-concluir-varredura-de-tipos.md) | Concluir varredura de tipos | Nenhum tipo manual aninhado, arquivo multitipo ou partial manual residual, exceções geradas comprovadas |
+| [OC-05-010](../tasks/fase-05/OC-05-010-concluir-varredura-de-tipos.md) | Concluir varredura de tipos | Zero violações residuais, com geração comprovada e oito identidades públicas preservadas conforme [ADR-OC-003](../08-Decisoes/ADR-OC-003.md) |
 
 **Encerramento** — Conferir as 10 fichas e anexar evidências sanitizadas ao [registro](../evidencias/README.md). Se faltar uma prova, manter a fase aberta. Próxima fase — [Serviços de aplicação](fase-06.md).

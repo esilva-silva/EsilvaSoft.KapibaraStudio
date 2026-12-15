@@ -50,5 +50,3 @@ public sealed record AgentPanelPreferences
     private static bool IsSafeIdentifier(string? value) =>
         value is null || (value.Length is > 0 and <= MaximumIdentifierChars && !value.Any(char.IsControl));
 }
-
-public sealed record AgentReasoningPreference(bool Enabled, int BudgetTokens = 512, bool Persist = false, int RetentionDays = 7);

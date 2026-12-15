@@ -2,51 +2,6 @@ using EsilvaSoft.KapibaraStudio.Autocomplete.Core.Text;
 
 namespace EsilvaSoft.KapibaraStudio.Autocomplete.Core.Syntax;
 
-/// <summary>Lexical category only; MongoDB meaning (stage, operator, namespace, property) is assigned by consumers.</summary>
-[System.Diagnostics.CodeAnalysis.SuppressMessage("Naming", "CA1720", Justification = "String is the lexical category name, not a variable type prefix.")]
-public enum MongoTokenKind : byte
-{
-    Identifier, String, Template, Number, Regex, LineComment, BlockComment, Punctuation, Operator
-}
-
-[Flags]
-public enum MongoTokenTraits : byte
-{
-    None = 0,
-    /// <summary>String, template, block comment or regex whose closing delimiter is not on this line.</summary>
-    Unterminated = 1,
-    /// <summary>Continues a string, template or block comment opened on a previous line.</summary>
-    Continuation = 2,
-    /// <summary>Identifier, string or template whose next non-white character on the same line is ':'.</summary>
-    FollowedByColon = 4,
-    /// <summary>Identifier whose next non-white character on the same line is '('.</summary>
-    FollowedByOpenParenthesis = 8,
-}
-
-/// <summary>Script: '/' may start a regex literal. Json: '/' is never a regex.</summary>
-public enum MongoLexerMode : byte { Script, Json }
-
-public readonly record struct MongoToken(int Start, int Length, MongoTokenKind Kind, MongoTokenTraits Traits)
-{
-    public int End => Start + Length;
-    public TextSpan Span => new(Start, Length);
-    public bool IsTerminated => (Traits & MongoTokenTraits.Unterminated) == 0;
-    public bool IsComment => Kind is MongoTokenKind.LineComment or MongoTokenKind.BlockComment;
-    public bool Has(MongoTokenTraits flags) => (Traits & flags) == flags;
-}
-
-/// <summary>
-/// Lexical state at a line boundary. Value equality makes it a cache key: a line with the same text and the same state
-/// before it yields the same tokens and the same state after it. <c>default</c> is the state at the start of a document.
-/// </summary>
-/// <param name="OpenQuote">Quote (<c>"</c>, <c>'</c> or <c>`</c>) of a string still open at the end of the line, or <c>'\0'</c>.</param>
-/// <param name="InBlockComment">A <c>/*</c> comment is still open.</param>
-/// <param name="SlashIsDivision">The last significant token makes <c>/</c> a division and <c>-</c> a binary minus (no regex or negative literal).</param>
-public readonly record struct MongoLexerState(char OpenQuote, bool InBlockComment, bool SlashIsDivision)
-{
-    /// <summary>The next line starts outside strings, templates and comments.</summary>
-    public bool IsCodeContext => OpenQuote == '\0' && !InBlockComment;
-}
 
 /// <summary>
 /// Fault-tolerant MongoDB/JavaScript lexer shared by highlighting and parsing; the only lexer of the language services.

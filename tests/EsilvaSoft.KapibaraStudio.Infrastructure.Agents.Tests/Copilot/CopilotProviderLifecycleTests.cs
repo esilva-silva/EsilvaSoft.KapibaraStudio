@@ -22,11 +22,11 @@ internal sealed class CopilotProviderLifecycleTests
     [TestCase(false, true, TestName = "CancelledAccountCatalogFailureCannotPublishUnavailable")]
     public async Task CancelledAccountCatalogPreservesSnapshotAndClosesClient(bool emptyCatalog, bool catalogFails)
     {
-        var resources = new Resources();
+        var resources = new CopilotLifecycleRuntimeResources();
         resources.Account.WaitForCatalog = true;
         resources.Account.EmptyCatalog = emptyCatalog;
         resources.Account.CatalogFails = catalogFails;
-        using var provider = new CopilotSubscriptionAgentProvider(new NoTools(), resources, new Commands());
+        using var provider = new CopilotSubscriptionAgentProvider(new CopilotLifecycleEmptyToolRegistry(), resources, new CopilotLifecycleAccountCommands());
         var initialStatus = await provider.GetStatusAsync(CancellationToken.None);
         using var cancellation = new CancellationTokenSource();
         var check = provider.CheckAccountAndModelsAsync(cancellation.Token);
@@ -53,9 +53,9 @@ internal sealed class CopilotProviderLifecycleTests
     [Test]
     public async Task DisposeWaitsForPendingAccountClientAndRejectsQueuedRefresh()
     {
-        var resources = new Resources();
+        var resources = new CopilotLifecycleRuntimeResources();
         resources.Account.WaitForCatalog = true;
-        using var provider = new CopilotSubscriptionAgentProvider(new NoTools(), resources, new Commands());
+        using var provider = new CopilotSubscriptionAgentProvider(new CopilotLifecycleEmptyToolRegistry(), resources, new CopilotLifecycleAccountCommands());
         var activeCheck = provider.CheckAccountAndModelsAsync();
         await resources.Account.CatalogEntered.Task.WaitAsync(Deadline);
         var queuedCheck = provider.CheckAccountAndModelsAsync();
@@ -85,10 +85,10 @@ internal sealed class CopilotProviderLifecycleTests
     [Test]
     public async Task DisposeWaitsForPendingCleanupBeforeClosingStorage()
     {
-        var resources = new Resources();
+        var resources = new CopilotLifecycleRuntimeResources();
         resources.Volatile.ReserveSession("owned-session");
         resources.Cleanup.WaitForDelete = true;
-        using var provider = new CopilotSubscriptionAgentProvider(new NoTools(), resources, new Commands());
+        using var provider = new CopilotSubscriptionAgentProvider(new CopilotLifecycleEmptyToolRegistry(), resources, new CopilotLifecycleAccountCommands());
         var cleanup = provider.DeleteProviderSessionAsync("owned-session", CancellationToken.None);
         await resources.Cleanup.DeleteEntered.Task.WaitAsync(Deadline);
         var queuedCheck = provider.CheckAccountAndModelsAsync();
@@ -117,9 +117,9 @@ internal sealed class CopilotProviderLifecycleTests
     [Test]
     public async Task DisposedProviderRejectsAllResourceAndAccountOperations()
     {
-        var resources = new Resources();
-        var commands = new Commands();
-        using var provider = new CopilotSubscriptionAgentProvider(new NoTools(), resources, commands);
+        var resources = new CopilotLifecycleRuntimeResources();
+        var commands = new CopilotLifecycleAccountCommands();
+        using var provider = new CopilotSubscriptionAgentProvider(new CopilotLifecycleEmptyToolRegistry(), resources, commands);
         await provider.CheckAccountAndModelsAsync();
         provider.Dispose();
         provider.Dispose();
@@ -144,81 +144,5 @@ internal sealed class CopilotProviderLifecycleTests
     {
         try { _ = provider.GetStatusAsync(CancellationToken.None); return false; }
         catch (ObjectDisposedException) { return true; }
-    }
-
-    private sealed class Resources : ICopilotRuntimeResources
-    {
-        public ConcurrentQueue<string> Operations { get; } = new();
-        public ControlledClient Account { get; }
-        public ControlledClient Cleanup { get; }
-        public MemoryCopilotSessionStorage Volatile { get; } = new(false);
-        public ICopilotSessionFsStore VolatileStore => Volatile;
-        public ICopilotSessionFsStore PersistentStore { get; } = new MemoryCopilotSessionStorage(true);
-        public int Disposals;
-        public int AccountCreations;
-        public int SessionCreations;
-        public int CleanupCreations;
-        public Resources()
-        {
-            Account = new ControlledClient("account", Operations);
-            Cleanup = new ControlledClient("cleanup", Operations);
-        }
-        public ICopilotRuntimeClient CreateAccountClient() { AccountCreations++; return Account; }
-        public ICopilotRuntimeClient CreateSessionClient(string? workingDirectory, bool persistent)
-        { SessionCreations++; return new MemoryCopilotRuntime(); }
-        public ICopilotRuntimeClient CreateCleanupClient(bool volatileSession) { CleanupCreations++; return Cleanup; }
-        public void Dispose() { Disposals++; Operations.Enqueue("owner-closed"); }
-    }
-
-    private sealed class ControlledClient(string name, ConcurrentQueue<string> operations) : ICopilotRuntimeClient
-    {
-        public bool WaitForCatalog;
-        public bool EmptyCatalog;
-        public bool CatalogFails;
-        public bool WaitForDelete;
-        public TaskCompletionSource CatalogEntered { get; } = new(TaskCreationOptions.RunContinuationsAsynchronously);
-        public TaskCompletionSource ReleaseCatalog { get; } = new(TaskCreationOptions.RunContinuationsAsynchronously);
-        public TaskCompletionSource DeleteEntered { get; } = new(TaskCreationOptions.RunContinuationsAsynchronously);
-        public TaskCompletionSource ReleaseDelete { get; } = new(TaskCreationOptions.RunContinuationsAsynchronously);
-        public Task StartAsync(CancellationToken cancellationToken) => Task.CompletedTask;
-        public Task<CopilotRuntimeAuthentication> GetAuthStatusAsync(CancellationToken cancellationToken) =>
-            Task.FromResult(new CopilotRuntimeAuthentication(true, "user"));
-        public async Task<IReadOnlyList<string>> ListModelIdsAsync(CancellationToken cancellationToken)
-        {
-            CatalogEntered.TrySetResult();
-            if (WaitForCatalog) await ReleaseCatalog.Task;
-            if (CatalogFails) throw new IOException("synthetic late catalog failure");
-            return EmptyCatalog ? [] : ["synthetic-model"];
-        }
-        public Task<bool> HasSessionAsync(string sessionId, CancellationToken cancellationToken) => Task.FromResult(true);
-        public async Task DeleteSessionAsync(string sessionId, CancellationToken cancellationToken)
-        {
-            DeleteEntered.TrySetResult();
-            if (WaitForDelete) await ReleaseDelete.Task;
-        }
-        public Task<ICopilotRuntimeSession> CreateSessionAsync(SessionConfig configuration, CancellationToken cancellationToken) =>
-            throw new NotSupportedException();
-        public Task<ICopilotRuntimeSession> ResumeSessionAsync(string sessionId, ResumeSessionConfig configuration,
-            CancellationToken cancellationToken) => throw new NotSupportedException();
-        public ValueTask DisposeAsync() { operations.Enqueue(name + "-closed"); return ValueTask.CompletedTask; }
-    }
-
-    private sealed class Commands : ICopilotAccountCommands
-    {
-        public int Actions;
-        public bool IsCliInstalled() => true;
-        public Task<CopilotAccountCommandState> RunVisibleAsync(string action, CancellationToken cancellationToken)
-        { Actions++; return Task.FromResult(CopilotAccountCommandState.Completed); }
-    }
-
-    private sealed class NoTools : IAgentToolRegistry
-    {
-        public IReadOnlyList<AgentToolDescriptor> GetDescriptors() => [];
-        public AgentToolDescriptor? FindDescriptor(string? name) => null;
-        public string? GetInputSchemaJson(string? name) => null;
-        public string? GetOutputSchemaJson(string? name) => null;
-        public Task<AgentToolInvocationResult> InvokeAsync(AgentPrincipal? principal, AgentInvocationContext? invocationContext,
-            AgentOutputDestination? destination, AgentOutputDataScope? outputDataScope, string? name, string? argumentsJson,
-            CancellationToken cancellationToken = default) => throw new NotSupportedException();
     }
 }

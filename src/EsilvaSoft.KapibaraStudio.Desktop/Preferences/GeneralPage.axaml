@@ -12,5 +12,9 @@
         </ComboBox.ItemTemplate>
       </ComboBox>
     </local:PreferenceRow>
+    <local:PreferenceRow Tag="prefSchemaLearning" Label="{local:Loc Key=prefSchemaLearning}" Hint="{local:Loc Key=prefSchemaLearningHint}">
+      <ToggleSwitch OnContent="" OffContent="" IsChecked="{Binding Workspace.SchemaLearningEnabled}"
+                    IsEnabled="{Binding Workspace.CanChangeSchemaLearning}" AutomationProperties.Name="{local:Loc Key=prefSchemaLearning}"/>
+    </local:PreferenceRow>
   </StackPanel>
 </UserControl>

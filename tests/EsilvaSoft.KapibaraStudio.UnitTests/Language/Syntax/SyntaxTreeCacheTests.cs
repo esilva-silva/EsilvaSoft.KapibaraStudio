@@ -11,8 +11,8 @@ public sealed class SyntaxTreeCacheTests
     {
         var cache = new SyntaxTreeCache();
         var source = new StringTextSnapshot("db.Clientes.find({})");
-        var first = new ProbeSnapshot(source);
-        var wrapper = new ProbeSnapshot(source);
+        var first = new SyntaxTreeCacheTestProbeSnapshot(source);
+        var wrapper = new SyntaxTreeCacheTestProbeSnapshot(source);
         var parsed = cache.GetOrParse(first);
 
         Assert.That(parsed.ParseKind, Is.EqualTo(SyntaxTreeParseKind.Full));
@@ -38,7 +38,7 @@ public sealed class SyntaxTreeCacheTests
         Assert.That(parsed.ParseKind, Is.EqualTo(SyntaxTreeParseKind.Incremental), "A edição do statement é processada pelo caminho incremental.");
         Assert.That(parsed.Tree, Is.Not.SameAs(oldTree));
         Assert.That(parsed.Tree!.Version, Is.EqualTo(next.Version));
-        var old = new ProbeSnapshot(first, () => Assert.Fail("Versão antiga não deve ser lida."));
+        var old = new SyntaxTreeCacheTestProbeSnapshot(first, () => Assert.Fail("Versão antiga não deve ser lida."));
         var discarded = cache.GetOrParse(old);
         Assert.That(discarded.IsSuperseded, Is.True);
         Assert.That(discarded.Tree, Is.Null);
@@ -139,7 +139,7 @@ public sealed class SyntaxTreeCacheTests
         var next = sibling ? origin.Insert(origin.Length, ".drop()") : first.Insert(first.Length, ";");
         using var release = new ManualResetEventSlim();
         var started = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
-        var slow = new ProbeSnapshot(first, () =>
+        var slow = new SyntaxTreeCacheTestProbeSnapshot(first, () =>
         {
             started.TrySetResult();
             Assert.That(release.Wait(TimeSpan.FromSeconds(10)), Is.True, "Liberação da leitura bloqueada.");
@@ -168,12 +168,12 @@ public sealed class SyntaxTreeCacheTests
         using var release = new ManualResetEventSlim();
         var started = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
         var joined = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
-        var first = new ProbeSnapshot(source, () =>
+        var first = new SyntaxTreeCacheTestProbeSnapshot(source, () =>
         {
             started.TrySetResult();
             Assert.That(release.Wait(TimeSpan.FromSeconds(10)), Is.True);
         });
-        var second = new ProbeSnapshot(source, onHistory: () => joined.TrySetResult());
+        var second = new SyntaxTreeCacheTestProbeSnapshot(source, onHistory: () => joined.TrySetResult());
         var pending = Task.Run(() => cache.GetOrParse(first));
         Task<SyntaxTreeCacheResult>? follower = null;
         try
@@ -200,12 +200,12 @@ public sealed class SyntaxTreeCacheTests
         using var release = new ManualResetEventSlim();
         var started = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
         var joined = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
-        var first = new ProbeSnapshot(source, () =>
+        var first = new SyntaxTreeCacheTestProbeSnapshot(source, () =>
         {
             started.TrySetResult();
             Assert.That(release.Wait(TimeSpan.FromSeconds(10)), Is.True);
         });
-        var second = new ProbeSnapshot(source, onHistory: () => joined.TrySetResult());
+        var second = new SyntaxTreeCacheTestProbeSnapshot(source, onHistory: () => joined.TrySetResult());
         var pending = Task.Run(() => cache.GetOrParse(first,
             cancellationToken: cancelParser ? cancellation.Token : CancellationToken.None));
         Task<SyntaxTreeCacheResult>? follower = null;
@@ -236,7 +236,7 @@ public sealed class SyntaxTreeCacheTests
         var source = new StringTextSnapshot("/abc/i");
         using var release = new ManualResetEventSlim();
         var started = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
-        var slow = new ProbeSnapshot(source, () =>
+        var slow = new SyntaxTreeCacheTestProbeSnapshot(source, () =>
         {
             started.TrySetResult();
             Assert.That(release.Wait(TimeSpan.FromSeconds(10)), Is.True);
@@ -260,7 +260,7 @@ public sealed class SyntaxTreeCacheTests
         var snapshot = new StringTextSnapshot("db.A");
         using var release = new ManualResetEventSlim();
         var started = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
-        var probe = new ProbeSnapshot(snapshot, () =>
+        var probe = new SyntaxTreeCacheTestProbeSnapshot(snapshot, () =>
         {
             started.TrySetResult();
             Assert.That(release.Wait(TimeSpan.FromSeconds(10)), Is.True);
@@ -287,7 +287,7 @@ public sealed class SyntaxTreeCacheTests
         cache.GetOrParse(old);
         var next = old.Insert(old.Length, ".find()");
         var attempts = 0;
-        var failing = new ProbeSnapshot(next, () =>
+        var failing = new SyntaxTreeCacheTestProbeSnapshot(next, () =>
         {
             if (++attempts == 1) throw new InvalidOperationException("Falha controlada de leitura.");
         });
@@ -304,7 +304,7 @@ public sealed class SyntaxTreeCacheTests
         var cache = new SyntaxTreeCache();
         var source = new StringTextSnapshot("");
         using var cancellation = new CancellationTokenSource();
-        var probe = new ProbeSnapshot(source, cancellation.Cancel);
+        var probe = new SyntaxTreeCacheTestProbeSnapshot(source, cancellation.Cancel);
         Assert.Throws<OperationCanceledException>(() => cache.GetOrParse(probe, cancellationToken: cancellation.Token));
         Assert.That(probe.ReadCount, Is.EqualTo(1));
         Assert.Throws<OperationCanceledException>(() => cache.GetOrParse(source, cancellationToken: cancellation.Token));
@@ -417,27 +417,6 @@ public sealed class SyntaxTreeCacheTests
             Assert.That(pair.Actual.Children.Count, Is.EqualTo(pair.Expected.Children.Count));
             for (var index = 0; index < pair.Actual.Children.Count; index++)
                 pending.Push((pair.Actual.Children[index], pair.Expected.Children[index]));
-        }
-    }
-
-    private sealed class ProbeSnapshot(ITextSnapshot inner, Action? onRead = null, Action? onHistory = null) : ITextSnapshot
-    {
-        private readonly ITextSnapshot _inner = inner;
-        private int _readCount;
-        public int ReadCount => Volatile.Read(ref _readCount);
-        public TextSnapshotVersion Version => _inner.Version;
-        public int Length => _inner.Length;
-        public char this[int index] => _inner[index];
-        public string GetText(int start, int length)
-        {
-            Interlocked.Increment(ref _readCount);
-            onRead?.Invoke();
-            return _inner.GetText(start, length);
-        }
-        public IReadOnlyList<TextChange>? GetChangesSince(ITextSnapshot previous)
-        {
-            onHistory?.Invoke();
-            return _inner.GetChangesSince(previous is ProbeSnapshot probe ? probe._inner : previous);
         }
     }
 }

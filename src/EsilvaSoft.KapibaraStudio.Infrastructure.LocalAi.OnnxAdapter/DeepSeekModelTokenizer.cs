@@ -118,7 +118,7 @@ public sealed class DeepSeekModelTokenizer : ITokenizer
     }
 
     /// <summary>Bytes de uma peça, na mesma regra usada pela decodificação em lote e pela incremental.</summary>
-    private void AppendBytes(int id, List<byte> bytes)
+    internal void AppendBytes(int id, List<byte> bytes)
     {
         var piece = _pieces[id];
         // ByteLevel also decodes added tokens. Non-byte marker strings remain literal.
@@ -131,23 +131,7 @@ public sealed class DeepSeekModelTokenizer : ITokenizer
     /// caractere, sem redecodificar a sequência. Não há streaming nativo aqui (é BPE em .NET puro), então o estado
     /// pendente é o buffer UTF-8 compartilhado do núcleo.
     /// </summary>
-    public IIncrementalDecoder CreateIncrementalDecoder() => new ByteLevelDecoder(this);
-
-    private sealed class ByteLevelDecoder(DeepSeekModelTokenizer tokenizer) : IIncrementalDecoder
-    {
-        private readonly Utf8IncrementalBuffer _buffer = new();
-        private readonly List<byte> _bytes = [];
-
-        public string Append(int token)
-        {
-            _bytes.Clear();
-            tokenizer.AppendBytes(token, _bytes);
-            return _buffer.Append(CollectionsMarshal.AsSpan(_bytes));
-        }
-
-        public string Flush() => _buffer.Flush();
-        public void Dispose() => _bytes.Clear();
-    }
+    public IIncrementalDecoder CreateIncrementalDecoder() => new DeepSeekByteLevelDecoder(this);
 
     private static char[] BuildByteCharacters()
     {

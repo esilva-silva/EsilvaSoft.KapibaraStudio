@@ -2,7 +2,7 @@
 
 [Fase 08](../../09-Fases/fase-08.md) · [Índice](../README.md) · [kapibara-review-mvvm](../../skills/kapibara-review-mvvm/SKILL.md)
 
-**Estado** Pendente · **Prioridade** P2 · **Risco** Médio
+**Estado** Concluída · **Prioridade** P2 · **Risco** Médio
 
 **Responsável** Sol · **Revisão** Terra
 
@@ -27,9 +27,9 @@ Consultar [orientação técnica](../../05-Testes/testes-de-interface.md) e o [c
 
 ## Prova e aceite
 
-- [ ] Selecionar e abrir coleção produz zero consultas automáticas a documentos.
-- [ ] Matriz de ações, destinatários, foco e regressões visuais.
-- [ ] Compatibilidade conferida e resultado registrado para cada cenário aplicável.
+- [x] Selecionar e abrir coleção produz zero consultas automáticas a documentos.
+- [x] Matriz de ações, destinatários, foco e regressões visuais.
+- [x] Compatibilidade conferida e resultado registrado para cada cenário aplicável.
 
 Após restore e build do [checklist](../../CHECKLIST.md), executar localmente o filtro de referência. Integração manual fora do CI. A seleção vazia não comprova o critério.
 
@@ -40,4 +40,4 @@ node scripts/check-docs-reader.cjs
 
 **Reversão** — Reverter apenas a unidade alterada e seus chamadores. Repetir a caracterização mantendo fixtures válidas, formatos e proteções existentes.
 
-**Evidências e pendências** — Sem execução registrada. Preencher o [modelo](../../templates/evidencia.md) com revisão, ambiente, resultado, lacuna e próximo passo. Aplicar o [checklist comum](../../CHECKLIST.md).
+**Evidências e pendências** — A prova sintética passou após reforçar a contagem de operações, a resposta tardia de metadados e a preservação da aba anterior. A prova Headless de foco está em OC-08-001. [Registro da execução](../../evidencias/oc-08-002-selecao-e-abertura.md)

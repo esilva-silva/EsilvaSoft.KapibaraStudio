@@ -1,4 +1,3 @@
-using System.Buffers;
 using System.Buffers.Binary;
 using System.Text;
 using System.Text.Json;
@@ -6,237 +5,25 @@ using System.Security.Cryptography;
 using EsilvaSoft.KapibaraStudio.Application;
 using EsilvaSoft.KapibaraStudio.Core;
 using MongoDB.Bson;
-using MongoDB.Bson.IO;
 using MongoDB.Bson.Serialization;
 using MongoDB.Driver;
+using static EsilvaSoft.KapibaraStudio.Infrastructure.MongoDatabasePackageFormat;
 
 namespace EsilvaSoft.KapibaraStudio.Infrastructure;
 
 /// <summary>Exporta e importa bancos inteiros como Extended JSON, com manifesto versionado por operação.</summary>
 internal static class MongoDatabaseExportImportService
 {
-    private static readonly JsonSerializerOptions ManifestJsonOptions = new() { WriteIndented = true };
-    private const int CurrentFormatVersion = 3;
-    private const int CurrentMetadataVersion = 2;
-    private const string ManifestProducer = "EsilvaSoft.KapibaraStudio";
-    private const string MongoSourceKind = "MongoDB";
     private const int MaximumBatchDocuments = 500;
-    private const int ExportProgressDocumentInterval = 100;
     private const int MaximumBatchBytes = 4 * 1024 * 1024;
     /// <summary>A single Extended JSON document is bounded to 32 MiB; parsed BSON is additionally capped at MongoDB's 16 MiB limit.</summary>
     private const int MaximumDocumentJsonBytes = 32 * 1024 * 1024;
     private const int MaximumBsonDocumentBytes = 16 * 1024 * 1024;
     // A million 32-byte fingerprints plus HashSet overhead is bounded to tens of MiB.
-    private const int MaximumRejectPreflightDocuments = 1_000_000;
-    private static readonly string[] OmittedNamespacePatterns = ["system.*"];
-    private static readonly string[] GeneratedIndexFields = ["name", "key", "ns", "v", "buildUUID", "ready"];
-    private static readonly JsonWriterSettings CanonicalJson = new() { OutputMode = JsonOutputMode.CanonicalExtendedJson };
+    internal const int MaximumRejectPreflightDocuments = 1_000_000;
 
-    public static async Task<DatabaseExportResult> ExportDatabaseAsync(MongoOperationContext context, IMongoDatabaseExportFileAccess files, DatabaseExportRequest request, IReadOnlyList<string> collectionNames, CancellationToken cancellationToken)
-    {
-        request.Validate();
-        var database = context.CreateClient().GetDatabase(request.Database);
-        var sourceServerVersion = await ReadSourceServerVersionAsync(database, cancellationToken).ConfigureAwait(false);
-        var serverMetadata = await ReadSourceTopologyAndFcvAsync(context.CreateClient().GetDatabase("admin"), cancellationToken).ConfigureAwait(false);
-        var (collectionsToExport, views, definitionSnapshots, omittedSystemNamespaceCount) =
-            await ReadExportDefinitionsAsync(database, collectionNames, cancellationToken).ConfigureAwait(false);
-        var exportDirectory = CreateExportDirectory(files, request.Database);
-        var collections = new List<ExportCollection>(collectionsToExport.Count);
-        long totalDocuments = 0;
-        var isTruncated = false;
-        var settings = new JsonWriterSettings { OutputMode = JsonOutputMode.CanonicalExtendedJson, Indent = true };
-        ReportExportProgress(request, DatabaseExportStage.Exporting, 0, collectionsToExport.Count, null, 0, 0);
-
-        try
-        {
-            for (var index = 0; index < collectionsToExport.Count; index++)
-            {
-                cancellationToken.ThrowIfCancellationRequested();
-                var collectionName = collectionsToExport[index];
-                var fileName = $"collection-{index + 1:D3}.extended.json";
-                var filePath = Path.Combine(exportDirectory, fileName);
-                var collection = database.GetCollection<BsonDocument>(collectionName);
-                var count = 0;
-                var collectionTruncated = false;
-
-                string sha256;
-                await using (var stream = files.CreateNewFile(filePath))
-                using (var hash = IncrementalHash.CreateHash(HashAlgorithmName.SHA256))
-                using (var hashingStream = new HashingWriteStream(stream, hash))
-                await using (var writer = new StreamWriter(hashingStream, new UTF8Encoding(encoderShouldEmitUTF8Identifier: false), leaveOpen: true))
-                using (var cursor = await collection.FindAsync(FilterDefinition<BsonDocument>.Empty, new FindOptions<BsonDocument> { Limit = request.DocumentsPerCollectionLimit + 1 }, cancellationToken).ConfigureAwait(false))
-                {
-                    await writer.WriteLineAsync("[").ConfigureAwait(false);
-                    var first = true;
-
-                    while (!collectionTruncated && await cursor.MoveNextAsync(cancellationToken).ConfigureAwait(false))
-                    {
-                        foreach (var document in cursor.Current)
-                        {
-                            if (count == request.DocumentsPerCollectionLimit)
-                            {
-                                collectionTruncated = true;
-                                break;
-                            }
-
-                            if (!first)
-                            {
-                                await writer.WriteLineAsync(",").ConfigureAwait(false);
-                            }
-
-                            await writer.WriteAsync(document.ToJson(settings)).ConfigureAwait(false);
-                            first = false;
-                            count++;
-                            if (count % ExportProgressDocumentInterval == 0)
-                                ReportExportProgress(request, DatabaseExportStage.Exporting, index, collectionsToExport.Count,
-                                    collectionName, count, totalDocuments + count);
-                        }
-                    }
-
-                    await writer.WriteLineAsync().ConfigureAwait(false);
-                    await writer.WriteLineAsync("]").ConfigureAwait(false);
-                    await writer.FlushAsync(cancellationToken).ConfigureAwait(false);
-                    sha256 = Convert.ToHexStringLower(hash.GetHashAndReset());
-                }
-
-                collections.Add(new ExportCollection(collectionName, fileName, count, collectionTruncated, sha256));
-                totalDocuments += count;
-                isTruncated |= collectionTruncated;
-                ReportExportProgress(request, DatabaseExportStage.Exporting, index + 1, collectionsToExport.Count,
-                    index + 1 < collectionsToExport.Count ? collectionsToExport[index + 1] : null, 0, totalDocuments);
-            }
-
-            var manifest = new ExportManifest(
-                CurrentFormatVersion,
-                request.Database,
-                DateTimeOffset.UtcNow,
-                request.DocumentsPerCollectionLimit,
-                collections,
-                views)
-            {
-                Metadata = new ExportMetadata(
-                    CurrentMetadataVersion,
-                    ManifestProducer,
-                    MongoSourceKind,
-                    new ExportOmissions(OmittedNamespacePatterns, omittedSystemNamespaceCount))
-                {
-                    ServerVersion = sourceServerVersion,
-                    Topology = serverMetadata.Topology,
-                    FeatureCompatibilityVersion = serverMetadata.FeatureCompatibilityVersion
-                },
-                Definitions = definitionSnapshots
-            };
-            var manifestPath = Path.Combine(exportDirectory, "manifest.json");
-            await files.WriteAllTextAsync(
-                manifestPath,
-                JsonSerializer.Serialize(manifest, ManifestJsonOptions),
-                cancellationToken).ConfigureAwait(false);
-            if (files is IExportDirectoryCommitAccess commitAccess)
-                commitAccess.MarkExportDirectoryCommitted(exportDirectory);
-        }
-        catch (Exception exportException) when (files is IExportDirectoryCleanupAccess)
-        {
-            try
-            {
-                ((IExportDirectoryCleanupAccess)files).DeleteExportDirectory(exportDirectory);
-            }
-            catch (Exception cleanupException)
-            {
-                throw new IOException("A exportação falhou e os arquivos parciais não puderam ser removidos.",
-                    new AggregateException(exportException, cleanupException));
-            }
-
-            System.Runtime.ExceptionServices.ExceptionDispatchInfo.Capture(exportException).Throw();
-            throw;
-        }
-
-        ReportExportProgress(request, DatabaseExportStage.Completed, collectionsToExport.Count,
-            collectionsToExport.Count, null, 0, totalDocuments);
-
-        return new DatabaseExportResult(exportDirectory, collections.Count + views.Count, totalDocuments, isTruncated);
-    }
-
-    private static void ReportExportProgress(DatabaseExportRequest request, DatabaseExportStage stage,
-        int completedCollections, int totalCollections, string? currentCollection,
-        int currentCollectionDocuments, long totalDocuments) =>
-        request.Progress?.Report(new DatabaseExportProgress(stage, completedCollections, totalCollections,
-            currentCollection, currentCollectionDocuments, totalDocuments));
-
-    private static async Task<ExportServerVersion> ReadSourceServerVersionAsync(
-        IMongoDatabase database,
-        CancellationToken cancellationToken)
-    {
-        try
-        {
-            var response = await database.RunCommandAsync<BsonDocument>(
-                new BsonDocument("buildInfo", 1), cancellationToken: cancellationToken).ConfigureAwait(false);
-            if (response.TryGetValue("version", out var version) && version.IsString && !string.IsNullOrWhiteSpace(version.AsString))
-                return new ExportServerVersion("Available", version.AsString);
-        }
-        catch (OperationCanceledException)
-        {
-            throw;
-        }
-        catch (Exception)
-        {
-            // Version capture is best effort: never copy raw driver errors or server identity into the package.
-        }
-
-        return new ExportServerVersion("Unavailable", null);
-    }
-
-    private static async Task<(ExportServerTopology Topology, ExportFeatureCompatibilityVersion FeatureCompatibilityVersion)>
-        ReadSourceTopologyAndFcvAsync(IMongoDatabase adminDatabase, CancellationToken cancellationToken)
-    {
-        var topology = new ExportServerTopology("Unavailable", "Unknown");
-        var featureCompatibilityVersion = new ExportFeatureCompatibilityVersion("Unavailable", null);
-        try
-        {
-            var hello = await adminDatabase.RunCommandAsync<BsonDocument>(
-                new BsonDocument("hello", 1), cancellationToken: cancellationToken).ConfigureAwait(false);
-            var kind = hello.TryGetValue("msg", out var message) && message.IsString
-                && string.Equals(message.AsString, "isdbgrid", StringComparison.Ordinal)
-                    ? "Mongos"
-                    : hello.TryGetValue("setName", out var setName) && setName.IsString
-                        && !string.IsNullOrWhiteSpace(setName.AsString)
-                            ? "ReplicaSet"
-                            : hello.Contains("isWritablePrimary") || hello.Contains("ismaster")
-                                ? "Standalone"
-                                : "Unknown";
-            topology = new ExportServerTopology(kind == "Unknown" ? "Unknown" : "Available", kind);
-        }
-        catch (OperationCanceledException)
-        {
-            throw;
-        }
-        catch (Exception)
-        {
-            // Topology is best effort; never serialize a raw server error or identity.
-        }
-
-        try
-        {
-            var response = await adminDatabase.RunCommandAsync<BsonDocument>(
-                new BsonDocument { { "getParameter", 1 }, { "featureCompatibilityVersion", 1 } },
-                cancellationToken: cancellationToken).ConfigureAwait(false);
-            if (response.TryGetValue("featureCompatibilityVersion", out var value)
-                && value.IsBsonDocument
-                && value.AsBsonDocument.TryGetValue("version", out var version)
-                && version.IsString
-                && !string.IsNullOrWhiteSpace(version.AsString))
-                featureCompatibilityVersion = new ExportFeatureCompatibilityVersion("Available", version.AsString);
-        }
-        catch (OperationCanceledException)
-        {
-            throw;
-        }
-        catch (Exception)
-        {
-            // FCV may be unavailable due to permissions/version; keep a sanitized status only.
-        }
-
-        return (topology, featureCompatibilityVersion);
-    }
+    public static Task<DatabaseExportResult> ExportDatabaseAsync(MongoOperationContext context, IMongoDatabaseExportFileAccess files, DatabaseExportRequest request, IReadOnlyList<string> collectionNames, CancellationToken cancellationToken) =>
+        MongoDatabaseExporter.ExportDatabaseAsync(context, files, request, collectionNames, cancellationToken);
 
     public static async Task<ImportRestartDecision> InspectRestartAsync(MongoOperationContext context,
         IMongoDatabaseExportFileAccess files, ConnectionProfile profile, DatabaseImportRequest request,
@@ -254,38 +41,10 @@ internal static class MongoDatabaseExportImportService
             PackageSourceHash(preflight.Manifest, preflight.Collections), PackagePlanHash(request), empty);
     }
 
-    public static async Task<DatabaseImportPreview> PreviewDatabaseImportAsync(MongoOperationContext context,
+    public static Task<DatabaseImportPreview> PreviewDatabaseImportAsync(MongoOperationContext context,
         IMongoDatabaseExportFileAccess files, ConnectionProfile profile, DatabaseImportRequest request,
-        CancellationToken cancellationToken)
-    {
-        request.Validate();
-        var sourceDirectory = files.NormalizePath(request.SourceDirectory);
-        if (!Path.IsPathFullyQualified(sourceDirectory))
-            throw new InvalidOperationException("O adapter de arquivos precisa retornar uma pasta de origem absoluta.");
-        var manifestPath = Path.Combine(sourceDirectory, "manifest.json");
-        if (!files.DirectoryExists(sourceDirectory) || !files.FileExists(manifestPath))
-            throw new ArgumentException("O pacote não contém um manifesto acessível.", nameof(request));
-        var manifest = await ReadExportManifestAsync(files, manifestPath, cancellationToken).ConfigureAwait(false);
-        if (request.DuplicatePolicy == DatabaseImportDuplicatePolicy.Reject
-            && manifest.Collections.Sum(collection => (long)collection.Documents) > MaximumRejectPreflightDocuments)
-            throw new ArgumentException("A política Rejeitar limita a pré-validação a 1.000.000 de documentos por pacote.", nameof(request));
-        var definitionRestore = PrepareDefinitionRestore(request, manifest);
-        var preparedCollections = new List<PreparedCollection>(manifest.Collections.Count);
-        foreach (var sourceCollection in manifest.Collections)
-        {
-            cancellationToken.ThrowIfCancellationRequested();
-            var sourceFile = GetSafeExportFilePath(files, sourceDirectory, sourceCollection.File);
-            var actualHash = await HashImportFileAsync(files, sourceFile, cancellationToken).ConfigureAwait(false);
-            if (manifest.FormatVersion >= 3 && !string.Equals(actualHash, sourceCollection.Sha256, StringComparison.Ordinal))
-                throw new ArgumentException($"O arquivo {Path.GetFileName(sourceFile)} não corresponde ao SHA-256 declarado no manifesto.", nameof(request));
-            preparedCollections.Add(new PreparedCollection(sourceCollection, sourceFile, actualHash));
-        }
-        var preflight = new PreparedImport(sourceDirectory, manifest, definitionRestore,
-            preparedCollections, PrepareViews(request.TargetDatabase, manifest));
-        var database = context.CreateClient().GetDatabase(request.TargetDatabase);
-        var destinationNamespaces = await GetTargetNamespacesAsync(database, cancellationToken).ConfigureAwait(false);
-        return CreateImportPreview(profile, request, preflight, destinationNamespaces);
-    }
+        CancellationToken cancellationToken) =>
+        MongoLogicalDatabaseImportPreview.PreviewAsync(context, files, profile, request, cancellationToken);
 
     public static async Task<DatabaseImportResult> ImportDatabaseAsync(MongoOperationContext context,
         IMongoDatabaseExportFileAccess files, ConnectionProfile profile, DatabaseImportRequest request,
@@ -445,8 +204,8 @@ internal static class MongoDatabaseExportImportService
                 cancellationToken.ThrowIfCancellationRequested();
                 using var hash = IncrementalHash.CreateHash(HashAlgorithmName.SHA256);
                 await using var stream = await OpenImportReadStreamAsync(files, prepared.FilePath, cancellationToken).ConfigureAwait(false);
-                await using var hashingStream = new HashingReadStream(stream, hash);
-                var reader = new ExtendedJsonArrayReader(hashingStream, prepared.FilePath);
+                await using var hashingStream = new DatabaseExportImportHashingReadStream(stream, hash);
+                var reader = new ExtendedJsonArrayReader(hashingStream, prepared.FilePath, MaximumDocumentJsonBytes);
                 var collection = targetDatabase.GetCollection<BsonDocument>(prepared.Manifest.Name);
                 var batch = new List<WriteModel<BsonDocument>>(MaximumBatchDocuments);
                 var batchBytes = 0;
@@ -673,7 +432,7 @@ internal static class MongoDatabaseExportImportService
         return !namespaces.Any(item => !IsSystemNamespace(item.Name));
     }
 
-    private static async Task<List<TargetNamespace>> GetTargetNamespacesAsync(IMongoDatabase database,
+    internal static async Task<List<TargetNamespace>> GetTargetNamespacesAsync(IMongoDatabase database,
         CancellationToken cancellationToken)
     {
         using var cursor = await database.ListCollectionsAsync(cancellationToken: cancellationToken).ConfigureAwait(false);
@@ -694,52 +453,13 @@ internal static class MongoDatabaseExportImportService
             .OrderBy(item => item.Name, StringComparer.Ordinal).ToList();
     }
 
-    private static async Task<string> HashImportFileAsync(IMongoDatabaseExportFileAccess files, string path,
-        CancellationToken cancellationToken)
-    {
-        await using var stream = await OpenImportReadStreamAsync(files, path, cancellationToken).ConfigureAwait(false);
-        using var hash = IncrementalHash.CreateHash(HashAlgorithmName.SHA256);
-        var buffer = ArrayPool<byte>.Shared.Rent(64 * 1024);
-        try
-        {
-            int read;
-            while ((read = await stream.ReadAsync(buffer.AsMemory(0, buffer.Length), cancellationToken).ConfigureAwait(false)) > 0)
-                hash.AppendData(buffer, 0, read);
-            return Convert.ToHexStringLower(hash.GetHashAndReset());
-        }
-        finally
-        {
-            ArrayPool<byte>.Shared.Return(buffer);
-        }
-    }
-
-    private static DatabaseImportPreview CreateImportPreview(ConnectionProfile profile,
-        DatabaseImportRequest request, PreparedImport preflight, List<TargetNamespace> destinationNamespaces)
-    {
-        var existing = destinationNamespaces.Select(item => item.Name).ToHashSet(StringComparer.Ordinal);
-        var nonSystem = destinationNamespaces.Where(item => !IsSystemNamespace(item.Name)).ToArray();
-        var canUpsertIntoExisting = CanUpsertIntoExistingCollections(request,
-            preflight.Collections, preflight.Views, nonSystem);
-        var items = preflight.Collections.Select(item => new DatabaseImportPreviewItem(
-                DatabaseImportObjectKind.Collection, item.Manifest.Name, item.Manifest.Documents,
-                existing.Contains(item.Manifest.Name)))
-            .Concat(preflight.Views.Select(item => new DatabaseImportPreviewItem(
-                DatabaseImportObjectKind.View, item.Name, 0, existing.Contains(item.Name))))
-            .ToArray();
-        var destinationIsEmpty = nonSystem.Length == 0;
-        var fingerprint = ComputeImportPreviewFingerprint(profile, request, preflight, destinationNamespaces);
-        return new DatabaseImportPreview(request.TargetDatabase, request.DuplicatePolicy, request.RestoreDefinitions,
-            items, destinationNamespaces.Select(item => item.Name).ToArray(), destinationIsEmpty,
-            preflight.Collections.Sum(item => (long)item.Manifest.Documents), fingerprint, canUpsertIntoExisting);
-    }
-
-    private static bool CanUpsertIntoExistingCollections(DatabaseImportRequest request,
+    internal static bool CanUpsertIntoExistingCollections(DatabaseImportRequest request,
         IReadOnlyCollection<PreparedCollection> collections, IReadOnlyCollection<PreparedView> views,
-        IReadOnlyCollection<TargetNamespace> existingNamespaces)
+        TargetNamespace[] existingNamespaces)
     {
         if (request.DuplicatePolicy != DatabaseImportDuplicatePolicy.Upsert
             || request.RestoreDefinitions
-            || existingNamespaces.Count == 0)
+            || existingNamespaces.Length == 0)
             return false;
 
         var packageCollections = collections.Select(item => item.Manifest.Name).ToHashSet(StringComparer.Ordinal);
@@ -749,7 +469,7 @@ internal static class MongoDatabaseExportImportService
             && !packageViews.Contains(item.Name));
     }
 
-    private static string ComputeImportPreviewFingerprint(ConnectionProfile profile,
+    internal static string ComputeImportPreviewFingerprint(ConnectionProfile profile,
         DatabaseImportRequest request, PreparedImport preflight, IReadOnlyCollection<TargetNamespace> destinationNamespaces) =>
         ImportCheckpointRecovery.Sha256OfText(JsonSerializer.Serialize(new
         {
@@ -805,10 +525,10 @@ internal static class MongoDatabaseExportImportService
             var sourceFile = GetSafeExportFilePath(files, sourceDirectory, sourceCollection.File);
             using var hash = IncrementalHash.CreateHash(HashAlgorithmName.SHA256);
             await using var stream = await OpenImportReadStreamAsync(files, sourceFile, cancellationToken).ConfigureAwait(false);
-            await using var hashingStream = new HashingReadStream(stream, hash);
-            var reader = new ExtendedJsonArrayReader(hashingStream, sourceFile);
+            await using var hashingStream = new DatabaseExportImportHashingReadStream(stream, hash);
+            var reader = new ExtendedJsonArrayReader(hashingStream, sourceFile, MaximumDocumentJsonBytes);
             var documentCount = 0;
-            HashSet<IdFingerprint>? seenIds = request.DuplicatePolicy == DatabaseImportDuplicatePolicy.Reject ? [] : null;
+            HashSet<DatabaseExportImportIdFingerprint>? seenIds = request.DuplicatePolicy == DatabaseImportDuplicatePolicy.Reject ? [] : null;
             while (await reader.ReadNextAsync(cancellationToken).ConfigureAwait(false) is { } document)
             {
                 cancellationToken.ThrowIfCancellationRequested();
@@ -858,208 +578,7 @@ internal static class MongoDatabaseExportImportService
         catch { /* Optional progress observers must never change import success or cleanup behavior. */ }
     }
 
-    private static async Task<(List<string> Collections, List<ExportView> Views, DatabaseDefinitionManifest Definitions, int OmittedSystemNamespaceCount)> ReadExportDefinitionsAsync(
-        IMongoDatabase database,
-        IReadOnlyList<string> collectionNames,
-        CancellationToken cancellationToken)
-    {
-        var definitions = new Dictionary<string, BsonDocument>(StringComparer.Ordinal);
-        using var cursor = await database.ListCollectionsAsync(cancellationToken: cancellationToken).ConfigureAwait(false);
-        while (await cursor.MoveNextAsync(cancellationToken).ConfigureAwait(false))
-        {
-            foreach (var definition in cursor.Current)
-            {
-                if (definition.TryGetValue("name", out var nameValue) && nameValue.IsString)
-                    definitions[nameValue.AsString] = definition;
-            }
-        }
-
-        var views = new List<ExportView>();
-        foreach (var definition in definitions.Values)
-        {
-            var name = definition["name"].AsString;
-            if (!definition.TryGetValue("type", out var typeValue) || !typeValue.IsString || typeValue.AsString != "view")
-                continue;
-
-            if (IsSystemNamespace(name))
-                continue;
-            if (!definition.TryGetValue("options", out var optionsValue) || !optionsValue.IsBsonDocument)
-                throw new InvalidOperationException($"A definição da view {name} não contém opções válidas.");
-
-            var options = optionsValue.AsBsonDocument;
-            if (!options.TryGetValue("viewOn", out var viewOnValue) || !viewOnValue.IsString
-                || !options.TryGetValue("pipeline", out var pipelineValue) || !pipelineValue.IsBsonArray
-                || pipelineValue.AsBsonArray.Any(stage => !stage.IsBsonDocument))
-            {
-                throw new InvalidOperationException($"A definição da view {name} não contém origem e pipeline válidos.");
-            }
-
-            var pipeline = pipelineValue.AsBsonArray.Select(stage => stage.AsBsonDocument.ToJson(CanonicalJson)).ToArray();
-            var collation = options.TryGetValue("collation", out var collationValue) && collationValue.IsBsonDocument
-                ? collationValue.AsBsonDocument.ToJson(CanonicalJson)
-                : null;
-            views.Add(new ExportView(name, viewOnValue.AsString, pipeline, collation));
-        }
-
-        var physicalNames = collectionNames.Where(name => !IsSystemNamespace(name)).Distinct(StringComparer.Ordinal).ToList();
-        foreach (var name in physicalNames)
-        {
-            if (!definitions.TryGetValue(name, out var definition) || !definition.TryGetValue("type", out var type) || !type.IsString)
-                throw new InvalidOperationException($"Não foi possível confirmar o tipo da namespace {name}; a exportação foi interrompida para evitar tratar uma view como coleção.");
-        }
-
-        var collections = physicalNames
-            .Where(name => definitions[name]["type"].AsString != "view")
-            .ToList();
-        var collectionSnapshots = new List<CollectionDefinitionSnapshot>(collections.Count);
-        foreach (var collectionName in collections)
-        {
-            cancellationToken.ThrowIfCancellationRequested();
-            var definition = definitions[collectionName];
-            if (!definition.TryGetValue("options", out var collectionOptionsValue))
-            {
-                collectionOptionsValue = new BsonDocument();
-            }
-
-            if (!collectionOptionsValue.IsBsonDocument)
-            {
-                throw new InvalidOperationException($"As opções da coleção {collectionName} não puderam ser lidas como documento; a exportação foi interrompida.");
-            }
-
-            var sourceOptions = collectionOptionsValue.AsBsonDocument;
-            CollectionValidationInfo? validation = null;
-            if (sourceOptions.Contains("validator") || sourceOptions.Contains("validationLevel") || sourceOptions.Contains("validationAction"))
-            {
-                var validator = sourceOptions.GetValue("validator", new BsonDocument());
-                if (!validator.IsBsonDocument)
-                {
-                    throw new InvalidOperationException($"O validador da coleção {collectionName} não pôde ser lido como documento; a exportação foi interrompida.");
-                }
-
-                validation = new CollectionValidationInfo(
-                    validator.AsBsonDocument.ToJson(CanonicalJson),
-                    ParseExportValidationLevel(sourceOptions.GetValue("validationLevel", "strict"), collectionName),
-                    ParseExportValidationAction(sourceOptions.GetValue("validationAction", "error"), collectionName));
-            }
-
-            var portableOptions = sourceOptions.DeepClone().AsBsonDocument;
-            portableOptions.Remove("validator");
-            portableOptions.Remove("validationLevel");
-            portableOptions.Remove("validationAction");
-            var indexes = await ReadExportIndexesAsync(database, collectionName, cancellationToken).ConfigureAwait(false);
-            collectionSnapshots.Add(new CollectionDefinitionSnapshot(
-                collectionName,
-                portableOptions.ToJson(CanonicalJson),
-                validation,
-                indexes));
-        }
-
-        var viewSnapshots = views.Select(view => new ViewDefinitionSnapshot(
-            view.Name,
-            view.ViewOn,
-            $"[{string.Join(",", view.Pipeline)}]",
-            view.Collation)).ToList();
-        var definitionSnapshots = new DatabaseDefinitionManifest(
-            DatabaseDefinitionManifest.CurrentSchemaVersion,
-            collectionSnapshots,
-            viewSnapshots).Validate();
-        var omittedSystemNamespaceCount = collectionNames.Concat(definitions.Keys)
-            .Distinct(StringComparer.Ordinal)
-            .Count(IsSystemNamespace);
-        return (collections, views.OrderBy(view => view.Name, StringComparer.Ordinal).ToList(), definitionSnapshots, omittedSystemNamespaceCount);
-    }
-
-    private static async Task<IReadOnlyList<IndexDefinitionSnapshot>> ReadExportIndexesAsync(
-        IMongoDatabase database,
-        string collection,
-        CancellationToken cancellationToken)
-    {
-        try
-        {
-            using var cursor = await database.GetCollection<BsonDocument>(collection).Indexes.ListAsync(cancellationToken).ConfigureAwait(false);
-            var result = new List<IndexDefinitionSnapshot>();
-            while (await cursor.MoveNextAsync(cancellationToken).ConfigureAwait(false))
-            {
-                foreach (var index in cursor.Current)
-                {
-                    if (index.TryGetValue("ready", out var ready) && ready.IsBoolean && !ready.AsBoolean)
-                    {
-                        throw new InvalidOperationException($"A coleção {collection} possui um índice ainda não pronto; a exportação de metadados foi interrompida.");
-                    }
-
-                    if (!index.TryGetValue("name", out var nameValue) || !nameValue.IsString
-                        || !index.TryGetValue("key", out var keysValue) || !keysValue.IsBsonDocument)
-                    {
-                        throw new InvalidOperationException($"Uma definição de índice da coleção {collection} está incompleta; a exportação de metadados foi interrompida.");
-                    }
-
-                    var options = index.DeepClone().AsBsonDocument;
-                    foreach (var generatedField in GeneratedIndexFields)
-                    {
-                        options.Remove(generatedField);
-                    }
-
-                    result.Add(new IndexDefinitionSnapshot(
-                        nameValue.AsString,
-                        keysValue.AsBsonDocument.ToJson(CanonicalJson),
-                        options.ToJson(CanonicalJson)));
-                }
-            }
-
-            return result;
-        }
-        catch (MongoCommandException exception) when (exception.Code == 13)
-        {
-            throw new UnauthorizedAccessException(
-                $"Permissão insuficiente para capturar índices da coleção {collection}; a exportação foi interrompida sem gerar o pacote.",
-                exception);
-        }
-        catch (UnauthorizedAccessException exception)
-        {
-            throw new UnauthorizedAccessException(
-                $"Permissão insuficiente para capturar índices da coleção {collection}; a exportação foi interrompida sem gerar o pacote.",
-                exception);
-        }
-        catch (MongoException exception)
-        {
-            throw new InvalidOperationException(
-                $"Não foi possível capturar todos os índices da coleção {collection}; a exportação foi interrompida sem gerar o pacote.",
-                exception);
-        }
-    }
-
-    private static CollectionValidationLevel ParseExportValidationLevel(BsonValue value, string collection)
-    {
-        if (!value.IsString)
-        {
-            throw new InvalidOperationException($"O nível de validação da coleção {collection} não é compatível; a exportação foi interrompida.");
-        }
-
-        return value.AsString.ToLowerInvariant() switch
-        {
-            "off" => CollectionValidationLevel.Off,
-            "strict" => CollectionValidationLevel.Strict,
-            "moderate" => CollectionValidationLevel.Moderate,
-            _ => throw new InvalidOperationException($"O nível de validação da coleção {collection} não é suportado; a exportação foi interrompida.")
-        };
-    }
-
-    private static CollectionValidationAction ParseExportValidationAction(BsonValue value, string collection)
-    {
-        if (!value.IsString)
-        {
-            throw new InvalidOperationException($"A ação de validação da coleção {collection} não é compatível; a exportação foi interrompida.");
-        }
-
-        return value.AsString.ToLowerInvariant() switch
-        {
-            "error" => CollectionValidationAction.Error,
-            "warn" => CollectionValidationAction.Warn,
-            _ => throw new InvalidOperationException($"A ação de validação da coleção {collection} não é suportada; a exportação foi interrompida.")
-        };
-    }
-
-    private static List<PreparedView> PrepareViews(string targetDatabase, ExportManifest manifest)
+    internal static List<PreparedView> PrepareViews(string targetDatabase, ExportManifest manifest)
     {
         var views = manifest.Views ?? [];
         var collectionNames = manifest.Collections.Select(collection => collection.Name).ToHashSet(StringComparer.Ordinal);
@@ -1118,7 +637,7 @@ internal static class MongoDatabaseExportImportService
         return ordered;
     }
 
-    private static PreparedDefinitionRestore? PrepareDefinitionRestore(DatabaseImportRequest request, ExportManifest manifest)
+    internal static PreparedDefinitionRestore? PrepareDefinitionRestore(DatabaseImportRequest request, ExportManifest manifest)
     {
         if (!request.RestoreDefinitions)
         {
@@ -1374,9 +893,7 @@ internal static class MongoDatabaseExportImportService
         }
     }
 
-    private static bool IsSystemNamespace(string name) => name.StartsWith("system.", StringComparison.OrdinalIgnoreCase);
-
-    private static Task<Stream> OpenImportReadStreamAsync(
+    internal static Task<Stream> OpenImportReadStreamAsync(
         IMongoDatabaseExportFileAccess files,
         string path,
         CancellationToken cancellationToken)
@@ -1402,11 +919,11 @@ internal static class MongoDatabaseExportImportService
             ? id
             : throw new ArgumentException("Todo documento importado precisa conter _id.", nameof(document));
 
-    private static IdFingerprint Fingerprint(BsonValue id)
+    private static DatabaseExportImportIdFingerprint Fingerprint(BsonValue id)
     {
         // Canonical BSON retains type. A SHA-256 collision can only reject a valid source, never permit a duplicate.
         var hash = SHA256.HashData(new BsonDocument("_id", NormalizeIdForFingerprint(id)).ToBson());
-        return new IdFingerprint(
+        return new DatabaseExportImportIdFingerprint(
             BinaryPrimitives.ReadUInt64LittleEndian(hash.AsSpan(0, 8)),
             BinaryPrimitives.ReadUInt64LittleEndian(hash.AsSpan(8, 8)),
             BinaryPrimitives.ReadUInt64LittleEndian(hash.AsSpan(16, 8)),
@@ -1442,9 +959,7 @@ internal static class MongoDatabaseExportImportService
         return value;
     }
 
-    private readonly record struct IdFingerprint(ulong A, ulong B, ulong C, ulong D);
-
-    private static async Task<ExportManifest> ReadExportManifestAsync(IMongoDatabaseExportFileAccess files, string manifestPath, CancellationToken cancellationToken)
+    internal static async Task<ExportManifest> ReadExportManifestAsync(IMongoDatabaseExportFileAccess files, string manifestPath, CancellationToken cancellationToken)
     {
         var json = await files.ReadAllTextAsync(manifestPath, cancellationToken).ConfigureAwait(false);
         var manifest = JsonSerializer.Deserialize<ExportManifest>(json, ManifestJsonOptions)
@@ -1509,7 +1024,7 @@ internal static class MongoDatabaseExportImportService
         }
     }
 
-    private static string GetSafeExportFilePath(IMongoDatabaseExportFileAccess files, string sourceDirectory, string manifestFile)
+    internal static string GetSafeExportFilePath(IMongoDatabaseExportFileAccess files, string sourceDirectory, string manifestFile)
     {
         var fileName = Path.GetFileName(manifestFile);
 
@@ -1527,387 +1042,6 @@ internal static class MongoDatabaseExportImportService
         }
 
         return path;
-    }
-
-    private static string CreateExportDirectory(IMongoDatabaseExportFileAccess files, string database)
-    {
-        var safeDatabase = string.Concat(database.Select(character => Path.GetInvalidFileNameChars().Contains(character) ? '_' : character));
-        var name = $"{safeDatabase}-{DateTimeOffset.UtcNow:yyyyMMdd-HHmmss}-{Guid.NewGuid():N}";
-        return files.CreateExportDirectory(name);
-    }
-
-    private sealed record ExportCollection(string Name, string File, int Documents, bool IsTruncated, string? Sha256 = null);
-    private sealed record ExportView(string Name, string ViewOn, IReadOnlyList<string> Pipeline, string? Collation);
-    private sealed record PreparedImport(string SourceDirectory, ExportManifest Manifest,
-        PreparedDefinitionRestore? DefinitionRestore, List<PreparedCollection> Collections, List<PreparedView> Views);
-    private sealed record PreparedCollection(ExportCollection Manifest, string FilePath, string FirstPassSha256);
-    private sealed record TargetNamespace(string Name, string Type);
-
-    private sealed record PreparedView(string Name, string ViewOn, BsonDocument[] Pipeline, Collation? Collation, BsonDocument? CollationDocument);
-    private sealed record PreparedCollectionDefinition(
-        CollectionDefinitionSnapshot Snapshot,
-        BsonDocument Options,
-        BsonDocument? CreateCommand,
-        string OptionsItemId,
-        string? ValidatorItemId,
-        IReadOnlyList<PreparedIndexDefinition> Indexes)
-    {
-        public string ActiveCreateItemId => OptionsItemId;
-    }
-
-    private sealed record PreparedIndexDefinition(IndexDefinitionSnapshot Snapshot, string ItemId, BsonDocument? CreateCommand);
-
-    private sealed record PreparedDefinitionRestore(
-        IReadOnlyDictionary<string, PreparedCollectionDefinition> Collections,
-        DefinitionRestoreTracker Tracker);
-
-    private sealed class DefinitionRestoreTracker
-    {
-        private readonly Dictionary<string, DatabaseDefinitionRestoreItem> _items = new(StringComparer.Ordinal);
-
-        public DefinitionRestoreTracker(DatabaseDefinitionManifest manifest)
-        {
-            foreach (var collection in manifest.Collections)
-            {
-                var optionsId = OptionsItemId(collection.Name);
-                Add(new DatabaseDefinitionRestoreItem(optionsId, DatabaseDefinitionKind.CollectionOptions, collection.Name, [],
-                    DatabaseDefinitionCollision.None, DatabaseDefinitionRestoreStatus.Blocked, "NotApplied"));
-                if (collection.Validation is not null)
-                {
-                    Add(new DatabaseDefinitionRestoreItem(ValidatorItemId(collection.Name), DatabaseDefinitionKind.Validator, collection.Name,
-                        [optionsId], DatabaseDefinitionCollision.None, DatabaseDefinitionRestoreStatus.Blocked, "NotApplied"));
-                }
-
-                foreach (var index in collection.Indexes)
-                {
-                    Add(new DatabaseDefinitionRestoreItem(IndexItemId(collection.Name, index.Name), DatabaseDefinitionKind.Index, collection.Name,
-                        [optionsId], DatabaseDefinitionCollision.None, DatabaseDefinitionRestoreStatus.Blocked, "NotApplied"));
-                }
-            }
-
-            var viewNames = manifest.Views.Select(view => view.Name).ToHashSet(StringComparer.Ordinal);
-            foreach (var view in manifest.Views)
-            {
-                var dependencyId = viewNames.Contains(view.ViewOn)
-                    ? ViewItemId(view.ViewOn)
-                    : OptionsItemId(view.ViewOn);
-                Add(new DatabaseDefinitionRestoreItem(ViewItemId(view.Name), DatabaseDefinitionKind.View, view.Name,
-                    [dependencyId], DatabaseDefinitionCollision.None, DatabaseDefinitionRestoreStatus.Blocked, "NotApplied"));
-            }
-        }
-
-        public static string OptionsItemId(string name) => "options:" + Convert.ToHexString(Encoding.UTF8.GetBytes(name));
-        public static string ValidatorItemId(string name) => "validator:" + Convert.ToHexString(Encoding.UTF8.GetBytes(name));
-        public static string IndexItemId(string collection, string name) => "index:" + Convert.ToHexString(Encoding.UTF8.GetBytes(collection)) + ":" + Convert.ToHexString(Encoding.UTF8.GetBytes(name));
-        public static string ViewItemId(string name) => "view:" + Convert.ToHexString(Encoding.UTF8.GetBytes(name));
-        public void Mark(string id, DatabaseDefinitionRestoreStatus status, DatabaseDefinitionCollision collision = DatabaseDefinitionCollision.None)
-        {
-            if (!_items.TryGetValue(id, out var item))
-                throw new InvalidOperationException("Item de definição não registrado no relatório interno.");
-            _items[id] = item with { Status = status, Collision = collision, ErrorCode = null, SafeMessage = null };
-        }
-
-        public void MarkFailed(string id, string code, DatabaseDefinitionCollision collision)
-        {
-            if (!_items.TryGetValue(id, out var item))
-                throw new InvalidOperationException("Item de definição não registrado no relatório interno.");
-            _items[id] = item with { Status = DatabaseDefinitionRestoreStatus.Failed, Collision = collision,
-                ErrorCode = code, SafeMessage = SafeFailureMessage(code) };
-        }
-
-        public void FailAndBlock(string? currentId, string code = "RestoreAborted")
-        {
-            var failedId = currentId is not null && _items.ContainsKey(currentId)
-                ? currentId
-                : _items.Values.FirstOrDefault(item => item.ErrorCode == "NotApplied")?.Id;
-            foreach (var item in _items.Values.ToArray())
-            {
-                if (item.Status is DatabaseDefinitionRestoreStatus.Restored or DatabaseDefinitionRestoreStatus.Omitted or DatabaseDefinitionRestoreStatus.Failed)
-                    continue;
-                var isFailure = string.Equals(item.Id, failedId, StringComparison.Ordinal);
-                var stableCode = isFailure ? code : "RestoreAborted";
-                _items[item.Id] = item with
-                {
-                    Status = isFailure ? DatabaseDefinitionRestoreStatus.Failed : DatabaseDefinitionRestoreStatus.Blocked,
-                    ErrorCode = stableCode,
-                    Collision = isFailure && code == "DefinitionConflict" ? DatabaseDefinitionCollision.Conflicting
-                        : isFailure && code == "CreateOutcomeUnknown" ? DatabaseDefinitionCollision.Unknown : item.Collision,
-                    SafeMessage = isFailure ? SafeFailureMessage(code) : "Item não aplicado porque a restauração foi interrompida."
-                };
-            }
-        }
-
-        public DatabaseDefinitionRestoreReport Build() => new DatabaseDefinitionRestoreReport(_items.Values.ToArray()).Validate();
-
-        private void Add(DatabaseDefinitionRestoreItem item) => _items.Add(item.Id, item);
-
-        private static string SafeFailureMessage(string code) => code switch
-        {
-            "CreateOutcomeUnknown" => "O servidor não confirmou o resultado da criação; verifique o destino antes de repetir.",
-            "DefinitionConflict" => "O destino rejeitou a definição por conflito; nenhum comando automático de substituição foi tentado.",
-            "DefinitionPreflightRejected" => "Definição não suportada ou inválida; nenhuma escrita foi iniciada.",
-            _ => "A operação de restauração falhou; consulte o código estável sem compartilhar dados do servidor."
-        };
-    }
-
-    private sealed record ExportManifest(
-        int FormatVersion,
-        string Database,
-        DateTimeOffset CreatedAtUtc,
-        int DocumentsPerCollectionLimit,
-        IReadOnlyList<ExportCollection> Collections,
-        IReadOnlyList<ExportView>? Views = null)
-    {
-        public ExportMetadata? Metadata { get; init; }
-        public DatabaseDefinitionManifest? Definitions { get; init; }
-    }
-
-    private sealed record ExportMetadata(
-        int Version,
-        string Producer,
-        string SourceKind,
-        ExportOmissions Omissions)
-    {
-        public ExportServerVersion? ServerVersion { get; init; }
-        public ExportServerTopology? Topology { get; init; }
-        public ExportFeatureCompatibilityVersion? FeatureCompatibilityVersion { get; init; }
-    }
-
-    private sealed record ExportServerVersion(string Status, string? Version);
-
-    private sealed record ExportServerTopology(string Status, string Kind);
-
-    private sealed record ExportFeatureCompatibilityVersion(string Status, string? Version);
-
-    private sealed record ExportOmissions(
-        IReadOnlyList<string> NamespacePatterns,
-        int NamespaceCount);
-
-    private sealed class HashingWriteStream(Stream inner, IncrementalHash hash) : Stream
-    {
-        public override bool CanRead => false;
-        public override bool CanSeek => false;
-        public override bool CanWrite => inner.CanWrite;
-        public override long Length => throw new NotSupportedException();
-        public override long Position { get => throw new NotSupportedException(); set => throw new NotSupportedException(); }
-        public override int Read(byte[] buffer, int offset, int count) => throw new NotSupportedException();
-        public override void Flush() => inner.Flush();
-        public override Task FlushAsync(CancellationToken cancellationToken) => inner.FlushAsync(cancellationToken);
-        public override void Write(byte[] buffer, int offset, int count) { hash.AppendData(buffer, offset, count); inner.Write(buffer, offset, count); }
-        public override void Write(ReadOnlySpan<byte> buffer) { hash.AppendData(buffer); inner.Write(buffer); }
-        public override async ValueTask WriteAsync(ReadOnlyMemory<byte> buffer, CancellationToken cancellationToken = default) { hash.AppendData(buffer.Span); await inner.WriteAsync(buffer, cancellationToken).ConfigureAwait(false); }
-        public override Task WriteAsync(byte[] buffer, int offset, int count, CancellationToken cancellationToken) { hash.AppendData(buffer, offset, count); return inner.WriteAsync(buffer, offset, count, cancellationToken); }
-        public override long Seek(long offset, SeekOrigin origin) => throw new NotSupportedException();
-        public override void SetLength(long value) => throw new NotSupportedException();
-        protected override void Dispose(bool disposing) { if (disposing) inner.Flush(); base.Dispose(disposing); }
-        public override async ValueTask DisposeAsync()
-        {
-            await inner.FlushAsync().ConfigureAwait(false);
-            await base.DisposeAsync().ConfigureAwait(false);
-        }
-    }
-
-    private sealed class HashingReadStream(Stream inner, IncrementalHash hash) : Stream
-    {
-        public override bool CanRead => inner.CanRead;
-        public override bool CanSeek => false;
-        public override bool CanWrite => false;
-        public override long Length => throw new NotSupportedException();
-        public override long Position { get => throw new NotSupportedException(); set => throw new NotSupportedException(); }
-        public override int Read(byte[] buffer, int offset, int count)
-        {
-            var read = inner.Read(buffer, offset, count);
-            if (read > 0) hash.AppendData(buffer, offset, read);
-            return read;
-        }
-        public override int Read(Span<byte> buffer)
-        {
-            var read = inner.Read(buffer);
-            if (read > 0) hash.AppendData(buffer[..read]);
-            return read;
-        }
-        public override async ValueTask<int> ReadAsync(Memory<byte> buffer, CancellationToken cancellationToken = default)
-        {
-            var read = await inner.ReadAsync(buffer, cancellationToken).ConfigureAwait(false);
-            if (read > 0) hash.AppendData(buffer.Span[..read]);
-            return read;
-        }
-        public override async Task<int> ReadAsync(byte[] buffer, int offset, int count, CancellationToken cancellationToken)
-        {
-            var read = await inner.ReadAsync(buffer.AsMemory(offset, count), cancellationToken).ConfigureAwait(false);
-            if (read > 0) hash.AppendData(buffer, offset, read);
-            return read;
-        }
-        public override void Flush() => throw new NotSupportedException();
-        public override long Seek(long offset, SeekOrigin origin) => throw new NotSupportedException();
-        public override void SetLength(long value) => throw new NotSupportedException();
-        public override void Write(byte[] buffer, int offset, int count) => throw new NotSupportedException();
-        protected override void Dispose(bool disposing) { if (disposing) inner.Dispose(); base.Dispose(disposing); }
-        public override async ValueTask DisposeAsync()
-        {
-            await inner.DisposeAsync().ConfigureAwait(false);
-            await base.DisposeAsync().ConfigureAwait(false);
-        }
-    }
-
-    private sealed class ExtendedJsonArrayReader(Stream stream, string sourceFile)
-    {
-        private const int BufferSize = 64 * 1024;
-        private const byte OpenArray = (byte)'[';
-        private readonly byte[] _buffer = new byte[BufferSize];
-        private int _offset;
-        private int _length;
-        private bool _opened;
-        private bool _hasDocument;
-        private bool _finished;
-
-        public async Task<BsonDocument?> ReadNextAsync(CancellationToken cancellationToken)
-        {
-            if (_finished) return null;
-            if (!_opened)
-            {
-                var first = await ReadNonWhitespaceAsync(cancellationToken).ConfigureAwait(false);
-                if (first == 0xEF)
-                {
-                    if (await ReadRawByteAsync(cancellationToken).ConfigureAwait(false) != 0xBB
-                        || await ReadRawByteAsync(cancellationToken).ConfigureAwait(false) != 0xBF)
-                        throw InvalidJson("contém preâmbulo UTF-8 inválido");
-                    first = await ReadNonWhitespaceAsync(cancellationToken).ConfigureAwait(false);
-                }
-                if (first != OpenArray) throw InvalidJson("deve conter um array JSON na raiz");
-                _opened = true;
-            }
-
-            var next = await ReadNonWhitespaceAsync(cancellationToken).ConfigureAwait(false);
-            if (_hasDocument)
-            {
-                if (next == (byte)']')
-                {
-                    await EnsureEndOfFileAsync(cancellationToken).ConfigureAwait(false);
-                    _finished = true;
-                    return null;
-                }
-                if (next != (byte)',') throw InvalidJson("contém separador inválido entre documentos");
-                _hasDocument = false;
-                next = await ReadNonWhitespaceAsync(cancellationToken).ConfigureAwait(false);
-                if (next == (byte)']') throw InvalidJson("contém vírgula final inválida");
-            }
-            else if (next == (byte)']')
-            {
-                await EnsureEndOfFileAsync(cancellationToken).ConfigureAwait(false);
-                _finished = true;
-                return null;
-            }
-
-            if (next != (byte)'{') throw InvalidJson("contém um item que não é documento BSON");
-            var rawDocument = await ReadObjectBytesAsync(cancellationToken).ConfigureAwait(false);
-            _hasDocument = true;
-            try
-            {
-                var json = Encoding.UTF8.GetString(rawDocument);
-                var bson = BsonSerializer.Deserialize<BsonDocument>(IdentifierRepresentationService.RewriteConstructors(json));
-                return bson;
-            }
-            catch (Exception exception) when (exception is FormatException or JsonException or BsonException)
-            {
-                throw new ArgumentException($"O arquivo {Path.GetFileName(sourceFile)} contém Extended JSON inválido: {exception.Message}", exception);
-            }
-        }
-
-        private async Task<byte[]> ReadObjectBytesAsync(CancellationToken cancellationToken)
-        {
-            var document = new ArrayBufferWriter<byte>(Math.Min(BufferSize, MaximumDocumentJsonBytes));
-            var first = document.GetSpan(1);
-            first[0] = (byte)'{';
-            document.Advance(1);
-            var depth = 1;
-            var inString = false;
-            var escaped = false;
-
-            while (true)
-            {
-                cancellationToken.ThrowIfCancellationRequested();
-                if (_offset == _length && !await FillAsync(cancellationToken).ConfigureAwait(false))
-                    throw InvalidJson("termina antes do fechamento de um documento");
-
-                var segmentStart = _offset;
-                for (; _offset < _length; _offset++)
-                {
-                    var value = _buffer[_offset];
-                    if (inString)
-                    {
-                        if (escaped) escaped = false;
-                        else if (value == (byte)'\\') escaped = true;
-                        else if (value == (byte)'"') inString = false;
-                    }
-                    else if (value == (byte)'"') inString = true;
-                    else if (value == (byte)'{') depth++;
-                    else if (value == (byte)'}') depth--;
-
-                    if (depth == 0)
-                    {
-                        AppendDocumentBytes(document, segmentStart, _offset - segmentStart + 1);
-                        _offset++;
-                        return document.WrittenSpan.ToArray();
-                    }
-                }
-
-                AppendDocumentBytes(document, segmentStart, _length - segmentStart);
-            }
-        }
-
-        private void AppendDocumentBytes(ArrayBufferWriter<byte> document, int offset, int count)
-        {
-            if (document.WrittenCount + count > MaximumDocumentJsonBytes)
-                throw InvalidJson("excede o limite de 32 MiB por documento JSON; reduza o documento antes de importar");
-            _buffer.AsSpan(offset, count).CopyTo(document.GetSpan(count));
-            document.Advance(count);
-        }
-
-        private async Task<byte> ReadNonWhitespaceAsync(CancellationToken cancellationToken)
-        {
-            while (true)
-            {
-                if (_offset == _length && !await FillAsync(cancellationToken).ConfigureAwait(false))
-                    throw InvalidJson("termina antes do fechamento do array JSON");
-                var value = _buffer[_offset++];
-                if (!IsWhitespace(value)) return value;
-            }
-        }
-
-        private async Task<byte> ReadRawByteAsync(CancellationToken cancellationToken)
-        {
-            if (_offset == _length && !await FillAsync(cancellationToken).ConfigureAwait(false))
-                throw InvalidJson("termina antes do fechamento do array JSON");
-            return _buffer[_offset++];
-        }
-
-        private async Task EnsureEndOfFileAsync(CancellationToken cancellationToken)
-        {
-            while (true)
-            {
-                if (_offset == _length && !await FillAsync(cancellationToken).ConfigureAwait(false)) return;
-                while (_offset < _length)
-                {
-                    var value = _buffer[_offset++];
-                    if (!IsWhitespace(value))
-                        throw InvalidJson("contém conteúdo após o array JSON");
-                }
-            }
-        }
-
-        private async Task<bool> FillAsync(CancellationToken cancellationToken)
-        {
-            _offset = 0;
-            _length = await stream.ReadAsync(_buffer.AsMemory(), cancellationToken).ConfigureAwait(false);
-            return _length > 0;
-        }
-
-        private static bool IsWhitespace(byte value) =>
-            value is (byte)' ' or (byte)'\t' or (byte)'\r' or (byte)'\n';
-
-        private ArgumentException InvalidJson(string detail) =>
-            new($"O arquivo {Path.GetFileName(sourceFile)} {detail}.");
     }
 
     private static int EnsureBsonDocumentSize(BsonDocument document, string sourceFile)

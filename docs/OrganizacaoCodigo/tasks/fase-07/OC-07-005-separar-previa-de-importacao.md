@@ -2,7 +2,7 @@
 
 [Fase 07](../../09-Fases/fase-07.md) · [Índice](../README.md) · [kapibara-refactor-class](../../skills/kapibara-refactor-class/SKILL.md)
 
-**Estado** Pendente · **Prioridade** P1 · **Risco** Alto
+**Estado** Concluída · **Prioridade** P1 · **Risco** Alto
 
 **Responsável** Sol · **Revisão** Astra
 
@@ -27,9 +27,9 @@ Consultar [orientação técnica](../../03-Padroes/classes-e-metodos.md) e o [ch
 
 ## Prova e aceite
 
-- [ ] Prévia inválida não escreve e identifica o item incompatível.
-- [ ] Responsabilidade extraída, diferença de métricas e resultado dos cenários.
-- [ ] Compatibilidade conferida e resultado registrado para cada cenário aplicável.
+- [x] Prévia inválida não escreve e identifica o item incompatível.
+- [x] Responsabilidade extraída, diferença de métricas e resultado dos cenários.
+- [x] Compatibilidade conferida e resultado registrado para cada cenário aplicável.
 
 Após restore e build do [checklist](../../CHECKLIST.md), executar localmente o filtro de referência. A seleção vazia não comprova o critério.
 
@@ -40,4 +40,4 @@ node scripts/check-docs-reader.cjs
 
 **Reversão** — Interromper publicação. Guardar o estado recuperável e testar a versão anterior em cópia compatível antes de reverter adaptadores. Não rebaixar esquema em uso.
 
-**Evidências e pendências** — Sem execução registrada. Preencher o [modelo](../../templates/evidencia.md) com revisão, ambiente, resultado, lacuna e próximo passo. Aplicar o [checklist comum](../../CHECKLIST.md).
+**Evidências e pendências** — A linha de base passou com a prova de leitura sem despacho e recusa de pacote com bytes alterados. Os mesmos cenários passaram após a extração e a revisão de gates e ordem. [Registro da execução](../../evidencias/oc-07-005-previa-logica-de-importacao.md)

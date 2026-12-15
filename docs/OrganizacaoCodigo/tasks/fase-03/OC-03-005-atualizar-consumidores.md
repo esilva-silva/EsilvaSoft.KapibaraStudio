@@ -2,7 +2,7 @@
 
 [Fase 03](../../09-Fases/fase-03.md) · [Índice](../README.md) · [kapibara-organize-projects](../../skills/kapibara-organize-projects/SKILL.md)
 
-**Estado** Pendente · **Prioridade** P1 · **Risco** Alto
+**Estado** Concluída · **Prioridade** P1 · **Risco** Alto
 
 **Responsável** Sol · **Revisão** Astra
 
@@ -27,9 +27,9 @@ Consultar [orientação técnica](../../02-Arquitetura/regras-de-dependencia.md)
 
 ## Prova e aceite
 
-- [ ] Resolução usa armazenamento original e aplicação gerenciada não prepara pacote.
-- [ ] Grafo antes e depois e justificativa por arquivo de lock.
-- [ ] Compatibilidade conferida e resultado registrado para cada cenário aplicável.
+- [x] Resolução usa armazenamento original e aplicação gerenciada não prepara pacote.
+- [x] Grafo antes e depois e justificativa por arquivo de lock.
+- [x] Compatibilidade conferida e resultado registrado para cada cenário aplicável.
 
 Após restore e build do [checklist](../../CHECKLIST.md), executar localmente o filtro de referência. Integração manual fora do CI. A seleção vazia não comprova o critério.
 
@@ -40,4 +40,4 @@ node scripts/check-docs-reader.cjs
 
 **Reversão** — Reverter em conjunto referências, arquivos movidos, solução e locks do lote. Recompilar todos os clientes e verificar identidades de tipos.
 
-**Evidências e pendências** — Sem execução registrada. Preencher o [modelo](../../templates/evidencia.md) com revisão, ambiente, resultado, lacuna e próximo passo. Aplicar o [checklist comum](../../CHECKLIST.md).
+**Evidências e pendências** — [Composição de consumidores e matriz de restore](../../evidencias/oc-03-005-2026-12-14-2f00200.md).

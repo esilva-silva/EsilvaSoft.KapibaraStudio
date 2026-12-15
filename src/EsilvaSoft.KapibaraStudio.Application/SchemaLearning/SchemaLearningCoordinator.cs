@@ -24,7 +24,9 @@ public sealed class SchemaLearningCoordinator : IAsyncDisposable
     private static readonly TimeSpan DefaultDrainTimeout = TimeSpan.FromSeconds(2);
     private static readonly TimeSpan DefaultForceTimeout = TimeSpan.FromSeconds(1);
 
-    private readonly Channel<SchemaLearningEnvelope> _channel;
+    private readonly Channel<(SchemaLearningEnvelope Envelope, SchemaLearningConsent Consent)> _channel;
+    // Each uninterrupted period of consent has a unique identity. Re-enabling never revives pending work.
+    private SchemaLearningConsent? _consent = new();
     private readonly BackgroundSchemaAnalyzer _analyzer;
     private readonly ILearnedSchemaRepository _repository;
     private readonly CancellationTokenSource _workerCancellation = new();
@@ -43,7 +45,7 @@ public sealed class SchemaLearningCoordinator : IAsyncDisposable
         _analyzer = analyzer;
         _repository = repository;
         Committed = committed;
-        _channel = Channel.CreateBounded<SchemaLearningEnvelope>(new BoundedChannelOptions(capacity)
+        _channel = Channel.CreateBounded<(SchemaLearningEnvelope, SchemaLearningConsent)>(new BoundedChannelOptions(capacity)
         {
             // Deliberately BoundedChannelFullMode.Wait, not DropWrite: with DropWrite the channel silently
             // discards the new item and TryWrite/WriteAsync still report success, so a caller could never learn a
@@ -75,17 +77,28 @@ public sealed class SchemaLearningCoordinator : IAsyncDisposable
     /// </summary>
     public long DroppedCount => Interlocked.Read(ref _droppedCount);
 
+    internal SchemaLearningConsent? CurrentConsent => Volatile.Read(ref _consent);
+
+    internal void SetCollectionEnabled(bool enabled)
+    {
+        if (enabled) Interlocked.CompareExchange(ref _consent, new SchemaLearningConsent(), null);
+        else Interlocked.Exchange(ref _consent, null);
+    }
+
     /// <summary>
     /// Enqueues one envelope. Synchronous, never throws, never blocks and never awaits queue space: a full queue
     /// or a defunct channel only increments <see cref="DroppedCount"/> and returns <see langword="false"/>. The
     /// result already delivered to the user is never affected by this call succeeding or failing.
     /// </summary>
-    public bool TryEnqueue(SchemaLearningEnvelope? envelope)
+    public bool TryEnqueue(SchemaLearningEnvelope? envelope) => TryEnqueueCaptured(envelope, CurrentConsent);
+
+    internal bool TryEnqueueCaptured(SchemaLearningEnvelope? envelope, SchemaLearningConsent? consent)
     {
-        if (envelope is null) return false;
+        if (envelope is null || !envelope.Policy.CollectionEnabled ||
+            consent is null || !ReferenceEquals(consent, CurrentConsent)) return false;
         try
         {
-            if (_channel.Writer.TryWrite(envelope)) return true;
+            if (_channel.Writer.TryWrite((envelope, consent))) return true;
         }
         catch
         {
@@ -101,11 +114,11 @@ public sealed class SchemaLearningCoordinator : IAsyncDisposable
         var reader = _channel.Reader;
         while (true)
         {
-            SchemaLearningEnvelope envelope;
+            (SchemaLearningEnvelope Envelope, SchemaLearningConsent Consent) item;
             try
             {
                 if (!await reader.WaitToReadAsync(forcedStop).ConfigureAwait(false)) return;
-                if (!reader.TryRead(out envelope!)) continue;
+                if (!reader.TryRead(out item)) continue;
             }
             catch (OperationCanceledException) { return; }
             catch (ChannelClosedException) { return; }
@@ -114,14 +127,18 @@ public sealed class SchemaLearningCoordinator : IAsyncDisposable
             {
                 // Pure, synchronous transformation (BackgroundSchemaAnalyzer's own contract), then the one
                 // short transaction owned by the repository. Never runs concurrently with another envelope.
-                var delta = _analyzer.Analyze(envelope);
-                if (!envelope.Policy.PersistenceEnabled)
+                if (!ReferenceEquals(item.Consent, CurrentConsent)) continue;
+                var delta = _analyzer.Analyze(item.Envelope);
+                if (!item.Envelope.Policy.PersistenceEnabled)
                 {
                     Interlocked.Increment(ref _notPersistedCount);
                     Interlocked.Increment(ref _processedCount);
                     continue;
                 }
 
+                // This atomic read authorizes the commit. Later revocation cannot retract that decision,
+                // even if the worker is preempted before ApplyAsync. No lock is held during repository I/O.
+                if (!ReferenceEquals(item.Consent, CurrentConsent)) continue;
                 var result = await _repository.ApplyAsync(delta, forcedStop).ConfigureAwait(false);
                 if (!result.IsPersisted)
                 {

@@ -17,8 +17,8 @@ namespace EsilvaSoft.KapibaraStudio.IntegrationTests.Copilot;
 [TestFixture, Category("Integration"), Category("OfficialManual"), Category("OfficialCli")]
 internal sealed partial class CopilotProductToolManualTests
 {
-    private const string ToolName = "get_workspace_context";
-    private const string ToolPayload = "{\"context\":\"synthetic workspace context; no real paths or files\"}";
+    internal const string ToolName = "get_workspace_context";
+    internal const string ToolPayload = "{\"context\":\"synthetic workspace context; no real paths or files\"}";
 
     [Test, Explicit("Homologação manual Windows/Linux com Copilot: o modelo chama uma ferramenta sintética, sem banco nem dados do workspace real.")]
     public async Task OfficialModelCallsSyntheticProductToolThroughAgentRuntime()
@@ -40,12 +40,12 @@ internal sealed partial class CopilotProductToolManualTests
         }
 
         await using var store = new CopilotVolatileSessionFsStore();
-        var registry = new SyntheticWorkspaceToolRegistry();
+        var registry = new CopilotProductToolManualTestsSyntheticWorkspaceToolRegistry();
         var principal = new AgentPrincipal(Guid.NewGuid(), AgentPrincipalOrigin.Internal, 1);
-        var binding = new TrustedTestBinding(principal);
-        var provider = new OfficialSessionProvider(registry, store);
+        var binding = new CopilotProductToolManualTestsTrustedTestBinding(principal);
+        var provider = new CopilotProductToolManualTestsOfficialSessionProvider(registry, store);
         await using var runtime = new AgentRuntime([provider], toolRegistry: registry,
-            toolBindings: binding, principalAuthority: new TestPrincipalAuthority());
+            toolBindings: binding, principalAuthority: new CopilotProductToolManualTestsTestPrincipalAuthority());
         string? providerSessionId = null;
         var sessionId = await runtime.StartSessionAsync(new AgentSessionOptions(provider.ProviderId, modelId,
             syntheticDirectory.Path)
@@ -128,10 +128,10 @@ internal sealed partial class CopilotProductToolManualTests
 
         await using var store = new CopilotVolatileSessionFsStore();
         var principal = new AgentPrincipal(Guid.NewGuid(), AgentPrincipalOrigin.Internal, 1);
-        var binding = new TrustedTestBinding(principal);
-        var provider = new OfficialSessionProvider(rig.Registry, store);
+        var binding = new CopilotProductToolManualTestsTrustedTestBinding(principal);
+        var provider = new CopilotProductToolManualTestsOfficialSessionProvider(rig.Registry, store);
         await using var runtime = new AgentRuntime([provider], toolRegistry: rig.Registry,
-            toolBindings: binding, principalAuthority: new TestPrincipalAuthority(),
+            toolBindings: binding, principalAuthority: new CopilotProductToolManualTestsTestPrincipalAuthority(),
             nativeChatTurnScopes: rig.NativeChatScopes);
         string? providerSessionId = null;
         var sessionId = await runtime.StartSessionAsync(new AgentSessionOptions(provider.ProviderId, modelId,
@@ -218,10 +218,10 @@ internal sealed partial class CopilotProductToolManualTests
 
         await using var store = new CopilotVolatileSessionFsStore();
         var principal = new AgentPrincipal(Guid.NewGuid(), AgentPrincipalOrigin.Internal, 1);
-        var binding = new TrustedTestBinding(principal);
-        var provider = new OfficialSessionProvider(rig.Registry, store);
+        var binding = new CopilotProductToolManualTestsTrustedTestBinding(principal);
+        var provider = new CopilotProductToolManualTestsOfficialSessionProvider(rig.Registry, store);
         await using var runtime = new AgentRuntime([provider], toolRegistry: rig.Registry,
-            toolBindings: binding, principalAuthority: new TestPrincipalAuthority());
+            toolBindings: binding, principalAuthority: new CopilotProductToolManualTestsTestPrincipalAuthority());
         string? providerSessionId = null;
         var sessionId = await runtime.StartSessionAsync(new AgentSessionOptions(provider.ProviderId, modelId,
             rig.WorkspaceFolder)
@@ -325,17 +325,17 @@ internal sealed partial class CopilotProductToolManualTests
         var activeBuffer = new AgentWorkspaceContext(DateTimeOffset.UtcNow, WorkspaceFolder: null,
             ActiveFileName: "consulta-sintetica.js", TabId: "synthetic-query-tab", DocumentVersion: 7,
             BufferText: original);
-        var workspace = new CopilotProductToolTestRig.FakeWorkspace { Context = activeBuffer };
-        var sink = new CopilotProductToolTestRig.FakeSink();
+        var workspace = new AgentSessionWorkspaceFake { Context = activeBuffer };
+        var sink = new AgentSessionProposalSinkFake();
         var profile = ConnectionProfile.Create("Synthetic Copilot profile", "mongodb://synthetic.invalid:27017") with
         {
             SourceGenerationId = Guid.NewGuid()
         };
         var principal = new AgentPrincipal(Guid.NewGuid(), AgentPrincipalOrigin.Internal, 1);
-        var policy = new CopilotProductToolTestRig.MapPolicies();
-        var audit = new CopilotProductToolTestRig.MemoryAudit();
+        var policy = new AgentSessionPolicyMap();
+        var audit = new AgentSessionMemoryAudit();
         var nativeScopes = new AgentNativeChatTurnScopeRegistry();
-        var registry = new AgentToolRegistry(new SingleProfileRepository(profile), policy,
+        var registry = new AgentToolRegistry(new CopilotProductToolManualTestsSingleProfileRepository(profile), policy,
             new AgentPermissionEvaluator(policy), audit,
             exposure: AgentToolExposure.Through(AgentToolExposureStage.DerivedReads),
             principalAuthority: new TestAgentPrincipalAuthority(),
@@ -363,10 +363,10 @@ internal sealed partial class CopilotProductToolManualTests
         }
 
         await using var store = new CopilotVolatileSessionFsStore();
-        var binding = new TrustedTestBinding(principal);
-        var provider = new OfficialSessionProvider(registry, store);
+        var binding = new CopilotProductToolManualTestsTrustedTestBinding(principal);
+        var provider = new CopilotProductToolManualTestsOfficialSessionProvider(registry, store);
         await using var runtime = new AgentRuntime([provider], toolRegistry: registry,
-            toolBindings: binding, principalAuthority: new TestPrincipalAuthority(), nativeChatTurnScopes: nativeScopes);
+            toolBindings: binding, principalAuthority: new CopilotProductToolManualTestsTestPrincipalAuthority(), nativeChatTurnScopes: nativeScopes);
         string? providerSessionId = null;
         var sessionId = await runtime.StartSessionAsync(new AgentSessionOptions(provider.ProviderId, modelId,
             syntheticDirectory.Path)
@@ -469,14 +469,14 @@ internal sealed partial class CopilotProductToolManualTests
                 new AgentPlatformFacts(HasWorkspaceFolder: false, ProductToolsAvailable: true, NativeToolsAvailable: false));
             Assert.That(plan.ProductTools, Is.EqualTo([AgentToolRegistry.ProposeFileEditToolName]));
             var nativeScopes = new AgentNativeChatTurnScopeRegistry();
-            var policies = new SinglePolicyProvider();
-            var audit = new SyntheticAudit();
+            var policies = new CopilotProductToolManualTestsSinglePolicyProvider();
+            var audit = new CopilotProductToolManualTestsSyntheticAudit();
             var principal = new AgentPrincipal(Guid.NewGuid(), AgentPrincipalOrigin.Internal, 1);
-            var registry = new AgentToolRegistry(new SingleProfileRepository(ConnectionProfile.Create(
+            var registry = new AgentToolRegistry(new CopilotProductToolManualTestsSingleProfileRepository(ConnectionProfile.Create(
                     "Synthetic Copilot profile", "mongodb://synthetic.invalid:27017") with { SourceGenerationId = Guid.NewGuid() }),
                 policies, new AgentPermissionEvaluator(policies), audit,
                 exposure: AgentToolExposure.Through(AgentToolExposureStage.DerivedReads),
-                principalAuthority: new TestPrincipalAuthority(),
+                principalAuthority: new CopilotProductToolManualTestsTestPrincipalAuthority(),
                 sessionTools: new AgentSessionToolPorts(new AgentMcpSessionRegistry())
                 {
                     NativeChatTurnScopes = nativeScopes,
@@ -501,10 +501,10 @@ internal sealed partial class CopilotProductToolManualTests
             }
 
             await using var sessionStore = new CopilotVolatileSessionFsStore();
-            var binding = new TrustedTestBinding(principal);
-            var provider = new OfficialSessionProvider(registry, sessionStore);
+            var binding = new CopilotProductToolManualTestsTrustedTestBinding(principal);
+            var provider = new CopilotProductToolManualTestsOfficialSessionProvider(registry, sessionStore);
             await using var runtime = new AgentRuntime([provider], toolRegistry: registry,
-                toolBindings: binding, principalAuthority: new TestPrincipalAuthority(), nativeChatTurnScopes: nativeScopes);
+                toolBindings: binding, principalAuthority: new CopilotProductToolManualTestsTestPrincipalAuthority(), nativeChatTurnScopes: nativeScopes);
             string? providerSessionId = null;
             var sessionId = await runtime.StartSessionAsync(new AgentSessionOptions(provider.ProviderId, modelId, syntheticDirectory.Path)
             {
@@ -557,123 +557,6 @@ internal sealed partial class CopilotProductToolManualTests
             }
             return true;
         }, CancellationToken.None);
-    }
-
-    private sealed class OfficialSessionProvider(IAgentToolRegistry registry, CopilotVolatileSessionFsStore store)
-        : IAgentProvider, IAgentProviderSessionCleanup
-    {
-        private string? _workingDirectory;
-        public string ProviderId => CopilotSubscriptionAgentProvider.Id;
-
-        public Task<IAgentSession> CreateSessionAsync(AgentSessionOptions options, CancellationToken cancellationToken)
-        {
-            _workingDirectory = options.WorkingDirectory;
-            var sessionFs = CopilotVolatileSessionFsStore.CreateConfiguration(
-                CopilotRuntimeSettings.ResolveWorkingDirectory(options.WorkingDirectory));
-            var client = new CopilotClient(CopilotRuntimeSettings.SessionClientOptions(options.WorkingDirectory, sessionFs));
-            return Task.FromResult<IAgentSession>(new CopilotSubscriptionAgentSession(registry, options, client, store));
-        }
-
-        public async Task DeleteProviderSessionAsync(string providerSessionId, CancellationToken cancellationToken)
-        {
-            var sessionFs = CopilotVolatileSessionFsStore.CreateConfiguration(_workingDirectory ?? throw new InvalidOperationException("No session created."));
-            await using var client = new CopilotClient(CopilotRuntimeSettings.SessionClientOptions(
-                _workingDirectory, sessionFs));
-            await client.StartAsync(cancellationToken);
-            if (await client.GetSessionMetadataAsync(providerSessionId, cancellationToken) is not null)
-                await client.DeleteSessionAsync(providerSessionId, cancellationToken);
-            await store.DeleteSessionAsync(providerSessionId, cancellationToken);
-        }
-    }
-
-    private sealed class SyntheticWorkspaceToolRegistry : IAgentToolRegistry
-    {
-        private static readonly AgentToolDescriptor Descriptor = new(ToolName, 1, AgentToolRisk.ReadOnly,
-            [AgentPermission.ReadMetadata]);
-        public int Invocations { get; private set; }
-        public AgentPrincipal? LastPrincipal { get; private set; }
-        public AgentOutputDestination? LastDestination { get; private set; }
-        public IReadOnlyList<AgentToolDescriptor> GetDescriptors() => [Descriptor];
-        public AgentToolDescriptor? FindDescriptor(string? name) => name == ToolName ? Descriptor : null;
-        public string? GetInputSchemaJson(string? name) => name == ToolName
-            ? "{\"type\":\"object\",\"properties\":{\"scope\":{\"type\":\"string\"}},\"required\":[\"scope\"]}" : null;
-        public string? GetOutputSchemaJson(string? name) => name == ToolName
-            ? "{\"type\":\"object\",\"properties\":{\"context\":{\"type\":\"string\"}}}" : null;
-        public Task<AgentToolInvocationResult> InvokeAsync(AgentPrincipal? principal,
-            AgentInvocationContext? invocationContext, AgentOutputDestination? destination,
-            AgentOutputDataScope? outputDataScope, string? name, string? argumentsJson,
-            CancellationToken cancellationToken = default)
-        {
-            Assert.That(name, Is.EqualTo(ToolName));
-            Assert.That(argumentsJson, Does.Contain("active"));
-            Invocations++;
-            LastPrincipal = principal;
-            LastDestination = destination;
-            return Task.FromResult(AgentToolInvocationResult.Success(ToolPayload));
-        }
-    }
-
-    private sealed class TrustedTestBinding(AgentPrincipal principal,
-        AgentOutputDataScope outputDataScope = AgentOutputDataScope.Metadata) : IAgentToolBindingProvider
-    {
-        public int Resolutions { get; private set; }
-        public Task<AgentToolBinding?> ResolveAsync(AgentSessionId sessionId, AgentTurnId turnId,
-            string providerId, string toolName, CancellationToken cancellationToken)
-        {
-            Resolutions++;
-            return Task.FromResult<AgentToolBinding?>(new AgentToolBinding(principal,
-                AgentOutputDestination.ProviderExternal(providerId), outputDataScope));
-        }
-    }
-
-    private sealed class TestPrincipalAuthority : IAgentPrincipalAuthority
-    {
-        public Task<bool> IsCurrentAsync(AgentPrincipal principal, CancellationToken cancellationToken = default) =>
-            Task.FromResult(true);
-        public Task<AgentPrincipalIssueResult> IssueInternalAsync(CancellationToken cancellationToken = default) =>
-            throw new NotSupportedException();
-        public Task<Guid> GetInternalPrincipalIdAsync(CancellationToken cancellationToken = default) =>
-            throw new NotSupportedException();
-        public Task<AgentChannelEnrollmentResult> EnrollExternalChannelAsync(CancellationToken cancellationToken = default) =>
-            throw new NotSupportedException();
-        public Task<AgentPrincipalIssueResult> AuthenticateExternalAsync(Guid channelId, string proof,
-            CancellationToken cancellationToken = default) => throw new NotSupportedException();
-        public Task<AgentChannelRevocationStatus> RevokeExternalChannelAsync(Guid channelId,
-            CancellationToken cancellationToken = default) => throw new NotSupportedException();
-        public Task<int> RecoverPendingChannelsAsync(CancellationToken cancellationToken = default) =>
-            throw new NotSupportedException();
-    }
-
-    private sealed class SingleProfileRepository(ConnectionProfile profile) : IConnectionProfileRepository
-    {
-        public Task<IReadOnlyList<ConnectionProfile>> GetAllAsync(CancellationToken cancellationToken = default) =>
-            Task.FromResult<IReadOnlyList<ConnectionProfile>>([profile]);
-        public Task SaveAsync(ConnectionProfile item, CancellationToken cancellationToken = default) => throw new NotSupportedException();
-        public Task DeleteAsync(Guid profileId, CancellationToken cancellationToken = default) => throw new NotSupportedException();
-    }
-
-    private sealed class SinglePolicyProvider : IAgentAuthorizationPolicyProvider
-    {
-        private readonly Dictionary<Guid, AgentAuthorizationPolicySnapshot> _snapshots = [];
-        public void Set(Guid principalId, long revision, IEnumerable<AgentPermissionGrant> grants) =>
-            _snapshots[principalId] = AgentAuthorizationPolicySnapshot.Load(principalId,
-                AgentAuthorizationPolicySnapshot.CurrentSchemaVersion, revision, grants);
-        public Task<AgentAuthorizationPolicySnapshot?> LoadAsync(Guid principalId, CancellationToken cancellationToken) =>
-            Task.FromResult(_snapshots.GetValueOrDefault(principalId));
-    }
-
-    private sealed class SyntheticAudit : IAgentAuditRepository
-    {
-        public List<AgentAuditEvent> Events { get; } = [];
-        public Task AppendAsync(AgentAuditEvent entry, CancellationToken cancellationToken = default)
-        {
-            Events.Add(entry.Validate());
-            return Task.CompletedTask;
-        }
-        public Task<IReadOnlyList<AgentAuditEvent>> GetRecentAsync(int maximum = 100, CancellationToken cancellationToken = default) =>
-            Task.FromResult<IReadOnlyList<AgentAuditEvent>>(Events.TakeLast(maximum).ToArray());
-        public Task<IReadOnlyList<AgentAuditEvent>> GetPendingAsync(int maximum = 100, CancellationToken cancellationToken = default) =>
-            Task.FromResult<IReadOnlyList<AgentAuditEvent>>(Events.Where(item => item.Outcome == AgentAuditOutcome.Intent).ToArray());
     }
 }
 #pragma warning restore GHCP001

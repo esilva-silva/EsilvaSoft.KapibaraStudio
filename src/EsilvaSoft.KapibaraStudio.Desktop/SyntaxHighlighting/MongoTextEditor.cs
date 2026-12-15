@@ -189,68 +189,6 @@ public sealed class MongoTextEditor : TextEditor
         if (e.PropertyName is "Profile" or "Database" or "Collection" or "Mode" or "SyntaxContext") RefreshHighlighting();
     }
 
-    private sealed class TrackingTextInputMethodClient : TextInputMethodClient
-    {
-        private readonly Action<bool> _compositionChanged;
-        private readonly ImePreeditLayer? _preeditLayer;
-
-        public TrackingTextInputMethodClient(TextInputMethodClient inner, ImePreeditLayer? preeditLayer, Action<bool> compositionChanged)
-        {
-            Inner = inner;
-            _preeditLayer = inner.SupportsPreedit ? null : preeditLayer;
-            _compositionChanged = compositionChanged;
-            Inner.TextViewVisualChanged += OnTextViewVisualChanged;
-            Inner.CursorRectangleChanged += OnCursorRectangleChanged;
-            Inner.SurroundingTextChanged += OnSurroundingTextChanged;
-            Inner.SelectionChanged += OnSelectionChanged;
-            Inner.ResetRequested += OnResetRequested;
-            Inner.InputPaneActivationRequested += OnInputPaneActivationRequested;
-        }
-
-        public void Detach()
-        {
-            _preeditLayer?.SetText(null, null);
-            Inner.TextViewVisualChanged -= OnTextViewVisualChanged;
-            Inner.CursorRectangleChanged -= OnCursorRectangleChanged;
-            Inner.SurroundingTextChanged -= OnSurroundingTextChanged;
-            Inner.SelectionChanged -= OnSelectionChanged;
-            Inner.ResetRequested -= OnResetRequested;
-            Inner.InputPaneActivationRequested -= OnInputPaneActivationRequested;
-        }
-
-        private void OnTextViewVisualChanged(object? sender, EventArgs e) => RaiseTextViewVisualChanged();
-        private void OnCursorRectangleChanged(object? sender, EventArgs e) => RaiseCursorRectangleChanged();
-        private void OnSurroundingTextChanged(object? sender, EventArgs e) => RaiseSurroundingTextChanged();
-        private void OnSelectionChanged(object? sender, EventArgs e) => RaiseSelectionChanged();
-        private void OnResetRequested(object? sender, EventArgs e)
-        {
-            if (_preeditLayer?.SetText(null, null) == true)
-                _compositionChanged(false);
-            RequestReset();
-        }
-        private void OnInputPaneActivationRequested(object? sender, EventArgs e) => RaiseInputPaneActivationRequested();
-
-        public TextInputMethodClient Inner { get; }
-        public override Visual TextViewVisual => Inner.TextViewVisual;
-        public override bool SupportsPreedit => Inner.SupportsPreedit || _preeditLayer is { CanEdit: true };
-        public override bool SupportsSurroundingText => Inner.SupportsSurroundingText;
-        public override string SurroundingText => Inner.SurroundingText;
-        public override Rect CursorRectangle => Inner.CursorRectangle;
-        public override TextSelection Selection { get => Inner.Selection; set => Inner.Selection = value; }
-        public override void SetPreeditText(string? text)
-        {
-            Inner.SetPreeditText(text!);
-            _preeditLayer?.SetText(text, null);
-            _compositionChanged(!string.IsNullOrEmpty(text));
-        }
-        public override void SetPreeditText(string? text, int? cursor)
-        {
-            Inner.SetPreeditText(text!, cursor);
-            _preeditLayer?.SetText(text, cursor);
-            _compositionChanged(!string.IsNullOrEmpty(text));
-        }
-        public override void ExecuteContextMenuAction(ContextMenuAction action) => Inner.ExecuteContextMenuAction(action);
-    }
     public void RefreshHighlighting()
     {
         if (!_attached) return;
@@ -282,35 +220,4 @@ public sealed class MongoTextEditor : TextEditor
     }
     public (int Start, int End) VisibleLineRange(int offset) =>
         LongLineElementGenerator.VisibleRange(Document.GetLineByOffset(Math.Clamp(offset, 0, Document.TextLength)), CaretIndex);
-    private sealed class MongoColorizer(MongoTextEditor editor) : DocumentColorizingTransformer
-    {
-        protected override void ColorizeLine(DocumentLine line)
-        {
-            if (editor.Snapshot is not { } snapshot || !ReferenceEquals(snapshot.Text, editor.Text)) return;
-            var visible = LongLineElementGenerator.VisibleRange(line, editor.CaretIndex);
-            var low = 0; var high = snapshot.Tokens.Count;
-            while (low < high)
-            {
-                var middle = low + (high - low) / 2; var token = snapshot.Tokens[middle];
-                if (token.Start + token.Length <= visible.Start) low = middle + 1; else high = middle;
-            }
-            var caret = editor.CaretIndex;
-            var bracket = snapshot.Brackets.ContainsKey(caret) ? caret : snapshot.Brackets.ContainsKey(caret - 1) ? caret - 1 : -1;
-            var partner = bracket < 0 ? -1 : snapshot.Brackets[bracket];
-            for (var i = low; i < snapshot.Tokens.Count; i++)
-            {
-                var token = snapshot.Tokens[i];
-                if (token.Start >= visible.End) break;
-                var start = Math.Max(token.Start, visible.Start); var end = Math.Min(token.Start + token.Length, visible.End);
-                if (start >= end) continue;
-                var type = token.Start == bracket || token.Start == partner ? partner < 0 ? SyntaxTokenType.UnmatchedBracket : SyntaxTokenType.MatchingBracket : token.Type;
-                ChangeLinePart(start, end, element =>
-                {
-                    element.TextRunProperties.SetForegroundBrush(SyntaxStyles.Brush(editor, type));
-                    if (type is SyntaxTokenType.MatchingBracket or SyntaxTokenType.UnmatchedBracket)
-                        element.TextRunProperties.SetTextDecorations(new TextDecorationCollection { new TextDecoration { Location = TextDecorationLocation.Underline } });
-                });
-            }
-        }
-    }
 }

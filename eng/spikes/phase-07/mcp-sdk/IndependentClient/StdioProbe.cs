@@ -4,8 +4,6 @@ using System.Text.Json;
 
 namespace EsilvaSoft.KapibaraStudio.Spikes.McpIndependentClient;
 
-public sealed record ProbeResult(string ProtocolVersion, string? ServerPin, int ServerExitCode,
-    IReadOnlyList<JsonElement> ClientMessages, IReadOnlyList<JsonElement> ServerMessages);
 
 /// <summary>Harness BCL de interoperabilidade mínima. Não é um cliente MCP de produção.</summary>
 public static class StdioProbe

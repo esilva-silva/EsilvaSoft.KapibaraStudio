@@ -2,7 +2,7 @@
 
 [Fase 05](../../09-Fases/fase-05.md) · [Índice](../README.md) · [kapibara-review-persistence](../../skills/kapibara-review-persistence/SKILL.md)
 
-**Estado** Pendente · **Prioridade** P1 · **Risco** Alto
+**Estado** Concluída · **Prioridade** P1 · **Risco** Alto
 
 **Responsável** Astra · **Revisão** Sol
 
@@ -27,9 +27,9 @@ Consultar [orientação técnica](../../04-Seguranca/persistencia-e-recuperacao.
 
 ## Prova e aceite
 
-- [ ] Uma declaração manual e um encerramento do banco por contêiner.
-- [ ] Matriz versão, falha, recuperação e risco de retorno.
-- [ ] Compatibilidade conferida e resultado registrado para cada cenário aplicável.
+- [x] Uma declaração manual e um encerramento do banco por contêiner.
+- [x] Matriz versão, falha, recuperação e risco de retorno.
+- [x] Compatibilidade conferida e resultado registrado para cada cenário aplicável.
 
 Após restore e build do [checklist](../../CHECKLIST.md), executar localmente o filtro de referência. Integração manual fora do CI. A seleção vazia não comprova o critério.
 
@@ -40,4 +40,4 @@ node scripts/check-docs-reader.cjs
 
 **Reversão** — Interromper publicação. Guardar o estado recuperável e testar a versão anterior em cópia compatível antes de reverter adaptadores. Não rebaixar esquema em uso.
 
-**Evidências e pendências** — Sem execução registrada. Preencher o [modelo](../../templates/evidencia.md) com revisão, ambiente, resultado, lacuna e próximo passo. Aplicar o [checklist comum](../../CHECKLIST.md).
+**Evidências e pendências** — [Fachada, trilha de persistência e validação](../../evidencias/oc-05-007-2026-12-14-2f00200.md).

@@ -1,25 +1,5 @@
 namespace EsilvaSoft.KapibaraStudio.Application.SchemaLearning;
 
-/// <summary>Whether the observations still describe the profile's current source, or an origin it has since left behind.</summary>
-public enum LearnedSchemaOrigin
-{
-    /// <summary>The observed generation matches the profile's current generation, or neither is known yet.</summary>
-    Current,
-
-    /// <summary>The profile's generation advanced since the last observation: the structure describes another origin.</summary>
-    Superseded
-}
-
-/// <summary>Whether this process has already connected successfully to the profile under its current generation.</summary>
-public enum LearnedSchemaSessionState
-{
-    /// <summary>Nobody in this process confirmed the current origin yet (fresh start, offline, still connecting).</summary>
-    Unconfirmed,
-
-    /// <summary>This session connected successfully to the profile under the generation being served.</summary>
-    Confirmed
-}
-
 /// <summary>
 /// Derived trust of a learned snapshot (DEC-L-TRUST). Never persisted: computed at hydration time from the one
 /// durable column (<see cref="LearnedSchemaSnapshot.LastObservedGenerationId"/>) and from whether this session

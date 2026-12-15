@@ -64,7 +64,7 @@ public sealed class ClaudeCodeMcpSessionTests
             ReportedUsage = new { input_tokens = 120, output_tokens = 0, cache_read_input_tokens = 30, cache_creation_input_tokens = 5 },
             ReportedCostUsd = 0.12m,
         };
-        await using var session = await SessionAsync(system, new MemoryChannelProvisioner());
+        await using var session = await SessionAsync(system, new ClaudeCodeMemoryChannelProvisioner(Conversation));
         var events = await RunAsync(session);
         var usage = events.Single(static item => item.Kind == AgentEventKind.UsageUpdated).Usage!;
         Assert.Multiple(() =>
@@ -88,7 +88,7 @@ public sealed class ClaudeCodeMcpSessionTests
     public async Task ChannelUnavailablePreventsStartingTheTurnProcess(string failure, AgentMcpChannelStatus expectedStatus)
     {
         var system = new MemoryClaudeCodeSystem();
-        var mcp = new MemoryChannelProvisioner
+        var mcp = new ClaudeCodeMemoryChannelProvisioner(Conversation)
         {
             ProductToolsAvailable = failure != "platform",
             OpenStatus = failure == "open" ? AgentMcpChannelStatus.BrokerUnavailable : AgentMcpChannelStatus.Ready,
@@ -117,7 +117,7 @@ public sealed class ClaudeCodeMcpSessionTests
     public async Task ReadyChannelPassesTheLaunchSpecAndRebindsTheCapturedScopeBeforeEachTurn()
     {
         var system = new MemoryClaudeCodeSystem { ProductTools = ["list_connections"] };
-        var mcp = new MemoryChannelProvisioner();
+        var mcp = new ClaudeCodeMemoryChannelProvisioner(Conversation);
         var bindingsObservedAtStart = new List<int>();
         system.BeforeProcessStart = () => bindingsObservedAtStart.Add(mcp.Updates.Count);
         var session = await SessionAsync(system, mcp);
@@ -197,7 +197,7 @@ public sealed class ClaudeCodeMcpSessionTests
             .Append(AgentProductToolNames.ProposeFileEdit)
             .ToArray();
         var system = new MemoryClaudeCodeSystem { ProductTools = productTools };
-        var mcp = new MemoryChannelProvisioner();
+        var mcp = new ClaudeCodeMemoryChannelProvisioner(Conversation);
         var permissions = Permissions with
         {
             EnabledReadTools = AgentProductToolNames.ReadTools,
@@ -247,7 +247,7 @@ public sealed class ClaudeCodeMcpSessionTests
     public async Task UnregisteredOrApprovalProductNamesAreRejectedBeforeStartingTheProcess(string toolName)
     {
         var system = new MemoryClaudeCodeSystem();
-        var mcp = new MemoryChannelProvisioner();
+        var mcp = new ClaudeCodeMemoryChannelProvisioner(Conversation);
         var plan = new AgentTurnPlan(AgentOperationMode.Agent, [], [], [], [toolName],
             AgentProposalHandling.Disabled, true, AgentConfirmationCategories.MongoMetadataRead);
         var request = Request() with { Plan = plan };
@@ -269,7 +269,7 @@ public sealed class ClaudeCodeMcpSessionTests
     public async Task TurnWithoutProductToolsNarrowsTheChannelOrClosesItIfNarrowingFails(bool succeeds)
     {
         var system = new MemoryClaudeCodeSystem { ProductTools = ["list_connections"] };
-        var mcp = new MemoryChannelProvisioner();
+        var mcp = new ClaudeCodeMemoryChannelProvisioner(Conversation);
         await using var session = await SessionAsync(system, mcp);
         await RunAsync(session);
         mcp.UpdateStatus = succeeds ? AgentMcpChannelStatus.Ready : AgentMcpChannelStatus.PolicyUnavailable;
@@ -292,7 +292,7 @@ public sealed class ClaudeCodeMcpSessionTests
     public async Task DisposeWhileOpenIsPendingRevokesTheLateChannelWithoutStartingAProcess()
     {
         var system = new MemoryClaudeCodeSystem();
-        var mcp = new MemoryChannelProvisioner { DelayOpen = true };
+        var mcp = new ClaudeCodeMemoryChannelProvisioner(Conversation) { DelayOpen = true };
         var session = await SessionAsync(system, mcp);
         var run = RunAsync(session);
         try
@@ -317,56 +317,6 @@ public sealed class ClaudeCodeMcpSessionTests
             mcp.ReleaseOpen.TrySetResult();
             await session.DisposeAsync();
             await run.WaitAsync(TimeSpan.FromSeconds(10));
-        }
-    }
-
-    private sealed class MemoryChannelProvisioner : IAgentMcpChannelProvisioner
-    {
-        public bool ProductToolsAvailable { get; init; } = true;
-        public AgentMcpChannelStatus OpenStatus { get; init; } = AgentMcpChannelStatus.Ready;
-        public AgentMcpChannelStatus UpdateStatus { get; set; } = AgentMcpChannelStatus.Ready;
-        public bool DelayOpen { get; init; }
-        public TaskCompletionSource OpenStarted { get; } = new(TaskCreationOptions.RunContinuationsAsynchronously);
-        public TaskCompletionSource ReleaseOpen { get; } = new(TaskCreationOptions.RunContinuationsAsynchronously);
-        public AgentMcpChannelHandle Handle { get; } = new(Guid.NewGuid(), ClaudeCodeAgentProvider.Id, Conversation);
-        public McpServerLaunchSpec Launch { get; } = new(McpServerLaunchSpec.DefaultServerName,
-            Path.Combine(MemoryClaudeCodeSystem.Root, "mcp proxy", "proxy"), ["--channel", "public-channel-id"]);
-        public int OpenCalls { get; private set; }
-        public string? OpenedProvider { get; private set; }
-        public Guid OpenedConversation { get; private set; }
-        public List<(AgentMcpChannelHandle Handle, AgentTurnPlan Plan, AgentProviderPermissions Permissions, AgentWorkspaceContext? Workspace)> Updates { get; } = [];
-        public List<AgentMcpChannelHandle> Closed { get; } = [];
-        public List<CancellationToken> CloseTokens { get; } = [];
-
-        public async Task<AgentMcpChannelProvisioning> OpenSessionAsync(string providerId, Guid conversationId, CancellationToken cancellationToken = default)
-        {
-            OpenCalls++;
-            OpenedProvider = providerId;
-            OpenedConversation = conversationId;
-            OpenStarted.TrySetResult();
-            if (DelayOpen) await ReleaseOpen.Task;
-            return OpenStatus == AgentMcpChannelStatus.Ready
-                ? new AgentMcpChannelProvisioning(OpenStatus, Handle, Launch)
-                : new AgentMcpChannelProvisioning(OpenStatus);
-        }
-
-        public Task<AgentMcpChannelStatus> UpdateTurnAsync(AgentMcpChannelHandle handle, AgentTurnPlan plan,
-            AgentProviderPermissions permissions, CancellationToken cancellationToken = default) =>
-            UpdateTurnAsync(handle, plan, permissions, null, cancellationToken);
-
-        public Task<AgentMcpChannelStatus> UpdateTurnAsync(AgentMcpChannelHandle handle, AgentTurnPlan plan,
-            AgentProviderPermissions permissions, AgentWorkspaceContext? workspaceContext, CancellationToken cancellationToken = default)
-        {
-            cancellationToken.ThrowIfCancellationRequested();
-            Updates.Add((handle, plan, permissions, workspaceContext));
-            return Task.FromResult(UpdateStatus);
-        }
-
-        public Task CloseSessionAsync(AgentMcpChannelHandle handle, CancellationToken cancellationToken = default)
-        {
-            Closed.Add(handle);
-            CloseTokens.Add(cancellationToken);
-            return Task.CompletedTask;
         }
     }
 }

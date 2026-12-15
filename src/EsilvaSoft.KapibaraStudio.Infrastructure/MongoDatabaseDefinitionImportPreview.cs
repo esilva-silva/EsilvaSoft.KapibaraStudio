@@ -38,10 +38,10 @@ internal static class MongoDatabaseDefinitionImportPreview
             content.Append(buffer, 0, count);
         }
 
-        PreviewManifest manifest;
+        DatabaseDefinitionPreviewManifest manifest;
         try
         {
-            manifest = JsonSerializer.Deserialize<PreviewManifest>(content.ToString())
+            manifest = JsonSerializer.Deserialize<DatabaseDefinitionPreviewManifest>(content.ToString())
                 ?? throw new ArgumentException("O manifesto está vazio.", nameof(sourceDirectory));
             if (manifest.FormatVersion != 3 || manifest.Collections is null || manifest.Views is null
                 || manifest.Definitions is null)
@@ -110,7 +110,7 @@ internal static class MongoDatabaseDefinitionImportPreview
         return new DatabaseDefinitionImportPreview(items);
     }
 
-    private static void ValidateConsistency(PreviewManifest manifest)
+    private static void ValidateConsistency(DatabaseDefinitionPreviewManifest manifest)
     {
         var definitions = manifest.Definitions!;
         if (!definitions.Collections.Select(item => item.Name).ToHashSet(StringComparer.Ordinal)
@@ -141,13 +141,4 @@ internal static class MongoDatabaseDefinitionImportPreview
             return false;
         }
     }
-
-    private sealed record PreviewManifest(int FormatVersion,
-        IReadOnlyList<PreviewCollection>? Collections, IReadOnlyList<PreviewView>? Views)
-    {
-        public DatabaseDefinitionManifest? Definitions { get; init; }
-    }
-
-    private sealed record PreviewCollection(string Name);
-    private sealed record PreviewView(string Name, string ViewOn, IReadOnlyList<string> Pipeline, string? Collation);
 }

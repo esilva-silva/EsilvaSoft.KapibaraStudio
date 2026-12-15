@@ -2,7 +2,7 @@
 
 [Fase 09](../../09-Fases/fase-09.md) · [Índice](../README.md) · [kapibara-localize](../../skills/kapibara-localize/SKILL.md)
 
-**Estado** Pendente · **Prioridade** P1 · **Risco** Médio
+**Estado** Concluída · **Prioridade** P1 · **Risco** Médio
 
 **Responsável** Luna · **Revisão** Sol
 
@@ -27,9 +27,9 @@ Consultar [orientação técnica](../../06-Internacionalizacao/catalogos-de-trad
 
 ## Prova e aceite
 
-- [ ] Cada chave tem domínio único e referência comparável nos quatro idiomas.
-- [ ] Diferenças por chave e evidência visual com contexto.
-- [ ] Compatibilidade conferida e resultado registrado para cada cenário aplicável.
+- [x] Cada chave tem domínio único e referência comparável nos quatro idiomas.
+- [x] Diferenças por chave e evidência visual com contexto.
+- [x] Compatibilidade conferida e resultado registrado para cada cenário aplicável.
 
 Após restore e build do [checklist](../../CHECKLIST.md), executar localmente o filtro de referência. A seleção vazia não comprova o critério.
 
@@ -40,4 +40,4 @@ node scripts/check-docs-reader.cjs
 
 **Reversão** — Restaurar catálogo e consumidor juntos. Repetir a troca de idioma com as preferências anteriores.
 
-**Evidências e pendências** — Sem execução registrada. Preencher o [modelo](../../templates/evidencia.md) com revisão, ambiente, resultado, lacuna e próximo passo. Aplicar o [checklist comum](../../CHECKLIST.md).
+**Evidências e pendências** — Os 8.676 valores conservaram os mesmos bytes depois do recorte. Os 36 unitários e seis Headless passaram. A ordem pública foi capturada para a migração. A emissão de evidências passou para IntegrationTests, com as guardas aprovadas na repetição. [Registro da execução](../../evidencias/oc-09-001-catalogo-efetivo.md)

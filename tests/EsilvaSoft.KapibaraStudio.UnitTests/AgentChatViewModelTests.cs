@@ -151,37 +151,6 @@ public sealed class AgentChatViewModelTests
         });
     }
 
-    private sealed class StartupAccountManager(string providerId, Task gate) : IAgentAccountManager
-    {
-        public TaskCompletionSource CheckEntered { get; } = new(TaskCreationOptions.RunContinuationsAsynchronously);
-        public AgentAccountCheckPolicy DescribeCheckPolicy(string candidate) => candidate == providerId
-            ? new AgentAccountCheckPolicy(true, false)
-            : AgentAccountCheckPolicy.Unsupported;
-        public async Task<AgentAccountStatus> CheckAsync(string candidate, CancellationToken token)
-        {
-            CheckEntered.SetResult();
-            await gate.WaitAsync(token);
-            return new AgentAccountStatus(AgentAccountInstallState.Installed, null, AgentAccountAuthState.Subscription);
-        }
-        public Task<AgentAccountCommandResult> SignInAsync(string candidate, CancellationToken token) => throw new NotSupportedException();
-        public Task<AgentAccountCommandResult> SignOutAsync(string candidate, bool confirmed, CancellationToken token) => throw new NotSupportedException();
-    }
-
-    private sealed class RestoredConversationRepository(AgentConversation conversation) : IAgentConversationRepository
-    {
-        public Task<AgentPersistenceResult<IReadOnlyList<AgentConversationSummary>>> ListAsync(string? providerId, CancellationToken token) =>
-            Task.FromResult(AgentPersistenceResult.Success<IReadOnlyList<AgentConversationSummary>>([]));
-        public Task<AgentPersistenceResult<AgentConversation>> GetAsync(Guid id, CancellationToken token) =>
-            Task.FromResult(id == conversation.Id ? AgentPersistenceResult.Success(conversation) :
-                AgentPersistenceResult.Failure<AgentConversation>(AgentPersistenceStatus.NotFound));
-        public Task<AgentPersistenceResult<AgentConversation>> SaveAsync(AgentConversation value, long expectedRevision, CancellationToken token) =>
-            Task.FromResult(AgentPersistenceResult.Success(value));
-        public Task<AgentPersistenceOutcome> DeleteAsync(Guid id, long? revision, CancellationToken token) =>
-            Task.FromResult(AgentPersistenceOutcome.Success);
-        public Task<AgentPersistenceResult<int>> DeleteAllAsync(string? providerId, CancellationToken token) =>
-            Task.FromResult(AgentPersistenceResult.Success(0));
-    }
-
     [Test]
     public async Task DirectSendCapturesTheActiveTabBeforeTheFirstAwait()
     {
@@ -381,6 +350,111 @@ public sealed class AgentChatViewModelTests
     }
 
     [Test]
+    public async Task LateEventsFromACancelledTurnDoNotChangeTheNewTurnInTheSameConversation()
+    {
+        await RunOnUiAsync(async () =>
+        {
+            var deadline = TimeSpan.FromSeconds(5);
+            var runtime = new ChannelAgentRuntime();
+            await using var chat = new AgentChatViewModel(
+                Services(runtime, new FakeAgentCatalog(FakeAgentCatalog.Local("local", "Local de teste"))),
+                new AgentChatTabFixture().Capture);
+            await chat.Initialization.WaitAsync(deadline);
+            var conversation = chat.ActiveConversation;
+            chat.ComposerText = "pedido A";
+            var first = chat.SendCommand.ExecuteAsync(null);
+            await AgentChatWait.UntilAsync(() => runtime.LastRequest is not null);
+            var turnA = runtime.LastRequest!.TurnId;
+            await chat.CancelTurnCommand.ExecuteAsync(null).WaitAsync(deadline);
+            Assert.That(runtime.CancelCalls, Is.EqualTo(1));
+            runtime.Push(turnA, AgentEventKind.TaskCompleted, outcome: AgentTurnOutcome.Cancelled);
+            await first.WaitAsync(deadline);
+            Assert.That(conversation.IsBusy, Is.False);
+
+            chat.ComposerText = "pedido B";
+            var second = chat.SendCommand.ExecuteAsync(null);
+            await AgentChatWait.UntilAsync(() => runtime.LastRequest is { } request && request.TurnId != turnA);
+            var turnB = runtime.LastRequest!.TurnId;
+            Assert.That(chat.ActiveConversation, Is.SameAs(conversation));
+            var expectedBeforeReply = chat.Items.OfType<AgentChatMessageItem>().Select(item => item.Content).ToArray();
+            const string stale = "delta antigo que chegou ao consumidor";
+            const string reply = "resposta exclusiva do turno B";
+            runtime.Push(turnA, AgentEventKind.MessageDelta, stale, message: AgentMessageId.New());
+            runtime.Push(turnA, AgentEventKind.TaskCompleted, outcome: AgentTurnOutcome.Cancelled);
+            runtime.Push(turnB, AgentEventKind.MessageDelta, reply, message: AgentMessageId.New());
+            await AgentChatWait.UntilAsync(() => chat.Items.OfType<AgentChatMessageItem>().Any(item => item.Content == reply));
+            Assert.Multiple(() =>
+            {
+                Assert.That(runtime.YieldedEvents.Any(item => item.TurnId == turnA && item.Kind == AgentEventKind.MessageDelta), Is.True);
+                Assert.That(runtime.YieldedEvents.Count(item => item.TurnId == turnA && item.Kind == AgentEventKind.TaskCompleted), Is.EqualTo(2));
+                Assert.That(conversation.IsBusy, Is.True);
+                Assert.That(chat.Items.OfType<AgentChatMessageItem>().Select(item => item.Content),
+                    Is.EqualTo(expectedBeforeReply.Append(reply)));
+            });
+
+            runtime.Push(turnB, AgentEventKind.TaskCompleted, outcome: AgentTurnOutcome.Completed);
+            await second.WaitAsync(deadline);
+            Assert.That(conversation.IsBusy, Is.False);
+            Assert.That(chat.State, Is.EqualTo(AgentChatState.Completed));
+        });
+    }
+
+    [Test]
+    public async Task HistoryFilteringKeepsThePublishedCollectionRowsDatesAndActiveConversation()
+    {
+        await RunOnUiAsync(async () =>
+        {
+            var clock = new ManualTimeProvider();
+            var now = clock.GetLocalNow();
+            const string providerId = "local";
+            const string providerName = "Local de teste";
+            var active = new AgentConversation(Guid.NewGuid(), providerId, "Alpha", null,
+                AgentOperationMode.Agent, null, now, now, 1, []);
+            var second = Guid.NewGuid();
+            var third = Guid.NewGuid();
+            var repository = new RestoredConversationRepository(active)
+            {
+                Summaries =
+                [
+                    new(active.Id, providerId, active.Title, now, active.Revision),
+                    new(second, "unregistered", "Beta", now, 1),
+                    new(third, null, "Alpha yesterday", now.AddDays(-1), 1)
+                ]
+            };
+            var services = Services(new ChannelAgentRuntime(), new FakeAgentCatalog(FakeAgentCatalog.Local(providerId, providerName)),
+                clock: clock) with { Conversations = repository };
+            await using var chat = new AgentChatViewModel(services, new AgentChatTabFixture().Capture,
+                new AgentPanelPreferences { SelectedProviderId = providerId, ActiveConversationId = active.Id });
+            await chat.Initialization.WaitAsync(TimeSpan.FromSeconds(5));
+            await chat.LoadHistoryCommand.ExecuteAsync(null).WaitAsync(TimeSpan.FromSeconds(5));
+            var published = chat.HistoryItems;
+            var rows = published.ToArray();
+            Assert.Multiple(() =>
+            {
+                Assert.That(rows.Select(row => row.Id), Is.EqualTo(new[] { active.Id, second, third }));
+                Assert.That(rows[0].ProviderName, Is.EqualTo(providerName));
+                Assert.That(rows[1].ProviderName, Is.EqualTo("unregistered"));
+                Assert.That(rows[2].ProviderName, Is.Null);
+                Assert.That(rows[0].DateGroup, Is.EqualTo(LocalizationViewModel.Current.Resolve("agentHistoryToday")));
+                Assert.That(rows[1].DateGroup, Is.EqualTo(rows[0].DateGroup));
+                Assert.That(rows[1].ShowsDateGroup, Is.False);
+                Assert.That(rows[2].DateGroup, Is.EqualTo(LocalizationViewModel.Current.Resolve("agentHistoryYesterday")));
+                Assert.That(rows[2].ShowsDateGroup, Is.True);
+                Assert.That(rows.Single(row => row.IsActive).Id, Is.EqualTo(active.Id));
+            });
+
+            chat.HistorySearch = "  bEtA  ";
+            Assert.That(chat.HistoryItems, Is.SameAs(published));
+            Assert.That(published.Single(), Is.SameAs(rows[1]));
+            Assert.That(published.Single().ShowsDateGroup, Is.True);
+            Assert.That(published.Single().IsActive, Is.False);
+            chat.HistorySearch = "";
+            Assert.That(published[0], Is.SameAs(rows[0]));
+            Assert.That(published[0].IsActive, Is.True);
+        });
+    }
+
+    [Test]
     public async Task ApprovalExpiredByTheRuntimeClosesTheCardAndNothingIsGranted()
     {
         await RunOnUiAsync(async () =>
@@ -530,11 +604,10 @@ public sealed class AgentChatViewModelTests
         Assert.That(desktop.GetReferencedAssemblies().Select(name => name.Name),
             Has.None.Matches<string>(name => name!.Contains("OpenAI", StringComparison.OrdinalIgnoreCase) ||
                                             name.Contains("Anthropic", StringComparison.OrdinalIgnoreCase)));
-        var table = (System.Collections.IEnumerable)typeof(LocalizationViewModel)
-            .GetField("AgentTranslations", System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Static)!
-            .GetValue(null)!;
-        var agentKeys = table.Cast<System.Runtime.CompilerServices.ITuple>().Select(item => (string)item[0]!).ToArray();
-        Assert.That(agentKeys, Has.Length.GreaterThan(100));
+        const string officialAccountError = "agentError.ChatGptAccountRequired";
+        var agentKeys = DesktopLocalizationCatalog.AgentKeys;
+        Assert.That(agentKeys, Has.Count.GreaterThan(100));
+        Assert.That(agentKeys, Does.Contain(officialAccountError));
         foreach (var language in new[] { "pt-BR", "en", "es", "zh-CN" })
         {
             var localization = new LocalizationViewModel { Language = language };
@@ -542,7 +615,11 @@ public sealed class AgentChatViewModelTests
             {
                 Assert.That(localization.HasTranslation(key), Is.True, $"{language}/{key}");
                 var text = localization.Resolve(key);
-                Assert.That(text, Does.Not.Contain("ChatGPT").And.Not.StartWith("[["), $"{language}/{key}");
+                Assert.That(text, Does.Not.StartWith("[["), $"{language}/{key}");
+                if (key == officialAccountError)
+                    Assert.That(text, Does.Contain("ChatGPT"), $"{language}/{key}");
+                else
+                    Assert.That(text, Does.Not.Contain("ChatGPT"), $"{language}/{key}");
             }
         }
     }

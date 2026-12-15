@@ -16,7 +16,7 @@ public sealed class ConnectionCredentialRecoveryTests
     [Test]
     public async Task CommonAllowlistedOptionsAreProtectedOnSaveMigrationAndConnection()
     {
-        using var fixture = new Workspace();
+        using var fixture = new ConnectionCredentialRecoveryTestWorkspace();
         var store = new InMemoryProfileSecretStore();
         const string saved = "mongodb://u:" + Canary + "@host:27017/db?retryWrites=true&w=majority&appName=slop";
         const string legacy = "mongodb://u:" + Canary + "@legacy:27017/?replicaSet=rs0&tls=true&authSource=admin";
@@ -48,7 +48,7 @@ public sealed class ConnectionCredentialRecoveryTests
     [TestCase("mongodb://host/db?authMechanism=MONGODB-AWS&authMechanismProperties=AWS_SESSION_TOKEN:${AWS_SESSION_TOKEN}")]
     public async Task UriWithoutLiteralPasswordKeepsNonSecretOptionsAndSavesUnchanged(string uri)
     {
-        using var fixture = new Workspace();
+        using var fixture = new ConnectionCredentialRecoveryTestWorkspace();
         var store = new InMemoryProfileSecretStore();
         using var owner = new LiteDbConnectionProfileRepository(fixture.Path, store);
         await owner.SaveAsync(ConnectionProfile.Create("P", uri));
@@ -67,7 +67,7 @@ public sealed class ConnectionCredentialRecoveryTests
     [TestCase("mongodb://u:" + Canary + "@host/db?tlsCAFile=/etc/ssl/ca.pem")]
     public async Task SecretBearingOptionOrUnclassifiedOptionWithPasswordIsRejectedBeforePersistence(string uri)
     {
-        using var fixture = new Workspace();
+        using var fixture = new ConnectionCredentialRecoveryTestWorkspace();
         var store = new InMemoryProfileSecretStore();
         using var owner = new LiteDbConnectionProfileRepository(fixture.Path, store);
         var error = Assert.ThrowsAsync<ArgumentException>(async () => await owner.SaveAsync(ConnectionProfile.Create("P", uri)));
@@ -79,7 +79,7 @@ public sealed class ConnectionCredentialRecoveryTests
     [Test]
     public async Task DeletingLastReferenceRemovesOsSecretWhileSharedReferenceSurvives()
     {
-        using var fixture = new Workspace();
+        using var fixture = new ConnectionCredentialRecoveryTestWorkspace();
         var store = new InMemoryProfileSecretStore();
         using var owner = new LiteDbConnectionProfileRepository(fixture.Path, store);
         await owner.SaveAsync(ConnectionProfile.Create("A", "mongodb://u:" + Canary + "@host/db"));
@@ -103,7 +103,7 @@ public sealed class ConnectionCredentialRecoveryTests
     [Test]
     public async Task FailedDeleteCleanupSurvivesRestartAndIsResumed()
     {
-        using var fixture = new Workspace();
+        using var fixture = new ConnectionCredentialRecoveryTestWorkspace();
         var store = new InMemoryProfileSecretStore();
         Guid profileId;
         using (var owner = new LiteDbConnectionProfileRepository(fixture.Path, store))
@@ -132,7 +132,7 @@ public sealed class ConnectionCredentialRecoveryTests
     [Test]
     public async Task CrashAfterOsWriteResumesMigrationAndCleansUncommittedSaveAfterRestart()
     {
-        using var fixture = new Workspace();
+        using var fixture = new ConnectionCredentialRecoveryTestWorkspace();
         var store = new InMemoryProfileSecretStore();
         var legacy = ConnectionProfile.Create("Legacy", "mongodb://u:" + Canary + "@legacy/db");
         fixture.SeedLegacy(legacy);
@@ -167,7 +167,7 @@ public sealed class ConnectionCredentialRecoveryTests
     [Test]
     public async Task InterruptedMigrationSupersededByProtectedSaveIsCleanedAsOrphan()
     {
-        using var fixture = new Workspace();
+        using var fixture = new ConnectionCredentialRecoveryTestWorkspace();
         var store = new InMemoryProfileSecretStore();
         var legacy = ConnectionProfile.Create("Legacy", "mongodb://u:" + Canary + "@legacy/db");
         fixture.SeedLegacy(legacy);
@@ -192,7 +192,7 @@ public sealed class ConnectionCredentialRecoveryTests
     [Test]
     public async Task UnknownJournalVersionStopsRecoveryVisiblyWithoutRewriting()
     {
-        using var fixture = new Workspace();
+        using var fixture = new ConnectionCredentialRecoveryTestWorkspace();
         var store = new InMemoryProfileSecretStore();
         using (var owner = new LiteDbConnectionProfileRepository(fixture.Path, store))
         {
@@ -224,7 +224,7 @@ public sealed class ConnectionCredentialRecoveryTests
     [Test]
     public async Task JournalWrittenBeforeSchemaVersionFieldIsReadAsVersionOne()
     {
-        using var fixture = new Workspace();
+        using var fixture = new ConnectionCredentialRecoveryTestWorkspace();
         var store = new InMemoryProfileSecretStore();
         using (var owner = new LiteDbConnectionProfileRepository(fixture.Path, store))
         {
@@ -250,7 +250,7 @@ public sealed class ConnectionCredentialRecoveryTests
     [Test]
     public async Task CancelledResumeLeavesEveryJournalIntact()
     {
-        using var fixture = new Workspace();
+        using var fixture = new ConnectionCredentialRecoveryTestWorkspace();
         var store = new InMemoryProfileSecretStore();
         using var owner = new LiteDbConnectionProfileRepository(fixture.Path, store);
         await owner.SaveAsync(ConnectionProfile.Create("A", "mongodb://u:" + Canary + "@host/db"));
@@ -269,7 +269,7 @@ public sealed class ConnectionCredentialRecoveryTests
     [Test]
     public async Task ConcurrentResumesAndDeletesConvergeWithoutLeakingOrLosingRecords()
     {
-        using var fixture = new Workspace();
+        using var fixture = new ConnectionCredentialRecoveryTestWorkspace();
         var store = new InMemoryProfileSecretStore();
         using var owner = new LiteDbConnectionProfileRepository(fixture.Path, store);
         for (var index = 0; index < 8; index++)
@@ -303,7 +303,7 @@ public sealed class ConnectionCredentialRecoveryTests
         var writeFailure = await Mcp.WindowsCredentialStoreWritePreflight.CheckAsync(store);
         if (writeFailure is not null) Assert.Ignore(writeFailure);
 
-        using var fixture = new Workspace();
+        using var fixture = new ConnectionCredentialRecoveryTestWorkspace();
         const string uri = "mongodb://u:" + Canary + "-native@host:27017/db?authSource=admin";
         SecretReference? reference = null;
         try
@@ -330,7 +330,7 @@ public sealed class ConnectionCredentialRecoveryTests
     [Test]
     public async Task StartupCompositionResumesCrashJournalsInBackgroundOnTheSingleOwner()
     {
-        using var fixture = new Workspace();
+        using var fixture = new ConnectionCredentialRecoveryTestWorkspace();
         var store = new InMemoryProfileSecretStore();
         var legacy = ConnectionProfile.Create("Legacy", "mongodb://u:" + Canary + "@legacy/db");
         fixture.SeedLegacy(legacy);
@@ -364,7 +364,7 @@ public sealed class ConnectionCredentialRecoveryTests
     [Test]
     public async Task StartupWithUnavailableStoreKeepsRecordsCountedAndWorkspaceUsable()
     {
-        using var fixture = new Workspace();
+        using var fixture = new ConnectionCredentialRecoveryTestWorkspace();
         var store = new InMemoryProfileSecretStore();
         using (var owner = new LiteDbConnectionProfileRepository(fixture.Path, store))
         {
@@ -389,7 +389,7 @@ public sealed class ConnectionCredentialRecoveryTests
     [Test]
     public async Task UnexpectedStartupFailureIsReportedUntilALaterPassCompletes()
     {
-        using var fixture = new Workspace();
+        using var fixture = new ConnectionCredentialRecoveryTestWorkspace();
         var store = new InMemoryProfileSecretStore();
         var legacy = ConnectionProfile.Create("Legacy", "mongodb://u:" + Canary + "@legacy/db");
         fixture.SeedLegacy(legacy);
@@ -416,7 +416,7 @@ public sealed class ConnectionCredentialRecoveryTests
     [Test]
     public async Task StartupWithUnknownJournalVersionCompletesAndReportsCorruption()
     {
-        using var fixture = new Workspace();
+        using var fixture = new ConnectionCredentialRecoveryTestWorkspace();
         var store = new InMemoryProfileSecretStore();
         using (var owner = new LiteDbConnectionProfileRepository(fixture.Path, store))
         {
@@ -443,7 +443,7 @@ public sealed class ConnectionCredentialRecoveryTests
     [Test]
     public async Task ProfileWithWriteLeftByCrashCanBeSavedAgainWithoutRestart()
     {
-        using var fixture = new Workspace();
+        using var fixture = new ConnectionCredentialRecoveryTestWorkspace();
         var store = new InMemoryProfileSecretStore { WrongReadback = true, DenyDelete = true };
         using var owner = new LiteDbConnectionProfileRepository(fixture.Path, store);
         var profile = ConnectionProfile.Create("A", "mongodb://u:" + Canary + "@host/db");
@@ -462,42 +462,11 @@ public sealed class ConnectionCredentialRecoveryTests
         });
     }
 
-    private static ServiceProvider Compose(Workspace fixture, ISecretStore store)
+    private static ServiceProvider Compose(ConnectionCredentialRecoveryTestWorkspace fixture, ISecretStore store)
     {
         var services = new ServiceCollection();
         services.AddKapibaraStudioInfrastructure(fixture.Path);
         services.AddSingleton(store);
         return services.BuildServiceProvider();
-    }
-
-    internal sealed class Workspace : IDisposable
-    {
-        private readonly string _directory = System.IO.Path.Combine(System.IO.Path.GetTempPath(), "KapibaraStudio.Tests",
-            "credential-recovery-" + Guid.NewGuid().ToString("N"));
-
-        public Workspace() => Directory.CreateDirectory(_directory);
-        public string Path => System.IO.Path.Combine(_directory, "workspace.db");
-        public string DirectoryPath => _directory;
-
-        /// <summary>Offline access only while no owner is open; simulates older or foreign persisted rows.</summary>
-        public void Raw(Action<LiteDatabase> action)
-        {
-            using var database = new LiteDatabase($"Filename={Path};Connection=direct");
-            action(database);
-        }
-
-        public void SeedLegacy(ConnectionProfile profile) => Raw(database =>
-            database.GetCollection<BsonDocument>("connectionProfiles").Insert(new BsonDocument
-            {
-                ["_id"] = profile.Id,
-                ["Name"] = profile.Name,
-                ["ConnectionString"] = profile.ConnectionString,
-                ["LocalAiContextEnabled"] = true
-            }));
-
-        public void Dispose()
-        {
-            if (Directory.Exists(_directory)) LiteDbTeardownDiagnostics.DeleteDirectory(_directory);
-        }
     }
 }

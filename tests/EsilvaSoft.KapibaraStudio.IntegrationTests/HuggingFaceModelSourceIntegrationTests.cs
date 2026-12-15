@@ -12,17 +12,17 @@ namespace EsilvaSoft.KapibaraStudio.IntegrationTests;
 [TestFixture, Category("Integration")]
 public sealed class HuggingFaceModelSourceTests
 {
-    private const string Repository = "esilva/SlopCoder-Mongo-0.5B-ONNX";
-    private const string Revision = "9e2775acb8fd226fb085bcc0668c26fa8e1be298";
+    internal const string Repository = "esilva/SlopCoder-Mongo-0.5B-ONNX";
+    internal const string Revision = "9e2775acb8fd226fb085bcc0668c26fa8e1be298";
     // Independent reference vectors: git blob id of "hello\n" and SHA-256 of "abc".
-    private const string HelloBlobSha1 = "ce013625030ba8dba906f756967f9e9ca394464a";
-    private const string AbcSha256 = "ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad";
-    private static readonly RemoteModelRepository Configured = new(Repository, "esilva/SlopCoder-Mongo-0.5B", [new("int8", "qualidade maior")]);
+    internal const string HelloBlobSha1 = "ce013625030ba8dba906f756967f9e9ca394464a";
+    internal const string AbcSha256 = "ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad";
+    internal static readonly RemoteModelRepository Configured = new(Repository, "esilva/SlopCoder-Mongo-0.5B", [new("int8", "qualidade maior")]);
 
     [Test]
     public async Task ListNamesVariantsByFamilyHardwareAndPrecisionInPublisherOrder()
     {
-        using var fixture = new HubFixture();
+        using var fixture = new HuggingFaceModelSourceTestsHubFixture();
         using var source = fixture.Source();
         var variants = await source.ListAsync(CancellationToken.None);
         Assert.That(string.Join(",", variants.Select(variant => variant.Variant)), Is.EqualTo("int8,int4"),
@@ -44,7 +44,7 @@ public sealed class HuggingFaceModelSourceTests
     [Test]
     public async Task UnreachableRepositoryDoesNotHideOthersAndUnconfiguredRepositoryIsRejected()
     {
-        using var fixture = new HubFixture();
+        using var fixture = new HuggingFaceModelSourceTestsHubFixture();
         using var partial = fixture.Source(Configured, new RemoteModelRepository("esilva/Missing-ONNX", null, []));
         var variants = await partial.ListAsync(CancellationToken.None);
         Assert.That(variants, Has.Count.EqualTo(2));
@@ -57,7 +57,7 @@ public sealed class HuggingFaceModelSourceTests
     [Test]
     public async Task DownloadVerifiesEveryFileAndInstallsACatalogFolderWithoutOverwriting()
     {
-        using var fixture = new HubFixture();
+        using var fixture = new HuggingFaceModelSourceTestsHubFixture();
         using var source = fixture.Source();
         var variant = (await source.ListAsync(CancellationToken.None)).Single(item => item.Variant == "int4");
         var reports = new List<RemoteModelProgress>();
@@ -73,7 +73,7 @@ public sealed class HuggingFaceModelSourceTests
     [Test]
     public async Task CorruptFileInstallsNothingAndRetryResumesFromVerifiedFiles()
     {
-        using var fixture = new HubFixture();
+        using var fixture = new HuggingFaceModelSourceTestsHubFixture();
         fixture.Content["int4/model.onnx.data"] = "abd";
         using var source = fixture.Source();
         var variant = (await source.ListAsync(CancellationToken.None)).Single(item => item.Variant == "int4");
@@ -91,7 +91,7 @@ public sealed class HuggingFaceModelSourceTests
     [Test]
     public async Task CancelledDownloadLeavesNoInstalledFolder()
     {
-        using var fixture = new HubFixture();
+        using var fixture = new HuggingFaceModelSourceTestsHubFixture();
         using var source = fixture.Source();
         var variant = (await source.ListAsync(CancellationToken.None)).Single(item => item.Variant == "int8");
         using var cancelled = new CancellationTokenSource();
@@ -99,72 +99,5 @@ public sealed class HuggingFaceModelSourceTests
         Assert.CatchAsync<OperationCanceledException>(() => source.DownloadAsync(variant, fixture.Models, null, cancelled.Token));
         Assert.That(Directory.Exists(Path.Combine(fixture.Models, variant.FolderName)), Is.False);
         Assert.That(await new LocalModelCatalog(fixture.Models, fileAccess: new LocalModelFileAccess()).DiscoverAsync(), Is.Empty, "The staging folder is hidden from the catalog.");
-    }
-
-    private sealed class SynchronousProgress(Action<RemoteModelProgress> report) : IProgress<RemoteModelProgress>
-    {
-        public void Report(RemoteModelProgress value) => report(value);
-    }
-
-    private sealed class HubFixture : IDisposable
-    {
-        private readonly SyntheticDirectory _root = new();
-
-        public HubFixture()
-        {
-            Directory.CreateDirectory(Models);
-            foreach (var variant in new[] { "int4", "int8" })
-            {
-                Content[$"{variant}/genai_config.json"] = "hello\n";
-                Content[$"{variant}/model.onnx.data"] = "abc";
-            }
-        }
-
-        public string Models => Path.Combine(_root.Path, "Models");
-        public Dictionary<string, string> Content { get; } = new(StringComparer.Ordinal);
-        public Dictionary<string, int> Requests { get; } = new(StringComparer.Ordinal);
-
-        public HuggingFaceModelSource Source(params RemoteModelRepository[] repositories) =>
-            new(new RemoteModelStorage(), repositories.Length == 0 ? [Configured] : repositories, new Handler(this), new Uri("https://hf.test/"));
-
-        public HttpResponseMessage Respond(Uri uri)
-        {
-            var url = uri.AbsoluteUri;
-            if (url == $"https://hf.test/api/models/{Repository}")
-                return Json(new { sha = Revision, cardData = new { license_name = "deepseek-license" } });
-            if (url == $"https://hf.test/api/models/{Repository}/tree/{Revision}?recursive=true")
-                return Json(new object[]
-                {
-                    new { type = "directory", oid = new string('0', 40), size = 0, path = "int4" },
-                    new { type = "file", oid = HelloBlobSha1, size = 6, path = "README.md" },
-                    Blob("int4/genai_config.json"), Lfs("int4/model.onnx.data"),
-                    Blob("int8/genai_config.json"), Lfs("int8/model.onnx.data"),
-                    Blob("docs/notes.md"), Blob("int4/../escape.txt")
-                });
-            var prefix = $"https://hf.test/{Repository}/resolve/{Revision}/";
-            if (url.StartsWith(prefix, StringComparison.Ordinal))
-            {
-                var path = Uri.UnescapeDataString(url[prefix.Length..]);
-                Requests[path] = Requests.GetValueOrDefault(path) + 1;
-                if (Content.TryGetValue(path, out var body)) return new HttpResponseMessage(HttpStatusCode.OK) { Content = new ByteArrayContent(Encoding.ASCII.GetBytes(body)) };
-            }
-            return new HttpResponseMessage(HttpStatusCode.NotFound);
-        }
-
-        public void Dispose() => _root.Dispose();
-
-        private static object Blob(string path) => new { type = "file", oid = HelloBlobSha1, size = 6, path };
-        private static object Lfs(string path) => new { type = "file", oid = new string('2', 40), size = 3, path, lfs = new { oid = AbcSha256, size = 3, pointerSize = 130 } };
-        private static HttpResponseMessage Json(object value) =>
-            new(HttpStatusCode.OK) { Content = new StringContent(JsonSerializer.Serialize(value), Encoding.UTF8, "application/json") };
-    }
-
-    private sealed class Handler(HubFixture fixture) : HttpMessageHandler
-    {
-        protected override Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken)
-        {
-            cancellationToken.ThrowIfCancellationRequested();
-            return Task.FromResult(fixture.Respond(request.RequestUri!));
-        }
     }
 }

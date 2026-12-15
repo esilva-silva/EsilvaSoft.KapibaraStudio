@@ -2,7 +2,7 @@
 
 [Fase 08](../../09-Fases/fase-08.md) · [Índice](../README.md) · [kapibara-review-mvvm](../../skills/kapibara-review-mvvm/SKILL.md)
 
-**Estado** Pendente · **Prioridade** P1 · **Risco** Médio
+**Estado** Concluída · **Prioridade** P1 · **Risco** Médio
 
 **Responsável** Terra · **Revisão** Sol
 
@@ -14,7 +14,7 @@
 
 Renderizar temas, tamanhos e escalas oficiais com textos longos e revisar foco manualmente.
 
-Na revisão inicial, [MainWindow](../../../../src/EsilvaSoft.KapibaraStudio.Desktop/MainWindow.AgentPanel.cs) está em `Desktop` (234 linhas no arquivo, 2 declarações de tipo). Outros projetos ou pastas com menções a conferir como consumidores — IntegrationTests, UnitTests. A prova de referência é [WorkspaceRenderingTests](../../../../tests/EsilvaSoft.KapibaraStudio.IntegrationTests/WorkspaceRenderingTests.cs) em `IntegrationTests`. Conferir o alcance da fixture antes de inferir cobertura.
+Na revisão inicial, [MainWindow](../../../../src/EsilvaSoft.KapibaraStudio.Desktop/MainWindowAgentPanel.cs) está em `Desktop` (234 linhas no arquivo, 2 declarações de tipo). Outros projetos ou pastas com menções a conferir como consumidores — IntegrationTests, UnitTests. A prova de referência é [WorkspaceRenderingTests](../../../../tests/EsilvaSoft.KapibaraStudio.IntegrationTests/WorkspaceRenderingTests.cs) em `IntegrationTests`. Conferir o alcance da fixture antes de inferir cobertura.
 
 ## Execução e limites
 
@@ -27,17 +27,17 @@ Consultar [orientação técnica](../../05-Testes/testes-de-interface.md) e o [c
 
 ## Prova e aceite
 
-- [ ] PNGs inspecionados sem corte de ações e F6 permite sair do editor.
-- [ ] Matriz de ações, destinatários, foco e regressões visuais.
-- [ ] Compatibilidade conferida e resultado registrado para cada cenário aplicável.
+- [x] PNGs inspecionados sem corte de ações e F6 permite sair do editor.
+- [x] Matriz de ações, destinatários, foco e regressões visuais.
+- [x] Compatibilidade conferida e resultado registrado para cada cenário aplicável.
 
 Após restore e build do [checklist](../../CHECKLIST.md), executar localmente o filtro de referência. Integração manual fora do CI. A seleção vazia não comprova o critério.
 
 ```powershell
-dotnet test tests/EsilvaSoft.KapibaraStudio.IntegrationTests/EsilvaSoft.KapibaraStudio.IntegrationTests.csproj --no-build --no-restore --filter "FullyQualifiedName~WorkspaceRenderingTests&TestCategory!=LocalModelIntegration"
+dotnet test tests/EsilvaSoft.KapibaraStudio.IntegrationTests/EsilvaSoft.KapibaraStudio.IntegrationTests.csproj --no-build --no-restore --filter "(FullyQualifiedName~WorkspaceRenderingTests|FullyQualifiedName~AgentChatHostUiTests)&TestCategory!=LocalModelIntegration"
 node scripts/check-docs-reader.cjs
 ```
 
 **Reversão** — Reverter apenas a unidade alterada e seus chamadores. Repetir a caracterização mantendo fixtures válidas, formatos e proteções existentes.
 
-**Evidências e pendências** — Sem execução registrada. Preencher o [modelo](../../templates/evidencia.md) com revisão, ambiente, resultado, lacuna e próximo passo. Aplicar o [checklist comum](../../CHECKLIST.md).
+**Evidências e pendências** — Passaram 11 testes. Seis PNGs mínimos foram inspecionados. Os botões do agente ficam visíveis e F6 volta ao editor. DPI, foco e acessibilidade nativos requerem provas próprias. [Registro da execução](../../evidencias/oc-08-007-layout-responsivo.md)

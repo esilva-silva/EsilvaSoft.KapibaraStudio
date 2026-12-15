@@ -1,7 +1,3 @@
-using System.Globalization;
-using Avalonia.Input;
-using Avalonia.Media;
-using Avalonia.Media.TextFormatting;
 using AvaloniaEdit.Document;
 using AvaloniaEdit.Rendering;
 using EsilvaSoft.KapibaraStudio.Autocomplete.Core.SyntaxHighlighting;
@@ -37,7 +33,7 @@ internal sealed class LongLineElementGenerator(MongoTextEditor editor) : IVisual
                 var offset = line.Offset + elements[i].RelativeTextOffset;
                 if (offset >= from && offset < to) { if (first < 0) first = i; count++; }
             }
-            if (first >= 0) context.VisualLine.ReplaceElement(first, count, new ElidedText(editor, to - from, target));
+            if (first >= 0) context.VisualLine.ReplaceElement(first, count, new ElidedLongLineText(editor, to - from, target));
         }
         void SplitAt(int offset)
         {
@@ -48,23 +44,6 @@ internal sealed class LongLineElementGenerator(MongoTextEditor editor) : IVisual
                 if (offset > startOffset && offset < startOffset + element.DocumentLength && element.CanSplit)
                 { element.Split(element.VisualColumn + offset - startOffset, elements, i); return; }
             }
-        }
-    }
-    private sealed class ElidedText(MongoTextEditor editor, int length, int target)
-        : FormattedTextElement(" ⟪" + length.ToString("N0", CultureInfo.GetCultureInfo("pt-BR")) + " caracteres · continuar⟫ ", length)
-    {
-        public override TextRun CreateTextRun(int startVisualColumn, ITextRunConstructionContext context)
-        {
-            var properties = context.GlobalTextRunProperties;
-            var label = new FormattedText(" ⟪" + DocumentLength.ToString("N0", CultureInfo.GetCultureInfo("pt-BR")) + " caracteres · continuar⟫ ",
-                CultureInfo.GetCultureInfo("pt-BR"), FlowDirection.LeftToRight, properties.Typeface,
-                properties.FontRenderingEmSize, SyntaxStyles.Brush(editor, SyntaxTokenType.Warning));
-            return new FormattedTextRun(new FormattedTextElement(label, DocumentLength), properties);
-        }
-        protected override void OnPointerPressed(PointerPressedEventArgs e)
-        {
-            if (!e.GetCurrentPoint(editor).Properties.IsLeftButtonPressed) return;
-            e.Handled = true; editor.CaretIndex = target; editor.SelectionStart = editor.SelectionEnd = target; editor.Focus();
         }
     }
 }

@@ -7,26 +7,6 @@ using JsonSerializer = System.Text.Json.JsonSerializer;
 
 namespace EsilvaSoft.KapibaraStudio.Infrastructure;
 
-/// <summary>How a stored agent document was classified when read.</summary>
-internal enum AgentStoredDocumentState
-{
-    Readable = 0,
-    Unreadable = 1,
-    UnsupportedVersion = 2,
-}
-
-/// <summary>
-/// Classification of one stored conversation. Metadata fields are best effort (null when unreadable) and come from
-/// the top-level fields, so a listing can still name an unreadable or newer-format document.
-/// </summary>
-internal sealed record AgentConversationDecoded(
-    AgentStoredDocumentState State,
-    Guid Id,
-    AgentConversation? Conversation,
-    string? ProviderId,
-    string? Title,
-    DateTimeOffset? UpdatedAt,
-    long Revision);
 
 /// <summary>
 /// Document format of the <c>agentConversations</c> facet: one document per conversation with a few top-level fields

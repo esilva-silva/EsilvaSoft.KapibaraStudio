@@ -6,14 +6,6 @@ using EsilvaSoft.KapibaraStudio.Application.Agents;
 
 namespace EsilvaSoft.KapibaraStudio.Infrastructure.Agents.CodexAppServer;
 
-/// <summary>A server notification or server-initiated request. The caller must answer requests with <see cref="CodexAppServerJsonRpcTransport.RespondAsync"/>.</summary>
-internal sealed record CodexAppServerInboundMessage(string Method, JsonElement Parameters, JsonElement? Id);
-
-/// <summary>Only the machine-readable RPC code is exposed; server error text may contain user data.</summary>
-internal sealed class CodexAppServerRpcException(int code) : Exception("Codex App Server rejected the request.")
-{
-    public int Code { get; } = code;
-}
 
 /// <summary>
 /// Bounded, single-reader JSON-RPC 2.0 transport for a local App Server over stdio. This class does not initialize

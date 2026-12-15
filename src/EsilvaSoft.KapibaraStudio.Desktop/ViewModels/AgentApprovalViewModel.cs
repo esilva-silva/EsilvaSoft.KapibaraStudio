@@ -8,19 +8,6 @@ using EsilvaSoft.KapibaraStudio.Desktop.Agents;
 
 namespace EsilvaSoft.KapibaraStudio.Desktop.ViewModels;
 
-public enum AgentApprovalPhase
-{
-    Loading,
-    Pending,
-    Submitting,
-    Granted,
-    Rejected,
-    Expired,
-    Closed,
-    DetailsMissing,
-    Failed,
-}
-
 /// <summary>
 /// One pending approval, bound to its session, turn and approval ID. Only the explicit <see cref="ApproveOnceCommand"/>
 /// can grant it; model text, closing the window, Escape and expiry never do. Details come from a trusted source; without

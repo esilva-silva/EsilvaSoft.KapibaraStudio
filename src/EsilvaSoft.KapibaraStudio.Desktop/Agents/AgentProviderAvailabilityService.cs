@@ -3,35 +3,6 @@ using EsilvaSoft.KapibaraStudio.Core.Agents;
 
 namespace EsilvaSoft.KapibaraStudio.Desktop.Agents;
 
-/// <summary>Availability of a provider as shown on the panel status line.</summary>
-public enum AgentProviderAvailabilityState
-{
-    /// <summary>Nothing checked yet (automatic checks never run for providers whose check reads the vault).</summary>
-    NotChecked,
-    Checking,
-    Available,
-
-    /// <summary>Installed but signed out, or no key configured.</summary>
-    NotConnected,
-
-    /// <summary>The official CLI is missing, too old or unusable.</summary>
-    CliMissing,
-
-    /// <summary>The check failed or timed out; "Tentar novamente" is offered.</summary>
-    Failed,
-}
-
-/// <summary>Result of one availability check. <see cref="Code"/> is a safe code (never a message or path).</summary>
-public sealed record AgentProviderAvailability(
-    string ProviderId,
-    AgentProviderAvailabilityState State,
-    string? Code,
-    DateTimeOffset CheckedAtUtc,
-    bool TimedOut = false)
-{
-    public bool IsFailure => State is AgentProviderAvailabilityState.Failed or AgentProviderAvailabilityState.CliMissing or
-        AgentProviderAvailabilityState.NotConnected or AgentProviderAvailabilityState.NotChecked;
-}
 
 /// <summary>
 /// Background availability check of a provider (ADR-056, P7-CL7-06). One flight per provider at a time (concurrent

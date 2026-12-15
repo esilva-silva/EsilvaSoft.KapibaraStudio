@@ -27,6 +27,7 @@ Estas decisões definem o plano e os contratos vigentes. Detalhes normativos est
 | MVP-D19 | Preferências unificadas por tarefa (13/12/2026). | O menu abre Geral e o chat abre Provedores de IA. A busca usa rótulos localizados. Ajustes gerais são imediatos. Autocomplete e IA local compartilham Salvar. Contas e permissões mantêm ações explícitas por provedor. [Guia](05-guia-de-uso.md#preferências) |
 | MVP-D20 | Seleção do pacote no painel local (14/12/2026). | A escolha atualiza o padrão do agente e o perfil correspondente. A conversa permanece aberta e o autocomplete mantém sua própria configuração. [Contrato](contratos/ia-local.md) |
 | MVP-D21 | Consultas na aba anexada (14/12/2026). | No modo Agente local, orientar a geração de consultas para proposta revisável no buffer autorizado da origem. Preservar os demais modos, o consentimento para resultados e a execução exclusivamente humana. [Contrato](contratos/ia-local.md) |
+| MVP-D22 | Coleta de schema a partir de resultados humanos (14/12/2026). | O controle global em [Geral](05-guia-de-uso.md#preferências) tem efeito imediato. A ausência de `SchemaLearningDisabled` na sessão válida conserva o padrão ligado. Revogar invalida observações pendentes, mesmo se houver reativação. Preservar dados anteriores, regras de leitura e amostragem independentes. |
 
 ## Parâmetros ainda a fixar durante as entregas
 

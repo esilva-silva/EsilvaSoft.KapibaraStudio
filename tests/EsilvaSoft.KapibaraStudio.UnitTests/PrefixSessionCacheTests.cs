@@ -15,12 +15,6 @@ public sealed class PrefixSessionCacheTests
         Assert.That(json, Does.Not.Contain("transient-session").And.Not.Contain("Lifetime"));
     }
 
-    private sealed class Resource : IDisposable
-    {
-        public int Disposals { get; private set; }
-        public void Dispose() => Disposals++;
-    }
-
     [Test]
     public void ReuseStopsBeforeTheLastTokenAndAtChangedIdsOrCap()
     {

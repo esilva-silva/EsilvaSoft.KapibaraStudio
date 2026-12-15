@@ -22,7 +22,7 @@ public sealed class LiteDbAgentAuditRetentionTests
     [Test]
     public async Task ExternalFloodRotatesOnlyExternalReadsAndNeverEvictsWritesOrInternalReads()
     {
-        using var workspace = new Workspace();
+        using var workspace = new LiteDbAgentAuditRetentionTestWorkspace();
         // Oldest first: writes, then internal reads, then a full external flood. Rotating purely by age would
         // evict the writes first.
         await SeedAsync(workspace, (Kind.Write, 100), (Kind.InternalRead, 900), (Kind.ExternalRead, 9_000));
@@ -59,7 +59,7 @@ public sealed class LiteDbAgentAuditRetentionTests
     [Test]
     public async Task ExternalQuotaAppliesBeforeTheLedgerIsFull()
     {
-        using var workspace = new Workspace();
+        using var workspace = new LiteDbAgentAuditRetentionTestWorkspace();
         await SeedAsync(workspace, (Kind.InternalRead, 10), (Kind.ExternalRead, ExternalQuota));
         string newestExternal;
         using (var raw = workspace.OpenOffline())
@@ -83,7 +83,7 @@ public sealed class LiteDbAgentAuditRetentionTests
     [Test]
     public async Task FullLedgerRotatesInternalReadsBeforeAnyWrite()
     {
-        using var workspace = new Workspace();
+        using var workspace = new LiteDbAgentAuditRetentionTestWorkspace();
         await SeedAsync(workspace, (Kind.Write, 9_000), (Kind.InternalRead, 1_000));
 
         using (var owner = new LiteDbConnectionProfileRepository(workspace.Path))
@@ -100,7 +100,7 @@ public sealed class LiteDbAgentAuditRetentionTests
     [Test]
     public async Task LedgerFullOfProtectedWritesFailsVisiblyWithoutEvictingAny()
     {
-        using var workspace = new Workspace();
+        using var workspace = new LiteDbAgentAuditRetentionTestWorkspace();
         await SeedAsync(workspace, (Kind.Write, Ledger));
 
         using (var owner = new LiteDbConnectionProfileRepository(workspace.Path))
@@ -113,8 +113,6 @@ public sealed class LiteDbAgentAuditRetentionTests
             Assert.That(counts[Kind.InternalRead], Is.Zero);
         });
     }
-
-    private enum Kind { InternalRead, ExternalRead, Write }
 
     /// <summary>One single-event group: terminal-only read outcomes and terminal-only write denials are both valid.</summary>
     private static AgentAuditEvent Terminal(Kind kind, DateTimeOffset? at = null)
@@ -138,7 +136,7 @@ public sealed class LiteDbAgentAuditRetentionTests
     }
 
     /// <summary>Writes one template per kind through the owner, then clones it offline with fresh ids and older times.</summary>
-    private static async Task SeedAsync(Workspace workspace, params (Kind Kind, int Count)[] plan)
+    private static async Task SeedAsync(LiteDbAgentAuditRetentionTestWorkspace workspace, params (Kind Kind, int Count)[] plan)
     {
         var templates = new Dictionary<Kind, Guid>();
         using (var owner = new LiteDbConnectionProfileRepository(workspace.Path))
@@ -175,7 +173,7 @@ public sealed class LiteDbAgentAuditRetentionTests
         collection.InsertBulk(clones);
     }
 
-    private static Dictionary<Kind, int> Count(Workspace workspace)
+    private static Dictionary<Kind, int> Count(LiteDbAgentAuditRetentionTestWorkspace workspace)
     {
         using var raw = workspace.OpenOffline();
         var counts = Enum.GetValues<Kind>().ToDictionary(kind => kind, _ => 0);
@@ -187,14 +185,5 @@ public sealed class LiteDbAgentAuditRetentionTests
             counts[kind]++;
         }
         return counts;
-    }
-
-    private sealed class Workspace : IDisposable
-    {
-        private readonly string _directory = System.IO.Path.Combine(System.IO.Path.GetTempPath(), "KapibaraStudio.AgentAuditRetention", Guid.NewGuid().ToString("N"));
-        public Workspace() => Directory.CreateDirectory(_directory);
-        public string Path => System.IO.Path.Combine(_directory, "workspace.db");
-        public LiteDatabase OpenOffline() => new($"Filename={Path};Connection=direct");
-        public void Dispose() => Directory.Delete(_directory, recursive: true);
     }
 }

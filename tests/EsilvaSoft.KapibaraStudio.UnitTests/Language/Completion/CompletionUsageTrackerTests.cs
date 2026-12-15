@@ -8,7 +8,7 @@ public sealed class CompletionUsageTrackerTests
     [Test]
     public void AcceptedUsageIsScopedAndDecaysWithTheConfiguredTimeConstant()
     {
-        var clock = new FakeTimeProvider(new(2026, 9, 15, 12, 0, 0, TimeSpan.Zero));
+        var clock = new CompletionUsageTrackerTestFakeTimeProvider(new(2026, 9, 15, 12, 0, 0, TimeSpan.Zero));
         var tracker = new CompletionUsageTracker(clock, TimeSpan.FromMinutes(30));
         var key = Key("Nome");
 
@@ -27,7 +27,7 @@ public sealed class CompletionUsageTrackerTests
     [Test]
     public void PromptUndoRecordsOneNegativeSignal()
     {
-        var clock = new FakeTimeProvider(new(2026, 9, 15, 12, 0, 0, TimeSpan.Zero));
+        var clock = new CompletionUsageTrackerTestFakeTimeProvider(new(2026, 9, 15, 12, 0, 0, TimeSpan.Zero));
         var tracker = new CompletionUsageTracker(clock);
         var key = Key("Nome");
 
@@ -46,7 +46,7 @@ public sealed class CompletionUsageTrackerTests
     [Test]
     public void LateUndoDoesNotChangeUsage()
     {
-        var clock = new FakeTimeProvider(new(2026, 9, 15, 12, 0, 0, TimeSpan.Zero));
+        var clock = new CompletionUsageTrackerTestFakeTimeProvider(new(2026, 9, 15, 12, 0, 0, TimeSpan.Zero));
         var tracker = new CompletionUsageTracker(clock, undoWindow: TimeSpan.FromSeconds(5));
         var key = Key("Nome");
         tracker.RecordAccepted(key);
@@ -67,10 +67,4 @@ public sealed class CompletionUsageTrackerTests
     }
 
     private static CompletionUsageKey Key(string symbol) => new("profile-1", "catalogo", "clientes", "FilterKey", symbol);
-
-    private sealed class FakeTimeProvider(DateTimeOffset now) : TimeProvider
-    {
-        public override DateTimeOffset GetUtcNow() => now;
-        public void Advance(TimeSpan value) => now = now.Add(value);
-    }
 }

@@ -26,7 +26,7 @@ public sealed class AgentMcpChannelProvisionerTests
     [Test]
     public async Task PlatformStageAndExecutableFactsAreTypedAndTouchNothing()
     {
-        await using var rig = new ProvisionerRig();
+        await using var rig = new AgentMcpChannelProvisionerTestProvisionerRig();
         var linux = rig.Create(platformSupported: false);
         var closed = rig.Create(stage: AgentToolExposureStage.None);
         var missing = rig.Create(serverExecutable: Path.Combine(rig.Folder, "nao-existe.exe"));
@@ -48,7 +48,7 @@ public sealed class AgentMcpChannelProvisionerTests
     [Test]
     public async Task SessionChannelListsAndRunsOnlyTheTurnPlanAndIsRevokedOnClose()
     {
-        await using var rig = new ProvisionerRig();
+        await using var rig = new AgentMcpChannelProvisionerTestProvisionerRig();
         var provisioner = rig.Create();
         var conversation = Guid.NewGuid();
 
@@ -96,7 +96,7 @@ public sealed class AgentMcpChannelProvisionerTests
                 Assert.That(listed.Status, Is.EqualTo(AgentBrokerMessage.SucceededStatus), listed.ErrorCode);
                 Assert.That(listed.StructuredContent!.Value.GetProperty("connections").EnumerateArray()
                     .Select(item => item.GetProperty("id").GetGuid()), Is.EqualTo(new[] { rig.Allowed.Id }));
-                Assert.That(listed.StructuredContent!.Value.GetRawText(), Does.Not.Contain(ProvisionerRig.UriCanary));
+                Assert.That(listed.StructuredContent!.Value.GetRawText(), Does.Not.Contain(AgentMcpChannelProvisionerTestProvisionerRig.UriCanary));
             });
         }
 
@@ -117,7 +117,7 @@ public sealed class AgentMcpChannelProvisionerTests
     [Test]
     public async Task SessionChannelReadsWorkspaceContextThroughTheAuthenticatedBrokerPipe()
     {
-        await using var rig = new ProvisionerRig(exposeWorkspaceContext: true);
+        await using var rig = new AgentMcpChannelProvisionerTestProvisionerRig(exposeWorkspaceContext: true);
         var provisioner = rig.Create();
         var opened = await provisioner.OpenSessionAsync("claude-code", Guid.NewGuid());
         Assert.That(opened.IsReady, Is.True, opened.Status.ToString());
@@ -179,7 +179,7 @@ public sealed class AgentMcpChannelProvisionerTests
             Assert.That(tab.GetProperty("database").GetString(), Is.EqualTo("catalogo"));
             Assert.That(tab.GetProperty("collection").GetString(), Is.EqualTo("itens"));
             Assert.That(result.StructuredContent.Value.GetRawText(), Does.Not.Contain("BUFFER-CANARY-PRIVATE-91f2")
-                .And.Not.Contain(ProvisionerRig.UriCanary));
+                .And.Not.Contain(AgentMcpChannelProvisionerTestProvisionerRig.UriCanary));
             Assert.That(new[] { concurrentA?.Id, concurrentB?.Id }, Is.EquivalentTo(new long?[] { 4, 5 }));
             Assert.That(new[] { concurrentA?.Status, concurrentB?.Status },
                 Is.All.EqualTo(AgentBrokerMessage.SucceededStatus));
@@ -193,7 +193,7 @@ public sealed class AgentMcpChannelProvisionerTests
                 .All(item => item.ItemCount == 1 && item.OutputBytes > 0), Is.True);
             Assert.That(pending, Is.Empty);
             Assert.That(JsonSerializer.Serialize(workspaceEvents), Does.Not.Contain("BUFFER-CANARY-PRIVATE-91f2")
-                .And.Not.Contain("consulta.js").And.Not.Contain(ProvisionerRig.UriCanary));
+                .And.Not.Contain("consulta.js").And.Not.Contain(AgentMcpChannelProvisionerTestProvisionerRig.UriCanary));
         });
 
         await provisioner.CloseSessionAsync(opened.Handle!);
@@ -202,7 +202,7 @@ public sealed class AgentMcpChannelProvisionerTests
     [Test]
     public async Task MissingPlannedToolStopsTheTurnBeforeTheClaudeProcess()
     {
-        await using var rig = new ProvisionerRig();
+        await using var rig = new AgentMcpChannelProvisionerTestProvisionerRig();
         var provisioner = rig.Create();
         var opened = await provisioner.OpenSessionAsync("claude-code", Guid.NewGuid());
         Assert.That(opened.IsReady, Is.True);
@@ -225,7 +225,7 @@ public sealed class AgentMcpChannelProvisionerTests
     [Test]
     public async Task ExternalChannelsNeedTheUserOptInEvenWhenSessionChannelsAreServed()
     {
-        await using var rig = new ProvisionerRig();
+        await using var rig = new AgentMcpChannelProvisionerTestProvisionerRig();
         var provisioner = rig.Create();
         var opened = await provisioner.OpenSessionAsync("claude-code", Guid.NewGuid());
         Assert.That(opened.IsReady, Is.True);
@@ -282,68 +282,6 @@ public sealed class AgentMcpChannelProvisionerTests
         var answer = await peer.ReceiveAsync();
         Assert.That(answer?.Id, Is.EqualTo(id));
         return answer!;
-    }
-
-    private sealed class ProvisionerRig : IAsyncDisposable
-    {
-        public const string UriCanary = "CANARY-PROVISIONER-URI-51c2";
-        private readonly McpTemporaryWorkspace _workspace = new();
-        private readonly SyntheticDirectory _files = new();
-        private readonly List<AgentMcpChannelProvisioner> _created = [];
-
-        public ProvisionerRig(bool exposeWorkspaceContext = false)
-        {
-            Folder = _files.Path;
-            Executable = Path.Combine(Folder, "EsilvaSoft.KapibaraStudio.McpServer.exe");
-            File.WriteAllText(Executable, "fake");
-            Owner = new LiteDbConnectionProfileRepository(_workspace.DatabasePath, Secrets);
-            Allowed = ConnectionProfile.Create("Permitida", $"mongodb://u:{UriCanary}@db:27017") with { SourceGenerationId = Guid.NewGuid() };
-            Denied = ConnectionProfile.Create("Negada", "mongodb://localhost:27017") with { SourceGenerationId = Guid.NewGuid() };
-            Profiles = new McpBrokerFixture.FixedProfiles(Allowed, Denied);
-            Registry = new AgentToolRegistry(Profiles, Owner, new AgentPermissionEvaluator(Owner), Owner,
-                exposure: AgentToolExposure.Through(AgentToolExposureStage.Metadata), principalAuthority: Owner,
-                indexes: new AgentSessionToolDoubles.FakeIndexes(),
-                metadata: new AgentSessionToolDoubles.ThrowingMetadataSource(),
-                sessionTools: new AgentSessionToolPorts(Sessions)
-                {
-                    PathProbe = new LocalAgentWorkspacePathProbe(),
-                    WorkspaceContext = exposeWorkspaceContext ? new SyntheticWorkspaceContextSource() : null
-                });
-        }
-
-        public string Folder { get; }
-        public string Executable { get; }
-        public InMemoryProfileSecretStore Secrets { get; } = new();
-        public LiteDbConnectionProfileRepository Owner { get; }
-        public ConnectionProfile Allowed { get; }
-        public ConnectionProfile Denied { get; }
-        public McpBrokerFixture.FixedProfiles Profiles { get; }
-        public AgentMcpSessionRegistry Sessions { get; } = new();
-        public AgentToolRegistry Registry { get; }
-
-        public AgentMcpChannelProvisioner Create(bool platformSupported = true,
-            AgentToolExposureStage stage = AgentToolExposureStage.Metadata, string? serverExecutable = null)
-        {
-            var provisioner = new AgentMcpChannelProvisioner(Registry, Owner, Owner, Profiles, Sessions, stage,
-                hostPlatform: new LocalHostPlatformSnapshot(), executablePathProbe: new LocalAgentWorkspacePathProbe(),
-                serverExecutable: serverExecutable ?? Executable, platformSupported: platformSupported,
-                brokerTransport: new BrokerLocalTransport());
-            _created.Add(provisioner);
-            return provisioner;
-        }
-
-        public async ValueTask DisposeAsync()
-        {
-            foreach (var provisioner in _created) await provisioner.DisposeAsync();
-            Owner.Dispose();
-            _workspace.Dispose();
-            _files.Dispose();
-        }
-    }
-
-    private sealed class SyntheticWorkspaceContextSource : IAgentWorkspaceContextSource
-    {
-        public AgentWorkspaceContext Capture() => new(DateTimeOffset.UtcNow);
     }
 
 }

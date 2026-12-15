@@ -17,7 +17,7 @@ public sealed class RealModelCliCancellationTests
         if (string.IsNullOrWhiteSpace(package) || !Directory.Exists(package))
             Assert.Ignore("Defina KAPILAB_REAL_CPU_MODEL para habilitar a prova local com pesos reais.");
 
-        using var workspace = new TemporaryWorkspace();
+        using var workspace = new RealModelCliCancellationTestsTemporaryWorkspace();
         var inputPath = Path.Combine(workspace.Path, "records.jsonl");
         var readyPath = Path.Combine(workspace.Path, "generation-started");
         await File.WriteAllTextAsync(inputPath, JsonSerializer.Serialize(new
@@ -100,14 +100,5 @@ public sealed class RealModelCliCancellationTests
         return Process.Start(start) ?? throw new InvalidOperationException("Não foi possível iniciar a fixture de inferência real.");
     }
 
-    private sealed class TemporaryWorkspace : IDisposable
-    {
-        public TemporaryWorkspace()
-        {
-            Path = System.IO.Path.Combine(System.IO.Path.GetTempPath(), "kapilab-model-cancellation", Guid.NewGuid().ToString("N"));
-            Directory.CreateDirectory(Path);
-        }
-        public string Path { get; }
-        public void Dispose() => Directory.Delete(Path, recursive: true);
-    }
+
 }

@@ -26,8 +26,8 @@ public sealed class AgentPlatformCompositionTests
     private static readonly string[] DefaultMetadataTools =
         ["list_connections", "list_databases", "list_collections", "get_indexes"];
 
-    private const string ExternalProviderId = "fixture";
-    private static readonly TimeSpan Wait = TimeSpan.FromSeconds(10);
+    internal const string ExternalProviderId = "fixture";
+    internal static readonly TimeSpan Wait = TimeSpan.FromSeconds(10);
 
     [Test]
     public void DefaultCompositionIsClosedAndNeedsNoProviderCredentialOrMcp()
@@ -133,7 +133,7 @@ public sealed class AgentPlatformCompositionTests
     [Test]
     public async Task ComposedRuntimeRejectsApprovalRequestsWithoutATrustedApprover()
     {
-        await using var composition = await PlatformComposition.CreateAsync(AgentToolExposureStage.Metadata, withBroker: false);
+        await using var composition = await AgentPlatformCompositionTestPlatformComposition.CreateAsync(AgentToolExposureStage.Metadata, withBroker: false);
         composition.Provider.RequestApproval = true;
         var session = await composition.Runtime.StartSessionAsync(new(ExternalProviderId), CancellationToken.None);
 
@@ -151,7 +151,7 @@ public sealed class AgentPlatformCompositionTests
     [Test]
     public async Task BrokerAndRuntimeResolveOneRegistryAndObserveTheSamePolicyChanges()
     {
-        await using var composition = await PlatformComposition.CreateAsync(AgentToolExposureStage.Metadata, withBroker: true);
+        await using var composition = await AgentPlatformCompositionTestPlatformComposition.CreateAsync(AgentToolExposureStage.Metadata, withBroker: true);
         var services = composition.Services;
         var registry = services.GetRequiredService<IAgentToolRegistry>();
         var broker = services.GetRequiredService<AgentBrokerHost>();
@@ -219,8 +219,8 @@ public sealed class AgentPlatformCompositionTests
     {
         var internalPrincipal = new AgentPrincipal(Guid.NewGuid(), AgentPrincipalOrigin.Internal, 3);
         var authority = new IssuingAuthority { Result = AgentPrincipalIssueResult.Issued(internalPrincipal) };
-        var external = new ToolCallingProvider(ExternalProviderId);
-        var local = new ToolCallingProvider("local-fixture", isLocal: true);
+        var external = new AgentPlatformCompositionTestToolCallingProvider(ExternalProviderId);
+        var local = new AgentPlatformCompositionTestToolCallingProvider("local-fixture", isLocal: true);
         var bindings = new InternalAgentToolBindingProvider(authority, [external, local]);
         var session = AgentSessionId.New();
         var turn = AgentTurnId.New();
@@ -238,7 +238,7 @@ public sealed class AgentPlatformCompositionTests
         var externalOrigin = await bindings.ResolveAsync(session, turn, ExternalProviderId, AgentToolRegistry.ListConnectionsToolName, CancellationToken.None);
         authority.Failure = new InvalidOperationException("cofre indisponível");
         var failing = await bindings.ResolveAsync(session, turn, ExternalProviderId, AgentToolRegistry.ListConnectionsToolName, CancellationToken.None);
-        var duplicated = await new InternalAgentToolBindingProvider(authority, [external, new ToolCallingProvider(ExternalProviderId, isLocal: true)])
+        var duplicated = await new InternalAgentToolBindingProvider(authority, [external, new AgentPlatformCompositionTestToolCallingProvider(ExternalProviderId, isLocal: true)])
             .ResolveAsync(session, turn, ExternalProviderId, AgentToolRegistry.ListConnectionsToolName, CancellationToken.None);
 
         Assert.Multiple(() =>
@@ -262,7 +262,7 @@ public sealed class AgentPlatformCompositionTests
     public async Task ContextSharesOnlyConsentedLogicalFieldsAndRedactsConnectionStrings()
     {
         var profile = ConnectionProfile.Create("Produção interna", "mongodb://svc:senha@db.internal:27017");
-        var context = new AgentContextProvider(new McpBrokerFixture.FixedProfiles(profile));
+        var context = new AgentContextProvider(new McpBrokerFixtureFixedProfiles(profile));
         var connection = profile.Id.ToString("N");
 
         var full = await context.CaptureAsync(new AgentContextCaptureRequest("tab-a", 4, connection, "shop", "orders",
@@ -305,196 +305,5 @@ public sealed class AgentPlatformCompositionTests
         var answer = await peer.ReceiveAsync().WaitAsync(Wait);
         Assert.That(answer, Is.Not.Null, "O broker respondeu.");
         return answer!;
-    }
-
-    /// <summary>Real composition root plus a credential-free external test provider and in-memory OS vault.</summary>
-    private sealed class PlatformComposition : IAsyncDisposable
-    {
-        private readonly McpTemporaryWorkspace _workspace;
-        private readonly List<Guid> _channels = [];
-
-        private PlatformComposition(McpTemporaryWorkspace workspace, ServiceProvider services,
-            InMemoryProfileSecretStore secrets, ToolCallingProvider provider, AgentBrokerOptions? brokerOptions, ConnectionProfile profile)
-        {
-            _workspace = workspace;
-            Services = services;
-            Secrets = secrets;
-            Provider = provider;
-            BrokerOptions = brokerOptions;
-            Profile = profile;
-        }
-
-        public ServiceProvider Services { get; }
-        public InMemoryProfileSecretStore Secrets { get; }
-        public ToolCallingProvider Provider { get; }
-        public AgentBrokerOptions? BrokerOptions { get; }
-        public ConnectionProfile Profile { get; }
-        public AgentRuntimeHost RuntimeHost => Services.GetRequiredService<AgentRuntimeHost>();
-        public IAgentRuntime Runtime => Services.GetRequiredService<IAgentRuntime>();
-        public IAgentPrincipalAuthority Principals => Services.GetRequiredService<IAgentPrincipalAuthority>();
-        public IAgentAuthorizationPolicyRepository Policies => Services.GetRequiredService<IAgentAuthorizationPolicyRepository>();
-
-        public static async Task<PlatformComposition> CreateAsync(AgentToolExposureStage stage, bool withBroker)
-        {
-            var workspace = new McpTemporaryWorkspace();
-            var secrets = new InMemoryProfileSecretStore();
-            var provider = new ToolCallingProvider(ExternalProviderId);
-            var collection = new ServiceCollection();
-            collection.AddKapibaraStudioInfrastructure(workspace.DatabasePath, new AgentPlatformOptions { ToolExposureStage = stage });
-            collection.AddKapibaraStudioLocalAiInfrastructure();
-            collection.AddSingleton<ISecretStore>(secrets);
-            collection.AddSingleton<IAgentProvider>(provider);
-            AgentBrokerOptions? brokerOptions = null;
-            if (withBroker)
-            {
-                brokerOptions = new AgentBrokerOptions
-                {
-                    WorkspaceId = Guid.NewGuid(), Enabled = true, Stage = stage, HandshakeTimeout = TimeSpan.FromSeconds(2)
-                };
-                collection.AddKapibaraStudioAgentBroker(brokerOptions);
-            }
-
-            var services = collection.BuildServiceProvider();
-            var profiles = services.GetRequiredService<IConnectionProfileRepository>();
-            await profiles.SaveAsync(ConnectionProfile.Create("Produção interna", "mongodb://db.internal:27017"));
-            var profile = (await profiles.GetAllAsync()).Single();
-            Assert.That(profile.SourceGenerationId, Is.Not.Null, "O owner atribui a geração da origem.");
-            return new PlatformComposition(workspace, services, secrets, provider, brokerOptions, profile);
-        }
-
-        public AgentPermissionGrant MetadataGrant(Guid principalId, Guid sessionId, AgentOutputDestination destination) =>
-            new(principalId, AgentInvocationScope.ForSession(sessionId), Profile.SourceGenerationId!.Value,
-                AgentPermission.ReadMetadata, AgentNamespaceScope.ForConnection(Profile.Id), destination, AgentOutputDataScope.Metadata);
-
-        public async Task<McpBrokerFixture.Channel> EnrollAsync()
-        {
-            var enrolled = await Principals.EnrollExternalChannelAsync();
-            Assert.That(enrolled.Status, Is.EqualTo(AgentChannelEnrollmentStatus.Enrolled));
-            _channels.Add(enrolled.ChannelId!.Value);
-            return new McpBrokerFixture.Channel(enrolled.ChannelId.Value, enrolled.PrincipalId!.Value, enrolled.ProofReference!);
-        }
-
-        public async Task<string> ProofAsync(McpBrokerFixture.Channel channel) =>
-            (await Secrets.GetAsync(channel.ProofReference)).Value!;
-
-        public async Task<List<AgentEvent>> RunTurnAsync(AgentSessionId session)
-        {
-            var events = new List<AgentEvent>();
-            using var timeout = new CancellationTokenSource(Wait);
-            await foreach (var item in Runtime.RunTurnAsync(session, new AgentTurnRequest(AgentTurnId.New(), "listar", "tab-a", 1),
-                               timeout.Token))
-            {
-                events.Add(item);
-            }
-
-            return events;
-        }
-
-        public async Task<AgentToolResult> CallToolAsync(AgentSessionId session)
-        {
-            var before = Provider.Results.Count;
-            var events = await RunTurnAsync(session);
-            Assert.That(events.Last().Outcome, Is.EqualTo(AgentTurnOutcome.Completed));
-            Assert.That(Provider.Results, Has.Count.EqualTo(before + 1), "Um resultado entregue ao provider por turno.");
-            return Provider.Results.Last();
-        }
-
-        public async ValueTask DisposeAsync()
-        {
-            foreach (var channel in _channels)
-            {
-                await Principals.RevokeExternalChannelAsync(channel);
-            }
-
-            await Services.DisposeAsync();
-            _workspace.Dispose();
-        }
-    }
-
-    /// <summary>Credential-free provider: each turn asks for one registry tool (or an approval) and reports the outcome.</summary>
-    private sealed class ToolCallingProvider(string providerId, bool isLocal = false) : IAgentProvider
-    {
-        public string ProviderId => providerId;
-
-        public bool IsLocal => isLocal;
-
-        public bool RequestApproval { get; set; }
-
-        public ConcurrentQueue<AgentToolResult> Results { get; } = new();
-
-        public Task<IAgentSession> CreateSessionAsync(AgentSessionOptions options, CancellationToken cancellationToken) =>
-            Task.FromResult<IAgentSession>(new Session(this));
-
-        private sealed class Session(ToolCallingProvider owner) : IAgentSession
-        {
-            private readonly Channel<AgentToolResult> _results = Channel.CreateUnbounded<AgentToolResult>();
-
-            public async IAsyncEnumerable<AgentProviderEvent> RunTurnAsync(
-                AgentTurnRequest request, [EnumeratorCancellation] CancellationToken cancellationToken)
-            {
-                await Task.Yield();
-                if (owner.RequestApproval)
-                {
-                    yield return new(AgentEventKind.ApprovalRequested, ApprovalId: AgentApprovalId.New());
-                    yield break;
-                }
-
-                yield return new(AgentEventKind.ToolRequested, ToolCallId: AgentToolCallId.New(),
-                    ToolName: AgentToolRegistry.ListConnectionsToolName, ArgumentsJson: "{}");
-                var result = await _results.Reader.ReadAsync(cancellationToken);
-                var message = AgentMessageId.New();
-                yield return new(AgentEventKind.MessageStarted, MessageId: message);
-                yield return new(AgentEventKind.MessageDelta, result.Status.ToString(), MessageId: message);
-                yield return new(AgentEventKind.MessageCompleted, MessageId: message);
-            }
-
-            public Task SubmitToolResultAsync(AgentToolResult result, CancellationToken cancellationToken)
-            {
-                owner.Results.Enqueue(result);
-                _results.Writer.TryWrite(result);
-                return Task.CompletedTask;
-            }
-
-            public Task SubmitApprovalAsync(AgentApprovalDecision decision, CancellationToken cancellationToken) => Task.CompletedTask;
-
-            public Task CancelTurnAsync(AgentTurnId turnId, CancellationToken cancellationToken) => Task.CompletedTask;
-
-            public ValueTask DisposeAsync() => ValueTask.CompletedTask;
-        }
-    }
-
-    private sealed class IssuingAuthority : IAgentPrincipalAuthority
-    {
-        public AgentPrincipalIssueResult Result { get; set; } = AgentPrincipalIssueResult.Denied(AgentPrincipalIssueStatus.PolicyMissing);
-        public Exception? Failure { get; set; }
-
-        public Task<AgentPrincipalIssueResult> IssueInternalAsync(CancellationToken cancellationToken = default) =>
-            Failure is { } failure ? Task.FromException<AgentPrincipalIssueResult>(failure) : Task.FromResult(Result);
-
-        public Task<Guid> GetInternalPrincipalIdAsync(CancellationToken cancellationToken = default) => throw new NotSupportedException();
-
-        public Task<AgentChannelEnrollmentResult> EnrollExternalChannelAsync(CancellationToken cancellationToken = default) =>
-            throw new NotSupportedException();
-
-        public Task<AgentPrincipalIssueResult> AuthenticateExternalAsync(Guid channelId, string proof,
-            CancellationToken cancellationToken = default) => throw new NotSupportedException();
-
-        public Task<bool> IsCurrentAsync(AgentPrincipal principal, CancellationToken cancellationToken = default) =>
-            Task.FromResult(true);
-
-        public Task<AgentChannelRevocationStatus> RevokeExternalChannelAsync(Guid channelId,
-            CancellationToken cancellationToken = default) => throw new NotSupportedException();
-
-        public Task<int> RecoverPendingChannelsAsync(CancellationToken cancellationToken = default) => throw new NotSupportedException();
-    }
-
-    private sealed class FailingProfiles : IConnectionProfileRepository
-    {
-        public Task<IReadOnlyList<ConnectionProfile>> GetAllAsync(CancellationToken cancellationToken = default) =>
-            Task.FromException<IReadOnlyList<ConnectionProfile>>(new IOException("workspace bloqueado"));
-
-        public Task SaveAsync(ConnectionProfile profile, CancellationToken cancellationToken = default) => throw new NotSupportedException();
-
-        public Task DeleteAsync(Guid profileId, CancellationToken cancellationToken = default) => throw new NotSupportedException();
     }
 }

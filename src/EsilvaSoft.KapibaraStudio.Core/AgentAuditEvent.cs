@@ -215,17 +215,3 @@ public sealed record AgentAuditEvent(
         !value.Contains("://", StringComparison.Ordinal) &&
         value.All(c => !char.IsControl(c) && c is not ('/' or '\\' or '@'));
 }
-
-public enum AgentAuditChannel { Internal = 0, ProviderExternal = 1, McpExternal = 2 }
-public enum AgentAuditDecision { Requested = 0, Allowed = 1, Denied = 2, ApprovedOnce = 3, Rejected = 4 }
-public enum AgentAuditOutcome { Intent = 0, Succeeded = 1, Denied = 2, Cancelled = 3, Failed = 4, Uncertain = 5, AuditIncomplete = 6 }
-public enum AgentAuditNamespaceKind { LegacyUnknown = 0, None = 1, Explicit = 2, Pseudonym = 3 }
-public enum AgentAuditDecisionReason
-{
-    LegacyUnknown = 0, PolicyAllowed = 1, PolicyMissing = 2, PermissionMissing = 3,
-    ApprovalRequired = 4, ApprovalGranted = 5, ApprovalRejected = 6,
-    ValidationRejected = 7, LimitExceeded = 8, Cancelled = 9, ExecutionFailed = 10,
-    OutcomeUncertain = 11, NotEvaluated = 12, ApprovalExpired = 13, AuditRecovery = 14,
-    PolicyRevisionMismatch = 15, PolicyUnavailable = 16
-}
-public enum AgentAuditApprovalState { LegacyUnknown = 0, NotRequired = 1, Pending = 2, ApprovedOnce = 3, Rejected = 4, Expired = 5 }

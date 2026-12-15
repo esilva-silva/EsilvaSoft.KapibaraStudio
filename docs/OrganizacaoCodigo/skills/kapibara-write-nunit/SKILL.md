@@ -22,5 +22,5 @@ A dupla padrão cobre cobertura de casos negativos e isolamento das fixtures. Se
 ## Referências locais
 
 - [Procedimento específico](../../05-Testes/estrategia-nunit.md) e [invariantes](../../../MVP/03-arquitetura-e-invariantes.md).
-- Exemplo na revisão inicial em [IAgentProvider](../../../../src/EsilvaSoft.KapibaraStudio.Application/Agents/IAgentProvider.cs).
+- Exemplo na revisão inicial em [IAgentProvider](../../../../src/Abstractions/EsilvaSoft.KapibaraStudio.Agents.Abstractions/IAgentProvider.cs).
 - Tarefas aplicáveis — [OC-00-005](../../tasks/fase-00/OC-00-005-localizar-lacunas-de-testes.md), [OC-02-001](../../tasks/fase-02/OC-02-001-caracterizar-contratos-de-dominio.md), [OC-02-005](../../tasks/fase-02/OC-02-005-proteger-identidade-bson.md), [OC-03-002](../../tasks/fase-03/OC-03-002-caracterizar-comportamento.md), [OC-09-004](../../tasks/fase-09/OC-09-004-verificar-paridade-de-formatos.md).

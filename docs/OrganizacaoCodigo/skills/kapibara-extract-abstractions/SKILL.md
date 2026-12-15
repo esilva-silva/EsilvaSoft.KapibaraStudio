@@ -22,5 +22,5 @@ A dupla padrão cobre assinaturas públicas, compatibilidade e ciclos entre asse
 ## Referências locais
 
 - [Procedimento específico](../../02-Arquitetura/abstractions-e-contratos.md) e [invariantes](../../../MVP/03-arquitetura-e-invariantes.md).
-- Exemplo na revisão inicial em [IConsoleDatabaseSession](../../../../src/EsilvaSoft.KapibaraStudio.Application/IConsoleDatabaseSession.cs).
+- Exemplo na revisão inicial em [IConsoleDatabaseSession](../../../../src/Abstractions/EsilvaSoft.KapibaraStudio.Console.Abstractions/IConsoleDatabaseSession.cs).
 - Tarefas aplicáveis — [OC-01-003](../../tasks/fase-01/OC-01-003-classificar-interfaces.md), [OC-03-001](../../tasks/fase-03/OC-03-001-mapear-contratos.md), [OC-03-004](../../tasks/fase-03/OC-03-004-extrair-tipos.md), [OC-04-001](../../tasks/fase-04/OC-04-001-isolar-operacoes-acompanhadas.md), [OC-04-002](../../tasks/fase-04/OC-04-002-separar-contratos-de-conexoes.md), [OC-04-005](../../tasks/fase-04/OC-04-005-isolar-persistencia-compartilhada.md), [OC-04-007](../../tasks/fase-04/OC-04-007-delimitar-contratos-do-console.md).

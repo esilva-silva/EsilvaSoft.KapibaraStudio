@@ -15,19 +15,6 @@ public sealed class AgentProfilePackageMetadataTests
     private const string Root = "pkg";
     private static readonly int[] NanoWindows = [512, 1024, 2048, 4096];
 
-    private sealed class OneFile(string json) : ILocalModelFileAccess
-    {
-        private readonly byte[] _bytes = Encoding.UTF8.GetBytes(json);
-        public bool DirectoryExists(string path) => true;
-        public IReadOnlyList<string> EnumerateDirectories(string path) => [];
-        public string NormalizeDirectoryPath(string path) => path;
-        public string GetDirectoryName(string path) => Path.GetDirectoryName(path) ?? "";
-        public bool FileExists(string path) => Path.GetFileName(path) == LocalModelMetadata.FileName;
-        public long GetFileLength(string path) => _bytes.Length;
-        public IReadOnlyList<(string Path, long Length)> EnumerateTopLevelFiles(string path) => [];
-        public Stream OpenRead(string path) => new MemoryStream(_bytes, writable: false);
-    }
-
     private const string Agent = """
         "agent":{"promptFormat":"qwen3-chatml-tools-v1","chatTemplateFile":"chat_template.jinja","toolCallFormat":"qwen-hermes-json","toolSchemaVersion":"kapibara-tools-2026-10","maxToolCallsPerTurn":2,"maxToolResultBytes":768},
         "generation":{"agent":{"maxAnswerTokensPerStep":192,"sampling":{"thinking":{"temperature":0.6,"topP":0.95,"topK":20},"nonThinking":{"temperature":0.7,"topP":0.8,"topK":20}}}}

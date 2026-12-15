@@ -399,12 +399,7 @@ public sealed class LanguageCaseCorpusTests
 
     private static CompletionService NewCompletionService(MetadataCache metadata) => new(
         new KnowledgeCatalog([new LanguageCatalogSource(), new MetadataCatalogSource(metadata)]),
-        profiles: new FixtureProfileResolver());
-
-    private sealed class FixtureProfileResolver : ICompletionProfileResolver
-    {
-        public ConnectionProfile? Resolve(Guid profileId) => profileId == FixtureProfile.Id ? FixtureProfile : null;
-    }
+        profiles: new LanguageCaseCorpusTestFixtureProfileResolver(FixtureProfile));
 
     private static bool SupportsLanguageEdit(LanguageCaseFixture @case) =>
         @case.ExpectationValues(@case.HasExpectation("insert") ? "insert" : "applied")

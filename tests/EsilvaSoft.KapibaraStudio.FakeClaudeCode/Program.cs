@@ -7,7 +7,7 @@ namespace EsilvaSoft.KapibaraStudio.FakeClaudeCode;
 
 /// <summary>
 /// Claude Code falso. O cenário vem de <c>fake-claude.json</c> no diretório de trabalho (o mesmo cwd que o adapter
-/// usa), e cada invocação registra argv e stdin em <c>fake-claude.log.jsonl</c> para as asserções dos testes.
+/// usa), e cada invocação registra argv e stdin em arquivos de evento para as asserções dos testes.
 /// Diretivas de fixture (linhas iniciadas por <c>#</c>): <c>#spawn-child</c>, <c>#hang</c>, <c>#garbage</c>,
 /// <c>#giant N</c>, <c>#stderr texto</c>, <c>#fragment</c>, <c>#sleep ms</c>, <c>#exit N</c>, <c>#spawn-grandchild</c>
 /// (filho intermediário cria um neto e sai, deixando o neto órfão). Linha só com <c>#</c> + texto é comentário.
@@ -20,10 +20,8 @@ namespace EsilvaSoft.KapibaraStudio.FakeClaudeCode;
 internal static class Program
 {
     private const string ScenarioFile = "fake-claude.json";
-    private const string LogFile = "fake-claude.log.jsonl";
     private const string TurnStartedFile = ".fake-claude-turn-started";
     private static readonly UTF8Encoding Utf8 = new(encoderShouldEmitUTF8Identifier: false);
-    private static readonly Lock LogGate = new();
 
     private static int Main(string[] args)
     {
@@ -317,22 +315,7 @@ internal static class Program
             return;
         }
 
-        var line = JsonSerializer.Serialize(entry) + "\n";
-        lock (LogGate)
-        {
-            for (var attempt = 0; attempt < 20; attempt++)
-            {
-                try
-                {
-                    File.AppendAllText(Path.Combine(Environment.CurrentDirectory, LogFile), line, Utf8);
-                    return;
-                }
-                catch (IOException)
-                {
-                    Thread.Sleep(10);
-                }
-            }
-        }
+        FakeClaudeLog.Publish(Environment.CurrentDirectory, JsonSerializer.SerializeToUtf8Bytes(entry));
     }
 
     private static string? ValueAfter(string[] args, string flag)

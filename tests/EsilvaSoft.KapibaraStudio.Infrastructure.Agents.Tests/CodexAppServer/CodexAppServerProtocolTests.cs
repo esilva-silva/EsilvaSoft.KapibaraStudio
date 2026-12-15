@@ -11,22 +11,6 @@ internal sealed class CodexAppServerProtocolTests
 {
     private static readonly string[] DisabledFeatures =
         ["shell_tool", "unified_exec", "multi_agent", "plugins", "hooks", "browser_use", "computer_use"];
-    private sealed class RecordingLauncher : ICodexAppServerProcessLauncher
-    {
-        public int Calls;
-        public string[]? Arguments;
-        public string? Home;
-        public int MaxStderrBytes;
-        public IAgentStdioProcess Start(string? executable, IReadOnlyList<string> arguments,
-            string? workingDirectory, string codexHome, int maxStderrBytes)
-        {
-            Calls++;
-            Arguments = arguments.ToArray();
-            Home = codexHome;
-            MaxStderrBytes = maxStderrBytes;
-            return new MemoryStdioProcess();
-        }
-    }
 
     [Test]
     public async Task LaunchUsesInjectedPortWithRestrictedArgumentsAndRejectsInvalidLimitsBeforeAcquiringResources()

@@ -133,14 +133,3 @@ internal sealed class ClaudeCodeLineReader(Stream stream, int maxLineBytes, long
         }
     }
 }
-
-internal enum LineReadKind
-{
-    Line,
-    Oversized,
-    InvalidEncoding,
-    TotalLimitExceeded,
-    EndOfStream,
-}
-
-internal readonly record struct LineRead(LineReadKind Kind, string? Text);

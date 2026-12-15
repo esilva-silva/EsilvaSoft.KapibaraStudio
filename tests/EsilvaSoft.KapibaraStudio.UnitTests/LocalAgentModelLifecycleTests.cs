@@ -115,21 +115,6 @@ public sealed class LocalAgentModelLifecycleTests
             });
     }
 
-    private sealed class Budget(long budget, long usage, bool estimate = false) : IGpuMemoryBudgetProbe
-    {
-        public int Calls { get; private set; }
-        public Task<GpuBudgetResult> QueryAsync(CancellationToken cancellationToken = default)
-        {
-            Calls++;
-            return Task.FromResult(GpuBudgetResult.Of(new("GPU", budget, usage, budget) { IsEstimate = estimate }));
-        }
-    }
-
-    private sealed class Ram(long? available) : ISystemMemoryProbe
-    {
-        public long? GetAvailablePhysicalBytes() => available;
-    }
-
     [Test]
     public async Task TheMonitorReleasesAModelOnTheGpuWhenTheProcessExceedsItsBudget()
     {

@@ -14,9 +14,20 @@ using EsilvaSoft.KapibaraStudio.Desktop.Agents;
 
 namespace EsilvaSoft.KapibaraStudio.Desktop;
 
+[System.Diagnostics.CodeAnalysis.SuppressMessage("Design", "CA1001", Justification = "Avalonia controls release editor sessions on DetachedFromVisualTree and recreate them on attachment.")]
 public partial class WorkspaceTabView : UserControl
 {
-    private AgentBufferEditor? _agentBufferEditor;
+    private readonly WorkspaceCompletionController _completion;
+    private CompletionSession _completionSession = new();
+    private InlineCompletionCoordinator _inlineCoordinator = new();
+    /// <summary>Composição de IME publicada pelo cliente de texto do editor.</summary>
+    internal bool ImeComposing { get; private set; }
+    /// <summary>Latest inline request, including publication or rejection of its captured result.</summary>
+    public Task InlineCompletionTask { get; private set; } = Task.CompletedTask;
+    public bool DismissCompletion() => _completion.DismissCompletion();
+    private readonly WorkspaceTabResultActions _results;
+    private readonly WorkspaceTabDocumentActions _documents;
+    private WorkspaceAgentBufferEditor? _agentBufferEditor;
     private static string T(string key) => LocalizationViewModel.Current.Resolve(key);
     private static string F(string key, params object?[] args) => LocalizationViewModel.Current.Format(key, args);
     public string? SelectedCode => CodeEditor.SelectedText;
@@ -31,18 +42,54 @@ public partial class WorkspaceTabView : UserControl
         }
         return null;
     }
+    internal TimeProvider AiCompletionClock { get => _completion.AiCompletionClock; set => _completion.AiCompletionClock = value; }
+
+    /// <summary>Distinct, non-empty gesture texts joined by "/"; "atalho não configurado" when every one is unbound.</summary>
+    internal static string JoinGestures(params string?[] gestures)
+    {
+        var distinct = gestures.Where(gesture => !string.IsNullOrEmpty(gesture)).Distinct().ToArray();
+        return distinct.Length == 0 ? T("shortcutUnconfigured") : string.Join("/", distinct);
+    }
+
+    private void TraditionalCompletionSelectionChanged(object? sender, SelectionChangedEventArgs e) =>
+        _completion.SelectionChanged();
+
+    private void AcceptTraditionalCompletion(object? sender, RoutedEventArgs e)
+    {
+        if (_completion.AcceptTraditionalCompletion()) e.Handled = true;
+    }
+
+    /// <summary>XAML-bound entry point (Button.Click requires this exact delegate shape); always an explicit invocation.</summary>
+    private void ShowTraditionalCompletionList(object? sender, RoutedEventArgs e) => _completion.ShowTraditionalCompletionList();
+
     public WorkspaceTabView()
     {
+        _completion = new(this, () => _completionSession, () => _inlineCoordinator,
+            value => ImeComposing = value, task => InlineCompletionTask = task);
+        _results = new WorkspaceTabResultActions(this);
+        _documents = new WorkspaceTabDocumentActions(this);
         InitializeComponent();
-        InitializeAutocomplete();
-        InitializeResults();
+        _completion.InitializeAutocomplete();
+        AttachedToVisualTree += (_, _) =>
+        {
+            _completionSession.Dispose(); _completionSession = new();
+            _inlineCoordinator.Dispose(); _inlineCoordinator = new();
+            _completion.Attach();
+        };
+        DetachedFromVisualTree += (_, _) =>
+        {
+            _completion.Detaching();
+            _completionSession.Dispose(); _inlineCoordinator.Dispose();
+            _completion.UnbindCompletionTab();
+        };
+        _results.Bind();
         DataContextChanged += (_, _) =>
         {
             // The agent chat reads the selection synchronously when the user reviews a send; the guard keeps a tab
             // whose view now shows another tab from reading someone else's selection.
             if (DataContext is WorkspaceTabViewModel shown)
             {
-                _agentBufferEditor = new AgentBufferEditor(this, shown);
+                _agentBufferEditor = new WorkspaceAgentBufferEditor(this, shown);
                 shown.EditorSelectionProvider = () => ReferenceEquals(DataContext, shown) ? CodeEditor.SelectedText : null;
                 shown.EditorBufferProvider = () => ReferenceEquals(DataContext, shown) ? _agentBufferEditor : null;
             }
@@ -54,7 +101,7 @@ public partial class WorkspaceTabView : UserControl
                     return await Dialogs.ConfirmDestructiveCancelableAsync(owner, T("confirmConsoleWrite"), request.Context + "\n\n" + T("confirmSendOperation"), token, T("execute"), T("cancel")) == T("execute");
                 });
         };
-        DetachedFromVisualTree += (_, _) => { _completionTab?.CancelTraditionalCompletion(); _formatCancellation?.Cancel(); };
+        DetachedFromVisualTree += (_, _) => { _completion.CancelTraditionalCompletion(); _formatCancellation?.Cancel(); };
         AttachedToVisualTree += (_, _) =>
         {
             if (TopLevel.GetTopLevel(this) is MainWindow { WorkspaceModel: { } vm })
@@ -65,139 +112,17 @@ public partial class WorkspaceTabView : UserControl
         };
     }
 
-    private sealed class AgentBufferEditor(WorkspaceTabView view, WorkspaceTabViewModel tab) : IAgentBufferEditor
-    {
-        private readonly Dictionary<(Guid ProposalId, int HunkIndex), (TextAnchor Start, TextAnchor End)> _hunkAnchors = [];
+    /// <summary>Document menu currently open in the results panel (tree or JSON view).</summary>
+    public ContextMenu? ResultDocumentMenu => _results.ResultDocumentMenu;
 
-        public string Text => ReferenceEquals(view.DataContext, tab) ? view.CodeEditor.Document.Text : "";
+    /// <summary>Completes when the last result action finishes.</summary>
+    public Task ResultActionTask => _results.ResultActionTask;
 
-        public int? GetHunkLineHint(Guid proposalId, int hunkIndex)
-        {
-            if (!ReferenceEquals(view.DataContext, tab) ||
-                !_hunkAnchors.TryGetValue((proposalId, hunkIndex), out var anchors) || anchors.Start.IsDeleted)
-                return null;
+    private void CopySelectedResultJson(object? sender, RoutedEventArgs e) => _results.CopySelectedResultJson();
+    private async void CopySelectedDocument(object? sender, RoutedEventArgs e) => await _documents.CopySelectedDocumentAsync();
+    private void OpenSelectedDocument(object? sender, RoutedEventArgs e) => _documents.OpenSelectedDocument();
+    private async void MutateDocument(object? sender, RoutedEventArgs e) => await _documents.MutateDocumentAsync(sender);
 
-            var prefix = view.CodeEditor.Document.Text.AsSpan(0, anchors.Start.Offset);
-            var line = 0;
-            for (var index = 0; index < prefix.Length; index++)
-            {
-                if (prefix[index] == '\n') line++;
-                else if (prefix[index] == '\r' && (index + 1 == prefix.Length || prefix[index + 1] != '\n')) line++;
-            }
-            return line;
-        }
-
-        public bool TryApplyHunk(Guid proposalId, int hunkIndex, bool reverting,
-            EsilvaSoft.KapibaraStudio.Application.Agents.Editing.LineDiffTextEdit edit)
-        {
-            return TryApplyHunks([new AgentHunkTextEdit(proposalId, hunkIndex, edit)], reverting);
-        }
-
-        public bool TryApplyHunks(IReadOnlyList<AgentHunkTextEdit> edits, bool reverting)
-        {
-            if (!ReferenceEquals(view.DataContext, tab) || tab.IsRunning || edits is null) return false;
-            var document = view.CodeEditor.Document;
-            var original = document.Text;
-            var simulated = original;
-            var keys = new HashSet<(Guid ProposalId, int HunkIndex)>();
-            var tracked = new Dictionary<(Guid ProposalId, int HunkIndex), (int Start, int End)>();
-            var deletedAnchors = new HashSet<(Guid ProposalId, int HunkIndex)>();
-            if (reverting)
-            {
-                foreach (var (key, anchors) in _hunkAnchors)
-                {
-                    if (anchors.Start.IsDeleted || anchors.End.IsDeleted)
-                    {
-                        deletedAnchors.Add(key);
-                        continue;
-                    }
-                    tracked[key] = (anchors.Start.Offset, anchors.End.Offset);
-                }
-            }
-
-            // Validate the whole sequential batch, including every live hunk anchor, before changing the document.
-            foreach (var item in edits)
-            {
-                if (item is null || item.Edit is null || item.ProposalId == Guid.Empty || item.HunkIndex < 0 ||
-                    !keys.Add((item.ProposalId, item.HunkIndex))) return false;
-                var edit = item.Edit;
-                if (edit.Offset < 0 || edit.Length < 0 || edit.Offset + edit.Length > simulated.Length) return false;
-                var key = (item.ProposalId, item.HunkIndex);
-                if (reverting)
-                {
-                    if (deletedAnchors.Contains(key) || tracked.TryGetValue(key, out var anchor) &&
-                        (anchor.Start != edit.Offset || anchor.End - anchor.Start != edit.Length)) return false;
-                    tracked.Remove(key);
-                }
-
-                var editEnd = edit.Offset + edit.Length;
-                var delta = edit.Replacement.Length - edit.Length;
-                foreach (var anchorKey in tracked.Keys.ToArray())
-                {
-                    var anchor = tracked[anchorKey];
-                    if (Overlaps(anchor.Start, edit.Offset, editEnd) || Overlaps(anchor.End, edit.Offset, editEnd)) return false;
-                    tracked[anchorKey] = (Shift(anchor.Start, edit.Offset, editEnd, delta),
-                        Shift(anchor.End, edit.Offset, editEnd, delta));
-                }
-
-                simulated = simulated.Remove(edit.Offset, edit.Length).Insert(edit.Offset, edit.Replacement);
-            }
-
-            if (!ReferenceEquals(view.DataContext, tab) || tab.IsRunning || document.Text != original) return false;
-            using (document.RunUpdate())
-            {
-                foreach (var item in edits)
-                {
-                    var edit = item.Edit;
-                    document.Replace(edit.Offset, edit.Length, edit.Replacement);
-                    var key = (item.ProposalId, item.HunkIndex);
-                    if (reverting)
-                    {
-                        _hunkAnchors.Remove(key);
-                    }
-                    else
-                    {
-                        var start = document.CreateAnchor(edit.Offset);
-                        start.MovementType = AnchorMovementType.AfterInsertion;
-                        var end = document.CreateAnchor(edit.Offset + edit.Replacement.Length);
-                        end.MovementType = AnchorMovementType.BeforeInsertion;
-                        _hunkAnchors[key] = (start, end);
-                    }
-                }
-            }
-            return true;
-        }
-
-        private static bool Overlaps(int position, int editStart, int editEnd) =>
-            editEnd > editStart && position > editStart && position < editEnd;
-
-        private static int Shift(int position, int editStart, int editEnd, int delta) =>
-            position >= editEnd ? position + delta : position;
-
-        public bool TryApply(IReadOnlyList<EsilvaSoft.KapibaraStudio.Application.Agents.Editing.LineDiffTextEdit> edits)
-        {
-            if (!ReferenceEquals(view.DataContext, tab) || tab.IsRunning || edits is null) return false;
-            var document = view.CodeEditor.Document;
-            var original = document.Text;
-            var simulated = original;
-            foreach (var edit in edits)
-            {
-                if (edit is null || edit.Offset < 0 || edit.Length < 0 || edit.Offset + edit.Length > simulated.Length) return false;
-                simulated = simulated.Remove(edit.Offset, edit.Length).Insert(edit.Offset, edit.Replacement);
-            }
-
-            // Preflight the complete batch before opening an undo group, so a bad later edit cannot leave a partial patch.
-            if (!ReferenceEquals(view.DataContext, tab) || tab.IsRunning || document.Text != original) return false;
-            using (document.RunUpdate())
-            {
-                foreach (var edit in edits)
-                {
-                    document.Replace(edit.Offset, edit.Length, edit.Replacement);
-                }
-            }
-            return true;
-        }
-    }
     private void SplitResized(object? sender, VectorEventArgs e)
     {
         var top = SplitGrid.RowDefinitions[0].ActualHeight;

@@ -2,26 +2,6 @@ using EsilvaSoft.KapibaraStudio.Autocomplete.Core.Text;
 
 namespace EsilvaSoft.KapibaraStudio.Autocomplete.Core.Syntax;
 
-/// <summary>Trabalho realizado por esta chamada de <see cref="TokenCache.GetOrLex"/>.</summary>
-public enum TokenCacheLexKind : byte
-{
-    /// <summary>Os tokens da versão pedida já estavam em cache; nada foi lexificado nem lido do documento.</summary>
-    Reused,
-    /// <summary>O documento foi lido e lexificado, e o resultado ficou em cache como versão corrente.</summary>
-    Lexed,
-    /// <summary>
-    /// O documento foi lido e lexificado só para este consumidor: a versão pedida já foi superada, então o
-    /// resultado é correto para ela mas não substitui o cache da versão mais nova.
-    /// </summary>
-    Superseded
-}
-
-/// <summary>
-/// Texto e tokens de uma versão de documento. <see cref="Text"/> é exatamente o texto de onde
-/// <see cref="Tokens"/> saíram, para que índices de token e substrings nunca venham de versões diferentes.
-/// </summary>
-public sealed record DocumentTokens(
-    TextSnapshotVersion Version, MongoLexerMode Mode, string Text, IReadOnlyList<MongoToken> Tokens, TokenCacheLexKind LexKind);
 
 /// <summary>
 /// Mantém a lexificação da última versão/modo pedidos por documento. É o cache do caminho por tecla: uma tecla
@@ -38,7 +18,7 @@ public sealed record DocumentTokens(
 public sealed class TokenCache
 {
     private readonly object _gate = new();
-    private readonly Dictionary<long, Entry> _documents = [];
+    private readonly Dictionary<long, TokenCacheEntry> _documents = [];
 
     public DocumentTokens GetOrLex(ITextSnapshot snapshot, MongoLexerMode mode = MongoLexerMode.Script,
         CancellationToken cancellationToken = default)
@@ -48,7 +28,7 @@ public sealed class TokenCache
             throw new ArgumentOutOfRangeException(nameof(mode), mode, "Modo léxico inválido.");
         cancellationToken.ThrowIfCancellationRequested();
         var version = snapshot.Version;
-        Entry? entry;
+        TokenCacheEntry? entry;
         // Nada é lexificado com o gate do cache na mão: uma aba não pode fazer as outras esperarem.
         lock (_gate)
         {
@@ -118,21 +98,10 @@ public sealed class TokenCache
         return new(snapshot.Version, mode, text, tokens, kind);
     }
 
-    private bool IsCurrent(Entry entry) =>
+    private bool IsCurrent(TokenCacheEntry entry) =>
         _documents.TryGetValue(entry.Snapshot.Version.DocumentId, out var current) && ReferenceEquals(current, entry);
 
     private static bool IsSameSnapshot(ITextSnapshot snapshot, ITextSnapshot previous) =>
         snapshot.Version == previous.Version && snapshot.Length == previous.Length &&
         (ReferenceEquals(snapshot, previous) || snapshot.GetChangesSince(previous) is { Count: 0 });
-
-    private sealed class Entry(ITextSnapshot snapshot, MongoLexerMode mode, int expectedTokens = 0)
-    {
-        public object LexGate { get; } = new();
-        /// <summary>Contagem de tokens da versão anterior do mesmo documento, usada só como capacidade inicial.</summary>
-        public int ExpectedTokens { get; } = expectedTokens;
-        public ITextSnapshot Snapshot { get; } = snapshot;
-        public MongoLexerMode Mode { get; } = mode;
-        public string? Text { get; set; }
-        public IReadOnlyList<MongoToken>? Tokens { get; set; }
-    }
 }

@@ -75,6 +75,8 @@ public sealed partial class DocumentMutationViewModel(WorkspaceService workspace
                 snapshot = page.Documents[0];
             }
             var filter = original is null ? "{}" : DocumentSnapshotFilter.Create(original.IdentityFilter!, snapshot!);
+            cancellation.Token.ThrowIfCancellationRequested();
+            if (writeBlockReason?.Invoke() is { } reason) { Status = reason; return; }
             var result = operation switch
             {
                 "Inserir" => await workspace.InsertAsync(profile, database, collection, text, cancellation.Token),

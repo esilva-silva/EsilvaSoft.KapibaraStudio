@@ -21,24 +21,7 @@ namespace EsilvaSoft.KapibaraStudio.IntegrationTests;
 public sealed class AgentLocalPickerTests
 {
     private static readonly int[] Widths = [320, 380, 560];
-    private const string Initial = "KapiCoder-Mongo-Agent-B-ONNX-dml-fp16";
-    private sealed class Packages : ILocalModelCatalog
-    {
-        public string DefaultDirectory => "models";
-        public List<string> Folders { get; } = [Initial, AgentModelProfiles.Nano.InstallFolderName,
-            AgentModelProfiles.Lite.InstallFolderName, AgentModelProfiles.StandardFp16.InstallFolderName, "autocomplete"];
-
-        private static LocalModelValidation Package(string folder)
-        {
-            var model = LocalAgentScript.AgentModel() with { Name = folder, Id = folder, Path = Path.Combine("models", folder) };
-            if (folder == "autocomplete") model = model with { Capabilities = LocalModelCapabilities.Autocomplete };
-            return new(model, new(LocalModelState.Available, "ok"));
-        }
-        public Task<IReadOnlyList<LocalModelValidation>> DiscoverAsync(CancellationToken cancellationToken = default) =>
-            Task.FromResult<IReadOnlyList<LocalModelValidation>>(Folders.Select(Package).ToArray());
-        public Task<LocalModelValidation> ValidateAsync(string path, CancellationToken cancellationToken = default) =>
-            Task.FromResult(Package(Path.GetFileName(path)));
-    }
+    internal const string Initial = "KapiCoder-Mongo-Agent-B-ONNX-dml-fp16";
 
     [Test, Explicit("Requer os pacotes locais em KAPI_AGENT_MODEL e DirectML."), Category("LocalModelIntegration")]
     public Task InstalledPackagesAreRoutedByFolderWithoutLoadingWeights() =>
@@ -81,7 +64,7 @@ public sealed class AgentLocalPickerTests
         HeadlessUnitTestSession.GetOrStartForAssembly(typeof(IntegrationUiTestApp).Assembly).Dispatch(async () =>
         {
             using var context = new WorkspaceTestContext();
-            var packages = new Packages();
+            var packages = new AgentLocalPickerTestPackages();
             var service = new AutocompleteService();
             var provider = FakeAgentCatalog.Local(LocalAgentProvider.Id, "IA local");
             var factory = new AgentChatServicesFactory(() =>
@@ -125,7 +108,7 @@ public sealed class AgentLocalPickerTests
         HeadlessUnitTestSession.GetOrStartForAssembly(typeof(IntegrationUiTestApp).Assembly).Dispatch(async () =>
         {
             LocalizationViewModel.Current.Language = "pt-BR";
-            var packages = new Packages();
+            var packages = new AgentLocalPickerTestPackages();
             var saved = new AutocompleteSettings { SelectedModel = "autocomplete", ChatModel = Initial };
             var service = new AutocompleteService();
             var runtime = new ChannelAgentRuntime();

@@ -47,7 +47,7 @@ public sealed class AgentChatHostTests
     {
         await RunOnUiAsync(async () =>
         {
-            using var workspace = new ConnectionCredentialRecoveryTests.Workspace();
+            using var workspace = new ConnectionCredentialRecoveryTestWorkspace();
             var vault = new RecordingSecretStore();
             var services = new ServiceCollection();
             services.AddKapibaraStudioInfrastructure(workspace.Path);
@@ -55,7 +55,7 @@ public sealed class AgentChatHostTests
             services.AddSingleton<ISecretStore>(vault);
             // With Copilot as the sole Release option, refresh checks its selected account automatically.
             // Keep this composition test independent of the developer's installed CLI and account.
-            services.AddSingleton<ICopilotAccountCommands>(new MissingCopilotAccountCommands());
+            services.AddSingleton<ICopilotAccountCommands>(new AgentChatHostTestMissingCopilotAccountCommands());
             App.AddDesktopAgentServices(services, new LocalWorkspacePaths(workspace.Path));
             // Debug substitutes an in-memory Claude adapter; Release must not compose this integration at all.
             if (App.IsClaudeCodeIntegrationEnabled)
@@ -219,12 +219,7 @@ public sealed class AgentChatHostTests
         TestContext.AddTestAttachment(Path.Combine(directory, fileName));
     }
 
-    private sealed class MissingCopilotAccountCommands : ICopilotAccountCommands
-    {
-        public bool IsCliInstalled() => false;
-        public Task<CopilotAccountCommandState> RunVisibleAsync(string action, CancellationToken cancellationToken) =>
-            throw new InvalidOperationException("Composition tests must not launch an account command.");
-    }
+
 
     [Test]
     public async Task GlobalChatSurvivesTabNavigationAndCapturesTheActiveTabNotExplorer()
@@ -352,7 +347,7 @@ public sealed class AgentChatHostTests
         await RunOnUiAsync(async () =>
         {
             using var context = new WorkspaceTestContext();
-            var catalog = new SwitchableCatalog(
+            var catalog = new AgentChatHostTestSwitchableCatalog(
             [
                 new AgentProviderPresentation("ext", "Externo A", AgentDataDestinationKind.External, false, [],
                     [AgentAuthenticationMethod.ApiKey], AgentProviderAuthState.Unknown,
@@ -421,7 +416,7 @@ public sealed class AgentChatHostTests
         await RunOnUiAsync(async () =>
         {
             using var context = new WorkspaceTestContext();
-            var status = new GatedCredentialStatus();
+            var status = new AgentChatHostTestGatedCredentialStatus();
             using var vm = new WorkspaceViewModel(context.Workspace, context.Repository, credentialStatus: status);
 
             await vm.InitializeAsync();
@@ -451,7 +446,7 @@ public sealed class AgentChatHostTests
         await RunOnUiAsync(async () =>
         {
             using var context = new WorkspaceTestContext();
-            var status = new GatedCredentialStatus();
+            var status = new AgentChatHostTestGatedCredentialStatus();
             status.Result.SetException(new InvalidOperationException("C:\\segredo\\journal CANARY"));
             using var vm = new WorkspaceViewModel(context.Workspace, context.Repository, credentialStatus: status);
 
@@ -520,40 +515,5 @@ public sealed class AgentChatHostTests
         await release.WaitAsync(token);
         yield return new(AgentEventKind.MessageDelta, "fim", MessageId: id);
         yield return new(AgentEventKind.MessageCompleted, MessageId: id);
-    }
-
-    /// <summary>Catalog with a stable cached listing that only changes on an explicit refresh, like the production one.</summary>
-    private sealed class SwitchableCatalog(IReadOnlyList<AgentProviderPresentation> initial) : IAgentProviderCatalog
-    {
-        private IReadOnlyList<AgentProviderPresentation> _current = initial;
-
-        public IReadOnlyList<AgentProviderPresentation>? Next { get; set; }
-
-        public int Refreshes { get; private set; }
-
-        public IReadOnlyList<AgentProviderPresentation> List() => _current;
-
-        public Task RefreshAsync(CancellationToken cancellationToken)
-        {
-            Refreshes++;
-            if (Next is { } next)
-            {
-                _current = [.. next];
-                Next = null;
-            }
-
-            return Task.CompletedTask;
-        }
-    }
-
-    private sealed class GatedCredentialStatus : IConnectionProfileCredentialStatusProvider
-    {
-        public TaskCompletionSource<int> Result { get; } = new(TaskCreationOptions.RunContinuationsAsynchronously);
-
-        public Task<bool> HasPendingCredentialCleanupAsync(Guid profileId, CancellationToken cancellationToken = default) =>
-            Task.FromResult(false);
-
-        public Task<int> CountPendingCredentialRecoveryAsync(CancellationToken cancellationToken = default) =>
-            Result.Task.WaitAsync(cancellationToken);
     }
 }

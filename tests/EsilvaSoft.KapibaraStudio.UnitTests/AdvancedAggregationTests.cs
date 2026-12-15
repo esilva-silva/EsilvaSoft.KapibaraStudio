@@ -47,7 +47,7 @@ public sealed class AdvancedAggregationTests
     public void DirectAggregationRejectsWritesBeforeConnecting(string pipeline, string location)
     {
         var files = new RefusingMongoDatabaseExportFileAccess();
-        var clients = new RefusingMongoClientPool();
+        var clients = new AdvancedAggregationTestRefusingMongoClientPool();
         var service = new MongoWorkspaceService(files, clients: clients);
         var profile = ConnectionProfile.Create("Leitura", "mongodb://127.0.0.1:1", isReadOnly: true);
         var error = Assert.ThrowsAsync<InvalidOperationException>(() => service.AggregateAsync(profile, new("sample", "orders", pipeline)));
@@ -71,17 +71,6 @@ public sealed class AdvancedAggregationTests
     {
         var pipeline = BsonSerializer.Deserialize<BsonArray>("[{ $project: { value: { $literal: { $out: 'data' } } } }, { $futureStage: {} }]");
         Assert.DoesNotThrow(() => AggregationPipelineValidator.ValidateReadPipeline(pipeline));
-    }
-
-    private sealed class RefusingMongoClientPool : IMongoClientPool
-    {
-        public int Requests { get; private set; }
-
-        public IMongoClient GetClient(MongoClientSettings settings)
-        {
-            Requests++;
-            throw new AssertionException("Agregação recusada não pode solicitar um cliente MongoDB.");
-        }
     }
 
     [TestCase("$match")]

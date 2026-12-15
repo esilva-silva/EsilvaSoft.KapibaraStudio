@@ -1,7 +1,5 @@
 namespace EsilvaSoft.KapibaraStudio.Core;
 
-public enum ProfilerCaptureState { Prepared, Active, Uncertain }
-
 /// <summary>Sanitized recovery receipt. Never contains connection strings, profiler filters or captured operations.</summary>
 public sealed record ProfilerCaptureTicket(
     int Version,

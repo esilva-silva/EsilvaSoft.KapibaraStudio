@@ -6,12 +6,10 @@ namespace EsilvaSoft.KapibaraStudio.Autocomplete.Core;
 /// <summary>Collects field evidence from results, validators, indexes and samples without retaining values.</summary>
 public sealed class SchemaBuilder
 {
-    private const int MaximumEnumLiterals = 16;
-    private const int MaximumEnumLength = 64;
-    private readonly Node _root = new("", "", 0);
+    private readonly SchemaEvidenceNode _root = new("", "", 0);
     private readonly int _maximumDepth;
     private readonly int _maximumNodes;
-    private readonly HashSet<Node> _documentFields = [];
+    private readonly HashSet<SchemaEvidenceNode> _documentFields = [];
     private int _nodes;
     private long _sequence = 1;
     private int _sampleSize;
@@ -117,10 +115,10 @@ public sealed class SchemaBuilder
 
     public CollectionSchema Build() => new(Freeze(_root), _evidence, _sampleSize, _truncated, _nodes);
 
-    private FieldNode Freeze(Node node) => new(node.Name, node.Path, new Dictionary<string, int>(node.Types, StringComparer.Ordinal), node.Occurrences, _sampleSize,
+    private FieldNode Freeze(SchemaEvidenceNode node) => new(node.Name, node.Path, new Dictionary<string, int>(node.Types, StringComparer.Ordinal), node.Occurrences, _sampleSize,
         node.Flags, node.Evidence, node.Children.Values.OrderBy(child => child.Sequence).Select(Freeze).ToArray(), node.Enum?.ToArray() ?? [], node.Sequence);
 
-    private void VisitResult(JsonElement element, Node parent, int depth)
+    private void VisitResult(JsonElement element, SchemaEvidenceNode parent, int depth)
     {
         if (depth >= _maximumDepth)
         {
@@ -150,7 +148,7 @@ public sealed class SchemaBuilder
         }
     }
 
-    private void VisitJsonSchema(JsonElement schema, Node node, int depth)
+    private void VisitJsonSchema(JsonElement schema, SchemaEvidenceNode node, int depth)
     {
         if (depth >= _maximumDepth) { _truncated = true; return; }
         var required = schema.TryGetProperty("required", out var names) && names.ValueKind == JsonValueKind.Array
@@ -185,7 +183,7 @@ public sealed class SchemaBuilder
         }
     }
 
-    private void VisitSample(SampledField field, Node parent, int depth)
+    private void VisitSample(SampledField field, SchemaEvidenceNode parent, int depth)
     {
         if (depth >= _maximumDepth) { _truncated = true; return; }
         if (Child(parent, field.Name) is not { } child) return;
@@ -201,7 +199,7 @@ public sealed class SchemaBuilder
         }
     }
 
-    private void Copy(FieldNode source, Node target, int depth)
+    private void Copy(FieldNode source, SchemaEvidenceNode target, int depth)
     {
         if (depth >= _maximumDepth) { _truncated = true; return; }
         foreach (var field in source.OrderedChildren)
@@ -282,7 +280,7 @@ public sealed class SchemaBuilder
         return true;
     }
 
-    private Node? Child(Node parent, string name)
+    private SchemaEvidenceNode? Child(SchemaEvidenceNode parent, string name)
     {
         if (parent.Children.TryGetValue(name, out var child)) return child;
         if (_nodes >= _maximumNodes)
@@ -291,7 +289,7 @@ public sealed class SchemaBuilder
             parent.Flags |= FieldTraits.Truncated;
             return null;
         }
-        child = new Node(name, parent.Path.Length == 0 ? name : parent.Path + "." + name, _sequence++);
+        child = new SchemaEvidenceNode(name, parent.Path.Length == 0 ? name : parent.Path + "." + name, _sequence++);
         parent.Children.Add(name, child);
         _nodes++;
         return child;
@@ -340,35 +338,4 @@ public sealed class SchemaBuilder
         JsonValueKind.Null => "null",
         _ => "unknown"
     };
-
-    private sealed class Node(string name, string path, long sequence)
-    {
-        public string Name { get; } = name;
-        public string Path { get; } = path;
-        public long Sequence { get; } = sequence;
-        public Dictionary<string, int> Types { get; } = new(StringComparer.Ordinal);
-        public Dictionary<string, Node> Children { get; } = new(StringComparer.Ordinal);
-        public List<string>? Enum { get; private set; }
-        public FieldTraits Flags { get; set; }
-        public EvidenceSources Evidence { get; set; }
-        public int Occurrences { get; set; }
-
-        public void AddType(string type, int count = 1) => Types[type] = Types.GetValueOrDefault(type) + count;
-
-        public void AddEnum(JsonElement literals)
-        {
-            foreach (var literal in literals.EnumerateArray())
-                if (literal.ValueKind == JsonValueKind.String) AddEnum(literal.GetString()!);
-        }
-
-        public void AddEnum(string literal)
-        {
-            // Declared schema literals only; secrets recognizable by the privacy filter never enter the catalog.
-            if (literal.Length > MaximumEnumLength || CompletionPrivacy.ContainsSensitiveText(literal)) return;
-            Enum ??= [];
-            if (Enum.Count >= MaximumEnumLiterals || Enum.Contains(literal, StringComparer.Ordinal)) return;
-            Enum.Add(literal);
-            Flags |= FieldTraits.Enum;
-        }
-    }
 }

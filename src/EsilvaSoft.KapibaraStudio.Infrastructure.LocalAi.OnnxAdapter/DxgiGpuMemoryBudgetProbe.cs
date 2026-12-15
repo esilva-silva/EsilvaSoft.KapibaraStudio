@@ -3,26 +3,6 @@ using EsilvaSoft.KapibaraStudio.LocalAi.Core;
 
 namespace EsilvaSoft.KapibaraStudio.Infrastructure.LocalAi;
 
-/// <summary>
-/// One DXGI adapter as <c>IDXGIFactory1::EnumAdapters1</c> reports it. <see cref="Index"/> is the enumeration number
-/// (what WinML calls <c>DxgiAdapterNumber</c>); the budget fields are null when <c>IDXGIAdapter3</c> is unavailable.
-/// </summary>
-public sealed record DxgiAdapterInfo(uint Index, ulong Luid, string Description, long DedicatedVideoMemoryBytes, bool IsSoftware = false)
-{
-    public uint VendorId { get; init; }
-    public uint DeviceId { get; init; }
-    public string DeviceKey => FormattableString.Invariant($"dml-{VendorId:x4}-{DeviceId:x4}");
-    public long NonLocalUsageBytes { get; init; }
-    public long? BudgetBytes { get; init; }
-    public long? CurrentUsageBytes { get; init; }
-}
-
-/// <summary>Enumerates DXGI adapters; replaced by a fake in tests, so the matching never needs a GPU.</summary>
-public interface IDxgiAdapterSource
-{
-    /// <exception cref="InvalidOperationException">DXGI could not be created or queried.</exception>
-    IReadOnlyList<DxgiAdapterInfo> EnumerateAdapters();
-}
 
 /// <summary>
 /// Budget of the adapter DirectML runs on, Windows only. The DirectML device comes from the WinML EP devices (the one

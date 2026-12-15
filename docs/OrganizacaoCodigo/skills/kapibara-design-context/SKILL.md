@@ -22,5 +22,5 @@ A dupla padrão cobre propriedade do estado, consumidores e dependências entre 
 ## Referências locais
 
 - [Procedimento específico](../../02-Arquitetura/contextos-e-responsabilidades.md) e [invariantes](../../../MVP/03-arquitetura-e-invariantes.md).
-- Exemplo na revisão inicial em [IAppUpdateStorage](../../../../src/EsilvaSoft.KapibaraStudio.Application/IAppUpdateStorage.cs).
+- Exemplo na revisão inicial em [IAppUpdateStorage](../../../../src/Abstractions/EsilvaSoft.KapibaraStudio.Updates.Abstractions/IAppUpdateStorage.cs).
 - Tarefas aplicáveis — [OC-00-004](../../tasks/fase-00/OC-00-004-rastrear-interfaces-publicas.md), [OC-01-001](../../tasks/fase-01/OC-01-001-delimitar-contextos.md), [OC-04-006](../../tasks/fase-04/OC-04-006-delimitar-portas-mongodb.md), [OC-04-008](../../tasks/fase-04/OC-04-008-dividir-contratos-de-inteligencia.md), [OC-06-002](../../tasks/fase-06/OC-06-002-isolar-historico-de-consultas.md), [OC-10-005](../../tasks/fase-10/OC-10-005-separar-autocomplete-deterministico.md).

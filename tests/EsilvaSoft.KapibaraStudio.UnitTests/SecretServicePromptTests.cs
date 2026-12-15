@@ -10,7 +10,7 @@ public sealed class SecretServicePromptTests
     public async Task ObservesBeforeShowingAndAcceptsSignalBeforeMethodReply()
     {
         Action<SecretServicePromptResult?, Exception?>? callback = null;
-        var disposable = new Subscription();
+        var disposable = new SecretServicePromptTestSubscription();
         var result = await SecretServicePrompt.WaitAsync(handler =>
         {
             callback = handler;
@@ -31,7 +31,7 @@ public sealed class SecretServicePromptTests
     public void DisconnectWhileWaitingFinishesAndRemovesSubscription()
     {
         Action<SecretServicePromptResult?, Exception?>? callback = null;
-        var disposable = new Subscription();
+        var disposable = new SecretServicePromptTestSubscription();
         Assert.ThrowsAsync<SecretServiceException>(async () => await SecretServicePrompt.WaitAsync(handler =>
         {
             callback = handler;
@@ -49,7 +49,7 @@ public sealed class SecretServicePromptTests
     {
         using var cts = new CancellationTokenSource();
         var shown = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
-        var disposable = new Subscription();
+        var disposable = new SecretServicePromptTestSubscription();
         var task = SecretServicePrompt.WaitAsync(_ => Task.FromResult<IDisposable>(disposable), () =>
         {
             shown.TrySetResult();
@@ -59,11 +59,5 @@ public sealed class SecretServicePromptTests
         cts.Cancel();
         Assert.ThrowsAsync<TaskCanceledException>(async () => await task);
         Assert.That(disposable.Disposed, Is.True);
-    }
-
-    private sealed class Subscription : IDisposable
-    {
-        public bool Disposed { get; private set; }
-        public void Dispose() => Disposed = true;
     }
 }

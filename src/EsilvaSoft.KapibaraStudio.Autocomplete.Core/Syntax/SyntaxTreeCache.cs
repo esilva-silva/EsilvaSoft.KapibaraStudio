@@ -2,25 +2,6 @@ using EsilvaSoft.KapibaraStudio.Autocomplete.Core.Text;
 
 namespace EsilvaSoft.KapibaraStudio.Autocomplete.Core.Syntax;
 
-/// <summary>Trabalho realizado por esta chamada, inclusive quando seu resultado foi descartado.</summary>
-public enum SyntaxTreeParseKind : byte
-{
-    None,
-    Full,
-    /// <summary>Reparse incremental da árvore, mantendo nós de statements não afetados.</summary>
-    Incremental
-}
-
-/// <summary>
-/// Árvore da versão solicitada, ou null quando superada. O consumidor ainda precisa conferir seu stamp
-/// antes de aplicar na UI: uma versão pode mudar depois que esta chamada retorna.
-/// </summary>
-public sealed record SyntaxTreeCacheResult(
-    TextSnapshotVersion Version, MongoLexerMode Mode, MongoSyntaxTree? Tree, SyntaxTreeParseKind ParseKind)
-{
-    public bool IsSuperseded => Tree is null;
-    public bool IsReused => Tree is not null && ParseKind == SyntaxTreeParseKind.None;
-}
 
 /// <summary>
 /// Mantém somente a última versão/modo solicitados por documento, com uma análise por vez para a mesma
@@ -39,7 +20,7 @@ public sealed record SyntaxTreeCacheResult(
 public sealed class SyntaxTreeCache
 {
     private readonly object _gate = new();
-    private readonly Dictionary<long, Entry> _documents = [];
+    private readonly Dictionary<long, SyntaxTreeCacheEntry> _documents = [];
     private readonly TolerantParser _parser;
 
     public SyntaxTreeCache(TolerantParser? parser = null) => _parser = parser ?? new TolerantParser();
@@ -52,7 +33,7 @@ public sealed class SyntaxTreeCache
             throw new ArgumentOutOfRangeException(nameof(mode), mode, "Modo léxico inválido.");
         cancellationToken.ThrowIfCancellationRequested();
         var version = snapshot.Version;
-        Entry entry;
+        SyntaxTreeCacheEntry entry;
         lock (_gate)
         {
             if (_documents.TryGetValue(version.DocumentId, out var previous))
@@ -119,22 +100,10 @@ public sealed class SyntaxTreeCache
         lock (_gate) return _documents.Remove(documentId);
     }
 
-    private bool IsCurrent(Entry entry) =>
+    private bool IsCurrent(SyntaxTreeCacheEntry entry) =>
         _documents.TryGetValue(entry.Snapshot.Version.DocumentId, out var current) && ReferenceEquals(current, entry);
 
     private static bool IsSameSnapshot(ITextSnapshot snapshot, ITextSnapshot previous) =>
         snapshot.Version == previous.Version && snapshot.Length == previous.Length &&
         (ReferenceEquals(snapshot, previous) || snapshot.GetChangesSince(previous) is { Count: 0 });
-
-    private sealed class Entry(ITextSnapshot snapshot, MongoLexerMode mode, MongoSyntaxTree? previousTree = null,
-        ITextSnapshot? previousSnapshot = null, IReadOnlyList<TextChange>? changes = null)
-    {
-        public object ParseGate { get; } = new();
-        public ITextSnapshot Snapshot { get; } = snapshot;
-        public MongoLexerMode Mode { get; } = mode;
-        public MongoSyntaxTree? Tree { get; set; }
-        public MongoSyntaxTree? PreviousTree { get; } = previousTree;
-        public ITextSnapshot? PreviousSnapshot { get; } = previousSnapshot;
-        public IReadOnlyList<TextChange>? Changes { get; } = changes;
-    }
 }

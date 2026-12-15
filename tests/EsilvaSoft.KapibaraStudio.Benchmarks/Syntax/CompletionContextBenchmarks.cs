@@ -6,8 +6,6 @@ using EsilvaSoft.KapibaraStudio.Autocomplete.Core.Text;
 
 namespace EsilvaSoft.KapibaraStudio.Benchmarks.Syntax;
 
-/// <summary>Onde o caret fica no documento sintético: início, meio e fim (posição de digitação real).</summary>
-public enum CaretPlace { Start, Middle, End }
 
 /// <summary>
 /// Custo de construir o contexto de autocompletar sem cache, com o <see cref="TokenCache"/> (caminho ativo) e com a

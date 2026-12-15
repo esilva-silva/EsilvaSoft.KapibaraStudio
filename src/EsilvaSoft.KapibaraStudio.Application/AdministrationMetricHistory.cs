@@ -3,28 +3,6 @@ using System.Text.Json;
 
 namespace EsilvaSoft.KapibaraStudio.Application;
 
-public enum AdministrationMetricSource
-{
-    ServerStatus,
-    Topology,
-    DatabaseStats,
-    CollectionStats,
-    ExactCount,
-    FilteredExactCount,
-    EstimatedCount
-}
-
-public sealed record AdministrationMetric(string Name, decimal Value);
-
-public sealed record AdministrationMetricSample(
-    Guid ProfileId,
-    Guid? SourceGenerationId,
-    AdministrationMetricSource Source,
-    DateTimeOffset ObservedAt,
-    string? Database,
-    string? Collection,
-    IReadOnlyList<AdministrationMetric> Metrics);
-
 /// <summary>
 /// Bounded, process-local history of selected MongoDB command values. Raw command replies,
 /// connection strings, credentials and query filters are never retained.

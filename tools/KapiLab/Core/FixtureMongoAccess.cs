@@ -11,15 +11,14 @@ internal sealed class FixtureMongoAccess : IMongoClientPool, IDisposable
 {
     private readonly MongoClientPool _pool = new();
     private readonly Action<ClusterBuilder> _configure;
-    private readonly ConcurrentQueue<Command> _commands = new();
+    private readonly ConcurrentQueue<FixtureMongoCommand> _commands = new();
     private int _toolExecutionActive;
     internal bool ToolExecutionActive
     {
         get => Volatile.Read(ref _toolExecutionActive) != 0;
         set => Volatile.Write(ref _toolExecutionActive, value ? 1 : 0);
     }
-    internal Command[] Commands => _commands.ToArray();
-    internal sealed record Command(string Name, string Database, bool Prohibited);
+    internal FixtureMongoCommand[] Commands => _commands.ToArray();
 
     internal FixtureMongoAccess()
     {
@@ -49,7 +48,7 @@ internal sealed class FixtureMongoAccess : IMongoClientPool, IDisposable
         _commands.Clear();
         ToolExecutionActive = true;
     }
-    internal Command[] EndTools()
+    internal FixtureMongoCommand[] EndTools()
     {
         ToolExecutionActive = false;
         return Commands;

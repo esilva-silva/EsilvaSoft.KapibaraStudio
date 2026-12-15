@@ -20,7 +20,7 @@ internal static class AgentCatalogExportCommand
         var outputPath = output is null ? null : LabWorkspace.ResolveOutput(root, output);
         var tempRoot = Path.Combine(Path.GetTempPath(), "kapilab-agent-catalog-export", Guid.NewGuid().ToString("N"));
         Directory.CreateDirectory(tempRoot);
-        AgentToolCatalogSnapshot.Snapshot snapshot;
+        AgentToolCatalogData snapshot;
         try
         {
             var services = new ServiceCollection();

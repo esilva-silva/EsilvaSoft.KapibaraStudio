@@ -16,24 +16,6 @@ namespace EsilvaSoft.KapibaraStudio.Infrastructure.Agents.Tests.Anthropic;
 [CancelAfter(30_000)]
 public sealed class ClaudeRuntimeIntegrationTests
 {
-    private sealed class TrustingBroker : IAgentInteractionAuthority
-    {
-        public int ToolRequests;
-        public Task<bool> ValidateToolRequestAsync(AgentSessionId sessionId, AgentTurnId turnId, AgentToolCallId toolCallId,
-            CancellationToken cancellationToken)
-        {
-            Interlocked.Increment(ref ToolRequests);
-            return Task.FromResult(true);
-        }
-
-        public Task<bool> ValidateToolResultAsync(AgentToolResult result, CancellationToken cancellationToken) => Task.FromResult(true);
-
-        public Task<bool> ValidateApprovalRequestAsync(AgentSessionId sessionId, AgentTurnId turnId, AgentApprovalId approvalId,
-            CancellationToken cancellationToken) => Task.FromResult(false);
-
-        public Task<bool> ValidateApprovalDecisionAsync(AgentApprovalDecision decision, CancellationToken cancellationToken) =>
-            Task.FromResult(false);
-    }
 
     [Test]
     public async Task RuntimeLoopDeliversBrokerResultAndCompletesTheTurn()

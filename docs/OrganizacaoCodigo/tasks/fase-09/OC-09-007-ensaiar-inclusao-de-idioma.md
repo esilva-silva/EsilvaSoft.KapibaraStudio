@@ -2,7 +2,7 @@
 
 [Fase 09](../../09-Fases/fase-09.md) · [Índice](../README.md) · [kapibara-localize](../../skills/kapibara-localize/SKILL.md)
 
-**Estado** Pendente · **Prioridade** P1 · **Risco** Médio
+**Estado** Concluída · **Prioridade** P1 · **Risco** Médio
 
 **Responsável** Luna · **Revisão** Terra
 
@@ -14,7 +14,7 @@
 
 Ensaiar catálogo temporário em teste e percorrer registro, seletor, persistência e fallback.
 
-Na revisão inicial, [ApplicationLanguages](../../../../src/EsilvaSoft.KapibaraStudio.Core/ApplicationLanguage.cs) está em `Core` (41 linhas no arquivo, 2 declarações de tipo). Outros projetos ou pastas com menções a conferir como consumidores — Application, Desktop, Infrastructure.System, IntegrationTests, UnitTests. A prova de referência é [ApplicationLanguageTests](../../../../tests/EsilvaSoft.KapibaraStudio.UnitTests/ApplicationLanguageTests.cs) em `UnitTests`. Conferir o alcance da fixture antes de inferir cobertura.
+Na revisão inicial, [ApplicationLanguages](../../../../src/EsilvaSoft.KapibaraStudio.Core/ApplicationLanguages.cs) está em `Core` (41 linhas no arquivo, 2 declarações de tipo). Outros projetos ou pastas com menções a conferir como consumidores — Application, Desktop, Infrastructure.System, IntegrationTests, UnitTests. A prova de referência é [ApplicationLanguageTests](../../../../tests/EsilvaSoft.KapibaraStudio.UnitTests/ApplicationLanguageTests.cs) em `UnitTests`. Conferir o alcance da fixture antes de inferir cobertura.
 
 ## Execução e limites
 
@@ -27,9 +27,9 @@ Consultar [orientação técnica](../../06-Internacionalizacao/catalogos-de-trad
 
 ## Prova e aceite
 
-- [ ] Guia reproduzível sem quinto idioma publicado e quatro idiomas iniciais íntegros.
-- [ ] Diferenças por chave e evidência visual com contexto.
-- [ ] Compatibilidade conferida e resultado registrado para cada cenário aplicável.
+- [x] Guia reproduzível sem quinto idioma publicado e quatro idiomas iniciais íntegros.
+- [x] Diferenças por chave e evidência visual com contexto.
+- [x] Compatibilidade conferida e resultado registrado para cada cenário aplicável.
 
 Após restore e build do [checklist](../../CHECKLIST.md), executar localmente o filtro de referência. A seleção vazia não comprova o critério.
 
@@ -40,4 +40,4 @@ node scripts/check-docs-reader.cjs
 
 **Reversão** — Restaurar catálogo e consumidor juntos. Repetir a troca de idioma com as preferências anteriores.
 
-**Evidências e pendências** — Sem execução registrada. Preencher o [modelo](../../templates/evidencia.md) com revisão, ambiente, resultado, lacuna e próximo passo. Aplicar o [checklist comum](../../CHECKLIST.md).
+**Evidências e pendências** — A cópia descartável aprovou seleção, formatação, fallback e restauração da preferência com qaa. A lista publicada tem quatro idiomas. O ensaio usa os modelos de seleção e persistência sintética. [Registro da execução](../../evidencias/oc-09-007-quinta-cultura-isolada.md)

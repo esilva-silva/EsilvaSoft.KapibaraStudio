@@ -71,6 +71,54 @@ public sealed class LocalAiModelServiceTests
     }
 
     [Test]
+    public async Task FailedInstallationCannotPublishOrReleaseABorrowedRuntimeWhileShutdownWaits()
+    {
+        using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(5));
+        var entered = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var cancelled = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var release = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var runtime = new CompletionRuntimeFake
+        {
+            Handler = async (_, token) =>
+            {
+                using var registration = token.Register(() => cancelled.TrySetResult());
+                entered.TrySetResult();
+                await release.Task.WaitAsync(timeout.Token);
+                token.ThrowIfCancellationRequested();
+                throw new InvalidOperationException("Expected shutdown to cancel the generation.");
+            }
+        };
+        await using var service = new LocalAiModelService(new CompletionCatalogFake(), () => runtime);
+        var generation = service.GenerateAsync(LocalModelRole.Autocomplete, new() { ModelPath = "model" },
+            Request, AiRequestPriority.Interactive);
+        var shutdown = Task.CompletedTask;
+        try
+        {
+            await entered.Task.WaitAsync(timeout.Token);
+            var loaded = service.LoadedModel;
+            Assert.That(loaded, Is.Not.Null);
+            var storage = new HuggingFaceModelSourcePortTestMemoryModelStorage();
+            using var source = HuggingFaceModelSourcePortTests.CreateSource(storage, content: "abd");
+            var variant = (await source.ListAsync(timeout.Token)).Single();
+
+            Assert.ThrowsAsync<InvalidDataException>(() => source.DownloadAsync(variant, "/models", null, timeout.Token));
+            Assert.That(storage.DirectoryExists("/models/model-ONNX-int4"), Is.False);
+            Assert.That(storage.Files.Keys, Does.Not.Contain("/models/.model-ONNX-int4.download/model.onnx.data.part"));
+            Assert.That(service.LoadedModel, Is.SameAs(loaded));
+
+            shutdown = service.DisposeAsync().AsTask();
+            await cancelled.Task.WaitAsync(timeout.Token);
+            Assert.That(shutdown.IsCompleted, Is.False);
+            Assert.That(runtime.Disposals, Is.Zero);
+        }
+        finally { release.TrySetResult(); }
+
+        Assert.CatchAsync<OperationCanceledException>(async () => await generation.WaitAsync(timeout.Token));
+        await shutdown.WaitAsync(timeout.Token);
+        Assert.That(runtime.Disposals, Is.EqualTo(1));
+    }
+
+    [Test]
     public async Task DesktopShutdownCancelsGenerationAndDisposesTheRuntimeOnlyAfterTheWorkerReturns()
     {
         using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(5));
@@ -732,87 +780,5 @@ public sealed class LocalAiModelServiceTests
         return lower == upper ? ordered[lower] : ordered[lower] + ((ordered[upper] - ordered[lower]) * (position - lower));
     }
 
-    /// <summary>
-    /// Runtime falso que observa a fila: conta quantas gerações estão dentro dele ao mesmo tempo — com um
-    /// <c>Task.Yield</c> no meio, para que uma sobreposição de verdade fosse observável — e mantém um relógio
-    /// simulado que avança <see cref="ServiceTime"/> por geração. Nenhuma espera real acontece: o tempo de fila
-    /// reportado é o da aritmética da serialização, não o do escalonador do sistema operacional.
-    /// </summary>
-    private sealed class QueueProbeRuntime : ILocalModelRuntime
-    {
-        /// <summary>Custo simulado de uma geração.</summary>
-        public static readonly TimeSpan ServiceTime = TimeSpan.FromMilliseconds(40);
-
-        private readonly object _gate = new();
-        private readonly List<double> _starts = [];
-        private int _inside;
-        private double _now;
-
-        public int Initializations { get; private set; }
-        public int Generations { get; private set; }
-        public int MaximumConcurrency { get; private set; }
-
-        /// <summary>Instante simulado de início de cada geração, na ordem em que foram atendidas.</summary>
-        public IReadOnlyList<double> SimulatedStarts { get { lock (_gate) return [.. _starts]; } }
-
-        public Task InitializeAsync(LocalModelDefinition model, AutocompleteSettings settings, CancellationToken cancellationToken = default)
-        {
-            lock (_gate) Initializations++;
-            return Task.CompletedTask;
-        }
-
-        public async Task<ModelGenerationResult> GenerateAsync(ModelGenerationRequest request, CancellationToken cancellationToken = default)
-        {
-            double started;
-            lock (_gate)
-            {
-                Generations++;
-                _inside++;
-                MaximumConcurrency = Math.Max(MaximumConcurrency, _inside);
-                started = _now;
-                _starts.Add(started);
-                _now += ServiceTime.TotalMilliseconds;
-            }
-            // Janela real de sobreposição: se a fila deixasse duas gerações entrarem, o contador acima as veria.
-            await Task.Yield();
-            lock (_gate) _inside--;
-            return new("collection.find({})", 6, ServiceTime, "cpu") { TimeToFirstToken = TimeSpan.FromMilliseconds(5) };
-        }
-
-        public ValueTask DisposeAsync() => ValueTask.CompletedTask;
-    }
-
     private static ModelGenerationRequest Request(LocalModelDefinition model) => new("db.", "", 512, 8);
-
-    private sealed class FolderCatalogFake : ILocalModelCatalog
-    {
-        public string DefaultDirectory => "models";
-        public Task<IReadOnlyList<LocalModelValidation>> DiscoverAsync(CancellationToken cancellationToken = default) =>
-            Task.FromResult<IReadOnlyList<LocalModelValidation>>([]);
-        public Task<LocalModelValidation> ValidateAsync(string path, CancellationToken cancellationToken = default) =>
-            Task.FromResult(new LocalModelValidation(new(Path.GetFileName(path), Path.GetFileName(path), path, "Qwen2.5-Coder"), new(LocalModelState.Available, "available")));
-    }
-
-    private sealed class RecordingRuntime(List<string> log) : ILocalModelRuntime
-    {
-        private string _name = "";
-        public Task InitializeAsync(LocalModelDefinition model, AutocompleteSettings settings, CancellationToken cancellationToken = default)
-        {
-            _name = model.Name;
-            log.Add("load " + _name);
-            return Task.CompletedTask;
-        }
-
-        public Task<ModelGenerationResult> GenerateAsync(ModelGenerationRequest request, CancellationToken cancellationToken = default)
-        {
-            log.Add("generate " + _name);
-            return Task.FromResult(new ModelGenerationResult("find({})", 3, TimeSpan.FromMilliseconds(3), "cpu"));
-        }
-
-        public ValueTask DisposeAsync()
-        {
-            log.Add("unload " + _name);
-            return ValueTask.CompletedTask;
-        }
-    }
 }

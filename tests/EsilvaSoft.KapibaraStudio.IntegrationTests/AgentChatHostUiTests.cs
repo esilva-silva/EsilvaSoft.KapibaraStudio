@@ -33,6 +33,7 @@ public sealed class AgentChatHostUiTests
     private static readonly double[] Scales = [1.5, 2];
     private static readonly Size[] AvailabilitySizes = [new(960, 620), new(1366, 620)];
     private static readonly double[] AvailabilityScales = [1, 1.5, 2];
+    private static readonly string[] MinimumAgentActions = ["SendButton", "AttachButton", "ConfigureButton"];
     private static readonly string[] AvailabilityLanguages = ["pt-BR", "en", "es", "zh-CN"];
 
     private static Task<bool> RunOnUiAsync(Func<Task> body)
@@ -54,31 +55,8 @@ public sealed class AgentChatHostUiTests
         }, CancellationToken.None);
     }
 
-    private sealed class Host : IAsyncDisposable
-    {
-        public required WorkspaceTestContext Context { get; init; }
-        public required WorkspaceViewModel Model { get; init; }
-        public required MainWindow Window { get; init; }
-        public ChannelAgentRuntime? Runtime { get; init; }
-
-        public async ValueTask DisposeAsync()
-        {
-            if (Model.ActiveAgentChat is { ActiveTurnId: { } turn } && Runtime is not null)
-            {
-                Runtime.Push(turn, AgentEventKind.TaskCompleted, outcome: AgentTurnOutcome.Cancelled);
-                await PumpAsync(() => Model.ActiveAgentChat?.ActiveTurnId is null);
-            }
-
-            // The window's normal close flow saves the session and disposes the workspace (and every tab chat).
-            Window.Close();
-            await PumpAsync(() => !Window.IsVisible);
-            Model.Dispose();
-            Context.Dispose();
-        }
-    }
-
     /// <summary>A workspace with one Console tab on a real explorer path; the given services back the agent chat.</summary>
-    private static async Task<Host> BuildAsync(Func<AgentChatServices>? services, ChannelAgentRuntime? runtime = null)
+    private static async Task<AgentChatHostUiTestHost> BuildAsync(Func<AgentChatServices>? services, ChannelAgentRuntime? runtime = null)
     {
         var context = new WorkspaceTestContext();
         var profile = ConnectionProfile.Create("Desenvolvimento · Loja", "mongodb://localhost:27017");
@@ -95,7 +73,7 @@ public sealed class AgentChatHostUiTests
         vm.OpenCollection(bank.Children[0]);
         vm.ActiveTab!.Text = "db.getCollection(\"clientes\").find({ ativo: true }).limit(100)";
         await PumpAsync(() => true);
-        return new Host { Context = context, Model = vm, Window = window, Runtime = runtime };
+        return new AgentChatHostUiTestHost { Context = context, Model = vm, Window = window, Runtime = runtime };
     }
 
     private static AgentChatServices NotCheckedServices() =>
@@ -316,6 +294,51 @@ public sealed class AgentChatHostUiTests
         });
     }
 
+    [Test]
+    public async Task MinimumWindowWithLargeEditorAndAgentSurfaceKeepsActionsReachable()
+    {
+        await RunOnUiAsync(async () =>
+        {
+            var runtime = new ChannelAgentRuntime();
+            await using var host = await BuildAsync(() => new AgentChatServices(runtime,
+                new FakeAgentCatalog(FakeAgentCatalog.Local("local", "Local de teste")), new FakeAgentContextProvider()), runtime);
+            var window = host.Window;
+            host.Model.ActiveTab!.CodeFontSize = 20;
+            Resize(window, new Size(960, 620), 1);
+            host.Model.IsAgentPanelOpen = true;
+            await PumpAsync(() => window.IsAgentPanelOverlay && window.AgentChatPanel.ComposerBox.IsFocused);
+            var panel = window.AgentChatPanel;
+            var chat = (AgentChatViewModel)panel.DataContext!;
+            chat.ComposerText = "Texto sintético longo para verificar a disposição das ações no painel de agente.\n" +
+                "Segunda linha com detalhes suficientes para exercitar a quebra e a rolagem do compositor.\n" +
+                "Terceira linha preservada sem iniciar nenhum turno.";
+            foreach (var theme in Themes)
+            foreach (var scale in AvailabilityScales)
+            {
+                Avalonia.Application.Current!.RequestedThemeVariant = theme;
+                Resize(window, new Size(960, 620), scale);
+                await PumpAsync(() => true);
+                AssertHostedLayout(host, new Size(960, 620));
+                foreach (var name in MinimumAgentActions)
+                {
+                    var control = panel.FindControl<Button>(name)!;
+                    Assert.That(control.IsEffectivelyVisible, Is.True, name);
+                    var point = control.TranslatePoint(new Point(), window)!.Value;
+                    var tolerance = 0.5 + 0.5 / scale;
+                    Assert.That(point.X, Is.GreaterThanOrEqualTo(-tolerance), name);
+                    Assert.That(point.Y, Is.GreaterThanOrEqualTo(-tolerance), name);
+                    Assert.That(point.X + control.Bounds.Width, Is.LessThanOrEqualTo(window.ClientSize.Width + tolerance), name);
+                    Assert.That(point.Y + control.Bounds.Height, Is.LessThanOrEqualTo(window.ClientSize.Height + tolerance), name);
+                }
+                Save(window, $"agent-minimum-font20-{theme}-{scale.ToString(CultureInfo.InvariantCulture)}.png");
+            }
+            panel.ComposerBox.Focus();
+            window.KeyPress(Key.F6, RawInputModifiers.None, PhysicalKey.F6, null);
+            await PumpAsync(() => !host.Model.IsAgentPanelOpen && window.FocusManager!.GetFocusedElement() is AvaloniaEdit.Editing.TextArea);
+            Assert.That(host.Model.ActiveTab.CodeFontSize, Is.EqualTo(20));
+        });
+    }
+
     /// <summary>Regression: a wide saved explorer at the default 1440 window used to make the panel cover the editor.</summary>
     [Test]
     public async Task AWideExplorerGivesUpRoomSoThePanelDocksInsteadOfCoveringTheEditor()
@@ -365,7 +388,7 @@ public sealed class AgentChatHostUiTests
             var window = new MainWindow { DataContext = vm, Width = 1000, Height = 700 };
             window.Show();
             await window.InitializationTask;
-            await using var host = new Host { Context = context, Model = vm, Window = window };
+            await using var host = new AgentChatHostUiTestHost { Context = context, Model = vm, Window = window };
             Resize(window, new Size(1000, 700), 1);
             Assert.Multiple(() =>
             {
@@ -396,7 +419,7 @@ public sealed class AgentChatHostUiTests
             var window = new MainWindow { DataContext = vm, Width = 1920, Height = 1080 };
             window.Show();
             await window.InitializationTask;
-            await using var host = new Host { Context = context, Model = vm, Window = window };
+            await using var host = new AgentChatHostUiTestHost { Context = context, Model = vm, Window = window };
             Resize(window, new Size(1920, 1080), 1);
             var columns = window.FindControl<Grid>("WorkspaceGrid")!.ColumnDefinitions;
             Assert.Multiple(() =>
@@ -475,7 +498,7 @@ public sealed class AgentChatHostUiTests
         chat.ComposerText = "E para ordenar por nome?";
     }
 
-    private static void AssertHostedLayout(Host host, Size size)
+    private static void AssertHostedLayout(AgentChatHostUiTestHost host, Size size)
     {
         var window = host.Window;
         var panelHost = window.FindControl<Border>("AgentPanelHost")!;
@@ -532,7 +555,7 @@ public sealed class AgentChatHostUiTests
         Dispatcher.UIThread.RunJobs();
     }
 
-    private static async Task PumpAsync(Func<bool> condition, int timeoutMs = 5000)
+    internal static async Task PumpAsync(Func<bool> condition, int timeoutMs = 5000)
     {
         var deadline = Environment.TickCount64 + timeoutMs;
         do

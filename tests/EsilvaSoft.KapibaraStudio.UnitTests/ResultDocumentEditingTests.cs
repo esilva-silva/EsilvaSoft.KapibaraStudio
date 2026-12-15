@@ -113,6 +113,95 @@ public sealed class ResultDocumentEditingTests
     }
 
     [Test]
+    public async Task DisconnectDuringConfirmedRereadBlocksReplacement()
+    {
+        using var context = new WorkspaceTestContext();
+        const string stored = """{"_id":1,"a":1}""";
+        var tab = ConsoleTab(context, ConnectionProfile.Create("Dev", "mongodb://host"), "db.clientes.find({})");
+        context.Mongo.Handler = (method, _) => method == "QueryAsync" ? Page(false, stored) : throw new NotSupportedException(method);
+        await tab.ExecuteCommand.ExecuteAsync(null);
+        using var editor = tab.CreateResultDocumentEditor(tab.ResultDocuments.Single());
+        editor.Text = """{"_id":1,"a":2}""";
+        var calls = new List<string>();
+        context.Mongo.Handler = (method, _) =>
+        {
+            calls.Add(method);
+            if (method == "QueryAsync")
+            {
+                tab.IsConnected = false;
+                return Page(false, stored);
+            }
+            if (method == "ReplaceAsync") return Task.FromResult(new DocumentMutationResult(1, 1));
+            throw new NotSupportedException(method);
+        };
+
+        await editor.ExecuteConfirmedAsync();
+
+        Assert.That(calls, Is.EqualTo(new List<string> { "QueryAsync" }));
+        Assert.That(editor.Succeeded, Is.False);
+        Assert.That(editor.Status, Is.EqualTo(editor.WriteBlockReason));
+    }
+
+    [Test]
+    public async Task ChangingTabGenerationDuringRereadBlocksTheOriginalEditor()
+    {
+        using var context = new WorkspaceTestContext();
+        const string stored = """{"_id":1}""";
+        var profile = ConnectionProfile.Create("Dev", "mongodb://host") with { SourceGenerationId = Guid.NewGuid() };
+        using var tab = ConsoleTab(context, profile, "db.clientes.find({})");
+        context.Mongo.Handler = (method, _) => method == "QueryAsync" ? Page(false, stored) : throw new NotSupportedException(method);
+        await tab.ExecuteCommand.ExecuteAsync(null);
+        using var editor = tab.CreateResultDocumentEditor(tab.ResultDocuments.Single());
+        var reread = new TaskCompletionSource<QueryPage>(TaskCreationOptions.RunContinuationsAsynchronously);
+        var started = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var writes = 0;
+        context.Mongo.Handler = (method, _) =>
+        {
+            if (method == "QueryAsync") { started.SetResult(); return reread.Task; }
+            writes++;
+            return Task.FromResult(new DocumentMutationResult(1, 1));
+        };
+
+        var save = editor.ExecuteConfirmedAsync();
+        await started.Task.WaitAsync(TimeSpan.FromSeconds(5));
+        tab.Profile = profile with { SourceGenerationId = Guid.NewGuid() };
+        reread.SetResult(new QueryPage([stored], TimeSpan.Zero, false));
+        await save;
+
+        Assert.That(writes, Is.Zero);
+        Assert.That(editor.Status, Is.EqualTo(LocalizationViewModel.Current.Resolve("profileChangedReopen")));
+    }
+
+    [Test]
+    public async Task EditorUsesTheResultConnectionWhenItDiffersFromTheTab()
+    {
+        using var context = new WorkspaceTestContext();
+        var origin = ConnectionProfile.Create("Other", "mongodb://other");
+        await context.Repository.SaveAsync(origin);
+        using var tab = ConsoleTab(context, ConnectionProfile.Create("Dev", "mongodb://host"),
+            """getConnection("Other").getDatabase("shop").getCollection("customers").find({})""");
+        var profiles = new List<Guid>();
+        context.Mongo.Handler = (method, args) =>
+        {
+            profiles.Add(((ConnectionProfile)args[0]!).Id);
+            return method switch
+            {
+                "QueryAsync" => Page(false, """{"_id":1}"""),
+                "ReplaceAsync" => Task.FromResult(new DocumentMutationResult(1, 1)),
+                _ => throw new NotSupportedException(method)
+            };
+        };
+        await tab.ExecuteCommand.ExecuteAsync(null);
+        using var editor = tab.CreateResultDocumentEditor(tab.ResultDocuments.Single());
+        editor.Text = """{"_id":1,"a":2}""";
+
+        await editor.ExecuteConfirmedAsync();
+
+        Assert.That(editor.Succeeded, Is.True);
+        Assert.That(profiles, Has.Count.EqualTo(3).And.All.EqualTo(origin.Id));
+    }
+
+    [Test]
     public async Task ReadOnlyOrClosedConnectionOpensTheCopyButBlocksSaving()
     {
         using var context = new WorkspaceTestContext();

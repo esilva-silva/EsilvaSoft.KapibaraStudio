@@ -13,7 +13,7 @@ public sealed class LiteDbProfilerCaptureRecoveryTests
     [Test]
     public async Task PendingReceiptSurvivesRestartAndPreventsDuplicateCapture()
     {
-        using var fixture = new Workspace();
+        using var fixture = new LiteDbProfilerCaptureRecoveryTestWorkspace();
         var ticket = Ticket();
         using (var owner = new LiteDbConnectionProfileRepository(fixture.Path))
         {
@@ -36,7 +36,7 @@ public sealed class LiteDbProfilerCaptureRecoveryTests
     [Test]
     public async Task FutureVersionIsPreservedAndBlocksNewCapture()
     {
-        using var fixture = new Workspace();
+        using var fixture = new LiteDbProfilerCaptureRecoveryTestWorkspace();
         var ticket = Ticket();
         using (var owner = new LiteDbConnectionProfileRepository(fixture.Path))
             await ((IProfilerCaptureRepository)owner).CreateAsync(ticket);
@@ -64,7 +64,7 @@ public sealed class LiteDbProfilerCaptureRecoveryTests
     [Test]
     public async Task CorruptTicketRemainsIntactAndCanBeRecoveredAfterRepair()
     {
-        using var fixture = new Workspace();
+        using var fixture = new LiteDbProfilerCaptureRecoveryTestWorkspace();
         var ticket = Ticket();
         using (var owner = new LiteDbConnectionProfileRepository(fixture.Path))
             await ((IProfilerCaptureRepository)owner).CreateAsync(ticket);
@@ -100,20 +100,5 @@ public sealed class LiteDbProfilerCaptureRecoveryTests
             new string('A', 64), now, now.AddMinutes(10),
             new ProfilerSettings(0, 100, 1m, null),
             new ProfilerSettings(1, 50, 0.5m, null), ProfilerCaptureState.Prepared);
-    }
-
-    private sealed class Workspace : IDisposable
-    {
-        private readonly string _directory = System.IO.Path.Combine(System.IO.Path.GetTempPath(), "KapibaraStudio.Tests", Guid.NewGuid().ToString("N"));
-        public string Path => System.IO.Path.Combine(_directory, "workspace.db");
-        public LiteDatabase OpenOffline()
-        {
-            Directory.CreateDirectory(_directory);
-            return new LiteDatabase($"Filename={Path};Connection=direct");
-        }
-        public void Dispose()
-        {
-            if (Directory.Exists(_directory)) Directory.Delete(_directory, recursive: true);
-        }
     }
 }

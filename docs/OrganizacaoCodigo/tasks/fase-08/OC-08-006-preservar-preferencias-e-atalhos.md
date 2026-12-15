@@ -2,7 +2,7 @@
 
 [Fase 08](../../09-Fases/fase-08.md) · [Índice](../README.md) · [kapibara-review-mvvm](../../skills/kapibara-review-mvvm/SKILL.md)
 
-**Estado** Pendente · **Prioridade** P2 · **Risco** Médio
+**Estado** Concluída · **Prioridade** P2 · **Risco** Médio
 
 **Responsável** Terra · **Revisão** Sol
 
@@ -27,9 +27,9 @@ Consultar [orientação técnica](../../05-Testes/testes-de-interface.md) e o [c
 
 ## Prova e aceite
 
-- [ ] Busca é limpa antes do fechamento e Salvar, Descartar e Cancelar continuam alcançáveis.
-- [ ] Matriz de ações, destinatários, foco e regressões visuais.
-- [ ] Compatibilidade conferida e resultado registrado para cada cenário aplicável.
+- [x] Busca é limpa antes do fechamento e Salvar, Descartar e Cancelar continuam alcançáveis.
+- [x] Matriz de ações, destinatários, foco e regressões visuais.
+- [x] Compatibilidade conferida e resultado registrado para cada cenário aplicável.
 
 Após restore e build do [checklist](../../CHECKLIST.md), executar localmente o filtro de referência. Integração manual fora do CI. A seleção vazia não comprova o critério.
 
@@ -40,4 +40,4 @@ node scripts/check-docs-reader.cjs
 
 **Reversão** — Reverter apenas a unidade alterada e seus chamadores. Repetir a caracterização mantendo fixtures válidas, formatos e proteções existentes.
 
-**Evidências e pendências** — Sem execução registrada. Preencher o [modelo](../../templates/evidencia.md) com revisão, ambiente, resultado, lacuna e próximo passo. Aplicar o [checklist comum](../../CHECKLIST.md).
+**Evidências e pendências** — Seis provas Headless passaram. Foram inspecionados dois PNGs a 960 e 100%. Validação nativa de teclado e matriz de idiomas requerem provas próprias. [Registro da execução](../../evidencias/oc-08-006-atalhos-de-preferencias.md)

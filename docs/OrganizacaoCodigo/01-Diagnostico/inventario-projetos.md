@@ -20,4 +20,4 @@ A [solução](../../../EsilvaSoft.KapibaraStudio.slnx) inclui 11 projetos em src
 
 Infrastructure.LocalAi é uma fachada de referência sem arquivo C# rastreado. Removê-la com base na contagem quebraria o caminho de composição. Ver [grafo](mapa-dependencias.md).
 
-**Referências na revisão inicial** — [App](../../../src/EsilvaSoft.KapibaraStudio.Desktop/App.AgentAccountOperations.cs) · [AppSystemBoundaryTests](../../../tests/EsilvaSoft.KapibaraStudio.UnitTests/AppSystemBoundaryTests.cs).
+**Referências na revisão inicial** — [App](../../../src/EsilvaSoft.KapibaraStudio.Desktop/App.axaml.cs) · [AppSystemBoundaryTests](../../../tests/EsilvaSoft.KapibaraStudio.UnitTests/AppSystemBoundaryTests.cs).

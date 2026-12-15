@@ -1,0 +1,17 @@
+using EsilvaSoft.KapibaraStudio.Application.Agents;
+using EsilvaSoft.KapibaraStudio.Core;
+using EsilvaSoft.KapibaraStudio.Infrastructure;
+using LiteDB;
+
+namespace EsilvaSoft.KapibaraStudio.IntegrationTests;
+
+internal sealed class LiteDbAgentAuthorizationPolicyTestWorkspace : IDisposable
+{
+    private readonly string _directory = System.IO.Path.Combine(System.IO.Path.GetTempPath(), "KapibaraStudio.Tests", Guid.NewGuid().ToString("N"));
+    public string Path => System.IO.Path.Combine(_directory, "workspace.db");
+    public LiteDatabase OpenOffline() => new($"Filename={Path};Connection=direct");
+    public void Dispose()
+    {
+        if (Directory.Exists(_directory)) LiteDbTeardownDiagnostics.DeleteDirectory(_directory);
+    }
+}

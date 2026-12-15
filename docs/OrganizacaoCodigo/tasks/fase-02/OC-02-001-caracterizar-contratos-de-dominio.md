@@ -2,7 +2,7 @@
 
 [Fase 02](../../09-Fases/fase-02.md) · [Índice](../README.md) · [kapibara-write-nunit](../../skills/kapibara-write-nunit/SKILL.md)
 
-**Estado** Pendente · **Prioridade** P1 · **Risco** Médio
+**Estado** Concluída · **Prioridade** P1 · **Risco** Médio
 
 **Responsável** Sol · **Revisão** Luna
 
@@ -27,9 +27,9 @@ Consultar [orientação técnica](../../05-Testes/estrategia-nunit.md) e o [chec
 
 ## Prova e aceite
 
-- [ ] Versão anterior e artefato incompatível nunca são selecionados como atualização válida.
-- [ ] Cenários, filtro, quantidade executada e regressão capturada.
-- [ ] Compatibilidade conferida e resultado registrado para cada cenário aplicável.
+- [x] Versão anterior e artefato incompatível nunca são selecionados como atualização válida.
+- [x] Cenários, filtro, quantidade executada e regressão capturada.
+- [x] Compatibilidade conferida e resultado registrado para cada cenário aplicável.
 
 Após restore e build do [checklist](../../CHECKLIST.md), executar localmente o filtro de referência. A seleção vazia não comprova o critério.
 
@@ -40,4 +40,4 @@ node scripts/check-docs-reader.cjs
 
 **Reversão** — Reverter apenas a unidade alterada e seus chamadores. Repetir a caracterização mantendo fixtures válidas, formatos e proteções existentes.
 
-**Evidências e pendências** — Sem execução registrada. Preencher o [modelo](../../templates/evidencia.md) com revisão, ambiente, resultado, lacuna e próximo passo. Aplicar o [checklist comum](../../CHECKLIST.md).
+**Evidências e pendências** — Sol acrescentou a matriz e Luna conferiu a cobertura. O chat principal aprovou 12 casos e demonstrou quatro falhas esperadas no controle que admite downgrade. [Evidência](../../evidencias/oc-02-001-2026-12-14-2f00200.md).

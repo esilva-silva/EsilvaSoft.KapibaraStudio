@@ -105,7 +105,7 @@ internal static class KapiLabCommandLine
         foreach (var option in new Option[] { runPackage, runInput, runOutput, runDevice, runViaQueue, runStandaloneGpu, runContextTokens, runTaskTimeout, runSessionMode,
                      runSeeds, runThinking, runThinkBudget })
             run.Options.Add(option);
-        Task<int> ExecuteRun(ParseResult parseResult, AgentBenchCommand.Options? options = null, CancellationToken token = default) =>
+        Task<int> ExecuteRun(ParseResult parseResult, AgentBenchOptions? options = null, CancellationToken token = default) =>
             AgentModelRunCommand.RunAsync(
             parseResult.GetValue(runPackage) ?? "", parseResult.GetValue(runInput) ?? "", parseResult.GetValue(runOutput),
             parseResult.GetValue(workspace), parseResult.GetValue(runDevice) ?? "auto", parseResult.GetValue(runViaQueue),
@@ -863,21 +863,4 @@ internal static class KapiLabCommandLine
         Console.Error.WriteLine(JsonSerializer.Serialize(new { cmd = command, exit = exitCode, run_id = runId, @out = "-" }));
         return exitCode;
     }
-}
-
-internal enum ExitCode
-{
-    Success = 0,
-    Failure = 1,
-    Usage = 2,
-    InvalidInput = 3,
-    PackageInvalid = 4,
-    ProviderUnavailable = 5,
-    GateFailed = 6,
-    Drift = 7,
-    PrivacyViolation = 8,
-    GpuBusy = 9,
-    NativeCrash = 10,
-    ParityMismatch = 11,
-    Cancelled = 12,
 }

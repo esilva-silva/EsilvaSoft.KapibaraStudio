@@ -15,5 +15,3 @@ public sealed record AgentContextMeasurement(long MessageBytes, long Instruction
         Encoding.UTF8.GetByteCount(request.AuthorizedContext ?? ""), request.Attachments.Select(static attachment =>
             new AgentContextMeasuredItem(attachment.Kind, Encoding.UTF8.GetByteCount(attachment.Content))).ToArray());
 }
-
-public sealed record AgentContextMeasuredItem(AgentAttachmentKind Kind, long Bytes);

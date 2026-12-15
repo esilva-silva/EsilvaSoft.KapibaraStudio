@@ -23,21 +23,16 @@ public sealed class ProfilerCaptureCoordinator(
             throw new InvalidOperationException("O processo MongoDB mudou; restauração automática recusada.");
         var status = await mongo.GetProfilerStatusAsync(profile, ticket.Database,
             cancellationToken).ConfigureAwait(false);
-        var observed = ProfilerSettings.Parse(status);
-        if (observed == ticket.Previous)
+        if (!ProfilerRecoveryPolicy.RequiresRestore(ticket, ProfilerSettings.Parse(status)))
         {
             await repository.CompleteAsync(ticket.Id, cancellationToken).ConfigureAwait(false);
             return;
         }
-        if (observed != ticket.Applied)
-            throw new InvalidOperationException("A configuração foi alterada por outro ator; restauração recusada.");
 
         try
         {
             var result = await mongo.RestoreProfilerSettingsAsync(profile, ticket, confirmedDatabase!, status, topology, cancellationToken).ConfigureAwait(false);
-            if (result.Level != ticket.Previous.Level || result.SlowMs != ticket.Previous.SlowMs
-                || result.SampleRate != ticket.Previous.SampleRate || result.FilterConfigured)
-                throw new InvalidOperationException("A restauração foi enviada, mas a releitura não confirmou o estado anterior.");
+            ProfilerRecoveryPolicy.EnsureRestored(ticket.Previous, result);
             await repository.CompleteAsync(ticket.Id, CancellationToken.None).ConfigureAwait(false);
         }
         catch

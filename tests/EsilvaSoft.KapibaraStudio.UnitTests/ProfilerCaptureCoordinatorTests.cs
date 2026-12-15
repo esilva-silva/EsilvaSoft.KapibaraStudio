@@ -132,6 +132,52 @@ public sealed class ProfilerCaptureCoordinatorTests
         Assert.That(repository.Items.Single().State, Is.EqualTo(ProfilerCaptureState.Uncertain));
     }
 
+    [Test]
+    public async Task FailedCompletionReopensAndCompletesWithoutResubmitting()
+    {
+        var profile = ConnectionProfile.Create("local", "mongodb://localhost");
+        var ticket = Ticket(profile);
+        var repository = new MemoryCaptureRepository(ticket) { FailComplete = true };
+        var calls = new List<string>();
+        var status = Applied;
+        var mongo = Proxy((method, _) =>
+        {
+            calls.Add(method);
+            switch (method)
+            {
+                case nameof(IMongoWorkspaceService.GetTopologyAsync):
+                    return Task.FromResult(Topology);
+                case nameof(IMongoWorkspaceService.GetProfilerStatusAsync):
+                    return Task.FromResult(status);
+                case nameof(IMongoWorkspaceService.RestoreProfilerSettingsAsync):
+                    status = """{"was":0,"slowms":100,"sampleRate":1}""";
+                    return Task.FromResult(new ProfilerConfigurationResult(0, 100, 1m, false));
+                default:
+                    throw new AssertionException(method);
+            }
+        });
+
+        var first = new ProfilerCaptureCoordinator(repository, mongo);
+        Assert.That(async () => await first.RestoreAsync(profile, ticket.Id, ticket.Database), Throws.TypeOf<IOException>());
+        var retained = repository.Items.Single();
+        Assert.That(retained, Is.EqualTo(ticket with { State = ProfilerCaptureState.Uncertain }));
+
+        var reopened = new ProfilerCaptureCoordinator(new MemoryCaptureRepository(retained), mongo);
+        Assert.That((await reopened.GetPendingAsync()).Single(), Is.EqualTo(retained));
+        Assert.That(calls, Has.Count.EqualTo(3));
+        await reopened.RestoreAsync(profile, ticket.Id, ticket.Database);
+
+        Assert.That(await reopened.GetPendingAsync(), Is.Empty);
+        Assert.That(calls, Is.EqualTo(new[]
+        {
+            nameof(IMongoWorkspaceService.GetTopologyAsync),
+            nameof(IMongoWorkspaceService.GetProfilerStatusAsync),
+            nameof(IMongoWorkspaceService.RestoreProfilerSettingsAsync),
+            nameof(IMongoWorkspaceService.GetTopologyAsync),
+            nameof(IMongoWorkspaceService.GetProfilerStatusAsync)
+        }));
+    }
+
     private static ProfilerCaptureTicket Ticket(ConnectionProfile profile)
     {
         var now = DateTimeOffset.UtcNow;
@@ -144,15 +190,5 @@ public sealed class ProfilerCaptureCoordinatorTests
         var mongo = DispatchProxy.Create<IMongoWorkspaceService, MongoTestProxy>();
         ((MongoTestProxy)mongo).Handler = handler;
         return mongo;
-    }
-
-    private sealed class MemoryCaptureRepository(ProfilerCaptureTicket ticket) : IProfilerCaptureRepository
-    {
-        public List<ProfilerCaptureTicket> Items { get; } = [ticket];
-        public bool FailComplete { get; init; }
-        public Task<IReadOnlyList<ProfilerCaptureTicket>> GetPendingAsync(CancellationToken cancellationToken = default) => Task.FromResult<IReadOnlyList<ProfilerCaptureTicket>>(Items.ToArray());
-        public Task CreateAsync(ProfilerCaptureTicket item, CancellationToken cancellationToken = default) { Items.Add(item); return Task.CompletedTask; }
-        public Task UpdateAsync(ProfilerCaptureTicket item, CancellationToken cancellationToken = default) { Items[Items.FindIndex(x => x.Id == item.Id)] = item; return Task.CompletedTask; }
-        public Task CompleteAsync(Guid id, CancellationToken cancellationToken = default) { if (FailComplete) throw new IOException("Synthetic persistence failure"); Items.RemoveAll(x => x.Id == id); return Task.CompletedTask; }
     }
 }

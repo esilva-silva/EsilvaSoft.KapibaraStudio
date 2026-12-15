@@ -22,5 +22,5 @@ A dupla padrão cobre contagens, caminhos rastreados e divergências entre revis
 ## Referências locais
 
 - [Procedimento específico](../../01-Diagnostico/inventario-classes.md) e [invariantes](../../../MVP/03-arquitetura-e-invariantes.md).
-- Exemplo na revisão inicial em [App](../../../../src/EsilvaSoft.KapibaraStudio.Desktop/App.AgentAccountOperations.cs).
+- Exemplo na revisão inicial em [App](../../../../src/EsilvaSoft.KapibaraStudio.Desktop/App.axaml.cs).
 - Tarefas aplicáveis — [OC-00-001](../../tasks/fase-00/OC-00-001-mapear-projetos-e-referencias.md), [OC-00-002](../../tasks/fase-00/OC-00-002-contar-declaracoes-com-roslyn.md), [OC-00-003](../../tasks/fase-00/OC-00-003-identificar-parciais-manuais.md), [OC-00-008](../../tasks/fase-00/OC-00-008-priorizar-divida-por-contexto.md).
