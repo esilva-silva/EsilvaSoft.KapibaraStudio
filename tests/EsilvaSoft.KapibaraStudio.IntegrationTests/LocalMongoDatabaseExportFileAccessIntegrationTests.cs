@@ -160,7 +160,9 @@ public sealed class LocalMongoDatabaseExportFileAccessIntegrationTests
         Assert.Multiple(() =>
         {
             Assert.Throws<ArgumentException>(() => files.CreateExportDirectory(".."));
+            Assert.Throws<ArgumentException>(() => files.CreateExportDirectory("nested/outside"));
             Assert.Throws<ArgumentException>(() => files.CreateExportDirectory("nested\\outside"));
+            Assert.Throws<ArgumentException>(() => files.CreateExportDirectory("C:outside"));
             Assert.That(Directory.Exists(synthetic.Path), Is.True);
             Assert.That(Directory.EnumerateFileSystemEntries(synthetic.Path), Is.Empty);
         });

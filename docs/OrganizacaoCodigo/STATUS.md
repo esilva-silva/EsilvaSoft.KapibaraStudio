@@ -2,7 +2,7 @@
 
 [Início](README.md) · [96 fichas](tasks/README.md) · [Evidência inicial](evidencias/diagnostico-inicial.md)
 
-Em 14/12/2026, as fases 00 a 11 estão concluídas e a fase 12 está em andamento. Há três tarefas pendentes, uma em andamento e 92 concluídas. A ficha individual é a fonte do estado de engenharia. Atualizar este resumo quando o estado mudar.
+Em 15/12/2026, as fases 00 a 11 estão concluídas e a fase 12 está em andamento. Há duas tarefas pendentes, uma em andamento e 93 concluídas. A ficha individual é a fonte do estado de engenharia. Atualizar este resumo quando o estado mudar.
 
 A [varredura da fase 05](evidencias/oc-05-010-2026-12-14-2f00200.md) confirmou que os arquivos de tipos de topo estão separados. A varredura sintática final encontrou zero violações residuais. As oito identidades públicas aprovadas foram verificadas no assembly. Os builds e as provas focadas da solução e do KapiLab passaram no Windows e no Ubuntu WSL. [ADR-OC-003](08-Decisoes/ADR-OC-003.md)
 
@@ -18,12 +18,14 @@ A fase 10 aprovou 4.119 unitários, 404 testes de infraestrutura de agentes, 33 
 
 A fase 11 comparou o custo de exportação em 96 amostras, verificou os quatro pacotes oficiais e corrigiu a redação de diagnósticos e a liberação de metadados de turnos. A revisão de tamanho registra os tipos que ainda exigem atenção. [Medição](evidencias/oc-11-004-exportacao-grandes-volumes.md) · [Publicação](evidencias/oc-11-005-dependencias-e-publicacao.md) · [Fechamento da fase 11](evidencias/oc-11-006-metricas-e-autorizacao.md)
 
+A regressão Release da fase 12 aprovou 4.131 unitários e 404 testes de infraestrutura de agentes nos dois sistemas. Foram 1.205 integrações aprovadas no Windows e 1.203 no Ubuntu WSL, com as guardas manuais em seleções próprias. [Regressão final](evidencias/oc-12-002-regressao-windows-linux.md)
+
 | Estado | Quantidade | Critério |
 | --- | --- | --- |
-| Pendente | 3 | Sem execução registrada |
-| Em andamento | 1 | OC-12-002 |
+| Pendente | 2 | Sem execução registrada |
+| Em andamento | 1 | OC-12-003 |
 | Bloqueada | 0 | Impedimento identificado com impacto e próximo passo |
 | Em validação | 0 | Entrega disponível e provas ainda em curso |
-| Concluída | 92 | Fichas das fases 00 a 11 e OC-12-001 |
+| Concluída | 93 | Fichas das fases 00 a 11 e OC-12-001 a OC-12-002 |
 
 Se houver regressão, reabrir a ficha afetada e reavaliar as dependentes. Manter a evidência anterior e registrar nova revisão. Não alterar o [catálogo MVP](../MVP/02-requisitos-e-estado.md) por avanço no roteiro OC.

@@ -12,6 +12,6 @@ internal sealed class LiteDbAgentAuthorizationPolicyTestWorkspace : IDisposable
     public LiteDatabase OpenOffline() => new($"Filename={Path};Connection=direct");
     public void Dispose()
     {
-        if (Directory.Exists(_directory)) Directory.Delete(_directory, recursive: true);
+        if (Directory.Exists(_directory)) LiteDbTeardownDiagnostics.DeleteDirectory(_directory);
     }
 }

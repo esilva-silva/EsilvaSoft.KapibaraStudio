@@ -428,7 +428,9 @@ internal static class MongoDatabaseExporter
 
     private static string CreateExportDirectory(IMongoDatabaseExportFileAccess files, string database)
     {
-        var safeDatabase = string.Concat(database.Select(character => Path.GetInvalidFileNameChars().Contains(character) ? '_' : character));
+        var invalidCharacters = Path.GetInvalidFileNameChars();
+        var safeDatabase = string.Concat(database.Select(character =>
+            character is '/' or '\\' or ':' || invalidCharacters.Contains(character) ? '_' : character));
         var name = $"{safeDatabase}-{DateTimeOffset.UtcNow:yyyyMMdd-HHmmss}-{Guid.NewGuid():N}";
         return files.CreateExportDirectory(name);
     }

@@ -2,6 +2,7 @@ using System.Text.Json;
 using System.Text.Json.Nodes;
 using EsilvaSoft.KapibaraStudio.Application.Agents;
 using EsilvaSoft.KapibaraStudio.Core.Agents;
+using EsilvaSoft.KapibaraStudio.FakeClaudeCode;
 using EsilvaSoft.KapibaraStudio.Infrastructure.Agents.ClaudeCode;
 using EsilvaSoft.KapibaraStudio.SystemAdapters.ClaudeCode;
 using NUnit.Framework;
@@ -161,23 +162,8 @@ internal sealed class ClaudeCodeFixture : IDisposable
     public ClaudeCodeAgentProvider Provider(ClaudeCodeAgentProviderOptions? options = null) => new(options ?? Options(), new LocalClaudeCodeSystem());
 
     /// <summary>Registros do CLI falso (argv, stdin, filhos) no cwd indicado.</summary>
-    public IReadOnlyList<JsonElement> Log(string? directory = null)
-    {
-        var path = Path.Combine(directory ?? WorkingDirectory, "fake-claude.log.jsonl");
-        if (!File.Exists(path))
-        {
-            return [];
-        }
-
-        string[] lines;
-        using (var stream = new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete))
-        using (var reader = new StreamReader(stream))
-        {
-            lines = reader.ReadToEnd().Split('\n', StringSplitOptions.RemoveEmptyEntries);
-        }
-
-        return [.. lines.Select(static line => JsonDocument.Parse(line).RootElement.Clone())];
-    }
+    public IReadOnlyList<JsonElement> Log(string? directory = null) =>
+        FakeClaudeLog.Read(directory ?? WorkingDirectory);
 
     public IReadOnlyList<string[]> Invocations(string? directory = null) =>
         [.. Log(directory).Where(static e => e.GetProperty("event").GetString() == "start")

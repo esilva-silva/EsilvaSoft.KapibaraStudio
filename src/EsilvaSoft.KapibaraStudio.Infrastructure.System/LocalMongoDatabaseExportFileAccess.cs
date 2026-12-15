@@ -20,9 +20,7 @@ public sealed class LocalMongoDatabaseExportFileAccess : IMongoDatabaseExportFil
     public string CreateExportDirectory(string directoryName)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(directoryName);
-        if (directoryName is "." or ".."
-            || directoryName.Contains(Path.DirectorySeparatorChar)
-            || directoryName.Contains(Path.AltDirectorySeparatorChar))
+        if (directoryName is "." or ".." || directoryName.IndexOfAny(['/', '\\', ':']) >= 0)
             throw new ArgumentException("O nome da pasta de exportação deve ser um segmento simples.", nameof(directoryName));
         var root = Path.GetFullPath(_exportsRoot);
         Directory.CreateDirectory(root);

@@ -96,5 +96,6 @@
 - [14/12/2026 — OC-11-005, dependências e publicação local](oc-11-005-dependencias-e-publicacao.md)
 - [14/12/2026 — OC-11-006, métricas e autorização de ferramentas](oc-11-006-metricas-e-autorizacao.md)
 - [14/12/2026 — OC-12-001, grafo final e fronteiras de contratos](oc-12-001-grafo-final.md)
+- [15/12/2026 — OC-12-002, regressão NUnit no Windows e Ubuntu](oc-12-002-regressao-windows-linux.md)
 
 Para execuções futuras usar um arquivo por tarefa, data e revisão nesta pasta. Vincular de volta à ficha, preservar o alcance original e registrar nova execução separadamente. Referenciar o artefato sanitizado, sem anexar dados pessoais, pesos ou credenciais. Os [resultados históricos do MVP](../../MVP/09-baseline-de-validacao.md) não comprovam esta reorganização.
