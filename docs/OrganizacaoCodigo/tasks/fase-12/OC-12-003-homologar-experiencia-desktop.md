@@ -2,7 +2,7 @@
 
 [Fase 12](../../09-Fases/fase-12.md) · [Índice](../README.md) · [kapibara-review-mvvm](../../skills/kapibara-review-mvvm/SKILL.md)
 
-**Estado** Em andamento · **Prioridade** P2 · **Risco** Médio
+**Estado** Concluída · **Prioridade** P2 · **Risco** Médio
 
 **Responsável** Terra · **Revisão** Sol
 
@@ -27,9 +27,9 @@ Consultar [orientação técnica](../../05-Testes/testes-de-interface.md) e o [c
 
 ## Prova e aceite
 
-- [ ] Cada combinação tem evidência ou bloqueio explícito sem equiparar Headless a ensaio nativo.
-- [ ] Matriz de ações, destinatários, foco e regressões visuais.
-- [ ] Compatibilidade conferida e resultado registrado para cada cenário aplicável.
+- [x] Cada combinação tem evidência ou bloqueio explícito sem equiparar Headless a ensaio nativo.
+- [x] Matriz de ações, destinatários, foco e regressões visuais.
+- [x] Compatibilidade conferida e resultado registrado para cada cenário aplicável.
 
 Após restore e build do [checklist](../../CHECKLIST.md), executar localmente o filtro de referência. Integração manual fora do CI. A seleção vazia não comprova o critério.
 
@@ -40,4 +40,4 @@ node scripts/check-docs-reader.cjs
 
 **Reversão** — Interromper publicação. Guardar o estado recuperável e testar a versão anterior em cópia compatível antes de reverter adaptadores. Não rebaixar esquema em uso.
 
-**Evidências e pendências** — Sem execução registrada. Preencher o [modelo](../../templates/evidencia.md) com revisão, ambiente, resultado, lacuna e próximo passo. Aplicar o [checklist comum](../../CHECKLIST.md).
+**Evidências e pendências** — [Homologação desktop](../../evidencias/oc-12-003-homologacao-desktop.md). A matriz registra PNGs e navegação nativa, com impedimentos para a modal no WSLg, o seletor, IME e leitor de tela. O aceite cobre o registro das provas e lacunas.
