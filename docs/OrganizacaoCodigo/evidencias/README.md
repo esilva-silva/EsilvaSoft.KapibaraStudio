@@ -98,5 +98,6 @@
 - [14/12/2026 — OC-12-001, grafo final e fronteiras de contratos](oc-12-001-grafo-final.md)
 - [15/12/2026 — OC-12-002, regressão NUnit no Windows e Ubuntu](oc-12-002-regressao-windows-linux.md)
 - [15/12/2026 — OC-12-003, renderização e ensaios desktop](oc-12-003-homologacao-desktop.md)
+- [15/12/2026 — OC-12-004, recuperação e reversão da sessão](oc-12-004-recuperacao-e-reversao.md)
 
 Para execuções futuras usar um arquivo por tarefa, data e revisão nesta pasta. Vincular de volta à ficha, preservar o alcance original e registrar nova execução separadamente. Referenciar o artefato sanitizado, sem anexar dados pessoais, pesos ou credenciais. Os [resultados históricos do MVP](../../MVP/09-baseline-de-validacao.md) não comprovam esta reorganização.

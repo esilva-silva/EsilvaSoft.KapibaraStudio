@@ -2,7 +2,7 @@
 
 [Fase 12](../../09-Fases/fase-12.md) · [Índice](../README.md) · [kapibara-validate-task](../../skills/kapibara-validate-task/SKILL.md)
 
-**Estado** Pendente · **Prioridade** P1 · **Risco** Médio
+**Estado** Em andamento · **Prioridade** P1 · **Risco** Médio
 
 **Responsável** Luna · **Revisão** Astra
 
