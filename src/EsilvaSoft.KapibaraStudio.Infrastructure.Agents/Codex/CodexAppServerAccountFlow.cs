@@ -3,12 +3,6 @@ using EsilvaSoft.KapibaraStudio.Infrastructure.Agents.CodexAppServer;
 
 namespace EsilvaSoft.KapibaraStudio.Infrastructure.Agents.Codex;
 
-public enum CodexSubscriptionState { SignedOut, Authenticated, OtherAuthentication, InvalidResponse }
-
-public sealed record CodexSubscriptionStatus(CodexSubscriptionState State, string? PlanType = null);
-
-/// <summary>The validated browser destination is returned only to the UI action that opens it.</summary>
-internal sealed record CodexBrowserLogin(Guid LoginId, Uri AuthorizationUrl);
 
 /// <summary>
 /// Account-only flow on a dedicated App Server transport. The runtime owns OAuth and keyring storage; this service

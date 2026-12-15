@@ -17,10 +17,6 @@ internal static class LocalAgentRenderCommand
         DefaultIgnoreCondition = JsonIgnoreCondition.WhenWritingNull,
         UnmappedMemberHandling = JsonUnmappedMemberHandling.Disallow,
     };
-    internal sealed record InputRecord(string Schema, string Id, bool Synthetic, LocalAgentPromptInput Input,
-        bool AddGenerationPrompt = true, string DisabledReasoningSuffix = Qwen3ChatMlFallbackRenderer.DisabledReasoningSuffix);
-    internal sealed record RenderedRecord(string Schema, string Id, string Contract, string ModelPrefixSha256,
-        string SuffixSha256, string? ModelPrefix, string? Suffix, InputRecord? AgentInput);
     private static readonly Lazy<HashSet<string>> SyntheticFixtureHashes = new(() =>
     {
         using var stream = typeof(LocalAgentRenderCommand).Assembly.GetManifestResourceStream("local-agent-qwen3-v1.turns.jsonl")
@@ -28,15 +24,15 @@ internal static class LocalAgentRenderCommand
         using var reader = new StreamReader(stream);
         var hashes = new HashSet<string>(StringComparer.Ordinal);
         while (reader.ReadLine() is { } line)
-            hashes.Add(Hash(JsonSerializer.Serialize(JsonSerializer.Deserialize<InputRecord>(line, JsonOptions), JsonOptions)));
+            hashes.Add(Hash(JsonSerializer.Serialize(JsonSerializer.Deserialize<LocalAgentRenderInputRecord>(line, JsonOptions), JsonOptions)));
         return hashes;
     });
 
-    internal static InputRecord ParseLine(string line)
+    internal static LocalAgentRenderInputRecord ParseLine(string line)
     {
         using var json = JsonDocument.Parse(line, new JsonDocumentOptions { MaxDepth = 32 });
         JsonContractValidation.RequireUniqueProperties(json.RootElement);
-        var record = JsonSerializer.Deserialize<InputRecord>(line, JsonOptions) ?? throw new InvalidDataException();
+        var record = JsonSerializer.Deserialize<LocalAgentRenderInputRecord>(line, JsonOptions) ?? throw new InvalidDataException();
         if (record.Schema != "kapilab-agent-turn-input-v1" || string.IsNullOrWhiteSpace(record.Id) || record.Id.Length > 256 ||
             record.Input is null || record.Input.Attachments is null || record.Input.Tools is null || record.Input.History is null ||
             record.Input.UserMessage is null || record.Input.History.Count > 126 || record.Input.Tools.Count > 100 ||
@@ -86,7 +82,7 @@ internal static class LocalAgentRenderCommand
             foreach (var item in value.EnumerateArray()) RefuseUnsafeSchemaText(item);
     }
 
-    internal static RenderedRecord Render(InputRecord input, bool emitText)
+    internal static LocalAgentRenderRenderedRecord Render(LocalAgentRenderInputRecord input, bool emitText)
     {
         if (emitText && (!input.Synthetic || !SyntheticFixtureHashes.Value.Contains(Hash(JsonSerializer.Serialize(input, JsonOptions)))))
             throw new UnauthorizedAccessException();

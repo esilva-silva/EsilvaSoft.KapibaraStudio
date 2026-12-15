@@ -30,57 +30,17 @@ internal static class AgentModelRunCommand
     internal const string ReportSchema = "kapilab-agent-run-report-v1";
     internal const int MaximumTasks = 100;
 
-    internal sealed record Input(string Schema, string[] Domains, AgentTask[] Tasks, int MaxToolResultBytes = 6144);
-    internal sealed record AgentTask(string Id, string Message, string Database, string Collection,
-        string[]? ExpectTools = null, string[]? ForbidTools = null, string[]? ExpectAnswerContains = null,
-        int TimeoutSeconds = 180, int? ReasoningBudgetTokens = null, string? ActiveFileText = null, bool AttachActiveFile = true);
-    internal sealed record ToolCall(string Tool, string? Status, string? ErrorCode);
-    internal sealed record TaskResult(string Id, string Outcome, string? RuntimeErrorCode, ToolCall[] ToolCalls, string Answer,
-        int AnswerChars, int? ReasoningTokens, bool? ReasoningTruncated, int Proposals, double DurationMs,
-        bool ExpectedToolsCalled, bool ExpectedToolsSucceeded, bool ForbiddenToolsAvoided, bool AnswerContainsExpected, bool AllToolCallsSucceeded,
-        bool Passed,
-        string[] MissingTools, string[] MissingAnswerParts, FixtureMongoAccess.Command[] MongoCommands)
-    {
-        /// <summary>Semente de amostragem desta execução; nula quando a rodada não fixou sementes.</summary>
-        public int? Seed { get; init; }
-        /// <summary>Tempo até o primeiro pedaço de resposta visível (depois do raciocínio); nulo se não houve resposta.</summary>
-        public double? FirstAnswerMs { get; init; }
-        /// <summary>Blocos de raciocínio concluídos no turno e quantos deles foram cortados pelo orçamento.</summary>
-        public int ReasoningBlocks { get; init; }
-        public int ReasoningBlocksTruncated { get; init; }
-    }
-    internal sealed record Summary(int Tasks, int Passed, int Completed, int ToolCalls, int ToolCallsSucceeded,
-        double PassRate, double DurationMsMean)
-    {
-        /// <summary>Média e percentil 95 do tempo até a primeira resposta, sobre as execuções que responderam.</summary>
-        public double? FirstAnswerMsMean { get; init; }
-        public double? FirstAnswerMsP95 { get; init; }
-        /// <summary>Execuções que terminaram por envelope inválido, tool fora do plano ou limite de chamadas.</summary>
-        public int InvalidToolCallTurns { get; init; }
-        /// <summary>Execuções com ao menos um bloco de raciocínio cortado pelo orçamento.</summary>
-        public int ReasoningBudgetExceededTurns { get; init; }
-        /// <summary>Taxa de aprovação por semente, na ordem pedida; vazio quando a rodada não fixou sementes.</summary>
-        public IReadOnlyList<SeedSummary> BySeed { get; init; } = [];
-    }
-    internal sealed record SeedSummary(int Seed, int Tasks, int Passed, double PassRate);
 
-    /// <summary>
-    /// Opções de medição da rodada. Sementes repetem cada tarefa uma vez por semente; <see cref="Thinking"/> nulo mantém o
-    /// padrão do pacote e da tarefa, verdadeiro ou falso forçam o modo; o orçamento, quando informado, vale para todas as tarefas.
-    /// <see cref="ModelReasons"/> falso (pacote com reasoning.supported=false) não envia escolha de raciocínio: o runtime já
-    /// fecha o bloco de pensamento vazio com o sufixo do pacote em todo passo.
-    /// </summary>
-    internal sealed record RunOptions(IReadOnlyList<int> Seeds, bool? Thinking, int? ThinkBudgetTokens, bool ModelReasons = true)
-    {
-        public static RunOptions Default { get; } = new([], null, null);
-    }
+
+
+
 
     internal const int MaximumSeeds = 10;
 
     /// <summary>Valida as opções de medição sem tocar no pacote; devolve a mensagem de uso quando inválidas.</summary>
-    internal static bool TryParseRunOptions(string? seeds, string? thinking, int? thinkBudget, out RunOptions options, out string error)
+    internal static bool TryParseRunOptions(string? seeds, string? thinking, int? thinkBudget, out AgentModelRunOptions options, out string error)
     {
-        options = RunOptions.Default;
+        options = AgentModelRunOptions.Default;
         error = "";
         var parsedSeeds = new List<int>();
         foreach (var part in (seeds ?? "").Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries))
@@ -110,7 +70,7 @@ internal static class AgentModelRunCommand
     /// Escolha de raciocínio enviada ao provider para uma tarefa. Sem opções da rodada, só a tarefa com orçamento próprio pede
     /// raciocínio; caso contrário vale o padrão do pacote. O provider recusa o que o pacote não suporta, e isso aparece no relatório.
     /// </summary>
-    internal static AgentReasoningOptions? ReasoningFor(AgentTask task, RunOptions options)
+    internal static AgentReasoningOptions? ReasoningFor(AgentModelTask task, AgentModelRunOptions options)
     {
         ArgumentNullException.ThrowIfNull(task);
         ArgumentNullException.ThrowIfNull(options);
@@ -120,13 +80,13 @@ internal static class AgentModelRunCommand
         return options.Thinking == true || budget is not null ? new AgentReasoningOptions(true, budget) : null;
     }
 
-    internal static Summary Summarize(IReadOnlyList<TaskResult> results, RunOptions options)
+    internal static AgentModelRunSummary Summarize(IReadOnlyList<AgentModelRunTaskResult> results, AgentModelRunOptions options)
     {
         ArgumentNullException.ThrowIfNull(results);
         ArgumentNullException.ThrowIfNull(options);
         var toolCalls = results.Sum(result => result.ToolCalls.Length);
         var answered = results.Where(result => result.FirstAnswerMs is not null).Select(result => result.FirstAnswerMs!.Value).Order().ToArray();
-        return new Summary(results.Count, results.Count(result => result.Passed),
+        return new AgentModelRunSummary(results.Count, results.Count(result => result.Passed),
             results.Count(result => result.Outcome == nameof(AgentTurnOutcome.Completed)), toolCalls,
             results.Sum(result => result.ToolCalls.Count(call => call.Status == "Succeeded")),
             results.Count == 0 ? 0 : Math.Round((double)results.Count(result => result.Passed) / results.Count, 4),
@@ -141,24 +101,15 @@ internal static class AgentModelRunCommand
             {
                 var ofSeed = results.Where(result => result.Seed == seed).ToArray();
                 var passed = ofSeed.Count(result => result.Passed);
-                return new SeedSummary(seed, ofSeed.Length, passed, ofSeed.Length == 0 ? 0 : Math.Round((double)passed / ofSeed.Length, 4));
+                return new AgentModelSeedSummary(seed, ofSeed.Length, passed, ofSeed.Length == 0 ? 0 : Math.Round((double)passed / ofSeed.Length, 4));
             })],
         };
     }
-    internal sealed record Report(string Schema, string Package, string Model, string? Provider, string? Backend,
-        bool GrantsSynthetic, string FixtureSha256, Summary Summary, IReadOnlyList<TaskResult> Tasks, string IdeCommit, string GenAi)
-    {
-        /// <summary>Se a rodada pediu sessão de geração por turno (reuso de KV entre os passos); medição de laboratório.</summary>
-        public bool SessionMode { get; init; }
-        /// <summary>Sementes e modo de raciocínio pedidos para a rodada; "default" mantém o padrão do pacote e da tarefa.</summary>
-        public IReadOnlyList<int> Seeds { get; init; } = [];
-        public string Thinking { get; init; } = "default";
-        public int? ThinkBudgetTokens { get; init; }
-    }
 
-    internal static Input ReadInput(string root, string path)
+
+    internal static AgentModelRunInput ReadInput(string root, string path)
     {
-        var input = KapiSimFixture.Read<Input>(path);
+        var input = KapiSimFixture.Read<AgentModelRunInput>(path);
         if (input.Schema != InputSchema || input.Tasks is not { Length: > 0 and <= MaximumTasks } ||
             input.Domains is not { Length: >= 1 and <= 6 } || input.MaxToolResultBytes is < 1 or > 6144 ||
             input.Tasks.Select(task => task.Id).Distinct(StringComparer.Ordinal).Count() != input.Tasks.Length)
@@ -189,7 +140,7 @@ internal static class AgentModelRunCommand
     internal static async Task<int> RunAsync(string package, string tasksPath, string? output, string? workspaceOption,
         string device, bool viaQueue, bool standaloneGpu, int? contextTokens, int? taskTimeoutSeconds = null,
         bool sessionMode = false, string? seeds = null, string? thinking = null, int? thinkBudget = null,
-        AgentBenchCommand.Options? benchmark = null, CancellationToken cancellationToken = default)
+        AgentBenchOptions? benchmark = null, CancellationToken cancellationToken = default)
     {
         if (!TryParseRunOptions(seeds, thinking, thinkBudget, out var runOptions, out var optionsError))
         {
@@ -270,7 +221,7 @@ internal static class AgentModelRunCommand
         Directory.CreateDirectory(temporaryRoot);
         await using var models = KapiLabModelServices.Create(catalog, fileAccess, benchmark is null ? "agent-run" : "agent-bench", root, gpuMode,
             allowUnvalidatedPrefixCache: sessionMode);
-        Execution execution;
+        AgentModelRunExecution execution;
         try
         {
             execution = await ExecuteAsync(input, domains, hash, uri, temporaryRoot, models, model, settings, packagePath, runOptions,
@@ -298,11 +249,9 @@ internal static class AgentModelRunCommand
         return execution.Passed == execution.Tasks ? (int)ExitCode.Success : (int)ExitCode.GateFailed;
     }
 
-    private sealed record Execution(object Report, int Tasks, int Passed, string StatusLine);
-
-    private static async Task<Execution> ExecuteAsync(Input input, KapiSimFixture.Domain[] domains, string hash, string uri,
+    private static async Task<AgentModelRunExecution> ExecuteAsync(AgentModelRunInput input, KapiSimDomain[] domains, string hash, string uri,
         string temporaryRoot, LocalAiModelService models, LocalModelDefinition model, AutocompleteSettings settings, string packagePath,
-        RunOptions runOptions, AgentBenchCommand.Options? benchmark, CancellationToken cancellationToken)
+        AgentModelRunOptions runOptions, AgentBenchOptions? benchmark, CancellationToken cancellationToken)
     {
         var services = new ServiceCollection();
         services.AddKapibaraStudioInfrastructure(Path.Combine(temporaryRoot, "workspace.db"),
@@ -339,9 +288,9 @@ internal static class AgentModelRunCommand
         if (!availability.IsAvailable || !availability.Capabilities.ToolCalling)
             throw new InvalidDataException($"Agente local indisponível para o pacote: {availability.Reason}.");
 
-        var results = new List<TaskResult>();
-        var samples = new List<AgentBenchCommand.Sample>();
-        await using var memory = benchmark is null ? null : new AgentBenchCommand.WorkingSetSampler();
+        var results = new List<AgentModelRunTaskResult>();
+        var samples = new List<AgentBenchSample>();
+        await using var memory = benchmark is null ? null : new AgentBenchWorkingSetSampler();
         // Sem sementes, cada tarefa roda uma vez com a aleatoriedade do runtime; com sementes, uma vez por semente.
         var seedRuns = runOptions.Seeds.Count == 0 ? new int?[] { null } : [.. runOptions.Seeds.Select(seed => (int?)seed)];
         foreach (var repetition in AgentBenchCommand.Repetitions(benchmark))
@@ -392,7 +341,7 @@ internal static class AgentModelRunCommand
             }
             var session = await runtime.StartSessionAsync(new(LocalAgentProvider.Id), deadline.Token).ConfigureAwait(false);
             var turn = AgentTurnId.New();
-            var calls = new List<ToolCall>();
+            var calls = new List<AgentModelToolCall>();
             var pending = new Dictionary<string, int>(StringComparer.Ordinal);
             var answer = new StringBuilder();
             string? runtimeError = null;
@@ -403,7 +352,7 @@ internal static class AgentModelRunCommand
             var reasoningBlocks = 0;
             var reasoningBlocksTruncated = 0;
             var watch = Stopwatch.StartNew();
-            FixtureMongoAccess.Command[] mongoCommands;
+            FixtureMongoCommand[] mongoCommands;
             mongoAccess.BeginTools();
             try
             {
@@ -432,7 +381,7 @@ internal static class AgentModelRunCommand
                             var id = evt.ToolCallId?.ToString() ?? "";
                             var index = pending.TryGetValue(id, out var found) ? found : calls.Count;
                             var status = evt.ToolStatus?.ToString() ?? (evt.Kind == AgentEventKind.ToolCompleted ? "Succeeded" : "Failed");
-                            var call = new ToolCall(evt.ToolName ?? (index < calls.Count ? calls[index].Tool : "?"), status, evt.ErrorCode);
+                            var call = new AgentModelToolCall(evt.ToolName ?? (index < calls.Count ? calls[index].Tool : "?"), status, evt.ErrorCode);
                             if (index < calls.Count) calls[index] = call; else calls.Add(call);
                             break;
                         case AgentEventKind.ReasoningCompleted:
@@ -499,7 +448,7 @@ internal static class AgentModelRunCommand
             var benchSummary = AgentBenchCommand.Summarize(samples, peakMemory);
             var modelHash = KapiSimFixture.Hash(JsonSerializer.Serialize(new { model.Id, model.Metadata, model.ContextLength },
                 KapiSimFixture.JsonOptions));
-            var report = new AgentBenchCommand.Report(AgentBenchCommand.ReportSchema, benchmark.Warmup, benchmark.Iterations,
+            var report = new AgentBenchReport(AgentBenchCommand.ReportSchema, benchmark.Warmup, benchmark.Iterations,
                 settings.Acceleration.ToString().ToLowerInvariant(), sessionMode ? "reuse-requested" : "disabled", modelHash, hash,
                 settings.ContextTokens, thinking, runOptions.ThinkBudgetTokens, runOptions.Seeds, AgentBenchCommand.MemorySampleIntervalMs,
                 benchSummary, samples, environment.IdeCommit ?? "", environment.GenAiVersion);
@@ -509,37 +458,12 @@ internal static class AgentModelRunCommand
 
         var modelStatus = models.Status;
         var summary = Summarize(results, runOptions);
-        var runReport = new Report(ReportSchema, Path.GetFileName(packagePath), model.Name, modelStatus.Provider, modelStatus.Backend?.ToString(), true, hash,
+        var runReport = new AgentModelRunReport(ReportSchema, Path.GetFileName(packagePath), model.Name, modelStatus.Provider, modelStatus.Backend?.ToString(), true, hash,
             summary, results, environment.IdeCommit ?? "", environment.GenAiVersion)
         {
             SessionMode = sessionMode, Seeds = runOptions.Seeds, ThinkBudgetTokens = runOptions.ThinkBudgetTokens, Thinking = thinking,
         };
         return new(runReport, summary.Tasks, summary.Passed, $"info agent.run tasks={summary.Tasks} passed={summary.Passed} " +
             $"toolCalls={summary.ToolCalls} succeeded={summary.ToolCallsSucceeded}");
-    }
-
-    /// <summary>Configuração do laboratório para o provider local: só expõe as settings; não gera autocomplete.</summary>
-    private sealed class LabAutocompleteSettings(AutocompleteSettings settings) : IAutocompleteService
-    {
-        public AutocompleteSettings Settings { get; } = settings;
-        public LocalModelStatus Status => new(LocalModelState.Ready, "");
-        public event EventHandler? SettingsChanged { add { } remove { } }
-        public Task ConfigureAsync(AutocompleteSettings settings, CancellationToken cancellationToken = default) =>
-            throw new NotSupportedException("Settings fixas no laboratório.");
-        public Task<AutocompleteResult?> GetCompletionAsync(AutocompleteRequest request, CancellationToken cancellationToken = default) =>
-            Task.FromResult<AutocompleteResult?>(null);
-        public Task<LocalModelStatus> TestModelAsync(CancellationToken cancellationToken = default) => Task.FromResult(Status);
-    }
-
-    private sealed class LabSecretStore : ISecretStore
-    {
-        public Task<SecretStoreResult<SecretStoreAvailability>> GetAvailabilityAsync(CancellationToken cancellationToken = default) =>
-            Task.FromResult(SecretStoreResults.Success(SecretStoreAvailability.UnsupportedPlatform));
-        public Task<SecretStoreResult<string>> GetAsync(SecretReference reference, CancellationToken cancellationToken = default) =>
-            throw new InvalidOperationException("Laboratório não acessa cofre.");
-        public Task<SecretStoreOperationResult> SetAsync(SecretReference reference, string secret, CancellationToken cancellationToken = default) =>
-            throw new InvalidOperationException("Laboratório não acessa cofre.");
-        public Task<SecretStoreOperationResult> DeleteAsync(SecretReference reference, CancellationToken cancellationToken = default) =>
-            throw new InvalidOperationException("Laboratório não acessa cofre.");
     }
 }

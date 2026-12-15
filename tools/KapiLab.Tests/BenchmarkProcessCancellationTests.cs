@@ -13,7 +13,7 @@ public sealed class BenchmarkProcessCancellationTests
     public async Task RealWindowsCtrlCPreservesThePriorSampleAndPublishesAnIncompleteCancelledReport()
     {
         if (!OperatingSystem.IsWindows()) Assert.Ignore("Este teste exercita CTRL_C_EVENT real de console Windows; Linux permanece manual.");
-        using var workspace = new TemporaryWorkspace();
+        using var workspace = new BenchmarkProcessCancellationTestsTemporaryWorkspace();
         var reportPath = Path.Combine(workspace.Path, "report.jsonl");
         var readyPath = Path.Combine(workspace.Path, "ready");
         using var child = StartChild("benchmark-cancel", reportPath, readyPath);
@@ -96,14 +96,5 @@ public sealed class BenchmarkProcessCancellationTests
         return Process.Start(start) ?? throw new InvalidOperationException("Não foi possível iniciar a fixture de cancelamento.");
     }
 
-    private sealed class TemporaryWorkspace : IDisposable
-    {
-        public TemporaryWorkspace()
-        {
-            Path = System.IO.Path.Combine(System.IO.Path.GetTempPath(), "kapilab-process-cancellation", Guid.NewGuid().ToString("N"));
-            Directory.CreateDirectory(Path);
-        }
-        public string Path { get; }
-        public void Dispose() => Directory.Delete(Path, recursive: true);
-    }
+
 }

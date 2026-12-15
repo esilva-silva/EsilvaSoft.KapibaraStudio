@@ -13,7 +13,7 @@ public sealed class CopilotSessionEventContractTests
 {
     private static readonly Type SessionType = typeof(CopilotSubscriptionAgentProvider).Assembly
         .GetType("EsilvaSoft.KapibaraStudio.Infrastructure.Agents.Copilot.CopilotSubscriptionAgentSession", throwOnError: true)!;
-    private static readonly Type ActiveTurnType = SessionType.GetNestedType("ActiveTurn", BindingFlags.NonPublic)!;
+    private static readonly Type ActiveTurnType = typeof(CopilotActiveTurn);
     private static readonly MethodInfo OnEvent = SessionType.GetMethod("OnEvent", BindingFlags.NonPublic | BindingFlags.Static)!;
     private static readonly AgentEventKind[] TwoMessageEvents =
     [

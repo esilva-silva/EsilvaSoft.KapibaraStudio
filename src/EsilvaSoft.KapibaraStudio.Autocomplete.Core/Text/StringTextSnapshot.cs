@@ -7,15 +7,15 @@ namespace EsilvaSoft.KapibaraStudio.Autocomplete.Core.Text;
 /// </summary>
 public sealed class StringTextSnapshot : ITextSnapshot
 {
-    private readonly History _history;
+    private readonly StringTextSnapshotHistory _history;
 
     /// <summary>First version (sequence 0) of a new document.</summary>
     public StringTextSnapshot(string text) : this(text, new TextSnapshotVersion(TextSnapshotVersion.NewDocumentId(), 0)) { }
 
     /// <summary>Snapshot with an explicit version (fixtures that mirror an editor); earlier history is unknown.</summary>
-    public StringTextSnapshot(string text, TextSnapshotVersion version) : this(text, version, new History(version.Sequence, null, null)) { }
+    public StringTextSnapshot(string text, TextSnapshotVersion version) : this(text, version, new StringTextSnapshotHistory(version.Sequence, null, null)) { }
 
-    private StringTextSnapshot(string text, TextSnapshotVersion version, History history)
+    private StringTextSnapshot(string text, TextSnapshotVersion version, StringTextSnapshotHistory history)
     {
         ArgumentNullException.ThrowIfNull(text);
         Text = text; Version = version; _history = history;
@@ -39,7 +39,7 @@ public sealed class StringTextSnapshot : ITextSnapshot
         ArgumentOutOfRangeException.ThrowIfGreaterThan((long)start + oldLength, Text.Length, nameof(oldLength));
         var version = Version.Next();
         var text = string.Concat(Text.AsSpan(0, start), newText, Text.AsSpan(start + oldLength));
-        return new(text, version, new History(version.Sequence, new TextChange(start, oldLength, newText.Length), _history));
+        return new(text, version, new StringTextSnapshotHistory(version.Sequence, new TextChange(start, oldLength, newText.Length), _history));
     }
 
     public StringTextSnapshot Insert(int start, string text) => Replace(start, 0, text);
@@ -49,7 +49,7 @@ public sealed class StringTextSnapshot : ITextSnapshot
     public StringTextSnapshot WithText(string text)
     {
         var version = Version.Next();
-        return new(text, version, new History(version.Sequence, null, _history));
+        return new(text, version, new StringTextSnapshotHistory(version.Sequence, null, _history));
     }
 
     public IReadOnlyList<TextChange>? GetChangesSince(ITextSnapshot previous)
@@ -69,6 +69,4 @@ public sealed class StringTextSnapshot : ITextSnapshot
         changes.Reverse();
         return changes;
     }
-
-    private sealed record History(long Sequence, TextChange? Change, History? Previous);
 }

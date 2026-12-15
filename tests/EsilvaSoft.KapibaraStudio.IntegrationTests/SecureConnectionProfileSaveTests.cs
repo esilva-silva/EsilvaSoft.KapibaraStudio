@@ -9,11 +9,142 @@ namespace EsilvaSoft.KapibaraStudio.IntegrationTests;
 [TestFixture, Category("Integration")]
 public sealed class SecureConnectionProfileSaveTests
 {
-    private sealed class Fixture : IDisposable
+    [TestCase("denied")]
+    [TestCase("readback")]
+    [TestCase("duplicate")]
+    [TestCase("deferred")]
+    public async Task FailedRotationPreservesThePublishedCredentialAcrossRecovery(string failure)
     {
-        private readonly string _directory = Path.Combine(Path.GetTempPath(), "slop-secure-profile-" + Guid.NewGuid().ToString("N"));
-        public string PathName => Path.Combine(_directory, "workspace.db");
-        public void Dispose() { if (Directory.Exists(_directory)) Directory.Delete(_directory, true); }
+        using var fixture = new Fixture();
+        var store = new InMemoryProfileSecretStore();
+        const string previous = "synthetic-previous";
+        const string replacement = "synthetic-replacement";
+        var source = ConnectionProfile.Create("Principal", $"mongodb://u:{previous}@fixture.test/db");
+        var other = ConnectionProfile.Create("Ocupado", "mongodb://other.test/db");
+        var deferred = failure == "deferred";
+        var collision = failure is "duplicate" or "deferred";
+        ConnectionProfile published;
+        ConnectionProfile unchanged;
+        using (var owner = new LiteDbConnectionProfileRepository(fixture.PathName, store))
+        {
+            await owner.SaveAsync(source);
+            await owner.SaveAsync(other);
+            var profiles = await owner.GetAllAsync();
+            published = profiles.Single(item => item.Id == source.Id);
+            unchanged = profiles.Single(item => item.Id == other.Id);
+            Assert.That(published.SecretReference, Is.Not.Null);
+            Assert.That(published.SourceGenerationId, Is.Not.Null);
+
+            store.DenySet = failure == "denied";
+            store.WrongReadback = failure == "readback";
+            store.DenyDelete = deferred;
+            var readbacks = 0;
+            store.AfterGet = () => { readbacks++; return Task.CompletedTask; };
+            var attempted = published with
+            {
+                Name = collision ? other.Name : source.Name,
+                ConnectionString = $"mongodb://u:{replacement}@fixture.test/db"
+            };
+            var error = Assert.CatchAsync(() => owner.SaveAsync(attempted))!;
+            if (failure == "duplicate")
+                Assert.That((error as LiteDB.LiteException)?.ErrorCode, Is.EqualTo(LiteDB.LiteException.INDEX_DUPLICATE_KEY));
+            else
+                Assert.That(error, Is.TypeOf<InvalidOperationException>());
+            if (deferred) Assert.That(error.Message, Does.Contain("limpeza"));
+            Assert.That(error.ToString().Contains(replacement, StringComparison.Ordinal), Is.False);
+            Assert.That(readbacks, Is.EqualTo(store.DenySet ? 0 : 1));
+            Assert.That(await owner.CountPendingCredentialRecoveryAsync(), Is.EqualTo(deferred ? 1 : 0));
+            Assert.That(store.Count, Is.EqualTo(deferred ? 2 : 1));
+            Assert.That(store.Values[published.SecretReference!] == source.ConnectionString, Is.True);
+            if (deferred) Assert.That(store.Values.ContainsValue(attempted.ConnectionString), Is.True);
+            Assert.That(await owner.FindCollectionsContainingAsync([previous, replacement]), Is.Empty);
+            Assert.That(await owner.GetAllAsync(), Is.EquivalentTo(new[] { published, unchanged }));
+        }
+
+        store.AfterGet = null;
+        store.DenySet = store.DenyDelete = store.WrongReadback = false;
+        using var reopened = new LiteDbConnectionProfileRepository(fixture.PathName, store);
+        Assert.That(await reopened.RecoverPendingProfileCredentialWriteAsync(source.Id), Is.EqualTo(deferred));
+        Assert.That(await reopened.RecoverPendingProfileCredentialWriteAsync(source.Id), Is.False);
+        Assert.That(await reopened.CountPendingCredentialRecoveryAsync(), Is.Zero);
+        Assert.That(await reopened.GetAllAsync(), Is.EquivalentTo(new[] { published, unchanged }));
+        Assert.That(store.Values.Keys.Single(), Is.EqualTo(published.SecretReference));
+        Assert.That(store.Values[published.SecretReference!] == source.ConnectionString, Is.True);
+        Assert.That(await reopened.FindCollectionsContainingAsync([previous, replacement]), Is.Empty);
+    }
+
+    [Test]
+    public async Task CancelledCleanupDuringRotationRetryKeepsTheJournalAndHidesTheStoreMessage()
+    {
+        using var fixture = new Fixture();
+        var store = new FakeStore();
+        using var owner = new LiteDbConnectionProfileRepository(fixture.PathName, store);
+        var original = ConnectionProfile.Create("Principal", "mongodb://u:synthetic-previous@fixture.test/db");
+        await owner.SaveAsync(original);
+        var published = (await owner.GetAllAsync()).Single();
+        const string marker = "synthetic-retry";
+        var rotation = published with { ConnectionString = $"mongodb://u:{marker}@fixture.test/db" };
+        store.FailReadOnce = store.FailDeleteOnce = true;
+        Assert.ThrowsAsync<InvalidOperationException>(() => owner.SaveAsync(rotation));
+        Assert.That(await owner.CountPendingCredentialRecoveryAsync(), Is.EqualTo(1));
+        var pending = store.Values.Keys.Single(reference => reference != published.SecretReference);
+
+        using var cancellation = new CancellationTokenSource();
+        store.BeforeDeleteAsync = () =>
+        {
+            cancellation.Cancel();
+            throw new OperationCanceledException(marker, cancellation.Token);
+        };
+        var error = Assert.CatchAsync<OperationCanceledException>(() => owner.SaveAsync(rotation, cancellation.Token))!;
+        Assert.That(error.CancellationToken, Is.EqualTo(cancellation.Token));
+        Assert.That((await owner.GetAllAsync()).Single(), Is.EqualTo(published));
+        Assert.That(await owner.CountPendingCredentialRecoveryAsync(), Is.EqualTo(1));
+        Assert.That(store.Values.Count, Is.EqualTo(2));
+        Assert.That(store.Values[published.SecretReference!] == original.ConnectionString, Is.True);
+        Assert.That(store.Values[pending] == rotation.ConnectionString, Is.True);
+        Assert.That(await owner.FindCollectionsContainingAsync(["synthetic-previous", marker]), Is.Empty);
+
+        store.BeforeDeleteAsync = null;
+        await owner.SaveAsync(rotation);
+        var updated = (await owner.GetAllAsync()).Single();
+        Assert.That(updated.SecretReference, Is.Not.Null.And.Not.EqualTo(pending).And.Not.EqualTo(published.SecretReference));
+        Assert.That(store.Values.Keys.Single(), Is.EqualTo(updated.SecretReference));
+        Assert.That(store.Values[updated.SecretReference!] == rotation.ConnectionString, Is.True);
+        Assert.That(await owner.CountPendingCredentialRecoveryAsync(), Is.Zero);
+        Assert.That(error.ToString().Contains(marker, StringComparison.Ordinal), Is.False,
+            "A limpeza iniciada pelo salvamento não pode propagar o diagnóstico do adaptador.");
+    }
+
+    [TestCase("write")]
+    [TestCase("readback")]
+    public async Task CancelledRotationPreservesCallerTokenWithoutExposingTheStoreMessage(string stage)
+    {
+        using var fixture = new Fixture();
+        var store = new InMemoryProfileSecretStore();
+        using var owner = new LiteDbConnectionProfileRepository(fixture.PathName, store);
+        var original = ConnectionProfile.Create("Principal", "mongodb://u:synthetic-previous@fixture.test/db");
+        await owner.SaveAsync(original);
+        var published = (await owner.GetAllAsync()).Single();
+        using var cancellation = new CancellationTokenSource();
+        const string marker = "synthetic-cancelled";
+        Task Cancel()
+        {
+            cancellation.Cancel();
+            throw new OperationCanceledException(marker, cancellation.Token);
+        }
+        if (stage == "write") store.AfterSet = Cancel;
+        else store.AfterGet = Cancel;
+
+        var error = Assert.CatchAsync<OperationCanceledException>(() => owner.SaveAsync(
+            published with { ConnectionString = $"mongodb://u:{marker}@fixture.test/db" }, cancellation.Token))!;
+        Assert.That(error.CancellationToken, Is.EqualTo(cancellation.Token));
+        Assert.That(await owner.CountPendingCredentialRecoveryAsync(), Is.Zero);
+        Assert.That((await owner.GetAllAsync()).Single(), Is.EqualTo(published));
+        Assert.That(store.Values.Keys.Single(), Is.EqualTo(published.SecretReference));
+        Assert.That(store.Values[published.SecretReference!] == original.ConnectionString, Is.True);
+        Assert.That(await owner.FindCollectionsContainingAsync(["synthetic-previous", marker]), Is.Empty);
+        Assert.That(error.ToString().Contains(marker, StringComparison.Ordinal), Is.False,
+            "O diagnóstico de cancelamento não pode repassar o conteúdo do adaptador.");
     }
 
     [Test]

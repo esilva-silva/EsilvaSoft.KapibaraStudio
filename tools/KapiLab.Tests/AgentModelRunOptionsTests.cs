@@ -13,11 +13,11 @@ public sealed class AgentModelRunOptionsTests
 {
     private static readonly int[] ThreeSeeds = [1, 2, 3];
 
-    private static AgentModelRunCommand.AgentTask Task(int? budget = null) =>
+    private static AgentModelTask Task(int? budget = null) =>
         new("t", "liste os bancos", "kapi_sim", "pedidos", ReasoningBudgetTokens: budget);
 
-    private static AgentModelRunCommand.TaskResult Result(bool passed, int? seed = null, double? firstAnswerMs = null,
-        string? error = null, int truncatedBlocks = 0, params AgentModelRunCommand.ToolCall[] calls) =>
+    private static AgentModelRunTaskResult Result(bool passed, int? seed = null, double? firstAnswerMs = null,
+        string? error = null, int truncatedBlocks = 0, params AgentModelToolCall[] calls) =>
         new("t", passed ? "Completed" : "Failed", error, calls, "", 0, null, null, 0, 100, true, true, true, true, true, passed, [], [], [])
         {
             Seed = seed, FirstAnswerMs = firstAnswerMs, ReasoningBlocks = truncatedBlocks, ReasoningBlocksTruncated = truncatedBlocks,
@@ -97,7 +97,7 @@ public sealed class AgentModelRunOptionsTests
         Assert.That(AgentModelRunCommand.TryParseRunOptions("7,9", null, null, out var options, out _), Is.True);
         var results = new[]
         {
-            Result(true, seed: 7, firstAnswerMs: 100, calls: new AgentModelRunCommand.ToolCall("list_databases", "Succeeded", null)),
+            Result(true, seed: 7, firstAnswerMs: 100, calls: new AgentModelToolCall("list_databases", "Succeeded", null)),
             Result(true, seed: 7, firstAnswerMs: 300, truncatedBlocks: 1),
             Result(true, seed: 9, firstAnswerMs: 200),
             Result(false, seed: 9, error: "InvalidToolCallFormat"),
@@ -110,7 +110,7 @@ public sealed class AgentModelRunOptionsTests
             Assert.That((summary.Tasks, summary.Passed, summary.PassRate), Is.EqualTo((4, 3, 0.75)));
             Assert.That(summary.BySeed, Is.EqualTo(new[]
             {
-                new AgentModelRunCommand.SeedSummary(7, 2, 2, 1), new AgentModelRunCommand.SeedSummary(9, 2, 1, 0.5),
+                new AgentModelSeedSummary(7, 2, 2, 1), new AgentModelSeedSummary(9, 2, 1, 0.5),
             }));
             Assert.That(summary.FirstAnswerMsMean, Is.EqualTo(200), "Só as execuções que responderam entram na média.");
             Assert.That(summary.FirstAnswerMsP95, Is.EqualTo(300), "Com poucas execuções o percentil é o maior valor observado.");
@@ -123,7 +123,7 @@ public sealed class AgentModelRunOptionsTests
     [Test]
     public void ARunWithoutAnswersOrSeedsHasNoTimingAndNoSeedBreakdown()
     {
-        var summary = AgentModelRunCommand.Summarize([Result(false), Result(false)], AgentModelRunCommand.RunOptions.Default);
+        var summary = AgentModelRunCommand.Summarize([Result(false), Result(false)], AgentModelRunOptions.Default);
 
         Assert.Multiple(() =>
         {

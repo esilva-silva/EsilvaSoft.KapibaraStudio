@@ -22,13 +22,6 @@ public sealed class CopilotCliAvailabilityTests
             Directory.Delete(root, recursive: true);
     }
 
-    private sealed class Configuration(string? path, Func<string?> resolve) : ICopilotCliConfiguration
-    {
-        public string? ExecutablePath { get; set; } = path;
-        public string? ResolveExecutablePath() => resolve();
-        public string? ValidateExecutablePath(string? value) => value;
-    }
-
     [TestCase("copilot.exe", CopilotCliAvailability.InvalidPath)]
     [TestCase("copilot.cmd", CopilotCliAvailability.InvalidPath)]
     [TestCase("copilot.cmd", CopilotCliAvailability.UnsupportedExecutable)]

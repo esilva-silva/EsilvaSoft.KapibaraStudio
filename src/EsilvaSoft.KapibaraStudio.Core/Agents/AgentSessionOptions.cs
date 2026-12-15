@@ -50,5 +50,3 @@ public sealed record AgentSessionOptions(string ProviderId, string? ModelId = nu
     /// </summary>
     public Action<AgentProviderSessionUpdate>? ProviderSessionObserver { get; init; }
 }
-
-public sealed record LocalAgentExchange(string Question, string Answer);

@@ -2,7 +2,7 @@
 
 [Fase 09](../../09-Fases/fase-09.md) · [Índice](../README.md) · [kapibara-review-mvvm](../../skills/kapibara-review-mvvm/SKILL.md)
 
-**Estado** Pendente · **Prioridade** P2 · **Risco** Médio
+**Estado** Concluída · **Prioridade** P2 · **Risco** Médio
 
 **Responsável** Terra · **Revisão** Sol
 
@@ -27,9 +27,9 @@ Consultar [orientação técnica](../../05-Testes/testes-de-interface.md) e o [c
 
 ## Prova e aceite
 
-- [ ] Texto e nome acessível acompanham os quatro idiomas sem truncar comandos.
-- [ ] Matriz de ações, destinatários, foco e regressões visuais.
-- [ ] Compatibilidade conferida e resultado registrado para cada cenário aplicável.
+- [x] Texto e nome acessível acompanham os quatro idiomas sem truncar comandos.
+- [x] Matriz de ações, destinatários, foco e regressões visuais.
+- [x] Compatibilidade conferida e resultado registrado para cada cenário aplicável.
 
 Após restore e build do [checklist](../../CHECKLIST.md), executar localmente o filtro de referência. Integração manual fora do CI. A seleção vazia não comprova o critério.
 
@@ -40,4 +40,4 @@ node scripts/check-docs-reader.cjs
 
 **Reversão** — Restaurar catálogo e consumidor juntos. Repetir a troca de idioma com as preferências anteriores.
 
-**Evidências e pendências** — Sem execução registrada. Preencher o [modelo](../../templates/evidencia.md) com revisão, ambiente, resultado, lacuna e próximo passo. Aplicar o [checklist comum](../../CHECKLIST.md).
+**Evidências e pendências** — Passaram 32 integrações. Os quatro PNGs mínimos foram inspecionados. A janela de licenças conserva os avisos técnicos e traduz seus textos e nomes acessíveis enquanto está aberta. [Registro da execução](../../evidencias/oc-09-006-nomes-de-licencas.md)

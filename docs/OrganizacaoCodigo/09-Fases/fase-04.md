@@ -19,3 +19,5 @@ Isolar assinaturas compartilhadas. Demonstrar consumidor e ausência de ciclos a
 | [OC-04-009](../tasks/fase-04/OC-04-009-fechar-contratos-de-localizacao.md) | Fechar contratos de localização | Resolução independente de Avalonia e grafo dos doze contextos revisado |
 
 **Encerramento** — Conferir as 9 fichas e anexar evidências sanitizadas ao [registro](../evidencias/README.md). Se faltar uma prova, manter a fase aberta. Próxima fase — [Um tipo por arquivo](fase-05.md).
+
+As nove fichas foram aceitas em 14/12/2026. A revisão dos doze contextos registra os nove projetos de abstrações introduzidos, o reuso dos dois projetos Core especializados e a localização compartilhada por callbacks. [Evidência de encerramento](../evidencias/oc-04-009-2026-12-14-2f00200.md)

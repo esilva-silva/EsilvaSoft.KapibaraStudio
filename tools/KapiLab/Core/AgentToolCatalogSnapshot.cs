@@ -13,7 +13,7 @@ public static class AgentToolCatalogSnapshot
     private const string ProviderMaximumScope = "provider-maximum";
     private static readonly string[] SchemaDirections = ["input", "output"];
 
-    public static Snapshot Export(IAgentToolRegistry registry, string providerId, string surface,
+    public static AgentToolCatalogData Export(IAgentToolRegistry registry, string providerId, string surface,
         AgentOperationMode? mode = null, int maxResultBytes = 65_536)
     {
         ArgumentNullException.ThrowIfNull(registry);
@@ -42,12 +42,12 @@ public static class AgentToolCatalogSnapshot
                 var output = surface == "session-channel"
                     ? registry.GetSessionChannelOutputSchemaJson(providerId, descriptor.Name)
                     : registry.GetInProcessOutputSchemaJson(providerId, descriptor.Name);
-                return new Tool(descriptor.Name, descriptor.Version, descriptor.Risk.ToString(),
+                return new AgentToolCatalogTool(descriptor.Name, descriptor.Version, descriptor.Risk.ToString(),
                     descriptor.RequiredPermissions.Select(static permission => permission.ToString()).ToArray(),
                     input, output, Hash(input), Hash(output), AgentToolDescriptions.Get(descriptor.Name),
                     AgentProductToolNames.CategoryOf(descriptor.Name).ToString(),
                     AgentToolOutputScopes.For(descriptor.Name)?.ToString(),
-                    new(AgentToolInvocationQuota.MaximumPerSession, AgentToolInvocationQuota.MaximumPerConnection,
+                    new AgentToolInvocationQuotas(AgentToolInvocationQuota.MaximumPerSession, AgentToolInvocationQuota.MaximumPerConnection,
                         AgentToolInvocationQuota.MaximumGlobal, AgentProviderPermissions.DefaultMaximumToolCallsPerTurn),
                     Math.Clamp(maxResultBytes, 1, 65_536),
                     Enum.GetValues<AgentOperationMode>().Where(value => MaximumPlan(providerId, value).ProductTools.Contains(descriptor.Name))
@@ -59,7 +59,7 @@ public static class AgentToolCatalogSnapshot
         var complete = providerId == LocalAgentProvider.Id && surface == "in-process" && tools.Length > 0 &&
             tools.Select(tool => tool.Name).SequenceEqual(expectedNames, StringComparer.Ordinal) &&
             tools.All(tool => tool.Description != tool.Name && tool.InputSchemaJson is not null && tool.OutputSchemaJson is not null);
-        return new Snapshot(Schema, providerId, surface, ProviderMaximumScope, complete, tools, mode?.ToString());
+        return new AgentToolCatalogData(Schema, providerId, surface, ProviderMaximumScope, complete, tools, mode?.ToString());
     }
 
     private static AgentTurnPlan MaximumPlan(string providerId, AgentOperationMode mode) => AgentModePolicy.Plan(mode,
@@ -87,7 +87,7 @@ public static class AgentToolCatalogSnapshot
         _ => Array.Empty<string>(),
     }).ToArray();
 
-    public static CheckResult Check(Snapshot expected, Snapshot actual)
+    public static AgentToolCatalogCheckResult Check(AgentToolCatalogData expected, AgentToolCatalogData actual)
     {
         ArgumentNullException.ThrowIfNull(expected);
         ArgumentNullException.ThrowIfNull(actual);
@@ -122,7 +122,7 @@ public static class AgentToolCatalogSnapshot
         return new(differences.Count == 0, differences);
     }
 
-    public static Snapshot? Parse(string json)
+    public static AgentToolCatalogData? Parse(string json)
     {
         using (var document = JsonDocument.Parse(json, new JsonDocumentOptions { MaxDepth = 32 }))
         {
@@ -142,17 +142,17 @@ public static class AgentToolCatalogSnapshot
                             return null;
                     }
         }
-        var snapshot = JsonSerializer.Deserialize<Snapshot>(json, JsonOptions);
+        var snapshot = JsonSerializer.Deserialize<AgentToolCatalogData>(json, JsonOptions);
         return snapshot is not null && Validate(snapshot) ? snapshot : null;
     }
 
-    public static string Serialize(Snapshot snapshot) => JsonSerializer.Serialize(snapshot, JsonOptions);
+    public static string Serialize(AgentToolCatalogData snapshot) => JsonSerializer.Serialize(snapshot, JsonOptions);
 
     private static JsonElement? Property(JsonElement element, string name) => element.ValueKind != JsonValueKind.Object ? null :
         element.EnumerateObject().Where(property => property.Name.Equals(name, StringComparison.OrdinalIgnoreCase))
             .Select(property => (JsonElement?)property.Value).FirstOrDefault();
 
-    private static bool Validate(Snapshot snapshot) =>
+    private static bool Validate(AgentToolCatalogData snapshot) =>
         snapshot.Schema == Schema && !string.IsNullOrWhiteSpace(snapshot.ProviderId) &&
         snapshot.Surface is "in-process" or "session-channel" && snapshot.Scope == ProviderMaximumScope &&
         (snapshot.Mode is null || Enum.TryParse<AgentOperationMode>(snapshot.Mode, out var parsedMode) && Enum.IsDefined(parsedMode)) &&
@@ -170,7 +170,7 @@ public static class AgentToolCatalogSnapshot
             (tool.OutputSchemaJson is null ? tool.OutputSchemaSha256 is null : tool.OutputSchemaSha256 == Hash(tool.OutputSchemaJson))) &&
         snapshot.Tools.Select(static tool => tool.Name).Distinct(StringComparer.Ordinal).Count() == snapshot.Tools.Length;
 
-    private static bool CompleteToolSet(Snapshot snapshot)
+    private static bool CompleteToolSet(AgentToolCatalogData snapshot)
     {
         if (snapshot.Tools.Any(tool => tool is null)) return false;
         var mode = snapshot.Mode is null ? AgentOperationMode.Agent : Enum.Parse<AgentOperationMode>(snapshot.Mode);
@@ -184,18 +184,4 @@ public static class AgentToolCatalogSnapshot
 
     private static readonly JsonSerializerOptions JsonOptions = new(JsonSerializerDefaults.Web) { WriteIndented = true };
 
-    public sealed record Snapshot(string Schema, string ProviderId, string Surface, string Scope, bool Complete, Tool[] Tools,
-        string? Mode = null, string ApproveOmissionReason = "approve pertence à confirmação do turno; não é uma tool do modelo local.",
-        string DescriptionVersion = AgentToolDescriptions.Version);
-    public sealed record Tool(string Name, int Version, string Risk, string[] RequiredPermissions,
-        string? InputSchemaJson, string? OutputSchemaJson, string? InputSchemaSha256, string? OutputSchemaSha256,
-        string? Description = null, string? ConfirmationCategory = null, string? OutputScope = null,
-        InvocationQuotas? Quotas = null, int? MaxResultBytes = null, string[]? Modes = null, string[]? ErrorCodes = null)
-    {
-        public JsonElement? InputSchema => InputSchemaJson is null ? null : JsonSerializer.Deserialize<JsonElement>(InputSchemaJson);
-        public JsonElement? OutputSchema => OutputSchemaJson is null ? null : JsonSerializer.Deserialize<JsonElement>(OutputSchemaJson);
-    }
-    public sealed record InvocationQuotas(int ConcurrentPerSession, int ConcurrentPerConnection, int ConcurrentGlobal,
-        int DefaultCallsPerTurn);
-    public sealed record CheckResult(bool Matches, IReadOnlyList<string> Differences);
 }

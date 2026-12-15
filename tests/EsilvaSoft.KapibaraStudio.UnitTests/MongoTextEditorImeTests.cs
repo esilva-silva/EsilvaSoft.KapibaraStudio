@@ -123,28 +123,4 @@ public sealed class MongoTextEditorImeTests
             }
         }, CancellationToken.None);
     }
-
-    private sealed class FakeTextInputMethodClient : TextInputMethodClient
-    {
-        public int PreeditCalls { get; private set; }
-        public override Visual TextViewVisual => new Visual();
-        public override bool SupportsPreedit => true;
-        public override bool SupportsSurroundingText => true;
-        public override string SurroundingText => "";
-        public override Rect CursorRectangle => default;
-        public override TextSelection Selection { get; set; }
-        public override void SetPreeditText(string? text) => PreeditCalls++;
-        public override void SetPreeditText(string? text, int? cursor) => PreeditCalls++;
-        public override void ExecuteContextMenuAction(ContextMenuAction action) { }
-
-        public void NotifyPlatform()
-        {
-            RaiseTextViewVisualChanged();
-            RaiseCursorRectangleChanged();
-            RaiseSurroundingTextChanged();
-            RaiseSelectionChanged();
-            RequestReset();
-            RaiseInputPaneActivationRequested();
-        }
-    }
 }

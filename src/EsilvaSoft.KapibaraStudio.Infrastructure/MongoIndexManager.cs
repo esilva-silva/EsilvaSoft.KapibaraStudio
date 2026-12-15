@@ -35,7 +35,6 @@ internal static class MongoIndexManager
 
     public static async Task<string> CreateIndexAsync(MongoOperationContext context, IndexCreateRequest request, CancellationToken cancellationToken)
     {
-        request.Validate();
         var keys = context.ParseDocument(request.KeysJson, "chaves do índice");
 
         if (keys.ElementCount == 0)
@@ -62,7 +61,6 @@ internal static class MongoIndexManager
 
     public static async Task SetIndexVisibilityAsync(MongoOperationContext context, IndexVisibilityRequest request, CancellationToken cancellationToken)
     {
-        request.Validate();
         var command = new BsonDocument
         {
             ["collMod"] = request.Collection,
@@ -80,7 +78,6 @@ internal static class MongoIndexManager
 
     public static async Task DropIndexAsync(MongoOperationContext context, IndexDropRequest request, CancellationToken cancellationToken)
     {
-        request.Validate();
         await context.GetCollection(request.Database, request.Collection)
             .Indexes.DropOneAsync(request.Name.Trim(), cancellationToken)
             .ConfigureAwait(false);

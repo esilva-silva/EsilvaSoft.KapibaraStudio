@@ -79,15 +79,3 @@ public sealed class CollectionMaintenancePreflightTests
         });
     }
 }
-
-internal static class CollectionMaintenanceTestData
-{
-    public static CollectionMaintenancePreflight Preflight(string database = "catalogo", string collection = "clientes") =>
-        new(database, collection,
-            "{\"isWritablePrimary\":true}",
-            "{\"type\":\"collection\",\"options\":{}}",
-            "{\"count\":1,\"storageSize\":64}",
-            new CollectionValidationInfo("{}", CollectionValidationLevel.Strict, CollectionValidationAction.Error),
-            CollectionMaintenancePreflight.ExpectedSource,
-            DateTimeOffset.UtcNow);
-}

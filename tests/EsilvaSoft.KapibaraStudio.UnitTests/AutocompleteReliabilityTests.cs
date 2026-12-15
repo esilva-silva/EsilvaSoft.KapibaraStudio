@@ -106,26 +106,4 @@ public sealed class AutocompleteReliabilityTests
         var request = new AutocompleteRequest(new string('.', AutocompleteRequest.MaximumContextCharacters - 20) + "clienteAtivo = 1;\nclie", "").Bounded();
         Assert.That(BasicAutocompleteProvider.GetCompletion(request)?.Text, Is.EqualTo("nteAtivo"));
     }
-
-    private sealed class CpuAndGcPressure : IDisposable
-    {
-        private readonly Thread[] _threads;
-        private volatile bool _stop;
-
-        public CpuAndGcPressure(int threads)
-        {
-            _threads = Enumerable.Range(0, threads).Select(_ => new Thread(() =>
-            {
-                long iteration = 0;
-                while (!_stop) if ((++iteration & 0x3FFF) == 0) GC.KeepAlive(new byte[4_000_000]);
-            }) { IsBackground = true }).ToArray();
-            foreach (var thread in _threads) thread.Start();
-        }
-
-        public void Dispose()
-        {
-            _stop = true;
-            foreach (var thread in _threads) thread.Join();
-        }
-    }
 }

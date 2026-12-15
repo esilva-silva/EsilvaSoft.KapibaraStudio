@@ -1,4 +1,3 @@
-using System.Runtime.CompilerServices;
 using System.Text.Json;
 using EsilvaSoft.KapibaraStudio.Application;
 using EsilvaSoft.KapibaraStudio.Application.Agents;
@@ -14,19 +13,13 @@ namespace EsilvaSoft.KapibaraStudio.KapiLab.Core;
 
 internal static class AgentFixtureCommand
 {
-    internal sealed record Input(string Schema, string[] Domains, Case[] Cases, int MaxToolResultBytes = 65_536);
-    internal sealed record Case(string Id, string Tool, JsonElement Arguments, string Database, string Collection,
-        string Scenario, string ExpectedStatus, string? ExpectedErrorCode, string? ExpectedToolResponse = null,
-        string[]? VolatileFields = null, string? ExpectedAuditReason = null);
-    internal sealed record CaseResult(string Id, string Tool, JsonElement Arguments, string Scenario, string Status,
-        string? ErrorCode, string? ToolResponse, bool OutputSchemaValidated, object[] Audit, int ProposalCount, bool Matches,
-        string? RuntimeErrorCode, string[] PriorToolResponses, int MaxResultBytes, FixtureMongoAccess.Command[] MongoCommands);
-    internal sealed record Report(string Schema, bool GrantsSynthetic, bool MongoWritesByTools,
-        string FixtureSha256, int MaxToolResultBytes, IReadOnlyList<CaseResult> Cases);
 
-    internal static Input ReadInput(string root, string path, bool replay)
+
+
+
+    internal static AgentFixtureInput ReadInput(string root, string path, bool replay)
     {
-        var input = KapiSimFixture.Read<Input>(path);
+        var input = KapiSimFixture.Read<AgentFixtureInput>(path);
         if (input.Schema != (replay ? "kapilab-agent-trajectory-v1" : "kapilab-tool-fixture-v1") ||
             input.Cases is not { Length: > 0 and <= 500 } || input.MaxToolResultBytes is < 1 or > 65_536 ||
             input.Domains is not { Length: >= 1 and <= 6 } || input.Cases.Select(item => item.Id).Distinct().Count() != input.Cases.Length)
@@ -84,7 +77,7 @@ internal static class AgentFixtureCommand
         // Known synthetic documents replace the fixture before any raw tool output may be exported.
         var hash = await KapiSimFixture.SeedAsync(uri, domains, cancellationToken);
         Directory.CreateDirectory(temporaryRoot);
-        Report report;
+        AgentFixtureReport report;
         try { report = await ExecuteAsync(input, domains, hash, uri, temporaryRoot, cancellationToken); }
         finally
         {
@@ -103,7 +96,7 @@ internal static class AgentFixtureCommand
         return report.Cases.All(item => item.Matches) ? 0 : 6;
     }
 
-    private static async Task<Report> ExecuteAsync(Input input, KapiSimFixture.Domain[] domains, string hash,
+    private static async Task<AgentFixtureReport> ExecuteAsync(AgentFixtureInput input, KapiSimDomain[] domains, string hash,
         string uri, string temporaryRoot, CancellationToken cancellationToken)
     {
         var services = new ServiceCollection();
@@ -119,7 +112,7 @@ internal static class AgentFixtureCommand
         services.AddSingleton<IMongoMetadataSource>(serviceProvider => new FixtureMetadataSource(
             (IMongoMetadataSource)ActivatorUtilities.CreateInstance(serviceProvider, metadataRegistration.ImplementationType!),
             domains.Select(domain => domain.Database).ToHashSet(StringComparer.Ordinal), mongoAccess));
-        var fixture = new FixtureProvider();
+        var fixture = new AgentFixtureCommandFixtureProvider();
         services.RemoveAll<IAgentProvider>();
         services.AddSingleton<IAgentProvider>(fixture);
         services.AddSingleton<ISecretStore, FixtureSecretStore>();
@@ -203,7 +196,7 @@ internal static class AgentFixtureCommand
             var session = await runtime.StartSessionAsync(new("local"), deadline.Token);
             var turn = AgentTurnId.New();
             string? runtimeError = null;
-            FixtureMongoAccess.Command[] mongoCommands;
+            FixtureMongoCommand[] mongoCommands;
             mongoAccess.BeginTools();
             try
             {
@@ -256,7 +249,7 @@ internal static class AgentFixtureCommand
         return new("kapilab-tool-invocation-report-v2", true, false, hash, input.MaxToolResultBytes, results);
     }
 
-    private static string ResolveArguments(Case item, Guid profileId, string missingDatabase, string missingCollection)
+    private static string ResolveArguments(AgentFixtureCase item, Guid profileId, string missingDatabase, string missingCollection)
     {
         if (item.Scenario == "invalid_arguments") return "{\"unexpected\":true}";
         var args = System.Text.Json.Nodes.JsonNode.Parse(item.Arguments.GetRawText())!.AsObject();
@@ -266,56 +259,4 @@ internal static class AgentFixtureCommand
         return args.ToJsonString();
     }
 
-    private sealed class FixtureProvider : IAgentProvider
-    {
-        private TaskCompletionSource<AgentToolResult> _completion = NewCompletion();
-        private string _tool = "";
-        private string _arguments = "{}";
-        private int _calls;
-        public string ProviderId => "local";
-        public bool IsLocal => true;
-        public List<AgentToolResult> Results { get; } = [];
-        internal void Reset(string tool, string arguments, int calls)
-        { _tool = tool; _arguments = arguments; _calls = calls; Results.Clear(); _completion = NewCompletion(); }
-        private static TaskCompletionSource<AgentToolResult> NewCompletion() => new(TaskCreationOptions.RunContinuationsAsynchronously);
-        public Task<IAgentSession> CreateSessionAsync(AgentSessionOptions options, CancellationToken cancellationToken) => Task.FromResult<IAgentSession>(new Session(this));
-        private sealed class Session(FixtureProvider owner) : IAgentSession
-        {
-            public async IAsyncEnumerable<AgentProviderEvent> RunTurnAsync(AgentTurnRequest request, [EnumeratorCancellation] CancellationToken cancellationToken)
-            {
-                for (var call = 0; call < owner._calls; call++)
-                {
-                    owner._completion = NewCompletion();
-                    yield return new(AgentEventKind.ToolRequested, ToolCallId: AgentToolCallId.New(), ToolName: owner._tool, ArgumentsJson: owner._arguments);
-                    _ = await owner._completion.Task.WaitAsync(cancellationToken);
-                }
-            }
-            public Task SubmitToolResultAsync(AgentToolResult result, CancellationToken cancellationToken) { owner.Results.Add(result); owner._completion.TrySetResult(result); return Task.CompletedTask; }
-            public Task SubmitApprovalAsync(AgentApprovalDecision decision, CancellationToken cancellationToken) => Task.CompletedTask;
-            public Task CancelTurnAsync(AgentTurnId turnId, CancellationToken cancellationToken) => Task.CompletedTask;
-            public ValueTask DisposeAsync() => ValueTask.CompletedTask;
-        }
-    }
-
-    // Expiration/revocation are lab lifetime events of a real production turn scope, not persisted user grants.
-    private sealed class FixtureTurnScopes : IAgentNativeChatTurnScopes
-    {
-        private readonly AgentNativeChatTurnScopeRegistry _inner = new();
-        internal string Scenario { get; set; } = "success";
-        public bool Register(AgentNativeChatTurnScope scope) => _inner.Register(scope);
-        public AgentNativeChatTurnScope? Find(Guid sessionId, Guid turnId)
-        {
-            if (Scenario is "grant_expired" or "grant_revoked") _inner.Remove(sessionId, turnId);
-            return _inner.Find(sessionId, turnId);
-        }
-        public IReadOnlyList<AgentNativeChatTurnScope> Snapshot() => _inner.Snapshot();
-        public bool Remove(Guid sessionId, Guid turnId) => _inner.Remove(sessionId, turnId);
-    }
-    private sealed class FixtureSecretStore : ISecretStore
-    {
-        public Task<SecretStoreResult<SecretStoreAvailability>> GetAvailabilityAsync(CancellationToken cancellationToken = default) => Task.FromResult(SecretStoreResults.Success(SecretStoreAvailability.UnsupportedPlatform));
-        public Task<SecretStoreResult<string>> GetAsync(SecretReference reference, CancellationToken cancellationToken = default) => throw new InvalidOperationException("Fixture não acessa cofre.");
-        public Task<SecretStoreOperationResult> SetAsync(SecretReference reference, string secret, CancellationToken cancellationToken = default) => throw new InvalidOperationException("Fixture não acessa cofre.");
-        public Task<SecretStoreOperationResult> DeleteAsync(SecretReference reference, CancellationToken cancellationToken = default) => throw new InvalidOperationException("Fixture não acessa cofre.");
-    }
 }

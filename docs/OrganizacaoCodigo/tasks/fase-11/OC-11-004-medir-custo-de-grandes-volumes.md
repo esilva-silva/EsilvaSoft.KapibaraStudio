@@ -2,7 +2,7 @@
 
 [Fase 11](../../09-Fases/fase-11.md) · [Índice](../README.md) · [kapibara-review-performance](../../skills/kapibara-review-performance/SKILL.md)
 
-**Estado** Pendente · **Prioridade** P2 · **Risco** Médio
+**Estado** Concluída · **Prioridade** P2 · **Risco** Médio
 
 **Responsável** Sol · **Revisão** Astra
 
@@ -27,9 +27,9 @@ Consultar [orientação técnica](../../07-Qualidade/desempenho-e-recursos.md) e
 
 ## Prova e aceite
 
-- [ ] Relatório local apresenta ambiente, variação e justificativa das regressões sem benchmark em CI.
-- [ ] Relatório local reproduzível com custo e limitações.
-- [ ] Compatibilidade conferida e resultado registrado para cada cenário aplicável.
+- [x] Relatório local apresenta ambiente, variação e justificativa das regressões sem benchmark em CI.
+- [x] Relatório local reproduzível com custo e limitações.
+- [x] Compatibilidade conferida e resultado registrado para cada cenário aplicável.
 
 Após restore e build do [checklist](../../CHECKLIST.md), executar localmente o filtro de referência. A seleção vazia não comprova o critério.
 
@@ -40,4 +40,4 @@ node scripts/check-docs-reader.cjs
 
 **Reversão** — Reverter apenas a unidade alterada e seus chamadores. Repetir a caracterização mantendo fixtures válidas, formatos e proteções existentes.
 
-**Evidências e pendências** — Sem execução registrada. Preencher o [modelo](../../templates/evidencia.md) com revisão, ambiente, resultado, lacuna e próximo passo. Aplicar o [checklist comum](../../CHECKLIST.md).
+**Evidências e pendências** — [Medição manual da exportação lógica](../../evidencias/oc-11-004-exportacao-grandes-volumes.md). A saída permaneceu equivalente nas duas escalas e no cancelamento. O efeito sobre o tempo ficou inconclusivo diante da variação entre rodadas.

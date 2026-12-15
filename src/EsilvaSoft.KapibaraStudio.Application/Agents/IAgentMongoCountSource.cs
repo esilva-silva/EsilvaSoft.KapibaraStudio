@@ -8,7 +8,3 @@ public interface IAgentMongoCountSource
     Task<AgentMongoCountResult> CountAsync(ConnectionProfile profile, AgentMongoCountQuery query,
         CancellationToken cancellationToken);
 }
-
-public sealed record AgentMongoCountQuery(string Database, string Collection, string FilterEjson, int MaxTimeMs);
-
-public sealed record AgentMongoCountResult(string CountEjson, bool TargetVerified);

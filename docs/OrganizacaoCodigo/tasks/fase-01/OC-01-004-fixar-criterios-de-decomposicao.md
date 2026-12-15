@@ -2,7 +2,7 @@
 
 [Fase 01](../../09-Fases/fase-01.md) · [Índice](../README.md) · [kapibara-review-solid](../../skills/kapibara-review-solid/SKILL.md)
 
-**Estado** Pendente · **Prioridade** P2 · **Risco** Baixo
+**Estado** Concluída · **Prioridade** P2 · **Risco** Baixo
 
 **Responsável** Astra · **Revisão** Sol
 
@@ -27,9 +27,9 @@ Consultar [orientação técnica](../../03-Padroes/clean-code-e-solid.md) e o [c
 
 ## Prova e aceite
 
-- [ ] Cada excesso tem tratamento ou justificativa de coesão.
-- [ ] Registro vinculado à revisão com localização do símbolo e da prova de referência.
-- [ ] Fontes e limitações registradas sem alterar o produto.
+- [x] Cada excesso tem tratamento ou justificativa de coesão.
+- [x] Registro vinculado à revisão com localização do símbolo e da prova de referência.
+- [x] Fontes e limitações registradas sem alterar o produto.
 
 Comando de inspeção. A seleção vazia não comprova o critério.
 
@@ -40,4 +40,4 @@ node scripts/check-docs-reader.cjs
 
 **Reversão** — Retificar o levantamento mantendo a identificação da revisão anterior. Não editar fontes.
 
-**Evidências e pendências** — Sem execução registrada. Preencher o [modelo](../../templates/evidencia.md) com revisão, ambiente, resultado, lacuna e próximo passo. Aplicar o [checklist comum](../../CHECKLIST.md).
+**Evidências e pendências** — Astra registrou a medição e os tratamentos por responsabilidade. Sol reproduziu os 100 membros analisados, os 40 excessos e os 29 casos de revisão obrigatória. [Evidência](../../evidencias/oc-01-004-2026-12-14-2f00200.md).

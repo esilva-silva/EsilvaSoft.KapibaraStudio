@@ -21,13 +21,15 @@ public sealed class DesktopAgentApiKeyStoreTests
     private static (DesktopAgentApiKeyStore Store, RecordingSecretStore Vault) Create()
     {
         var vault = new RecordingSecretStore();
-        var store = new DesktopAgentApiKeyStore(vault, new Dictionary<string, SecretReference>
+        return (CreateStore(vault), vault);
+    }
+
+    private static DesktopAgentApiKeyStore CreateStore(ISecretStore vault) =>
+        new(vault, new Dictionary<string, SecretReference>
         {
             ["provider-a"] = SlotA,
             ["provider-b"] = SlotB,
         });
-        return (store, vault);
-    }
 
     [Test]
     public async Task SaveWritesOnlyTheProvidersSlotAndStateReportsPresenceWithoutTheValue()
@@ -105,6 +107,48 @@ public sealed class DesktopAgentApiKeyStoreTests
         });
     }
 
+    [TestCase(SecretStoreFailureCode.NotFound, AgentProviderAuthState.NotConfigured)]
+    [TestCase(SecretStoreFailureCode.Corrupt, AgentProviderAuthState.Invalid)]
+    [TestCase(SecretStoreFailureCode.Unavailable, AgentProviderAuthState.VaultUnavailable)]
+    [TestCase(SecretStoreFailureCode.Locked, AgentProviderAuthState.VaultUnavailable)]
+    [TestCase(SecretStoreFailureCode.Denied, AgentProviderAuthState.VaultUnavailable)]
+    [TestCase(SecretStoreFailureCode.Cancelled, AgentProviderAuthState.VaultUnavailable)]
+    public async Task ReadFailureReportsOnlyTheProvidersStateWithoutFallback(
+        SecretStoreFailureCode failure, AgentProviderAuthState expected)
+    {
+        var vault = new FailedReadStore(failure);
+        var store = CreateStore(vault);
+
+        var state = await store.GetApiKeyStateAsync("provider-a", CancellationToken.None);
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(state, Is.EqualTo(expected));
+            Assert.That(vault.Reads, Is.EqualTo(new[] { SlotA }));
+            Assert.That(vault.OtherCalls, Is.Zero);
+        });
+    }
+
+    [Test]
+    public async Task CallerCancellationDuringStateLookupPropagatesWithTheOriginalToken()
+    {
+        var (store, vault) = Create();
+        vault.Values[SlotA] = Canary;
+        using var cancelled = new CancellationTokenSource();
+        await cancelled.CancelAsync();
+
+        var error = Assert.ThrowsAsync<OperationCanceledException>(() =>
+            store.GetApiKeyStateAsync("provider-a", cancelled.Token));
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(error!.CancellationToken, Is.EqualTo(cancelled.Token));
+            Assert.That(error.Message, Does.Not.Contain(Canary));
+            Assert.That(vault.Calls, Is.EqualTo(1));
+            Assert.That(vault.Reads, Is.EqualTo(new[] { SlotA }));
+        });
+    }
+
     [Test]
     public async Task AThrowingVaultNeverLeaksItsMessageOrTheKey()
     {
@@ -119,6 +163,9 @@ public sealed class DesktopAgentApiKeyStoreTests
         {
             Assert.That(outcome, Is.EqualTo(AgentCredentialSetupOutcome.Failed));
             Assert.That(state, Is.EqualTo(AgentProviderAuthState.VaultUnavailable));
+            Assert.That(vault.Calls, Is.EqualTo(2));
+            Assert.That(vault.Reads, Is.EqualTo(new[] { SlotA }));
+            Assert.That(vault.Values, Is.Empty);
         });
     }
 
@@ -142,5 +189,4 @@ public sealed class DesktopAgentApiKeyStoreTests
                 store.SaveApiKeyAsync("provider-a", Canary.ToCharArray(), cancelled.Token));
         });
     }
-
 }

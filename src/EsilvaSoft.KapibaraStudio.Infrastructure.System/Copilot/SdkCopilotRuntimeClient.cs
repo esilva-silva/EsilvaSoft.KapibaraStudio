@@ -23,17 +23,4 @@ internal sealed class SdkCopilotRuntimeClient : ICopilotRuntimeClient
         new SdkSession(await client.ResumeSessionAsync(id, config, token).ConfigureAwait(false));
     public async Task DeleteSessionAsync(string id, CancellationToken token) => await client.DeleteSessionAsync(id, token).ConfigureAwait(false);
     public ValueTask DisposeAsync() => client.DisposeAsync();
-
-    private sealed class SdkSession(CopilotSession session) : ICopilotRuntimeSession
-    {
-        public string SessionId => session.SessionId;
-        public async Task<bool> RestrictBuiltInAgentsAsync(CancellationToken token) =>
-            (await session.Rpc.Options.UpdateAsync(includedBuiltinAgents: [], cancellationToken: token).ConfigureAwait(false)).Success;
-        public IDisposable Subscribe(Action<SessionEvent> handler) => session.On<SessionEvent>(handler);
-        public async Task SendAsync(MessageOptions message, CancellationToken token) => await session.SendAsync(message, token).ConfigureAwait(false);
-        public async Task AbortAsync(CancellationToken token) => await session.AbortAsync(token).ConfigureAwait(false);
-        public async Task SubmitToolResultAsync(string requestId, ToolResultObject result, CancellationToken token) =>
-            await session.Rpc.Tools.HandlePendingToolCallAsync(requestId, result, null, token).ConfigureAwait(false);
-        public ValueTask DisposeAsync() => session.DisposeAsync();
-    }
 }

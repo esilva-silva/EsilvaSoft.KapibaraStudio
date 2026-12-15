@@ -19,7 +19,7 @@ public sealed class AgentCatalogInvokeTests
         string? expectedError, string actualStatus, string? actualError, int terminalAuditCount,
         string? auditOutcome, string? auditReason, bool expectedMatch)
     {
-        var item = new AgentCatalogInvokeCommand.InvocationCase("case-1", toolName, expectedStatus, expectedError);
+        var item = new AgentCatalogInvocationCase("case-1", toolName, expectedStatus, expectedError);
 
         var matches = AgentCatalogInvokeCommand.CaseMatches(item, actualStatus, actualError,
             terminalAuditCount, auditOutcome, auditReason);
@@ -30,7 +30,7 @@ public sealed class AgentCatalogInvokeTests
     [Test]
     public async Task InvokeExercisesPermittedAndDeniedMetadataThroughComposedRuntime()
     {
-        using var workspace = new TemporaryWorkspace();
+        using var workspace = new AgentCatalogInvokeTestsTemporaryWorkspace();
         var input = Path.Combine(workspace.Path, "data", "lab", "invocations.json");
         var output = Path.Combine(workspace.Path, "reports", "lab", "invocations-report.json");
         Directory.CreateDirectory(Path.GetDirectoryName(input)!);
@@ -68,7 +68,7 @@ public sealed class AgentCatalogInvokeTests
     [Test]
     public async Task InvokeHandlesFiveHundredAllowedAndDeniedCallsThroughRuntime()
     {
-        using var workspace = new TemporaryWorkspace();
+        using var workspace = new AgentCatalogInvokeTestsTemporaryWorkspace();
         var input = Path.Combine(workspace.Path, "data", "lab", "invocations-500.json");
         var output = Path.Combine(workspace.Path, "reports", "lab", "invocations-500-report.json");
         Directory.CreateDirectory(Path.GetDirectoryName(input)!);
@@ -105,7 +105,7 @@ public sealed class AgentCatalogInvokeTests
     [Test]
     public async Task CatalogExportComposesTheRegisteredProviderRegistry()
     {
-        using var workspace = new TemporaryWorkspace();
+        using var workspace = new AgentCatalogInvokeTestsTemporaryWorkspace();
         var output = Path.Combine(workspace.Path, "reports", "lab", "catalog.json");
 
         var exitCode = await AgentCatalogExportCommand.RunAsync("local", "in-process", output, workspace.Path);
@@ -132,7 +132,7 @@ public sealed class AgentCatalogInvokeTests
     [TestCase("create_workspace_file")]
     public async Task InvokeRefusesNonAllowlistedTools(string toolName)
     {
-        using var workspace = new TemporaryWorkspace();
+        using var workspace = new AgentCatalogInvokeTestsTemporaryWorkspace();
         var input = Path.Combine(workspace.Path, "data", "lab", "invocations.json");
         Directory.CreateDirectory(Path.GetDirectoryName(input)!);
         await File.WriteAllTextAsync(input, $$"""
@@ -150,7 +150,7 @@ public sealed class AgentCatalogInvokeTests
     [TestCase("\"expectedErrorCode\":[]", "\"expectedErrorCode\":null")]
     public async Task InvokeRejectsMalformedJsonValueTypes(string malformed, string valid)
     {
-        using var workspace = new TemporaryWorkspace();
+        using var workspace = new AgentCatalogInvokeTestsTemporaryWorkspace();
         var input = Path.Combine(workspace.Path, "data", "lab", "invocations.json");
         Directory.CreateDirectory(Path.GetDirectoryName(input)!);
         var json = $$"""
@@ -164,15 +164,6 @@ public sealed class AgentCatalogInvokeTests
             await AgentCatalogInvokeCommand.RunAsync(input, null, workspace.Path));
     }
 
-    private sealed class TemporaryWorkspace : IDisposable
-    {
-        public TemporaryWorkspace()
-        {
-            Path = System.IO.Path.Combine(System.IO.Path.GetTempPath(), "kapilab-catalog-invoke-tests", Guid.NewGuid().ToString("N"));
-            Directory.CreateDirectory(Path);
-        }
-        public string Path { get; }
-        public void Dispose() { if (Directory.Exists(Path)) Directory.Delete(Path, recursive: true); }
-    }
+
 }
 

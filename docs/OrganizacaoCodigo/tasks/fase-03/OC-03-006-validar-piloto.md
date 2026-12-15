@@ -2,7 +2,7 @@
 
 [Fase 03](../../09-Fases/fase-03.md) · [Índice](../README.md) · [kapibara-validate-task](../../skills/kapibara-validate-task/SKILL.md)
 
-**Estado** Pendente · **Prioridade** P1 · **Risco** Alto
+**Estado** Concluída · **Prioridade** P1 · **Risco** Alto
 
 **Responsável** Astra · **Revisão** Terra
 
@@ -27,9 +27,9 @@ Consultar [orientação técnica](../../07-Qualidade/criterios-de-aceite.md) e o
 
 ## Prova e aceite
 
-- [ ] Nenhum ciclo ou mudança de assinatura e instalação continua posterior ao encerramento.
-- [ ] Parecer por critério e estado justificado sem promover fase do MVP.
-- [ ] Compatibilidade conferida e resultado registrado para cada cenário aplicável.
+- [x] Nenhum ciclo ou mudança de assinatura e instalação continua posterior ao encerramento.
+- [x] Parecer por critério e estado justificado sem promover fase do MVP.
+- [x] Compatibilidade conferida e resultado registrado para cada cenário aplicável.
 
 Após restore e build do [checklist](../../CHECKLIST.md), executar localmente o filtro de referência. Integração manual fora do CI. A seleção vazia não comprova o critério.
 
@@ -40,4 +40,4 @@ node scripts/check-docs-reader.cjs
 
 **Reversão** — Reverter em conjunto referências, arquivos movidos, solução e locks do lote. Recompilar todos os clientes e verificar identidades de tipos.
 
-**Evidências e pendências** — Sem execução registrada. Preencher o [modelo](../../templates/evidencia.md) com revisão, ambiente, resultado, lacuna e próximo passo. Aplicar o [checklist comum](../../CHECKLIST.md).
+**Evidências e pendências** — [Validação do piloto, resultados e limites](../../evidencias/oc-03-006-2026-12-14-2f00200.md).

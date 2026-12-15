@@ -113,9 +113,6 @@ public sealed class ExperimentalContextGoldenTests
     private static ExperimentalContextCase Case(string caseId)
         => ExperimentalContextCorpus.Cases.Single(@case => @case.Id == caseId);
 
-    // --- Golden file ------------------------------------------------------------------------------------------
-    private sealed record GoldenCase(string Context, string Sha, string Prefix, string Suffix, string Dictionary);
-
     private static readonly Dictionary<string, IReadOnlyDictionary<string, GoldenCase>> Cache = new(StringComparer.Ordinal);
 
     private static IReadOnlyDictionary<string, GoldenCase> Load(string contractId)

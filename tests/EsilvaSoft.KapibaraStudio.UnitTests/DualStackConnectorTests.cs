@@ -103,10 +103,4 @@ public sealed class DualStackConnectorTests
         Assert.That(stream, Is.SameAs(fast));
         Assert.That(() => slow.Disposed, Is.True.After(2000, 20));
     }
-
-    private sealed class TrackedStream : MemoryStream
-    {
-        public bool Disposed { get; private set; }
-        protected override void Dispose(bool disposing) { Disposed = true; base.Dispose(disposing); }
-    }
 }

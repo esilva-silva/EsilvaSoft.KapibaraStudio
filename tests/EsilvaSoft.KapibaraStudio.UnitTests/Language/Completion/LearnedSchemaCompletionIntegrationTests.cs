@@ -76,9 +76,4 @@ public sealed class LearnedSchemaCompletionIntegrationTests
             Assert.That(repository.ReadAvailabilityCalls, Is.GreaterThan(0));
         });
     }
-
-    private sealed class SingleProfileResolver(ConnectionProfile profile) : ICompletionProfileResolver
-    {
-        public ConnectionProfile? Resolve(Guid profileId) => profileId == profile.Id ? profile : null;
-    }
 }

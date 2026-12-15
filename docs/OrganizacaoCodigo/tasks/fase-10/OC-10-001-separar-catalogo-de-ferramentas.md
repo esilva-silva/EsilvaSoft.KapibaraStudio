@@ -2,7 +2,7 @@
 
 [Fase 10](../../09-Fases/fase-10.md) · [Índice](../README.md) · [kapibara-review-security](../../skills/kapibara-review-security/SKILL.md)
 
-**Estado** Pendente · **Prioridade** P1 · **Risco** Alto
+**Estado** Concluída · **Prioridade** P1 · **Risco** Alto
 
 **Responsável** Astra · **Revisão** Sol
 
@@ -27,17 +27,17 @@ Consultar [orientação técnica](../../04-Seguranca/modelo-de-ameacas.md) e o [
 
 ## Prova e aceite
 
-- [ ] Ferramentas só recebem metadados permitidos ou capturas humanas autorizadas.
-- [ ] Risco, controle observado, lacuna, severidade e teste de regressão.
-- [ ] Compatibilidade conferida e resultado registrado para cada cenário aplicável.
+- [x] Ferramentas só recebem metadados permitidos ou capturas humanas autorizadas.
+- [x] Risco, controle observado, lacuna, severidade e teste de regressão.
+- [x] Compatibilidade conferida e resultado registrado para cada cenário aplicável.
 
 Após restore e build do [checklist](../../CHECKLIST.md), executar localmente o filtro de referência. A seleção vazia não comprova o critério.
 
 ```powershell
-dotnet test tests/EsilvaSoft.KapibaraStudio.UnitTests/EsilvaSoft.KapibaraStudio.UnitTests.csproj --no-build --no-restore --filter "FullyQualifiedName~AgentToolRegistryTests&TestCategory!=LocalModelIntegration"
+dotnet test tests/EsilvaSoft.KapibaraStudio.UnitTests/EsilvaSoft.KapibaraStudio.UnitTests.csproj --no-build --no-restore --filter "(FullyQualifiedName~AgentToolRegistryTests|FullyQualifiedName~AgentToolRegistryGateTests)&TestCategory!=LocalModelIntegration"
 node scripts/check-docs-reader.cjs
 ```
 
 **Reversão** — Reverter apenas a unidade alterada e seus chamadores. Repetir a caracterização mantendo fixtures válidas, formatos e proteções existentes.
 
-**Evidências e pendências** — Sem execução registrada. Preencher o [modelo](../../templates/evidencia.md) com revisão, ambiente, resultado, lacuna e próximo passo. Aplicar o [checklist comum](../../CHECKLIST.md).
+**Evidências e pendências** — Passaram 207 unitários, incluindo cinco novos casos de catálogo por canal. A matriz usa dublês e o alcance de invocação é coberto pelos testes existentes de recusa e autorização. [Registro da execução](../../evidencias/oc-10-001-catalogo-por-canal.md)

@@ -430,15 +430,42 @@
         "resolved": "0.7.3",
         "contentHash": "U9Ix4l4cl58Kzz1rJzj5hoVTjmbx1qGMwzAcbv1j/d3NzrFaESIurQyg+ow4mivCgkE3S413y+U9k4WdnEIkRA=="
       },
+      "esilvasoft.kapibarastudio.agents.abstractions": {
+        "type": "Project",
+        "dependencies": {
+          "EsilvaSoft.KapibaraStudio.Core": "[1.0.0, )"
+        }
+      },
       "esilvasoft.kapibarastudio.application": {
         "type": "Project",
         "dependencies": {
+          "EsilvaSoft.KapibaraStudio.Agents.Abstractions": "[1.0.0, )",
           "EsilvaSoft.KapibaraStudio.Autocomplete.Core": "[1.0.0, )",
+          "EsilvaSoft.KapibaraStudio.Connections.Abstractions": "[1.0.0, )",
+          "EsilvaSoft.KapibaraStudio.Console.Abstractions": "[1.0.0, )",
           "EsilvaSoft.KapibaraStudio.Core": "[1.0.0, )",
-          "EsilvaSoft.KapibaraStudio.LocalAi.Core": "[1.0.0, )"
+          "EsilvaSoft.KapibaraStudio.LocalAi.Core": "[1.0.0, )",
+          "EsilvaSoft.KapibaraStudio.MongoDB.Abstractions": "[1.0.0, )",
+          "EsilvaSoft.KapibaraStudio.Operations.Abstractions": "[1.0.0, )",
+          "EsilvaSoft.KapibaraStudio.Persistence.Abstractions": "[1.0.0, )",
+          "EsilvaSoft.KapibaraStudio.Security.Abstractions": "[1.0.0, )",
+          "EsilvaSoft.KapibaraStudio.Updates.Abstractions": "[1.0.0, )",
+          "EsilvaSoft.KapibaraStudio.Workspace.Abstractions": "[1.0.0, )"
         }
       },
       "esilvasoft.kapibarastudio.autocomplete.core": {
+        "type": "Project",
+        "dependencies": {
+          "EsilvaSoft.KapibaraStudio.Core": "[1.0.0, )"
+        }
+      },
+      "esilvasoft.kapibarastudio.connections.abstractions": {
+        "type": "Project",
+        "dependencies": {
+          "EsilvaSoft.KapibaraStudio.Core": "[1.0.0, )"
+        }
+      },
+      "esilvasoft.kapibarastudio.console.abstractions": {
         "type": "Project",
         "dependencies": {
           "EsilvaSoft.KapibaraStudio.Core": "[1.0.0, )"
@@ -516,6 +543,27 @@
         }
       },
       "esilvasoft.kapibarastudio.localai.core": {
+        "type": "Project",
+        "dependencies": {
+          "EsilvaSoft.KapibaraStudio.Core": "[1.0.0, )"
+        }
+      },
+      "esilvasoft.kapibarastudio.mongodb.abstractions": {
+        "type": "Project",
+        "dependencies": {
+          "EsilvaSoft.KapibaraStudio.Core": "[1.0.0, )"
+        }
+      },
+      "esilvasoft.kapibarastudio.operations.abstractions": {
+        "type": "Project"
+      },
+      "esilvasoft.kapibarastudio.persistence.abstractions": {
+        "type": "Project",
+        "dependencies": {
+          "EsilvaSoft.KapibaraStudio.Core": "[1.0.0, )"
+        }
+      },
+      "esilvasoft.kapibarastudio.security.abstractions": {
         "type": "Project",
         "dependencies": {
           "EsilvaSoft.KapibaraStudio.Core": "[1.0.0, )"
@@ -688,6 +736,18 @@
         "requested": "[0.94.1, )",
         "resolved": "0.94.1",
         "contentHash": "11YMr7FnAbL83bQmVxlhbIKHvSLxjO81D12Ej0QMSGXMDTxNA9MTOa4MQxx43nv5el/efuPHwzyrj6a5ha2gug=="
+      },
+      "esilvasoft.kapibarastudio.updates.abstractions": {
+        "type": "Project",
+        "dependencies": {
+          "EsilvaSoft.KapibaraStudio.Core": "[1.0.0, )"
+        }
+      },
+      "esilvasoft.kapibarastudio.workspace.abstractions": {
+        "type": "Project",
+        "dependencies": {
+          "EsilvaSoft.KapibaraStudio.Core": "[1.0.0, )"
+        }
       }
     }
   }

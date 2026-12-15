@@ -98,20 +98,4 @@ public sealed class MainWindowViewModelTextExportTests
             Assert.That(viewModel.StatusMessage, Does.Contain("1 documento(s) exportado(s) em Extended JSON"));
         });
     }
-
-    private sealed class FakeTextExportFileService : ITextExportFileService
-    {
-        public int Calls { get; private set; }
-        public string? Path { get; private set; }
-        public string? Content { get; private set; }
-        public Exception? Failure { get; init; }
-
-        public Task WriteNewAsync(string path, string content, CancellationToken cancellationToken = default)
-        {
-            Calls++;
-            Path = path;
-            Content = content;
-            return Failure is null ? Task.CompletedTask : Task.FromException(Failure);
-        }
-    }
 }

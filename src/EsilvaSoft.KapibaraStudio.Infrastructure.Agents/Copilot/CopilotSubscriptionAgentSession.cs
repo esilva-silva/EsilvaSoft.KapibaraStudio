@@ -37,7 +37,7 @@ internal sealed class CopilotSubscriptionAgentSession : IAgentSession
     private readonly bool _ownsSessionFsStore;
     private readonly Lock _gate = new();
     private ICopilotRuntimeSession? _sdkSession;
-    private ActiveTurn? _active;
+    private CopilotActiveTurn? _active;
     private string? _providerSessionId;
     private bool _hasEstablishedReservedSession;
     private bool _reportedVolatileFallback;
@@ -53,7 +53,7 @@ internal sealed class CopilotSubscriptionAgentSession : IAgentSession
     {
     }
 
-    private CopilotSubscriptionAgentSession(IAgentToolRegistry registry, AgentSessionOptions options, LocalCopilotRuntimeResources.SessionParts parts)
+    private CopilotSubscriptionAgentSession(IAgentToolRegistry registry, AgentSessionOptions options, CopilotRuntimeSessionParts parts)
         : this(registry, options, parts.Client, parts.SessionFsStore, ownsSessionFsStore: parts.SessionFsStore is not null)
     {
     }
@@ -158,7 +158,7 @@ internal sealed class CopilotSubscriptionAgentSession : IAgentSession
             yield break;
         }
 
-        using var turn = new ActiveTurn(request.TurnId, cancellationToken);
+        using var turn = new CopilotActiveTurn(request.TurnId, cancellationToken);
         lock (_gate)
         {
             ObjectDisposedException.ThrowIf(_disposed, this);
@@ -170,7 +170,7 @@ internal sealed class CopilotSubscriptionAgentSession : IAgentSession
             _active = turn;
         }
 
-        using var registration = cancellationToken.Register(static state => ((ActiveTurn)state!).Cancel(), turn);
+        using var registration = cancellationToken.Register(static state => ((CopilotActiveTurn)state!).Cancel(), turn);
         Task? producer = null;
         var streamCompleted = false;
         try
@@ -189,7 +189,7 @@ internal sealed class CopilotSubscriptionAgentSession : IAgentSession
         }
     }
 
-    private async Task CompleteTurnCleanupAsync(ActiveTurn turn, Task? producer, bool streamCompleted)
+    private async Task CompleteTurnCleanupAsync(CopilotActiveTurn turn, Task? producer, bool streamCompleted)
     {
         try
         {
@@ -227,7 +227,7 @@ internal sealed class CopilotSubscriptionAgentSession : IAgentSession
         }
     }
 
-    private async Task ProduceAsync(ActiveTurn turn, AgentTurnRequest request, AgentTurnPlan plan, CancellationToken cancellationToken)
+    private async Task ProduceAsync(CopilotActiveTurn turn, AgentTurnRequest request, AgentTurnPlan plan, CancellationToken cancellationToken)
     {
         var failureCode = "CopilotRuntimeStartFailed";
         try
@@ -650,10 +650,10 @@ internal sealed class CopilotSubscriptionAgentSession : IAgentSession
         return prompt;
     }
 
-    private static void OnEvent(ActiveTurn turn, SessionEvent evt, HashSet<string> allowed) =>
+    private static void OnEvent(CopilotActiveTurn turn, SessionEvent evt, HashSet<string> allowed) =>
         turn.ProcessEvent(evt, allowed);
 
-    private static void MapEvent(ActiveTurn turn, SessionEvent evt, HashSet<string> allowed)
+    internal static void MapEvent(CopilotActiveTurn turn, SessionEvent evt, HashSet<string> allowed)
     {
         switch (evt)
         {
@@ -695,7 +695,7 @@ internal sealed class CopilotSubscriptionAgentSession : IAgentSession
         }
     }
 
-    private static void OnEventSafely(ActiveTurn turn, SessionEvent evt, HashSet<string> allowed)
+    private static void OnEventSafely(CopilotActiveTurn turn, SessionEvent evt, HashSet<string> allowed)
     {
         try { OnEvent(turn, evt, allowed); }
         catch (Exception) when (turn.Cancelled is false)
@@ -707,7 +707,7 @@ internal sealed class CopilotSubscriptionAgentSession : IAgentSession
 
     public async Task SubmitToolResultAsync(AgentToolResult result, CancellationToken cancellationToken)
     {
-        ActiveTurn? turn;
+        CopilotActiveTurn? turn;
         lock (_gate) { turn = _active; }
         if (turn is null || turn.TurnId != result.TurnId || turn.Session is not { } session ||
             !turn.TryTakeTool(result.ToolCallId, out var requestId))
@@ -731,7 +731,7 @@ internal sealed class CopilotSubscriptionAgentSession : IAgentSession
 
     public async Task CancelTurnAsync(AgentTurnId turnId, CancellationToken cancellationToken)
     {
-        ActiveTurn? turn;
+        CopilotActiveTurn? turn;
         lock (_gate)
         {
             turn = _active;
@@ -758,7 +758,7 @@ internal sealed class CopilotSubscriptionAgentSession : IAgentSession
     public ValueTask DisposeAsync()
     {
         TaskCompletionSource completion;
-        ActiveTurn? active;
+        CopilotActiveTurn? active;
         lock (_gate)
         {
             if (_disposeTask is not null) return new ValueTask(_disposeTask);
@@ -773,7 +773,7 @@ internal sealed class CopilotSubscriptionAgentSession : IAgentSession
         return new ValueTask(completion.Task);
     }
 
-    private async Task DisposeResourcesAsync(ActiveTurn? active, TaskCompletionSource completion)
+    private async Task DisposeResourcesAsync(CopilotActiveTurn? active, TaskCompletionSource completion)
     {
         List<Exception> failures = [];
         // Wait for production, not the consumer/iterator cleanup. A pending create/resume may return a handle
@@ -826,153 +826,5 @@ internal sealed class CopilotSubscriptionAgentSession : IAgentSession
             completion.TrySetResult();
         }
         catch (Exception error) { completion.TrySetException(error); }
-    }
-
-    private sealed class ActiveTurn : IDisposable
-    {
-        private readonly CancellationTokenSource _cancel;
-        private readonly object _eventGate = new();
-        private readonly Dictionary<string, (AgentMessageId Id, bool Started, bool HasDelta)> _messages = new(StringComparer.Ordinal);
-        private readonly HashSet<string> _completedMessages = new(StringComparer.Ordinal);
-        private readonly HashSet<string> _toolRequestIds = new(StringComparer.Ordinal);
-        private readonly HashSet<Guid> _sdkEventIds = [];
-        public ActiveTurn(AgentTurnId turnId, CancellationToken cancellationToken)
-        {
-            TurnId = turnId;
-            _cancel = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
-        }
-
-        public AgentTurnId TurnId { get; }
-        public CancellationToken Token => _cancel.Token;
-        public Channel<AgentProviderEvent> Events { get; } = Channel.CreateUnbounded<AgentProviderEvent>(
-            new UnboundedChannelOptions { SingleReader = true, SingleWriter = false });
-        public TaskCompletionSource Done { get; } = new(TaskCreationOptions.RunContinuationsAsynchronously);
-        public TaskCompletionSource ProductionCompleted { get; } = new(TaskCreationOptions.RunContinuationsAsynchronously);
-        public Dictionary<AgentToolCallId, string> Pending { get; } = [];
-        public ICopilotRuntimeSession? Session { get; set; }
-        public bool Sent { get; set; }
-        public bool Cancelled { get; private set; }
-        private int _terminal;
-        public bool IsTerminal => Volatile.Read(ref _terminal) != 0;
-        public void ProcessEvent(SessionEvent evt, HashSet<string> allowed)
-        {
-            lock (_eventGate)
-            {
-                // Serialize message state, identity acceptance and terminal transitions. A callback captured
-                // by an older subscription always stays on its originating turn and cannot reopen it.
-                if (_terminal != 0) return;
-                // SDK 1.0.14 identifies events with a UUID. An empty ID carries no deduplication evidence.
-                if (evt.Id != Guid.Empty)
-                {
-                    if (_sdkEventIds.Contains(evt.Id)) return;
-                    if (_sdkEventIds.Count >= MaximumSdkEventIdsPerTurn)
-                    {
-                        Emit(new AgentProviderEvent(AgentEventKind.AgentError, "CopilotSessionStreamFailed"));
-                        Complete();
-                        return;
-                    }
-                    _sdkEventIds.Add(evt.Id);
-                }
-                MapEvent(this, evt, allowed);
-            }
-        }
-        public void Complete()
-        {
-            lock (_eventGate) Interlocked.Exchange(ref _terminal, 1);
-            Done.TrySetResult();
-        }
-        public void Cancel()
-        {
-            Cancelled = true;
-            _cancel.Cancel();
-            Complete();
-        }
-        public void Dispose() => _cancel.Dispose();
-        public void Emit(AgentProviderEvent item)
-        {
-            lock (_eventGate)
-            {
-                if (_terminal == 0) Events.Writer.TryWrite(item);
-            }
-        }
-
-        public void StartMessage(string? key)
-        {
-            if (string.IsNullOrEmpty(key) || _messages.ContainsKey(key) || _completedMessages.Contains(key)) return;
-            var id = AgentMessageId.New();
-            _messages[key] = (id, true, false);
-            Emit(new AgentProviderEvent(AgentEventKind.MessageStarted, MessageId: id));
-        }
-
-        public void Delta(string? key, string? text)
-        {
-            if (string.IsNullOrEmpty(key) || string.IsNullOrEmpty(text) || _completedMessages.Contains(key)) return;
-            StartMessage(key);
-            var message = _messages[key];
-            _messages[key] = (message.Id, true, true);
-            Emit(new AgentProviderEvent(AgentEventKind.MessageDelta, text, MessageId: message.Id));
-        }
-
-        public void CompleteMessage(string? key, string? content)
-        {
-            if (string.IsNullOrEmpty(key)) return;
-            StartMessage(key);
-            if (!_messages.TryGetValue(key, out var message)) return;
-            if (!message.HasDelta && !string.IsNullOrEmpty(content))
-                Emit(new AgentProviderEvent(AgentEventKind.MessageDelta, content, MessageId: message.Id));
-            Emit(new AgentProviderEvent(AgentEventKind.MessageCompleted, MessageId: message.Id));
-            _messages.Remove(key);
-            _completedMessages.Add(key);
-        }
-
-        public void RequestTool(ExternalToolRequestedData data, HashSet<string> allowed)
-        {
-            if (IsTerminal) return;
-
-            if (string.IsNullOrWhiteSpace(data.RequestId) || string.IsNullOrWhiteSpace(data.ToolName) ||
-                !data.Arguments.HasValue || data.Arguments.Value.ValueKind is JsonValueKind.Undefined or JsonValueKind.Null)
-            {
-                Emit(new AgentProviderEvent(AgentEventKind.AgentError, "CopilotToolRequestInvalid"));
-                Complete();
-                return;
-            }
-
-            if (!allowed.Contains(data.ToolName))
-            {
-                Emit(new AgentProviderEvent(AgentEventKind.AgentError, "CopilotToolNotPlanned"));
-                Complete();
-                return;
-            }
-
-            var id = AgentToolCallId.New();
-            lock (Pending)
-            {
-                if (Pending.Count >= 32 || !_toolRequestIds.Add(data.RequestId))
-                {
-                    Emit(new AgentProviderEvent(AgentEventKind.AgentError, "CopilotInvalidPlan"));
-                    Complete();
-                    return;
-                }
-
-                Pending[id] = data.RequestId;
-            }
-            Emit(new AgentProviderEvent(AgentEventKind.ToolRequested, ToolCallId: id,
-                ToolName: data.ToolName, ArgumentsJson: data.Arguments?.GetRawText() ?? "{}"));
-        }
-
-        public bool TryTakeTool(AgentToolCallId id, out string requestId)
-        {
-            lock (_eventGate)
-            {
-                // A queued result cannot reopen a turn already closed by idle/error/cancellation.
-                // Serialize acceptance with terminal events, using the same lock order as RequestTool.
-                if (_terminal != 0)
-                {
-                    requestId = string.Empty;
-                    return false;
-                }
-                lock (Pending) return Pending.Remove(id, out requestId!);
-            }
-        }
     }
 }

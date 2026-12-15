@@ -3,15 +3,28 @@ using Avalonia.Input;
 using Avalonia.LogicalTree;
 using Avalonia.Platform.Storage;
 using EsilvaSoft.KapibaraStudio.Desktop.ViewModels;
-using System.Globalization;
 
 namespace EsilvaSoft.KapibaraStudio.Desktop;
 
 public partial class WorkspaceToolsWindow : Window
 {
+    private MainWindowViewModel? _confirmationOwner;
+
     public WorkspaceToolsWindow()
     {
         InitializeComponent();
+        Opened += (_, _) =>
+        {
+            if (DataContext is not MainWindowViewModel model) return;
+            _confirmationOwner = model;
+            model.ConfirmDestructiveChange = ShowConfirmationAsync;
+        };
+        Closed += (_, _) =>
+        {
+            if (_confirmationOwner is { } model && model.ConfirmDestructiveChange == ShowConfirmationAsync)
+                model.ConfirmDestructiveChange = null;
+            _confirmationOwner = null;
+        };
     }
 
     // Escape closes like the title-bar button; the owner's Closing guard keeps the window open while an operation runs.
@@ -21,22 +34,26 @@ public partial class WorkspaceToolsWindow : Window
         base.OnKeyDown(e);
     }
 
+    private async Task<bool> ShowConfirmationAsync(string message)
+    {
+        if (_confirmationOwner is not { } model || DataContext != model) return false;
+        var localization = LocalizationViewModel.Current;
+        var confirm = localization.Resolve("confirm");
+        var choice = await Dialogs.ConfirmDestructiveAsync(this, localization.Resolve("confirmChange"), message, confirm, localization.Resolve("cancel"));
+        return choice == confirm && _confirmationOwner == model && DataContext == model;
+    }
+
     private async void ConfirmDestructive(object? sender, Avalonia.Interactivity.RoutedEventArgs e)
     {
-        if (DataContext is not MainWindowViewModel model || sender is not Button { Tag: string command }) return;
-        var localization = LocalizationViewModel.Current;
-        var target = $"{model.SelectedProfile?.Name} › {model.SelectedDatabase} › {model.SelectedCollection} · {model.SelectedProfile?.RoutingLabel}";
-        var detail = command == "DropIndexCommand"
-            ? string.Format(CultureInfo.InvariantCulture, localization.Resolve("indexDetail"), model.IndexNameToDrop)
-            : string.Format(CultureInfo.InvariantCulture, localization.Resolve("filterDetail"), model.MutationFilter) + (model.DeleteManyDocuments ? "\n" + localization.Resolve("allMatchesAffected") : "");
-        var confirm = localization.Resolve("confirm");
-        if (await Dialogs.ConfirmDestructiveAsync(this, localization.Resolve("confirmChange"), target + "\n" + detail + "\n" + (sender as Button)?.Content + "?", confirm, localization.Resolve("cancel")) != confirm) return;
+        if (DataContext is not MainWindowViewModel model || model != _confirmationOwner || sender is not Button { Tag: string command }) return;
         var action = command switch
         {
             "ReplaceDocumentCommand" => model.ReplaceDocumentCommand,
             "DeleteDocumentCommand" => model.DeleteDocumentCommand,
-            _ => model.DropIndexCommand
+            "DropIndexCommand" => model.DropIndexCommand,
+            _ => null
         };
+        if (action is null || !action.CanExecute(null)) return;
         try { await action.ExecuteAsync(null); }
         catch (Exception ex) { model.StatusMessage = DesktopOperationErrorMessages.Describe(ex); }
     }

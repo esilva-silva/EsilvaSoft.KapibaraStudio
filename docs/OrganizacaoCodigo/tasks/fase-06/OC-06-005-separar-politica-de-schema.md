@@ -2,7 +2,7 @@
 
 [Fase 06](../../09-Fases/fase-06.md) · [Índice](../README.md) · [kapibara-review-security](../../skills/kapibara-review-security/SKILL.md)
 
-**Estado** Pendente · **Prioridade** P1 · **Risco** Alto
+**Estado** Concluída · **Prioridade** P1 · **Risco** Alto
 
 **Responsável** Astra · **Revisão** Sol
 
@@ -27,9 +27,9 @@ Consultar [orientação técnica](../../04-Seguranca/modelo-de-ameacas.md) e o [
 
 ## Prova e aceite
 
-- [ ] Opt-out bloqueia aprendizado e ferramenta de agente não inicia amostragem.
-- [ ] Risco, controle observado, lacuna, severidade e teste de regressão.
-- [ ] Compatibilidade conferida e resultado registrado para cada cenário aplicável.
+- [x] Opt-out bloqueia aprendizado e ferramenta de agente não inicia amostragem.
+- [x] Risco, controle observado, lacuna, severidade e teste de regressão.
+- [x] Compatibilidade conferida e resultado registrado para cada cenário aplicável.
 
 Após restore e build do [checklist](../../CHECKLIST.md), executar localmente o filtro de referência. A seleção vazia não comprova o critério.
 
@@ -40,4 +40,4 @@ node scripts/check-docs-reader.cjs
 
 **Reversão** — Reverter apenas a unidade alterada e seus chamadores. Repetir a caracterização mantendo fixtures válidas, formatos e proteções existentes.
 
-**Evidências e pendências** — Sem execução registrada. Preencher o [modelo](../../templates/evidencia.md) com revisão, ambiente, resultado, lacuna e próximo passo. Aplicar o [checklist comum](../../CHECKLIST.md).
+**Evidências e pendências** — A caracterização reproduziu dois casos de coleta admitida indevidamente pela fila. A correção passou nas provas de revogação, persistência da preferência, recuperação de sessão ilegível e leitura `Peek` do agente. [Registro da execução](../../evidencias/oc-06-005-consentimento-de-aprendizado.md)

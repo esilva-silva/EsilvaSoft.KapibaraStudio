@@ -1,4 +1,5 @@
 using Avalonia.Controls;
+using Avalonia.Data;
 using Avalonia.Input;
 using Avalonia.Interactivity;
 using EsilvaSoft.KapibaraStudio.Desktop.ViewModels;
@@ -11,12 +12,6 @@ public partial class ThirdPartyLicensesWindow : Window
     {
         InitializeComponent();
 
-        var localization = LocalizationViewModel.Current;
-        Title = localization.Resolve("thirdPartyLicensesTitle");
-        TitleText.Text = Title;
-        DescriptionText.Text = localization.Resolve("thirdPartyLicensesDescription");
-        CloseText.Text = localization.Resolve("close");
-
         var noticesPath = Path.Combine(AppContext.BaseDirectory, "THIRD-PARTY-NOTICES.md");
         try
         {
@@ -24,20 +19,24 @@ public partial class ThirdPartyLicensesWindow : Window
         }
         catch (IOException)
         {
-            NoticeContent.Children.Add(new SelectableTextBlock
-            {
-                Text = localization.Resolve("thirdPartyLicensesMissing"),
-                TextWrapping = Avalonia.Media.TextWrapping.Wrap
-            });
+            ShowMissingNotices();
         }
         catch (UnauthorizedAccessException)
         {
-            NoticeContent.Children.Add(new SelectableTextBlock
-            {
-                Text = localization.Resolve("thirdPartyLicensesMissing"),
-                TextWrapping = Avalonia.Media.TextWrapping.Wrap
-            });
+            ShowMissingNotices();
         }
+    }
+
+    private void ShowMissingNotices()
+    {
+        var notice = new SelectableTextBlock { TextWrapping = Avalonia.Media.TextWrapping.Wrap };
+        notice.Bind(SelectableTextBlock.TextProperty, new Binding
+        {
+            Path = nameof(LocalizationViewModel.Language),
+            Source = LocalizationViewModel.Current,
+            Converter = new LocalizationValueConverter("thirdPartyLicensesMissing")
+        });
+        NoticeContent.Children.Add(notice);
     }
 
     private void CloseClick(object? sender, RoutedEventArgs e) => Close();

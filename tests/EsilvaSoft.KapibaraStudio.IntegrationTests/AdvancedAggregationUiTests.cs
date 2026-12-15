@@ -53,18 +53,6 @@ public sealed class AdvancedAggregationUiTests
         }, CancellationToken.None);
     }
 
-    private sealed class DerivedFieldProvider : ICompletionProvider
-    {
-        public CompletionProviderKind Kind => CompletionProviderKind.Traditional;
-
-        public ValueTask<CompletionResponse> CompleteAsync(CompletionRequest request, CancellationToken cancellationToken = default)
-        {
-            var item = new CompletionItem("pipeline.total", "$total", "Campo conhecido no contexto do pipeline", CompletionItemKind.Field,
-                new(request.Context.ReplaceSpan, request.Context.ReplaceSpan, "$total"), "$total", 0, CompletionSource.Local);
-            return ValueTask.FromResult(new CompletionResponse(request, new(request.Context.Version, [item], false)));
-        }
-    }
-
     [Test]
     public async Task AggregationHistoryRendersItsCapturedDestinationInBothThemes()
     {

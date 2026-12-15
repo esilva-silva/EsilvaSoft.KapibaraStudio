@@ -12,7 +12,7 @@ public sealed class LegacyConnectionCredentialMigrationTests
     [Test]
     public async Task MigratesLiteralPasswordAndResolvesOriginalUriOnlyThroughSecretStore()
     {
-        await using var workspace = new Workspace();
+        await using var workspace = new LegacyConnectionCredentialMigrationTestWorkspace();
         var store = new FakeStore();
         var original = "mongodb://user:private-value@localhost:27017/catalog?authSource=admin";
         var profile = ConnectionProfile.Create("P", original);
@@ -43,7 +43,7 @@ public sealed class LegacyConnectionCredentialMigrationTests
     [Test]
     public async Task StoreFailureAndRestartLeaveLegacyProfileRecoverableWithSamePendingReference()
     {
-        await using var workspace = new Workspace();
+        await using var workspace = new LegacyConnectionCredentialMigrationTestWorkspace();
         var store = new FakeStore { FailReadOnce = true };
         var profile = ConnectionProfile.Create("P", "mongodb://user:private-value@localhost:27017");
         workspace.SeedLegacy(profile);
@@ -71,7 +71,7 @@ public sealed class LegacyConnectionCredentialMigrationTests
     [Test]
     public async Task ChangedProfileCausesConflictAndLaterOrphanCleanup()
     {
-        await using var workspace = new Workspace();
+        await using var workspace = new LegacyConnectionCredentialMigrationTestWorkspace();
         var profile = ConnectionProfile.Create("P", "mongodb://user:private-value@localhost:27017");
         workspace.SeedLegacy(profile);
         var store = new FakeStore();
@@ -101,7 +101,7 @@ public sealed class LegacyConnectionCredentialMigrationTests
     [Test]
     public async Task OrphanCleanupPreservesReferenceSharedByDuplicatedProfile()
     {
-        await using var workspace = new Workspace();
+        await using var workspace = new LegacyConnectionCredentialMigrationTestWorkspace();
         var profile = ConnectionProfile.Create("P", "mongodb://user:private-value@localhost:27017");
         workspace.SeedLegacy(profile);
         var store = new FakeStore();
@@ -133,7 +133,7 @@ public sealed class LegacyConnectionCredentialMigrationTests
     [Test]
     public async Task CleanupClaimBlocksConcurrentAttachAndSecondCleanupAndSurvivesRestart()
     {
-        await using var workspace = new Workspace();
+        await using var workspace = new LegacyConnectionCredentialMigrationTestWorkspace();
         var store = new FakeStore();
         SecretReference reference;
         ConnectionProfile duplicate;
@@ -181,7 +181,7 @@ public sealed class LegacyConnectionCredentialMigrationTests
     [Test]
     public async Task FailedOrphanDeletionResumesFromDurableClaimAfterRestart()
     {
-        await using var workspace = new Workspace();
+        await using var workspace = new LegacyConnectionCredentialMigrationTestWorkspace();
         var store = new FakeStore { FailDeleteOnce = true };
         var profile = ConnectionProfile.Create("P", "mongodb://user:private-value@localhost:27017");
         workspace.SeedLegacy(profile);
@@ -208,7 +208,7 @@ public sealed class LegacyConnectionCredentialMigrationTests
     [Test]
     public async Task DynamicAndAmbiguousUrisRemainUnchanged()
     {
-        await using var workspace = new Workspace();
+        await using var workspace = new LegacyConnectionCredentialMigrationTestWorkspace();
         var store = new FakeStore();
         var examples = new[]
         {
@@ -234,7 +234,7 @@ public sealed class LegacyConnectionCredentialMigrationTests
     [Test]
     public async Task AlteredSecretCannotRedirectMigratedProfile()
     {
-        await using var workspace = new Workspace();
+        await using var workspace = new LegacyConnectionCredentialMigrationTestWorkspace();
         var store = new FakeStore();
         var profile = ConnectionProfile.Create("P", "mongodb://user:password@approved:27017");
         workspace.SeedLegacy(profile);
@@ -251,86 +251,5 @@ public sealed class LegacyConnectionCredentialMigrationTests
         var environment = new OperationEnvironment(null, null, profile.Id, store);
         await environment.PrepareAsync(profile);
         return environment.ResolvedConnection;
-    }
-
-    private sealed class FakeStore : ISecretStore
-    {
-        public Dictionary<SecretReference, string> Values { get; } = [];
-        public bool FailReadOnce { get; set; }
-        public bool FailDeleteOnce { get; set; }
-        public Func<Task>? AfterSetAsync { get; set; }
-        public Func<Task>? BeforeDeleteAsync { get; set; }
-
-        public Task<SecretStoreResult<SecretStoreAvailability>> GetAvailabilityAsync(CancellationToken cancellationToken = default) =>
-            Task.FromResult(SecretStoreResults.Success(SecretStoreAvailability.Available));
-
-        public Task<SecretStoreResult<string>> GetAsync(SecretReference reference, CancellationToken cancellationToken = default)
-        {
-            cancellationToken.ThrowIfCancellationRequested();
-            if (FailReadOnce)
-            {
-                FailReadOnce = false;
-                return Task.FromResult(SecretStoreResults.Failed<string>(SecretStoreFailureCode.Unavailable));
-            }
-            return Task.FromResult(Values.TryGetValue(reference, out var value)
-                ? SecretStoreResults.Success(value) : SecretStoreResults.Failed<string>(SecretStoreFailureCode.NotFound));
-        }
-
-        public async Task<SecretStoreOperationResult> SetAsync(SecretReference reference, string secret,
-            CancellationToken cancellationToken = default)
-        {
-            cancellationToken.ThrowIfCancellationRequested();
-            Values[reference] = secret;
-            if (AfterSetAsync is { } callback) await callback();
-            return SecretStoreOperationResult.Success();
-        }
-
-        public async Task<SecretStoreOperationResult> DeleteAsync(SecretReference reference, CancellationToken cancellationToken = default)
-        {
-            cancellationToken.ThrowIfCancellationRequested();
-            if (BeforeDeleteAsync is { } callback) await callback();
-            if (FailDeleteOnce)
-            {
-                FailDeleteOnce = false;
-                return SecretStoreOperationResult.Failed(SecretStoreFailureCode.Unavailable);
-            }
-            return Values.Remove(reference) ? SecretStoreOperationResult.Success()
-                : SecretStoreOperationResult.Failed(SecretStoreFailureCode.NotFound);
-        }
-    }
-
-    private sealed class Workspace : IAsyncDisposable
-    {
-        private readonly string _directory = System.IO.Path.Combine(System.IO.Path.GetTempPath(), "KapibaraStudio.Tests",
-            Guid.NewGuid().ToString("N"));
-
-        public Workspace() => Directory.CreateDirectory(_directory);
-        public string Path => System.IO.Path.Combine(_directory, "workspace.db");
-
-        public void SeedLegacy(ConnectionProfile profile)
-        {
-            // Open only before the repository owner. This simulates an older persisted row without using SaveAsync,
-            // which now protects new credentials at save time.
-            using var database = new LiteDatabase($"Filename={Path};Connection=direct");
-            database.GetCollection<BsonDocument>("connectionProfiles").Insert(new BsonDocument
-            {
-                ["_id"] = profile.Id,
-                ["Name"] = profile.Name,
-                ["ConnectionString"] = profile.ConnectionString,
-                ["LocalAiContextEnabled"] = true
-            });
-        }
-
-        public ValueTask DisposeAsync()
-        {
-            var target = System.IO.Path.GetFullPath(_directory);
-            var parent = System.IO.Path.GetFullPath(System.IO.Path.Combine(System.IO.Path.GetTempPath(), "KapibaraStudio.Tests"));
-            if (!string.Equals(System.IO.Path.GetDirectoryName(target), parent,
-                    OperatingSystem.IsWindows() ? StringComparison.OrdinalIgnoreCase : StringComparison.Ordinal))
-                throw new InvalidOperationException("A limpeza deve ficar na pasta sintética do teste.");
-
-            if (Directory.Exists(target)) LiteDbTeardownDiagnostics.DeleteDirectory(target);
-            return ValueTask.CompletedTask;
-        }
     }
 }

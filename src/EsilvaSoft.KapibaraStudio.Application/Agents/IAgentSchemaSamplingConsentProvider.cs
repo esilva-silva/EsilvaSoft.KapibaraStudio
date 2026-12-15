@@ -13,15 +13,3 @@ public interface IAgentSchemaSamplingConsentProvider
 {
     Task<bool> HasLocalConsentAsync(AgentSchemaSamplingRequest request, CancellationToken cancellationToken);
 }
-
-public sealed record AgentSchemaSamplingRequest(
-    Guid PrincipalId,
-    Guid SessionId,
-    Guid TurnId,
-    AgentOutputDestination Destination,
-    Guid ConnectionId,
-    Guid SourceGenerationId,
-    string Database,
-    string Collection,
-    int SampleSize,
-    long PolicyRevision);

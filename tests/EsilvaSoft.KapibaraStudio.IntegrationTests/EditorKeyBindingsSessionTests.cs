@@ -232,13 +232,6 @@ public sealed class EditorKeyBindingsSessionTests
         });
     }
 
-    private sealed class FixedSessionRepository(WorkspaceSession session) : IWorkspaceSessionRepository
-    {
-        public int SaveAttempts { get; private set; }
-        public Task<WorkspaceSession> LoadSessionAsync(CancellationToken cancellationToken = default) => Task.FromResult(session);
-        public Task SaveSessionAsync(WorkspaceSession value, CancellationToken cancellationToken = default) { SaveAttempts++; return Task.CompletedTask; }
-    }
-
     private static void Set(JsonObject preferences, string property, string json)
     {
         var segments = property.Split('/');

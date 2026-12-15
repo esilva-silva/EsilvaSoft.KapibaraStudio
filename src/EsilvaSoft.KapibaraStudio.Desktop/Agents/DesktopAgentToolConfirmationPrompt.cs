@@ -18,7 +18,13 @@ public sealed class DesktopAgentToolConfirmationPrompt : IAgentToolConfirmationP
     {
         ArgumentNullException.ThrowIfNull(handler);
         _handler = handler;
-        return new Detacher(this, handler);
+        return new AgentAttachmentRegistration(() =>
+        {
+            if (ReferenceEquals(_handler, handler))
+            {
+                _handler = null;
+            }
+        });
     }
 
     public async Task<AgentToolConfirmationDecision> ConfirmAsync(AgentToolConfirmationRequest request, CancellationToken cancellationToken)
@@ -38,19 +44,6 @@ public sealed class DesktopAgentToolConfirmationPrompt : IAgentToolConfirmationP
         catch (Exception)
         {
             return AgentToolConfirmationDecision.Rejected;
-        }
-    }
-
-    private sealed class Detacher(
-        DesktopAgentToolConfirmationPrompt owner,
-        Func<AgentToolConfirmationRequest, CancellationToken, Task<AgentToolConfirmationDecision>> handler) : IDisposable
-    {
-        public void Dispose()
-        {
-            if (ReferenceEquals(owner._handler, handler))
-            {
-                owner._handler = null;
-            }
         }
     }
 }

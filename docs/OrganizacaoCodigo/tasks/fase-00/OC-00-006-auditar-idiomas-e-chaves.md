@@ -2,7 +2,7 @@
 
 [Fase 00](../../09-Fases/fase-00.md) · [Índice](../README.md) · [kapibara-localize](../../skills/kapibara-localize/SKILL.md)
 
-**Estado** Pendente · **Prioridade** P2 · **Risco** Baixo
+**Estado** Concluída · **Prioridade** P2 · **Risco** Baixo
 
 **Responsável** Luna · **Revisão** Terra
 
@@ -27,9 +27,9 @@ Consultar [orientação técnica](../../06-Internacionalizacao/catalogos-de-trad
 
 ## Prova e aceite
 
-- [ ] Chaves ausentes, repetidas ou com argumentos divergentes têm origem e idioma.
-- [ ] Registro vinculado à revisão com localização do símbolo e da prova de referência.
-- [ ] Fontes e limitações registradas sem alterar o produto.
+- [x] Chaves ausentes, repetidas ou com argumentos divergentes têm origem e idioma.
+- [x] Registro vinculado à revisão com localização do símbolo e da prova de referência.
+- [x] Fontes e limitações registradas sem alterar o produto.
 
 Comando de inspeção. A seleção vazia não comprova o critério.
 
@@ -40,4 +40,4 @@ node scripts/check-docs-reader.cjs
 
 **Reversão** — Retificar o levantamento mantendo a identificação da revisão anterior. Não editar fontes.
 
-**Evidências e pendências** — Sem execução registrada. Preencher o [modelo](../../templates/evidencia.md) com revisão, ambiente, resultado, lacuna e próximo passo. Aplicar o [checklist comum](../../CHECKLIST.md).
+**Evidências e pendências** — Luna auditou o catálogo, Terra revisou os achados e o chat principal reproduziu as contagens e executou a fixture. A referência `delete` e os nomes acessíveis fixos ficam registrados para a fase 09. [Evidência](../../evidencias/oc-00-006-2026-12-14-2f00200.md).

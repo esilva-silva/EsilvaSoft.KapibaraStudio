@@ -17,7 +17,7 @@ public sealed class LiteDbAgentProviderPermissionsTests
     [TestCase(null)]
     public async Task ToolBudgetSurvivesClosingOwnerAndIsIsolatedByProvider(int? maximum)
     {
-        using var fixture = new Workspace();
+        using var fixture = new LiteDbAgentProviderPermissionsTestWorkspace();
         using (var owner = new LiteDbConnectionProfileRepository(fixture.Path))
         {
             var repository = Repository(owner);
@@ -34,7 +34,7 @@ public sealed class LiteDbAgentProviderPermissionsTests
     [Test]
     public async Task LegacyPermissionsUseOneHundredAndUpgradeOnlyOnSuccessfulSave()
     {
-        using var fixture = new Workspace();
+        using var fixture = new LiteDbAgentProviderPermissionsTestWorkspace();
         using (var owner = new LiteDbConnectionProfileRepository(fixture.Path))
             await Repository(owner).SaveAsync(AgentProviderPermissions.Default(Provider), 0, default);
         using (var raw = fixture.OpenOffline())
@@ -75,7 +75,7 @@ public sealed class LiteDbAgentProviderPermissionsTests
     [TestCase(-1)]
     public async Task NonPositiveBudgetCannotBeSaved(int maximum)
     {
-        using var fixture = new Workspace();
+        using var fixture = new LiteDbAgentProviderPermissionsTestWorkspace();
         using var owner = new LiteDbConnectionProfileRepository(fixture.Path);
         var result = await Repository(owner).SaveAsync(AgentProviderPermissions.Default(Provider) with
             { MaximumToolCallsPerTurn = maximum }, 0, default);
@@ -89,7 +89,7 @@ public sealed class LiteDbAgentProviderPermissionsTests
     [TestCase("2147483648")]
     public async Task MalformedVersionTwoBudgetIsPreservedAndCannotBeReplacedByDefaults(string? jsonValue)
     {
-        using var fixture = new Workspace();
+        using var fixture = new LiteDbAgentProviderPermissionsTestWorkspace();
         using (var owner = new LiteDbConnectionProfileRepository(fixture.Path))
             await Repository(owner).SaveAsync(AgentProviderPermissions.Default(Provider), 0, default);
         RewriteStoredJson(fixture, node =>
@@ -115,7 +115,7 @@ public sealed class LiteDbAgentProviderPermissionsTests
     [Test]
     public async Task NothingStoredIsNotFoundAndCreatesNoDefaultDocument()
     {
-        using var fixture = new Workspace();
+        using var fixture = new LiteDbAgentProviderPermissionsTestWorkspace();
         using (var owner = new LiteDbConnectionProfileRepository(fixture.Path))
             Assert.That((await Repository(owner).LoadAsync(Provider, default)).Status, Is.EqualTo(AgentPersistenceStatus.NotFound));
         using var raw = fixture.OpenOffline();
@@ -125,7 +125,7 @@ public sealed class LiteDbAgentProviderPermissionsTests
     [Test]
     public async Task SavedPermissionsRoundTripAcrossOwnerInstancesWithEnumsByName()
     {
-        using var fixture = new Workspace();
+        using var fixture = new LiteDbAgentProviderPermissionsTestWorkspace();
         var connectionId = Guid.NewGuid();
         var consentAt = new DateTimeOffset(2026, 9, 26, 10, 0, 0, TimeSpan.FromHours(-3));
         var permissions = AgentProviderPermissions.Default(Provider) with
@@ -180,7 +180,7 @@ public sealed class LiteDbAgentProviderPermissionsTests
     [Test]
     public async Task CompareAndSetRefusesStaleAndDuplicateCreates()
     {
-        using var fixture = new Workspace();
+        using var fixture = new LiteDbAgentProviderPermissionsTestWorkspace();
         using var owner = new LiteDbConnectionProfileRepository(fixture.Path);
         var repository = Repository(owner);
         var first = (await repository.SaveAsync(AgentProviderPermissions.Default(Provider), 0, default)).Value!;
@@ -203,7 +203,7 @@ public sealed class LiteDbAgentProviderPermissionsTests
     [Test]
     public async Task NullReadToolsMeanNoToolOnSaveAndOnLoadNeverTheDefaults()
     {
-        using var fixture = new Workspace();
+        using var fixture = new LiteDbAgentProviderPermissionsTestWorkspace();
         using (var owner = new LiteDbConnectionProfileRepository(fixture.Path))
         {
             var saved = await Repository(owner).SaveAsync(
@@ -239,7 +239,7 @@ public sealed class LiteDbAgentProviderPermissionsTests
     [TestCase("AutomaticContext")]
     public async Task StoredNullSectionIsUnreadablePreservedAndNeverWidenedToDefaults(string section)
     {
-        using var fixture = new Workspace();
+        using var fixture = new LiteDbAgentProviderPermissionsTestWorkspace();
         using (var owner = new LiteDbConnectionProfileRepository(fixture.Path))
             await Repository(owner).SaveAsync(AgentProviderPermissions.Default(Provider), 0, default);
         RewriteStoredJson(fixture, node => node[section] = null);
@@ -266,7 +266,7 @@ public sealed class LiteDbAgentProviderPermissionsTests
     [Test]
     public async Task SavingAMalformedValueIsRefusedWithAStableCodeAndWritesNothing()
     {
-        using var fixture = new Workspace();
+        using var fixture = new LiteDbAgentProviderPermissionsTestWorkspace();
         using var owner = new LiteDbConnectionProfileRepository(fixture.Path);
         var repository = Repository(owner);
         var baseline = AgentProviderPermissions.Default(Provider);
@@ -285,7 +285,7 @@ public sealed class LiteDbAgentProviderPermissionsTests
         Assert.That((await repository.LoadAsync(Provider, default)).Status, Is.EqualTo(AgentPersistenceStatus.NotFound));
     }
 
-    private static void RewriteStoredJson(Workspace fixture, Action<JsonObject> change)
+    private static void RewriteStoredJson(LiteDbAgentProviderPermissionsTestWorkspace fixture, Action<JsonObject> change)
     {
         using var raw = fixture.OpenOffline();
         var collection = raw.GetCollection(CollectionName);
@@ -299,7 +299,7 @@ public sealed class LiteDbAgentProviderPermissionsTests
     [Test]
     public async Task UnreadableDocumentIsReportedAndNeverReplacedByDefaults()
     {
-        using var fixture = new Workspace();
+        using var fixture = new LiteDbAgentProviderPermissionsTestWorkspace();
         BsonDocument original;
         using (var raw = fixture.OpenOffline())
         {
@@ -331,7 +331,7 @@ public sealed class LiteDbAgentProviderPermissionsTests
     [Test]
     public async Task NewerFormatVersionIsReadOnly()
     {
-        using var fixture = new Workspace();
+        using var fixture = new LiteDbAgentProviderPermissionsTestWorkspace();
         using (var raw = fixture.OpenOffline())
             raw.GetCollection(CollectionName).Insert(new BsonDocument
             {
@@ -354,7 +354,7 @@ public sealed class LiteDbAgentProviderPermissionsTests
     [Test]
     public async Task InvalidValuesAreRefusedBeforeWriting()
     {
-        using var fixture = new Workspace();
+        using var fixture = new LiteDbAgentProviderPermissionsTestWorkspace();
         using var owner = new LiteDbConnectionProfileRepository(fixture.Path);
         var repository = Repository(owner);
         var baseline = AgentProviderPermissions.Default(Provider);
@@ -378,7 +378,7 @@ public sealed class LiteDbAgentProviderPermissionsTests
     [Test]
     public void DependencyInjectionResolvesBothFacetsToTheSingleOwner()
     {
-        using var fixture = new Workspace();
+        using var fixture = new LiteDbAgentProviderPermissionsTestWorkspace();
         var services = new ServiceCollection();
         services.AddKapibaraStudioInfrastructure(fixture.Path);
         services.AddSingleton<Application.ISecretStore>(new InMemoryProfileSecretStore());
@@ -391,19 +391,4 @@ public sealed class LiteDbAgentProviderPermissionsTests
 
     [System.Diagnostics.CodeAnalysis.SuppressMessage("Performance", "CA1859", Justification = "Facet members are explicit interface implementations.")]
     private static IAgentProviderPermissionsRepository Repository(LiteDbConnectionProfileRepository owner) => owner;
-
-    private sealed class Workspace : IDisposable
-    {
-        private readonly string _directory = System.IO.Path.Combine(System.IO.Path.GetTempPath(), "KapibaraStudio.Tests", Guid.NewGuid().ToString("N"));
-        public string Path => System.IO.Path.Combine(_directory, "workspace.db");
-        public LiteDatabase OpenOffline()
-        {
-            Directory.CreateDirectory(_directory);
-            return new($"Filename={Path};Connection=direct");
-        }
-        public void Dispose()
-        {
-            if (Directory.Exists(_directory)) LiteDbTeardownDiagnostics.DeleteDirectory(_directory);
-        }
-    }
 }

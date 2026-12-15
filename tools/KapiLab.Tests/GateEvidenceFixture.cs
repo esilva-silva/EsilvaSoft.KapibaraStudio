@@ -20,7 +20,7 @@ public abstract class GateEvidenceFixture
     [TearDown]
     public void RemoveEvidenceWorkspace() => Directory.Delete(Workspace, recursive: true);
 
-    private protected GateEvaluation.EvaluationReport Evaluate(string gates, string evidence)
+    private protected GateEvaluationReport Evaluate(string gates, string evidence)
     {
         var upgraded = evidence.Replace("\"schema\":\"kapilab-run-evidence-v1\"",
             "\"schema\":\"kapilab-run-evidence-v3\",\"status\":\"completed\"", StringComparison.Ordinal);

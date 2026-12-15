@@ -11,12 +11,3 @@ public interface IAgentMongoFindSource
     Task<AgentMongoFindPage> FindByIdAsync(ConnectionProfile profile, AgentMongoFindByIdQuery query,
         CancellationToken cancellationToken);
 }
-
-public sealed record AgentMongoFindQuery(string Database, string Collection, string FilterEjson,
-    string? ProjectionEjson, string? SortEjson, int Limit, int Skip, int MaxTimeMs);
-
-public sealed record AgentMongoFindPage(IReadOnlyList<string> DocumentsEjson, bool HasMore,
-    bool Truncated, bool TargetVerified, bool ResultTooLarge);
-
-public sealed record AgentMongoFindByIdQuery(string Database, string Collection, string IdEjson,
-    int MaxTimeMs);

@@ -148,7 +148,7 @@ if ($IsWindows) {
         throw 'OutputDirectory precisa estar em volume local, sem UNC ou drive mapeado.'
     }
 }
-Add-Type -Path (Join-Path $PSScriptRoot 'BoundedHandshake.cs')
+Add-Type -Path @((Join-Path $PSScriptRoot 'BoundedHandshake.cs'), (Join-Path $PSScriptRoot 'Evidence.cs'), (Join-Path $PSScriptRoot 'Manifest.cs'))
 $manifest = [SlopCodexHandshake]::ReadSchemaManifest($SchemaManifestPath)
 $binaryHash = (Get-FileHash -LiteralPath $codex -Algorithm SHA256).Hash.ToLowerInvariant()
 if ($binaryHash -cne $manifest.Sha256) {

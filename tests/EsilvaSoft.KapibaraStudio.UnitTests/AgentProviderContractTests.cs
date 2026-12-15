@@ -99,6 +99,25 @@ public sealed class AgentProviderContractTests
     }
 
     [Test]
+    public async Task SessionDefaultsDeclareNoReasoningToolsErrorCodesOrCancellationEvidence()
+    {
+        var provider = new ScriptedAgentProvider("scripted");
+        await using (var session = await provider.CreateSessionAsync(new(provider.ProviderId), CancellationToken.None))
+        {
+            Assert.Multiple(() =>
+            {
+                Assert.That(session.SupportsReasoning, Is.False);
+                Assert.That(session.ObservableNativeTools, Is.Empty);
+                Assert.That(session.ProviderErrorCodes, Is.Empty);
+                Assert.That(session.GetCancellationReport(AgentTurnId.New()), Is.EqualTo(AgentTurnCancellationReport.NotReported));
+                Assert.That(provider.Sessions.Single().Disposed, Is.False);
+            });
+        }
+
+        Assert.That(provider.Sessions.Single().Disposed, Is.True);
+    }
+
+    [Test]
     public void CatalogDerivesDestinationFromIsLocalAndIgnoresForeignDescriptors()
     {
         var external = new DescribedProvider("ext", isLocal: false,
@@ -254,53 +273,4 @@ public sealed class AgentProviderContractTests
     private static bool SameShape(AgentProviderDescriptor left, AgentProviderDescriptor right) =>
         left.ProviderId == right.ProviderId && left.DisplayName == right.DisplayName &&
         left.AuthenticationMethods.SequenceEqual(right.AuthenticationMethods) && left.Capabilities == right.Capabilities;
-
-    private sealed class BareProvider(string providerId) : IAgentProvider
-    {
-        public string ProviderId { get; } = providerId;
-
-        public Task<IAgentSession> CreateSessionAsync(AgentSessionOptions options, CancellationToken cancellationToken) =>
-            throw new NotSupportedException();
-    }
-
-    private sealed class DescribedProvider(
-        string providerId,
-        bool isLocal,
-        Func<AgentProviderDescriptor>? describe = null,
-        Func<CancellationToken, Task<AgentProviderStatus>>? status = null) : IAgentProvider
-    {
-        public int StatusCalls { get; private set; }
-
-        public string ProviderId { get; } = providerId;
-
-        public bool IsLocal { get; } = isLocal;
-
-        public AgentProviderDescriptor Describe() => describe?.Invoke() ?? AgentProviderDescriptor.Minimal(ProviderId);
-
-        public Task<AgentProviderStatus> GetStatusAsync(CancellationToken cancellationToken)
-        {
-            StatusCalls++;
-            return status?.Invoke(cancellationToken) ?? Task.FromResult(AgentProviderStatus.NotReported);
-        }
-
-        public Task<IAgentSession> CreateSessionAsync(AgentSessionOptions options, CancellationToken cancellationToken) =>
-            throw new NotSupportedException();
-    }
-
-    /// <summary>Vault double that fails every call with <paramref name="code"/>, or throws with a canary when null.</summary>
-    private sealed class FailingSecretStore(SecretStoreFailureCode? code) : ISecretStore
-    {
-        public Task<SecretStoreResult<SecretStoreAvailability>> GetAvailabilityAsync(CancellationToken cancellationToken = default) =>
-            Task.FromResult(SecretStoreResults.Success(SecretStoreAvailability.Available));
-
-        public Task<SecretStoreResult<string>> GetAsync(SecretReference reference, CancellationToken cancellationToken = default) =>
-            code is { } failure ? Task.FromResult(SecretStoreResults.Failed<string>(failure)) : throw new IOException("sk-canary");
-
-        public Task<SecretStoreOperationResult> SetAsync(SecretReference reference, string secret,
-            CancellationToken cancellationToken = default) =>
-            code is { } failure ? Task.FromResult(SecretStoreOperationResult.Failed(failure)) : throw new IOException("sk-canary");
-
-        public Task<SecretStoreOperationResult> DeleteAsync(SecretReference reference, CancellationToken cancellationToken = default) =>
-            code is { } failure ? Task.FromResult(SecretStoreOperationResult.Failed(failure)) : throw new IOException("sk-canary");
-    }
 }

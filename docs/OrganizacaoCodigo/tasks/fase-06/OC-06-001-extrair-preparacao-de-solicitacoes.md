@@ -2,7 +2,7 @@
 
 [Fase 06](../../09-Fases/fase-06.md) · [Índice](../README.md) · [kapibara-refactor-class](../../skills/kapibara-refactor-class/SKILL.md)
 
-**Estado** Pendente · **Prioridade** P1 · **Risco** Médio
+**Estado** Concluída · **Prioridade** P1 · **Risco** Médio
 
 **Responsável** Sol · **Revisão** Astra
 
@@ -14,22 +14,22 @@
 
 Separar construção imutável de requisições da execução e capturar destino completo.
 
-Na revisão inicial, [WorkspaceService](../../../../src/EsilvaSoft.KapibaraStudio.Application/WorkspaceService.cs) está em `Application` (436 linhas no arquivo). Outros projetos ou pastas com menções a conferir como consumidores — Desktop, Infrastructure, IntegrationTests, UnitTests. A prova de referência é [WorkspaceBehaviorTests](../../../../tests/EsilvaSoft.KapibaraStudio.UnitTests/WorkspaceBehaviorTests.cs) em `UnitTests`. Conferir o alcance da fixture antes de inferir cobertura.
+O destino, a seleção e as opções ainda estão disponíveis em [WorkspaceTabViewModel](../../../../src/EsilvaSoft.KapibaraStudio.Desktop/ViewModels/WorkspaceTabViewModel.cs). Capturar antes de `Operations.Begin`, que dispara `Changed` de forma síncrona. A chamada seguinte atravessa [WorkspaceService](../../../../src/EsilvaSoft.KapibaraStudio.Application/WorkspaceService.cs) com os contratos de consulta e Console. A prova de referência é [WorkspaceBehaviorTests](../../../../tests/EsilvaSoft.KapibaraStudio.UnitTests/WorkspaceBehaviorTests.cs).
 
 ## Execução e limites
 
 Consultar [orientação técnica](../../03-Padroes/classes-e-metodos.md) e o [checklist](../../CHECKLIST.md) antes de iniciar.
 
-1. Registrar o comportamento de WorkspaceService antes da mudança. Executar a prova focada e complementar a caracterização se faltar o cenário abaixo.
+1. Caracterizar a captura quando `Changed` modifica a aba e quando duas operações terminam em ordem inversa.
 2. Congelar o destino e copiar opções mutáveis sem duplicar o corpo de um resultado.
 3. Implementar somente a mudança delimitada pelo objetivo e conferir o impacto nos consumidores. Conservar destino e opções capturados antes do primeiro await.
 4. Delegue pela fachada, execute a mesma caracterização e só retire o caminho anterior quando equivalente. Comparar o resultado com a caracterização e revisar o diff dos consumidores.
 
 ## Prova e aceite
 
-- [ ] Trocar perfil durante espera não muda banco, coleção, texto ou opções enviados.
-- [ ] Responsabilidade extraída, diferença de métricas e resultado dos cenários.
-- [ ] Compatibilidade conferida e resultado registrado para cada cenário aplicável.
+- [x] Trocar perfil durante espera não muda banco, coleção, texto ou opções enviados.
+- [x] Responsabilidade extraída, diferença de métricas e resultado dos cenários.
+- [x] Compatibilidade conferida e resultado registrado para cada cenário aplicável.
 
 Após restore e build do [checklist](../../CHECKLIST.md), executar localmente o filtro de referência. A seleção vazia não comprova o critério.
 
@@ -40,4 +40,4 @@ node scripts/check-docs-reader.cjs
 
 **Reversão** — Reverter apenas a unidade alterada e seus chamadores. Repetir a caracterização mantendo fixtures válidas, formatos e proteções existentes.
 
-**Evidências e pendências** — Sem execução registrada. Preencher o [modelo](../../templates/evidencia.md) com revisão, ambiente, resultado, lacuna e próximo passo. Aplicar o [checklist comum](../../CHECKLIST.md).
+**Evidências e pendências** — A caracterização passou antes e depois da extração. A revisão independente e as provas Windows de integração também passaram. [Registro da execução](../../evidencias/oc-06-001-captura-de-solicitacoes.md)

@@ -191,10 +191,7 @@ public sealed class ClaudeAgentProvider : IAgentProvider, IDisposable
 
     internal HttpMessageHandler Handler => _handler;
 
-    /// <summary>Resultado da resolução: chave ou motivo seguro. A chave nunca é registrada nem copiada para eventos.</summary>
-    internal readonly record struct CredentialLease(string? ApiKey, ClaudeAgentUnavailableReason Reason);
-
-    internal async Task<CredentialLease> ResolveApiKeyAsync(ClaudeAgentProviderOptions options, CancellationToken cancellationToken)
+    internal async Task<ClaudeProviderCredentialLease> ResolveApiKeyAsync(ClaudeAgentProviderOptions options, CancellationToken cancellationToken)
     {
         if (options.ApiKeyReference is not { } reference)
         {

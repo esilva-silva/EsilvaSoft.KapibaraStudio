@@ -15,7 +15,7 @@ public sealed class LocalAiModelServiceCatalogIntegrationTests
     {
         using var models = new SyntheticDirectory();
         CreateQwenModel(models.Path, "Unknown-Contract", """{"contextContract":"repository-files-v3"}""");
-        var runtime = new CompletionRuntimeFake();
+        var runtime = new LocalAiModelServiceCatalogIntegrationTestCompletionRuntimeFake();
         await using var service = new LocalAiModelService(new LocalModelCatalog(models.Path, fileAccess: new LocalModelFileAccess()), () => runtime);
         var settings = new AutocompleteSettings { ModelDirectory = models.Path, SelectedModel = "Unknown-Contract" }.Validate();
 
@@ -32,19 +32,4 @@ public sealed class LocalAiModelServiceCatalogIntegrationTests
     }
 
     private static ModelGenerationRequest Request(LocalModelDefinition model) => new("db.", "", 512, 8);
-
-    private sealed class CompletionRuntimeFake : ILocalModelRuntime
-    {
-        public int Initializations { get; private set; }
-        public Task InitializeAsync(LocalModelDefinition model, AutocompleteSettings settings, CancellationToken cancellationToken = default)
-        {
-            Initializations++;
-            return Task.CompletedTask;
-        }
-
-        public Task<ModelGenerationResult> GenerateAsync(ModelGenerationRequest request, CancellationToken cancellationToken = default) =>
-            Task.FromResult(new ModelGenerationResult("find({})", 3, TimeSpan.FromMilliseconds(3), "cpu"));
-
-        public ValueTask DisposeAsync() => ValueTask.CompletedTask;
-    }
 }

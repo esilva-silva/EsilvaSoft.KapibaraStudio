@@ -2,7 +2,7 @@
 
 [Fase 12](../../09-Fases/fase-12.md) · [Índice](../README.md) · [kapibara-test-architecture](../../skills/kapibara-test-architecture/SKILL.md)
 
-**Estado** Pendente · **Prioridade** P1 · **Risco** Médio
+**Estado** Concluída · **Prioridade** P1 · **Risco** Médio
 
 **Responsável** Astra · **Revisão** Sol
 
@@ -27,9 +27,9 @@ Consultar [orientação técnica](../../05-Testes/testes-de-arquitetura.md) e o 
 
 ## Prova e aceite
 
-- [ ] Sem ciclos, SDK em contrato ou divisão manual pendente sem registro.
-- [ ] Regra, exceções delimitadas e prova de detecção.
-- [ ] Compatibilidade conferida e resultado registrado para cada cenário aplicável.
+- [x] Sem ciclos, SDK em contrato ou divisão manual pendente sem registro.
+- [x] Regra, exceções delimitadas e prova de detecção.
+- [x] Compatibilidade conferida e resultado registrado para cada cenário aplicável.
 
 Após restore e build do [checklist](../../CHECKLIST.md), executar localmente o filtro de referência. A seleção vazia não comprova o critério.
 
@@ -40,4 +40,4 @@ node scripts/check-docs-reader.cjs
 
 **Reversão** — Interromper publicação. Guardar o estado recuperável e testar a versão anterior em cópia compatível antes de reverter adaptadores. Não rebaixar esquema em uso.
 
-**Evidências e pendências** — Sem execução registrada. Preencher o [modelo](../../templates/evidencia.md) com revisão, ambiente, resultado, lacuna e próximo passo. Aplicar o [checklist comum](../../CHECKLIST.md).
+**Evidências e pendências** — [Grafo final e fronteiras de contratos](../../evidencias/oc-12-001-grafo-final.md). A contagem de arestas reúne as declarações condicionais. A regressão Release por plataforma segue na OC-12-002.

@@ -2,7 +2,7 @@
 
 [Fase 06](../../09-Fases/fase-06.md) · [Índice](../README.md) · [kapibara-review-async](../../skills/kapibara-review-async/SKILL.md)
 
-**Estado** Pendente · **Prioridade** P1 · **Risco** Alto
+**Estado** Concluída · **Prioridade** P1 · **Risco** Alto
 
 **Responsável** Sol · **Revisão** Astra
 
@@ -27,9 +27,9 @@ Consultar [orientação técnica](../../03-Padroes/assincronismo-e-cancelamento.
 
 ## Prova e aceite
 
-- [ ] Resposta de revisão superada é descartada mesmo quando chega por último.
-- [ ] Linha temporal de eventos com estados terminais e recursos liberados.
-- [ ] Compatibilidade conferida e resultado registrado para cada cenário aplicável.
+- [x] Resposta de revisão superada é descartada mesmo quando chega por último.
+- [x] Linha temporal de eventos com estados terminais e recursos liberados.
+- [x] Compatibilidade conferida e resultado registrado para cada cenário aplicável.
 
 Após restore e build do [checklist](../../CHECKLIST.md), executar localmente o filtro de referência. A seleção vazia não comprova o critério.
 
@@ -40,4 +40,4 @@ node scripts/check-docs-reader.cjs
 
 **Reversão** — Reverter apenas a unidade alterada e seus chamadores. Repetir a caracterização mantendo fixtures válidas, formatos e proteções existentes.
 
-**Evidências e pendências** — Sem execução registrada. Preencher o [modelo](../../templates/evidencia.md) com revisão, ambiente, resultado, lacuna e próximo passo. Aplicar o [checklist comum](../../CHECKLIST.md).
+**Evidências e pendências** — Os cenários de conclusão inversa passaram antes e depois da separação do ciclo do CTS. [Registro da execução](../../evidencias/oc-06-006-revisoes-de-sugestao.md)

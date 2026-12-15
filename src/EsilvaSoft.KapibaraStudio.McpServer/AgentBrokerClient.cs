@@ -27,7 +27,7 @@ internal sealed class AgentBrokerClient : IAsyncDisposable
     private readonly SemaphoreSlim _connectLock = new(1, 1);
     private readonly SemaphoreSlim _writeLock = new(1, 1);
     private readonly TimeProvider _time;
-    private Connection? _connection;
+    private AgentBrokerClientConnection? _connection;
     private long _nextId;
     private DateTimeOffset _retryAfter = DateTimeOffset.MinValue;
     private TimeSpan _backoff = TimeSpan.FromMilliseconds(250);
@@ -113,7 +113,7 @@ internal sealed class AgentBrokerClient : IAsyncDisposable
         }
     }
 
-    private async Task TryCancelAsync(Connection connection, long id)
+    private async Task TryCancelAsync(AgentBrokerClientConnection connection, long id)
     {
         try
         {
@@ -127,7 +127,7 @@ internal sealed class AgentBrokerClient : IAsyncDisposable
         }
     }
 
-    private async Task WriteAsync(Connection connection, AgentBrokerMessage message, CancellationToken cancellationToken)
+    private async Task WriteAsync(AgentBrokerClientConnection connection, AgentBrokerMessage message, CancellationToken cancellationToken)
     {
         await _writeLock.WaitAsync(cancellationToken).ConfigureAwait(false);
         try
@@ -141,7 +141,7 @@ internal sealed class AgentBrokerClient : IAsyncDisposable
         }
     }
 
-    private async Task<Connection> EnsureConnectedAsync(CancellationToken cancellationToken)
+    private async Task<AgentBrokerClientConnection> EnsureConnectedAsync(CancellationToken cancellationToken)
     {
         await _connectLock.WaitAsync(cancellationToken).ConfigureAwait(false);
         try
@@ -182,7 +182,7 @@ internal sealed class AgentBrokerClient : IAsyncDisposable
         _backoff = TimeSpan.FromMilliseconds(Math.Min(_backoff.TotalMilliseconds * 2, MaximumBackoff.TotalMilliseconds));
     }
 
-    private async Task<Connection> ConnectAsync(CancellationToken cancellationToken)
+    private async Task<AgentBrokerClientConnection> ConnectAsync(CancellationToken cancellationToken)
     {
         if (!_transport.HasPrivateDirectory(_endpoint))
             throw new AgentBrokerProtocolException(AgentBrokerProtocol.ErrorCodes.HostUnavailable);
@@ -217,7 +217,7 @@ internal sealed class AgentBrokerClient : IAsyncDisposable
             var authenticated = await ReadHandshakeAsync(pipe, handshake).ConfigureAwait(false);
             if (authenticated.Type != AgentBrokerProtocol.MessageTypes.Authenticated)
                 throw new AgentBrokerProtocolException(AgentBrokerProtocol.ErrorCodes.ProtocolViolation);
-            return new Connection(pipe);
+            return new AgentBrokerClientConnection(pipe);
         }
         catch (OperationCanceledException) when (!cancellationToken.IsCancellationRequested)
         {
@@ -248,7 +248,7 @@ internal sealed class AgentBrokerClient : IAsyncDisposable
         return message;
     }
 
-    private static async Task ReadLoopAsync(Connection connection)
+    private static async Task ReadLoopAsync(AgentBrokerClientConnection connection)
     {
         try
         {
@@ -269,7 +269,7 @@ internal sealed class AgentBrokerClient : IAsyncDisposable
     }
 
     // EOF, crash or violation: every pending request fails; the caller reports it and never re-sends it.
-    private static void Fail(Connection connection)
+    private static void Fail(AgentBrokerClientConnection connection)
     {
         if (!connection.MarkDead()) return;
         foreach (var pending in connection.Pending.Values)
@@ -298,15 +298,5 @@ internal sealed class AgentBrokerClient : IAsyncDisposable
         Span<byte> bytes = stackalloc byte[AgentBrokerProtocol.NonceBytes];
         RandomNumberGenerator.Fill(bytes);
         return Convert.ToBase64String(bytes);
-    }
-
-    private sealed class Connection(Stream stream)
-    {
-        private int _dead;
-        public Stream Stream { get; } = stream;
-        public ConcurrentDictionary<long, TaskCompletionSource<AgentBrokerMessage>> Pending { get; } = new();
-        public Task? Reader { get; set; }
-        public bool IsAlive => Volatile.Read(ref _dead) == 0;
-        public bool MarkDead() => Interlocked.Exchange(ref _dead, 1) == 0;
     }
 }

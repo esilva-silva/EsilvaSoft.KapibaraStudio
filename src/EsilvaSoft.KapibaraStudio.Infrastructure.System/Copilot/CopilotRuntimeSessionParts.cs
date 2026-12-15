@@ -1,0 +1,3 @@
+namespace EsilvaSoft.KapibaraStudio.SystemAdapters.Copilot;
+
+internal sealed record CopilotRuntimeSessionParts(ICopilotRuntimeClient Client, ICopilotSessionFsStore SessionFsStore);

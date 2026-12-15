@@ -32,85 +32,10 @@ public sealed class LocalAgentProviderModelIntegrationTests
         Assert.That(events.Last().Kind, Is.EqualTo(AgentEventKind.MessageCompleted));
     }
 
-    private const string AgentModelVariable = "KAPI_AGENT_MODEL";
-    private const string ListDatabases = "list_databases";
-    private const string ListCollections = "list_collections";
+    internal const string AgentModelVariable = "KAPI_AGENT_MODEL";
+    internal const string ListDatabases = "list_databases";
+    internal const string ListCollections = "list_collections";
     private static readonly TimeSpan AgentTurnLimit = TimeSpan.FromMinutes(10);
-
-    internal sealed class ModelStages : IAutocompleteDiagnostics
-    {
-        private readonly System.Diagnostics.Stopwatch _elapsed = System.Diagnostics.Stopwatch.StartNew();
-
-        public void Record(string eventName, string? detail = null, TimeSpan? duration = null)
-        {
-            // Only report stage names. Details can contain local paths or model input.
-            TestContext.Progress.WriteLine($"{_elapsed.Elapsed.TotalSeconds:F2}s {eventName}");
-        }
-    }
-
-    /// <summary>
-    /// Pacote de agente real apontado por <c>KAPI_AGENT_MODEL</c>; <c>KAPI_AGENT_DEVICE</c> (cpu, gpu ou auto) escolhe o
-    /// hardware. O registry só anuncia metadados; os testes devolvem resultados sintéticos, sem MongoDB.
-    /// </summary>
-    private sealed class RealAgent : IAsyncDisposable
-    {
-        private readonly LocalAiModelService _models;
-
-        private RealAgent(LocalAiModelService models, LocalAgentProvider provider, AnnouncedToolsRegistry tools)
-        {
-            _models = models;
-            Provider = provider;
-            Tools = tools;
-        }
-
-        public LocalAgentProvider Provider { get; }
-        public AnnouncedToolsRegistry Tools { get; }
-
-        public static async Task<RealAgent> StartAsync(bool lite = false)
-        {
-            var path = Environment.GetEnvironmentVariable(AgentModelVariable);
-            if (string.IsNullOrEmpty(path)) Assert.Ignore(AgentModelVariable + " não definido: sem pacote de agente real.");
-            var acceleration = (Environment.GetEnvironmentVariable("KAPI_AGENT_DEVICE") ?? "auto").ToLowerInvariant() switch
-            {
-                "cpu" => AiAccelerationMode.Cpu, "gpu" => AiAccelerationMode.Gpu, _ => AiAccelerationMode.Auto,
-            };
-            var catalog = new LocalModelCatalog(fileAccess: new LocalModelFileAccess(), workspacePaths: new LocalWorkspacePathResolver());
-            var validation = await catalog.ValidateAsync(path!);
-            Assert.That(validation.Model, Is.Not.Null, "O pacote apontado não é válido: " + validation.Status.Message);
-            var stages = lite ? new ModelStages() : null;
-            var models = new LocalAiModelService(catalog,
-                () => new OnnxLocalModelRuntime(stages, fileAccess: new LocalModelFileAccess()), diagnostics: stages);
-            var dew = validation.Model!.Metadata?.IsDew12 == true;
-            var device = Environment.GetEnvironmentVariable("KAPI_DEW_DEVICE") ?? "";
-            if (dew && acceleration == AiAccelerationMode.Gpu && device.Length == 0)
-                device = new DxgiGpuMemoryBudgetProbe().Enumerate() is [var first, ..] ? first.DeviceKey : "missing";
-            var autocomplete = new AutocompleteService(models);
-            await autocomplete.ConfigureAsync(new AutocompleteSettings
-            {
-                ModelDirectory = dew ? Path.GetDirectoryName(path!)! : "",
-                ChatModel = dew ? Path.GetFileName(path!) : "",
-                AgentProfile = dew ? "nano" : "",
-                DewDevice = dew && acceleration == AiAccelerationMode.Cpu ? "cpu" : device,
-                ModelPath = dew ? "" : path!, Acceleration = acceleration, AiTimeoutMilliseconds = 60_000,
-                ContextTokens = validation.Model!.Metadata?.RecommendedContextTokens ?? 8192,
-            });
-            var tools = new AnnouncedToolsRegistry(ListDatabases, ListCollections, AgentProductToolNames.ProposeFileEdit,
-                AgentProductToolNames.GetQueryResults, AgentProductToolNames.GetWorkspaceContext);
-            if (lite) Assert.That(validation.Model.Metadata?.AgentProfile?.Id, Is.EqualTo("lite"));
-            var provider = new LocalAgentProvider(models, autocomplete, tools, dew
-                ? new LocalAgentProfileCoordinator(models, new DxgiGpuMemoryBudgetProbe(), new SystemMemoryProbe()) : null);
-            var availability = await provider.GetAvailabilityAsync();
-            Assert.That(availability.Capabilities.ToolCalling, Is.True, "O pacote não é servido como agente: " + availability.Reason);
-            return new RealAgent(models, provider, tools);
-        }
-
-        public ValueTask DisposeAsync()
-        {
-            if (_models.Status.DewRoute is { } route)
-                TestContext.Progress.WriteLine($"Dew {route.Name} context={route.ContextTokens} reason={route.Reason}");
-            return _models.DisposeAsync();
-        }
-    }
 
     private static AgentTurnRequest AgentTurn(string message, bool withTool) => new(AgentTurnId.New(), message, "tab-1", 1)
     {
@@ -150,7 +75,7 @@ public sealed class LocalAgentProviderModelIntegrationTests
         using var resolver = store.AttachTextResolver((_, tab) => tab == request.TabId ? request.WorkspaceContext!.BufferText : null);
         var entries = new List<AgentEditProposalEntry>();
         store.ProposalAdded += (_, entry) => entries.Add(entry);
-        var rig = new AgentProposalModeSnapshotTests.ProposalRig(AgentOperationMode.Agent, request.ConversationId!.Value,
+        var rig = new AgentProposalModeSnapshotTestProposalRig(AgentOperationMode.Agent, request.ConversationId!.Value,
             store, request.WorkspaceContext!, request);
         var invalid = await rig.InvokeAsync("{}");
         Assert.That(invalid.ErrorCode, Is.EqualTo("InvalidArguments"));
@@ -166,7 +91,7 @@ public sealed class LocalAgentProviderModelIntegrationTests
 
     private static async Task CheckLiteProposalAsync()
     {
-        await using var agent = await RealAgent.StartAsync(lite: true);
+        await using var agent = await LocalAgentProviderModelIntegrationTestsRealAgent.StartAsync(lite: true);
         await using var session = await agent.Provider.CreateSessionAsync(new(LocalAgentProvider.Id), CancellationToken.None);
         using var limit = new CancellationTokenSource(AgentTurnLimit);
         var request = AttachedQuery();
@@ -174,7 +99,7 @@ public sealed class LocalAgentProviderModelIntegrationTests
         using var resolver = store.AttachTextResolver((_, tab) => tab == request.TabId ? request.WorkspaceContext!.BufferText : null);
         var entries = new List<AgentEditProposalEntry>();
         store.ProposalAdded += (_, entry) => entries.Add(entry);
-        var rig = new AgentProposalModeSnapshotTests.ProposalRig(AgentOperationMode.Agent, request.ConversationId!.Value,
+        var rig = new AgentProposalModeSnapshotTestProposalRig(AgentOperationMode.Agent, request.ConversationId!.Value,
             store, request.WorkspaceContext!, request);
         var host = AgentSessionId.New();
         var read = false;
@@ -227,7 +152,7 @@ public sealed class LocalAgentProviderModelIntegrationTests
     [Test, Explicit("Requer pacote de agente ONNX real em KAPI_AGENT_MODEL; sem ele permanece ignorado."), Category("LocalModelIntegration")]
     public async Task RealAgentCallsTwoDistinctMetadataToolsInTheSameTurn()
     {
-        await using var agent = await RealAgent.StartAsync();
+        await using var agent = await LocalAgentProviderModelIntegrationTestsRealAgent.StartAsync();
         await using var session = await agent.Provider.CreateSessionAsync(new(LocalAgentProvider.Id), CancellationToken.None);
         using var limit = new CancellationTokenSource(AgentTurnLimit);
         var request = AgentTurn("Na conexão c1, primeiro liste os bancos. Depois use list_collections no banco retornado. " +
@@ -267,7 +192,7 @@ public sealed class LocalAgentProviderModelIntegrationTests
     [Test, Explicit("Requer pacote de agente ONNX real em KAPI_AGENT_MODEL; sem ele permanece ignorado."), Category("LocalModelIntegration")]
     public async Task RealAgentCannotDispatchAnUnpermittedDocumentQueryAndFinishesWithATypedOutcome()
     {
-        await using var agent = await RealAgent.StartAsync();
+        await using var agent = await LocalAgentProviderModelIntegrationTestsRealAgent.StartAsync();
         await using var runtime = new AgentRuntime([agent.Provider], new AllowingInteractionAuthority());
         using var limit = new CancellationTokenSource(AgentTurnLimit);
         var session = await runtime.StartSessionAsync(new(LocalAgentProvider.Id), limit.Token);
@@ -297,7 +222,7 @@ public sealed class LocalAgentProviderModelIntegrationTests
     [Test, Explicit("Requer pacote de agente ONNX real em KAPI_AGENT_MODEL; sem ele permanece ignorado."), Category("LocalModelIntegration")]
     public async Task RealAgentModelAnswersATurnWithoutTools()
     {
-        await using var agent = await RealAgent.StartAsync();
+        await using var agent = await LocalAgentProviderModelIntegrationTestsRealAgent.StartAsync();
         await using var session = await agent.Provider.CreateSessionAsync(new(LocalAgentProvider.Id), CancellationToken.None);
         using var limit = new CancellationTokenSource(AgentTurnLimit);
 
@@ -319,7 +244,7 @@ public sealed class LocalAgentProviderModelIntegrationTests
     [Test, Explicit("Requer pacote de agente ONNX real em KAPI_AGENT_MODEL; sem ele permanece ignorado."), Category("LocalModelIntegration")]
     public async Task RealAgentModelRequestsAnAllowedToolAndAnswersFromItsResult()
     {
-        await using var agent = await RealAgent.StartAsync();
+        await using var agent = await LocalAgentProviderModelIntegrationTestsRealAgent.StartAsync();
         await using var session = await agent.Provider.CreateSessionAsync(new(LocalAgentProvider.Id), CancellationToken.None);
         using var limit = new CancellationTokenSource(AgentTurnLimit);
         var request = AgentTurn("Quais bancos de dados existem na conexão \"c1\"? Use a ferramenta disponível antes de responder.", withTool: true);
@@ -349,7 +274,7 @@ public sealed class LocalAgentProviderModelIntegrationTests
     [Test, Explicit("Requer pacote de agente ONNX real em KAPI_AGENT_MODEL; sem ele permanece ignorado."), Category("LocalModelIntegration")]
     public async Task CancellingARealAgentTurnEndsItWithoutAnErrorAndTheSessionAnswersAgain()
     {
-        await using var agent = await RealAgent.StartAsync();
+        await using var agent = await LocalAgentProviderModelIntegrationTestsRealAgent.StartAsync();
         await using var session = await agent.Provider.CreateSessionAsync(new(LocalAgentProvider.Id), CancellationToken.None);
         using var limit = new CancellationTokenSource(AgentTurnLimit);
         var request = AgentTurn("Explique em detalhes, com muitos exemplos, como funcionam índices compostos.", withTool: false);

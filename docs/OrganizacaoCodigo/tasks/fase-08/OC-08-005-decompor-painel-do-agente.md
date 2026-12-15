@@ -2,7 +2,7 @@
 
 [Fase 08](../../09-Fases/fase-08.md) · [Índice](../README.md) · [kapibara-review-async](../../skills/kapibara-review-async/SKILL.md)
 
-**Estado** Pendente · **Prioridade** P1 · **Risco** Alto
+**Estado** Concluída · **Prioridade** P1 · **Risco** Alto
 
 **Responsável** Sol · **Revisão** Terra
 
@@ -27,9 +27,9 @@ Consultar [orientação técnica](../../03-Padroes/assincronismo-e-cancelamento.
 
 ## Prova e aceite
 
-- [ ] Cancelar e iniciar novo turno impede eventos antigos de atualizar a conversa ativa.
-- [ ] Linha temporal de eventos com estados terminais e recursos liberados.
-- [ ] Compatibilidade conferida e resultado registrado para cada cenário aplicável.
+- [x] Cancelar e iniciar novo turno impede eventos antigos de atualizar a conversa ativa.
+- [x] Linha temporal de eventos com estados terminais e recursos liberados.
+- [x] Compatibilidade conferida e resultado registrado para cada cenário aplicável.
 
 Após restore e build do [checklist](../../CHECKLIST.md), executar localmente o filtro de referência. A seleção vazia não comprova o critério.
 
@@ -40,4 +40,4 @@ node scripts/check-docs-reader.cjs
 
 **Reversão** — Reverter apenas a unidade alterada e seus chamadores. Repetir a caracterização mantendo fixtures válidas, formatos e proteções existentes.
 
-**Evidências e pendências** — Sem execução registrada. Preencher o [modelo](../../templates/evidencia.md) com revisão, ambiente, resultado, lacuna e próximo passo. Aplicar o [checklist comum](../../CHECKLIST.md).
+**Evidências e pendências** — Passaram 33 unitários antes e depois da extração e 22 integrações depois. A prova de turnos usou um runtime sintético com entrega fora de ordem. [Registro da execução](../../evidencias/oc-08-005-historico-e-turnos.md)

@@ -185,7 +185,34 @@
         "resolved": "0.7.3",
         "contentHash": "U9Ix4l4cl58Kzz1rJzj5hoVTjmbx1qGMwzAcbv1j/d3NzrFaESIurQyg+ow4mivCgkE3S413y+U9k4WdnEIkRA=="
       },
+      "esilvasoft.kapibarastudio.agents.abstractions": {
+        "type": "Project",
+        "dependencies": {
+          "EsilvaSoft.KapibaraStudio.Core": "[1.0.0, )"
+        }
+      },
       "esilvasoft.kapibarastudio.application": {
+        "type": "Project",
+        "dependencies": {
+          "EsilvaSoft.KapibaraStudio.Agents.Abstractions": "[1.0.0, )",
+          "EsilvaSoft.KapibaraStudio.Connections.Abstractions": "[1.0.0, )",
+          "EsilvaSoft.KapibaraStudio.Console.Abstractions": "[1.0.0, )",
+          "EsilvaSoft.KapibaraStudio.Core": "[1.0.0, )",
+          "EsilvaSoft.KapibaraStudio.MongoDB.Abstractions": "[1.0.0, )",
+          "EsilvaSoft.KapibaraStudio.Operations.Abstractions": "[1.0.0, )",
+          "EsilvaSoft.KapibaraStudio.Persistence.Abstractions": "[1.0.0, )",
+          "EsilvaSoft.KapibaraStudio.Security.Abstractions": "[1.0.0, )",
+          "EsilvaSoft.KapibaraStudio.Updates.Abstractions": "[1.0.0, )",
+          "EsilvaSoft.KapibaraStudio.Workspace.Abstractions": "[1.0.0, )"
+        }
+      },
+      "esilvasoft.kapibarastudio.connections.abstractions": {
+        "type": "Project",
+        "dependencies": {
+          "EsilvaSoft.KapibaraStudio.Core": "[1.0.0, )"
+        }
+      },
+      "esilvasoft.kapibarastudio.console.abstractions": {
         "type": "Project",
         "dependencies": {
           "EsilvaSoft.KapibaraStudio.Core": "[1.0.0, )"
@@ -301,6 +328,39 @@
           "SharpCompress": "0.48.1",
           "Snappier": "1.3.1",
           "ZstdSharp.Port": "0.7.3"
+        }
+      },
+      "esilvasoft.kapibarastudio.mongodb.abstractions": {
+        "type": "Project",
+        "dependencies": {
+          "EsilvaSoft.KapibaraStudio.Core": "[1.0.0, )"
+        }
+      },
+      "esilvasoft.kapibarastudio.operations.abstractions": {
+        "type": "Project"
+      },
+      "esilvasoft.kapibarastudio.persistence.abstractions": {
+        "type": "Project",
+        "dependencies": {
+          "EsilvaSoft.KapibaraStudio.Core": "[1.0.0, )"
+        }
+      },
+      "esilvasoft.kapibarastudio.security.abstractions": {
+        "type": "Project",
+        "dependencies": {
+          "EsilvaSoft.KapibaraStudio.Core": "[1.0.0, )"
+        }
+      },
+      "esilvasoft.kapibarastudio.updates.abstractions": {
+        "type": "Project",
+        "dependencies": {
+          "EsilvaSoft.KapibaraStudio.Core": "[1.0.0, )"
+        }
+      },
+      "esilvasoft.kapibarastudio.workspace.abstractions": {
+        "type": "Project",
+        "dependencies": {
+          "EsilvaSoft.KapibaraStudio.Core": "[1.0.0, )"
         }
       }
     }

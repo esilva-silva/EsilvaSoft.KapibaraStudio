@@ -110,7 +110,7 @@ public sealed class WorkspaceService(IConnectionProfileRepository profiles, IQue
         learnedSchemaCatalog?.InvalidateProfile(profileId);
     }
 
-    public Task<IReadOnlyList<QueryHistoryEntry>> GetRecentQueryHistoryAsync(Guid? profileId, int maximum = 50, CancellationToken cancellationToken = default) =>
+    public Task<IReadOnlyList<QueryHistoryEntry>> GetRecentQueryHistoryAsync(Guid? profileId, int maximum = QueryHistoryReadPolicy.DefaultMaximum, CancellationToken cancellationToken = default) =>
         TrackAsync("Carregando histórico", operationToken => queryHistory.GetRecentAsync(profileId, maximum, operationToken), token: cancellationToken);
 
     public Task SaveQueryHistoryAsync(QueryHistoryEntry entry, CancellationToken cancellationToken = default) =>

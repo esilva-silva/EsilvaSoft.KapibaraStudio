@@ -25,9 +25,4 @@ public sealed class CompletionProviderTests
         Assert.Throws<ArgumentOutOfRangeException>(() => new CompletionRequest(
             new(new(1, 1), EditorDialects.Mql, SymbolKinds.Keyword, "", new(0, 0)), 0, 0));
     }
-
-    private sealed class EmptyCatalog : IKnowledgeCatalog
-    {
-        public CatalogResult Query(CatalogQuery query, CancellationToken cancellationToken = default) => new([], CatalogCompleteness.Complete);
-    }
 }

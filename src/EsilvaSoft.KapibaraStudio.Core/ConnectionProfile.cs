@@ -31,7 +31,12 @@ public sealed record ConnectionProfile(
     public Guid? SourceGenerationId { get; init; }
     /// <summary>Opaque reference to a complete connection URI held by the operating-system secret store.</summary>
     public SecretReference? SecretReference { get; init; }
-    public string RoutingLabel => TargetHost is not null ? "Instância explícita: " + TargetHost : Regex.IsMatch(ConnectionString, @"[?&]directConnection=true(?:&|$)", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant) ? "Instância configurada na URI: " + Endpoint : "Seleção automática do driver";
+    public string RoutingLabel => GetRoutingLabel("Seleção automática do driver", "Instância explícita: ", "Instância configurada na URI: ");
+
+    public string GetRoutingLabel(string automatic, string explicitPrefix, string uriPrefix) =>
+        TargetHost is not null ? explicitPrefix + TargetHost
+            : Regex.IsMatch(ConnectionString, @"[?&]directConnection=true(?:&|$)", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant)
+                ? uriPrefix + Endpoint : automatic;
     public string Endpoint
     {
         get

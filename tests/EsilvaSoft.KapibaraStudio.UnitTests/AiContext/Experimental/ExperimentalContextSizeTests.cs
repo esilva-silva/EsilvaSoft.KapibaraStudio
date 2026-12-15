@@ -31,8 +31,6 @@ public sealed class ExperimentalContextSizeTests
         return new(v1, formats);
     }
 
-    private sealed record AutocompleteRequestSizes(int V1, IReadOnlyDictionary<string, int> Formats);
-
     [Test]
     public void EveryFormatReportsItsSizeAgainstV1()
     {

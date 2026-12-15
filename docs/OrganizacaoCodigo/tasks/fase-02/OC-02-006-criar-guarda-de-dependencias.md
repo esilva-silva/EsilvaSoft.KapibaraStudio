@@ -2,7 +2,7 @@
 
 [Fase 02](../../09-Fases/fase-02.md) · [Índice](../README.md) · [kapibara-test-architecture](../../skills/kapibara-test-architecture/SKILL.md)
 
-**Estado** Pendente · **Prioridade** P2 · **Risco** Médio
+**Estado** Concluída · **Prioridade** P2 · **Risco** Médio
 
 **Responsável** Sol · **Revisão** Astra
 
@@ -27,9 +27,9 @@ Consultar [orientação técnica](../../05-Testes/testes-de-arquitetura.md) e o 
 
 ## Prova e aceite
 
-- [ ] Fixture sintética detecta ciclo e SDK em assinatura indireta.
-- [ ] Regra, exceções delimitadas e prova de detecção.
-- [ ] Compatibilidade conferida e resultado registrado para cada cenário aplicável.
+- [x] Fixture sintética detecta ciclo e SDK em assinatura indireta.
+- [x] Regra, exceções delimitadas e prova de detecção.
+- [x] Compatibilidade conferida e resultado registrado para cada cenário aplicável.
 
 Após restore e build do [checklist](../../CHECKLIST.md), executar localmente o filtro de referência. A seleção vazia não comprova o critério.
 
@@ -40,4 +40,4 @@ node scripts/check-docs-reader.cjs
 
 **Reversão** — Reverter apenas a unidade alterada e seus chamadores. Repetir a caracterização mantendo fixtures válidas, formatos e proteções existentes.
 
-**Evidências e pendências** — Sem execução registrada. Preencher o [modelo](../../templates/evidencia.md) com revisão, ambiente, resultado, lacuna e próximo passo. Aplicar o [checklist comum](../../CHECKLIST.md).
+**Evidências e pendências** — Sol implementou as guardas e Astra revisou o recorte. O chat principal confirmou 11 aprovações no filtro arquitetural e 15 na guarda manual. [Evidência](../../evidencias/oc-02-006-2026-12-14-2f00200.md).

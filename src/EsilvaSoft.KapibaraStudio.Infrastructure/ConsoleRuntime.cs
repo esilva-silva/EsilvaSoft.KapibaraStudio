@@ -6,7 +6,6 @@ using Acornima.Ast;
 using EsilvaSoft.KapibaraStudio.Application;
 using EsilvaSoft.KapibaraStudio.Autocomplete.Core;
 using EsilvaSoft.KapibaraStudio.Core;
-using Jint;
 using MongoDB.Bson;
 
 namespace EsilvaSoft.KapibaraStudio.Infrastructure;
@@ -38,8 +37,8 @@ public sealed class ConsoleRuntime(IConnectionProfileRepository profiles, IEnvir
         Func<ConsoleWriteConfirmation, CancellationToken, Task<bool>> confirmWrite, CancellationToken cancellationToken = default)
     {
         ArgumentNullException.ThrowIfNull(request);
-        if (request.Script.Length > 1_000_000 || string.IsNullOrWhiteSpace(request.Database)) throw new ArgumentException(L("consoleDatabaseAndScriptLimit", "Informe banco e script de até 1 MB."));
-        if (request.DocumentLimit is < 1 or > 1000 || request.TimeoutMs is < 1 or > 300000) throw new ArgumentException(L("consoleDocumentLimit", "Limite: 1–1000 documentos; timeout: 1–300000 ms."));
+        Func<string, string, string> localize = L;
+        ConsoleExecutionBudget.Validate(request, localize);
         // Capture the environment and process values before the first await; additional profiles use this same snapshot.
         var environment = new OperationEnvironment(environments, null, request.Primary.Id, hostEnvironment: hostEnvironment,
             hostPlatform: hostPlatform);
@@ -49,9 +48,8 @@ public sealed class ConsoleRuntime(IConnectionProfileRepository profiles, IEnvir
         var output = new List<ConsoleResultSet>(); var messages = new StringBuilder(); var used = new HashSet<Guid>();
         string? error = null; string? errorCode = null; var canceled = false; var timedOut = false;
         var generations = new Dictionary<Guid, Guid?>();
-        using var timeout = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
-        timeout.CancelAfter(request.TimeoutMs);
-        var token = timeout.Token;
+        using var budget = new ConsoleExecutionBudget(request.TimeoutMs, localize, cancellationToken);
+        var token = budget.Token;
         try
         {
             var saved = await profiles.GetAllAsync(token).ConfigureAwait(false);
@@ -76,12 +74,10 @@ public sealed class ConsoleRuntime(IConnectionProfileRepository profiles, IEnvir
             using var session = sessions.Create(resolved, request.DocumentLimit, request.TimeoutMs);
             await Task.Run(() =>
             {
-                using var engine = new Engine(o => o.LimitMemory(64_000_000).MaxStatements(1_000_000)
-                    .LimitRecursion(128).TimeoutInterval(TimeSpan.FromMilliseconds(request.TimeoutMs)).CancellationToken(token));
+                using var engine = budget.CreateEngine();
                 var capture = "__result_" + Guid.NewGuid().ToString("N");
                 // Driver replies of document reads, kept so an unmodified result keeps the server field order after the JavaScript round trip.
                 var replies = new List<string?>();
-                var retained = 0L;
                 var program = new Parser().ParseScript(request.Script);
                 var transformed = new StringBuilder(request.Script);
                 foreach (var expression in program.Body.OfType<ExpressionStatement>().Reverse())
@@ -115,9 +111,7 @@ public sealed class ConsoleRuntime(IConnectionProfileRepository profiles, IEnvir
                             audit.SaveAsync(AuditEntry.Create("console." + operation.Method, profile.Id, operation.Database, operation.Collection, "Operação concluída."), token).GetAwaiter().GetResult();
                             foreach (var invalidation in MetadataInvalidations(profile.Id, operation)) metadata?.Publish(invalidation);
                         }
-                        if (result.Length > 8_000_000) throw new InvalidOperationException(L("consoleResultTooLarge", "Resultado excede 8 MB."));
-                        var keep = operation.Method is "find" or "findOne" or "aggregate" && retained + result.Length <= 8_000_000;
-                        if (keep) retained += result.Length;
+                        var keep = budget.ShouldRetainReply(operation.Method, result.Length);
                         replies.Add(keep ? result : null);
                         return "{\"reply\":" + (replies.Count - 1).ToString(System.Globalization.CultureInfo.InvariantCulture) + ",\"result\":" + result + "}";
                     }
@@ -129,11 +123,9 @@ public sealed class ConsoleRuntime(IConnectionProfileRepository profiles, IEnvir
                         return JsonSerializer.Serialize(new { error = OperationErrorMessages.Describe(ex, localize: _localize) });
                     }
                 }));
-                var size = 0;
                 engine.SetValue("__hostOutput", new Action<string>(json =>
                 {
-                    size += json.Length;
-                    if (size > 8_000_000 || output.Count >= 100) throw new InvalidOperationException(L("consoleOutputLimit", "Saída limitada a 100 resultados / 8 MB."));
+                    budget.AccountOutput(json.Length, output.Count);
                     using var document = JsonDocument.Parse(json);
                     var root = document.RootElement; var value = root.GetProperty("value");
                     Guid? id = null; string? db = null, collection = null, method = null; var truncated = false; var projected = false; string? rawReply = null;
@@ -155,7 +147,11 @@ public sealed class ConsoleRuntime(IConnectionProfileRepository profiles, IEnvir
                     output.Add(new(output.Count + 1, value.GetRawText(), id, db, collection, documents, truncated)
                         { SourceProfile = captured.FirstOrDefault(p => p.Id == id), Method = method, IsProjected = projected });
                 }));
-                engine.SetValue("__hostMessage", new Action<string>(message => { if (messages.Length + message.Length > 1_000_000) throw new InvalidOperationException(L("consoleMessagesTooLarge", "Mensagens excedem 1 MB.")); messages.AppendLine(message); }));
+                engine.SetValue("__hostMessage", new Action<string>(message =>
+                {
+                    budget.CheckMessage(messages.Length, message.Length);
+                    messages.AppendLine(message);
+                }));
                 engine.SetValue("__hostEnvironment", new Func<string, string>(key => values.TryGetValue(key, out var value)
                     ? JsonSerializer.Serialize(new { value }) : JsonSerializer.Serialize(new { error = L("consoleEnvironmentKeyMissing", "Chave não definida: ") + key })));
                 engine.SetValue("__hostUuid", new Func<string, string, string>((name, text) =>

@@ -5,45 +5,6 @@ using EsilvaSoft.KapibaraStudio.Core.Agents;
 
 namespace EsilvaSoft.KapibaraStudio.Infrastructure.Agents.ClaudeCode;
 
-internal enum TranslationKind
-{
-    Continue,
-
-    /// <summary>A linha não é um objeto JSON com <c>type</c>; descartada (conta no limite de linhas descartadas).</summary>
-    Invalid,
-
-    /// <summary><c>result</c> recebido: o turno terminou do ponto de vista da CLI.</summary>
-    Result,
-
-    /// <summary>Violação de contrato ou segurança: o turno é abortado e a árvore de processos encerrada.</summary>
-    Abort,
-}
-
-internal readonly record struct TranslationStep(TranslationKind Kind, string? ErrorCode = null)
-{
-    public static TranslationStep Continue { get; } = new(TranslationKind.Continue);
-
-    public static TranslationStep Invalid { get; } = new(TranslationKind.Invalid);
-
-    public static TranslationStep Abort(string code) => new(TranslationKind.Abort, code);
-}
-
-/// <summary>Resumo do <c>result</c> (somente números e tokens seguros; nunca texto da resposta ou dos erros).</summary>
-internal sealed record ClaudeCodeResultInfo(
-    bool IsError,
-    string? Subtype,
-    int? NumTurns,
-    double? TotalCostUsd,
-    long? InputTokens,
-    long? OutputTokens,
-    int PermissionDenials,
-    string? TerminalReason,
-    int? ApiErrorStatus,
-    bool SessionNotFound)
-{
-    public long? CacheReadTokens { get; init; }
-    public long? CacheWriteTokens { get; init; }
-}
 
 /// <summary>
 /// Tradução de uma linha stream-json do Claude Code (formato observado no spike P7-CL0-01, 2.1.268) para

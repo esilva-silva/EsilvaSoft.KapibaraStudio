@@ -1,7 +1,6 @@
 using System.Buffers.Binary;
 using System.Security.Cryptography;
 using System.Text;
-using System.Text.Json;
 using EsilvaSoft.KapibaraStudio.Application;
 using EsilvaSoft.KapibaraStudio.Core;
 using MongoDB.Bson;
@@ -38,9 +37,7 @@ internal static class MongoStandaloneDocumentImportService
         if (checkpoint is null) return new(false, "checkpoint-missing");
         var database = context.CreateClient().GetDatabase(request.TargetDatabase);
         var empty = await IsTargetEmptyAsync(database, cancellationToken).ConfigureAwait(false);
-        return ImportCheckpointRecovery.EvaluateBound(checkpoint, ImportCheckpointKind.StandaloneFile,
-            request.TargetDatabase, request.TargetCollection, profile.Id, profile.SourceGenerationId,
-            ImportCheckpointRecovery.Sha256OfText(path), digest, StandalonePlanHash(request), empty);
+        return new StandaloneImportBinding(profile, request, path, digest).Evaluate(checkpoint, empty);
     }
 
     public static async Task<StandaloneImportResult> ImportAsync(
@@ -63,34 +60,8 @@ internal static class MongoStandaloneDocumentImportService
         ImportCheckpoint? checkpoint = null;
         if (checkpoints is not null)
         {
-            var sourcePathHash = ImportCheckpointRecovery.Sha256OfText(path);
-            var planHash = StandalonePlanHash(request);
-            if (request.RestartCheckpointId is { } restartId)
-            {
-                var pending = await checkpoints.GetPendingAsync(cancellationToken).ConfigureAwait(false);
-                var existing = pending.SingleOrDefault(item => item.Id == restartId)
-                    ?? throw new InvalidOperationException("Checkpoint de importação não encontrado; verifique novamente.");
-                var decision = ImportCheckpointRecovery.EvaluateBound(existing, ImportCheckpointKind.StandaloneFile,
-                    request.TargetDatabase, request.TargetCollection, profile.Id, profile.SourceGenerationId,
-                    sourcePathHash, firstDigest, planHash, targetIsEmpty: true);
-                if (!decision.CanRestartFromBeginning)
-                    throw new InvalidOperationException("O checkpoint não corresponde à fonte, ao plano ou ao destino atual; verifique novamente.");
-                checkpoint = existing with
-                {
-                    ProcessedDocuments = 0, InsertedDocuments = 0, ModifiedDocuments = 0, IgnoredDocuments = 0,
-                    State = ImportCheckpointState.Prepared,
-                    UpdatedAtUtc = NextCheckpointTime(existing.UpdatedAtUtc)
-                };
-                await checkpoints.ResetForRestartAsync(existing, checkpoint, cancellationToken).ConfigureAwait(false);
-            }
-            else
-            {
-                checkpoint = new ImportCheckpoint(ImportCheckpoint.CurrentVersion, Guid.NewGuid(),
-                    ImportCheckpointKind.StandaloneFile, profile.Id, profile.SourceGenerationId,
-                    sourcePathHash, firstDigest, planHash, request.TargetDatabase, request.TargetCollection,
-                    0, total, 0, 0, 0, ImportCheckpointState.Prepared, DateTimeOffset.UtcNow);
-                await checkpoints.CreateAsync(checkpoint, cancellationToken).ConfigureAwait(false);
-            }
+            var binding = new StandaloneImportBinding(profile, request, path, firstDigest);
+            checkpoint = await binding.PrepareForEmptyTargetAsync(checkpoints, total, cancellationToken).ConfigureAwait(false);
         }
         else if (request.RestartCheckpointId is not null)
             throw new NotSupportedException("Checkpoints locais indisponíveis.");
@@ -213,15 +184,6 @@ internal static class MongoStandaloneDocumentImportService
             UpdatedAtUtc = DateTimeOffset.UtcNow
         }, CancellationToken.None);
 
-    private static string StandalonePlanHash(StandaloneImportRequest request) =>
-        ImportCheckpointRecovery.Sha256OfText(JsonSerializer.Serialize(new
-        {
-            request.TargetDatabase, request.TargetCollection, request.Schema, request.DuplicatePolicy
-        }));
-
-    private static DateTimeOffset NextCheckpointTime(DateTimeOffset previous) =>
-        DateTimeOffset.UtcNow > previous ? DateTimeOffset.UtcNow : previous.AddTicks(1);
-
     private static async Task<bool> IsTargetEmptyAsync(IMongoDatabase database, CancellationToken cancellationToken)
     {
         using var cursor = await database.ListCollectionNamesAsync(cancellationToken: cancellationToken).ConfigureAwait(false);
@@ -330,46 +292,5 @@ internal static class MongoStandaloneDocumentImportService
                 mayBePartial));
         }
         catch { /* An observer cannot change import or cleanup outcome. */ }
-    }
-
-    private readonly record struct IdFingerprint(ulong A, ulong B, ulong C, ulong D);
-
-    private sealed class HashingReadStream(Stream inner, IncrementalHash hash) : Stream
-    {
-        public override bool CanRead => inner.CanRead;
-        public override bool CanSeek => false;
-        public override bool CanWrite => false;
-        public override long Length => throw new NotSupportedException();
-        public override long Position { get => throw new NotSupportedException(); set => throw new NotSupportedException(); }
-        public override int Read(byte[] buffer, int offset, int count)
-        {
-            var read = inner.Read(buffer, offset, count);
-            if (read > 0) hash.AppendData(buffer, offset, read);
-            return read;
-        }
-        public override int Read(Span<byte> buffer)
-        {
-            var read = inner.Read(buffer);
-            if (read > 0) hash.AppendData(buffer[..read]);
-            return read;
-        }
-        public override async ValueTask<int> ReadAsync(Memory<byte> buffer, CancellationToken cancellationToken = default)
-        {
-            var read = await inner.ReadAsync(buffer, cancellationToken).ConfigureAwait(false);
-            if (read > 0) hash.AppendData(buffer.Span[..read]);
-            return read;
-        }
-        public override Task<int> ReadAsync(byte[] buffer, int offset, int count, CancellationToken cancellationToken) =>
-            ReadAsync(buffer.AsMemory(offset, count), cancellationToken).AsTask();
-        public override void Flush() => throw new NotSupportedException();
-        public override long Seek(long offset, SeekOrigin origin) => throw new NotSupportedException();
-        public override void SetLength(long value) => throw new NotSupportedException();
-        public override void Write(byte[] buffer, int offset, int count) => throw new NotSupportedException();
-        protected override void Dispose(bool disposing) { if (disposing) inner.Dispose(); base.Dispose(disposing); }
-        public override async ValueTask DisposeAsync()
-        {
-            await inner.DisposeAsync().ConfigureAwait(false);
-            await base.DisposeAsync().ConfigureAwait(false);
-        }
     }
 }

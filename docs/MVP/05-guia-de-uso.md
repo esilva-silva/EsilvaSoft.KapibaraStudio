@@ -16,7 +16,7 @@ Use **Ctrl+F** e procure, por exemplo, `UUID`, `fonte`, `GPU` ou `tokens`. A bus
 
 | Categoria | O que ajustar |
 | --- | --- |
-| Geral | Idioma e tema, também disponíveis na barra superior. |
+| Geral | Idioma e tema, também disponíveis na barra superior, e aprendizado de schema para todas as conexões. |
 | Aparência e rascunhos | Fonte do editor e recuperação geral ou da conexão da aba ativa. |
 | Identificadores | Modo de exibição e prévias de ObjectId e UUID, sem regravar dados. |
 | Autocomplete | Dicionário, sugestões, contexto e uso de IA por atalho. |
@@ -26,6 +26,10 @@ Use **Ctrl+F** e procure, por exemplo, `UUID`, `fonte`, `GPU` ou `tokens`. A bus
 | Provedores de IA | Disponibilidade, conta, CLI, teste de conexão e permissões por provedor. |
 
 As três primeiras categorias têm efeito imediato. **Salvar** aplica em conjunto as alterações de autocomplete, agente local, modelos e hardware. Você pode mudar de página antes de salvar. Ao fechar com alterações pendentes, **Descartar** abandona essas edições e **Cancelar** mantém a janela aberta. **Testar modelo** salva esses ajustes antes do teste. **Testar conexão** verifica o provedor sem enviar um prompt.
+
+Em **Geral**, a opção **Aprender schema com os resultados das consultas** vem ativada. O Studio usa resultados completos de `find` e `findOne` que você já recebeu para guardar localmente nomes de campos, tipos e contagens. Esse aprendizado não faz outra consulta nem guarda os valores dos documentos.
+
+Desativar a opção interrompe novas coletas em todas as conexões e descarta o aprendizado pendente. Gravações já autorizadas podem terminar. Reativar vale para as próximas execuções. O que já foi aprendido permanece disponível conforme as permissões de leitura. As opções de amostragem e as permissões do agente continuam independentes. Se a sessão estiver ilegível, o Studio mantém a coleta e o controle desativados até conseguir restaurar as preferências.
 
 O Studio verifica os pacotes locais e o hardware ao entrar em Agente local, Modelos de IA ou Hardware e desempenho. A lista remota é solicitada em Modelos de IA quando há uma fonte configurada. Para iniciar um download, clique em **Baixar**. Depois de fechar Preferências, acompanhe ou cancele o download na barra de estado.
 

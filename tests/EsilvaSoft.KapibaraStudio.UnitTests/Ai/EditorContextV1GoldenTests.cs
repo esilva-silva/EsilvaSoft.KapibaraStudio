@@ -185,10 +185,6 @@ public sealed class EditorContextV1GoldenTests
 
     private static string Sha256(string value) => Convert.ToHexStringLower(SHA256.HashData(new UTF8Encoding(false).GetBytes(value)));
 
-    // --- Golden file format ---------------------------------------------------------------------------------------
-    private sealed record ArtifactGolden(string Text, string Eol, string ShaLf, string ShaCrLf);
-    private sealed record GoldenCase(string Prefix, string Suffix, string Dictionary, IReadOnlyDictionary<string, ArtifactGolden> Artifacts);
-
     private const string GoldenResourcePath = "Ai/Golden/editor-context-v1.golden";
 
     private static string ReadGoldenFile() => EmbeddedTestData.ReadText(GoldenResourcePath);

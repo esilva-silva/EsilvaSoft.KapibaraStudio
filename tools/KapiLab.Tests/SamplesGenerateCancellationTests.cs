@@ -103,14 +103,4 @@ public sealed class SamplesGenerateCancellationTests
         Directory.CreateDirectory(workspace);
         return workspace;
     }
-
-    private sealed class CancellingWriter(CancellationTokenSource cancellation) : StringWriter
-    {
-        public override Task WriteAsync(string? value)
-        {
-            var write = base.WriteAsync(value);
-            cancellation.Cancel();
-            return write;
-        }
-    }
 }

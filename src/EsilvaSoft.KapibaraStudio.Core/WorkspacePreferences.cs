@@ -31,6 +31,12 @@ public sealed record WorkspacePreferences
     /// </summary>
     public Guid[] SchemaSamplingProfileIds { get; init; } = [];
     /// <summary>
+    /// Global opt-out of learning from delivered human results. Absent keeps the legacy default.
+    /// Independent from automatic sampling and from serving metadata already stored.
+    /// </summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)]
+    public bool SchemaLearningDisabled { get; init; }
+    /// <summary>
     /// Additive to version 1: per-connection opt-out of <em>serving</em> persisted schema learning to the
     /// autocomplete catalog, in the same shape as <see cref="SchemaSamplingProfileIds"/> (an explicit list, never a
     /// boolean per profile). Unlike that list — which is opt-in because it triggers automatic sampling — this one

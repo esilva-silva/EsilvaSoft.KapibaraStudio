@@ -148,18 +148,4 @@ public sealed class AgentWorkspaceFileCreationTests
 
     private static Task<AgentToolInvocationResult> Approve(AgentSessionToolsTestRig rig, object input) =>
         rig.CallAsync("approve", new { tool_name = "mcp__kapibarastudio__" + Tool, input });
-
-    private sealed class Creator : IAgentWorkspaceFileCreator
-    {
-        public int Calls { get; private set; }
-        public string? Content { get; private set; }
-        public Action? BeforeCommit { get; set; }
-        public async Task<AgentFileCreationStatus> CreateAsync(string root, string relativePath, string content,
-            IReadOnlyList<string> exclusions, Func<CancellationToken, Task<bool>> authorizeCommit, CancellationToken token)
-        {
-            Calls++; BeforeCommit?.Invoke();
-            if (!await authorizeCommit(token)) return AgentFileCreationStatus.PermissionDenied;
-            Content = content; return AgentFileCreationStatus.Created;
-        }
-    }
 }

@@ -14,7 +14,7 @@ public sealed class CopilotConfirmationAuditBoundaryTests
     [TestCase(true)]
     public async Task FailedConfirmationBridgeReportsUnavailableAndOnlyExplicitRetryCanDispatch(bool bridgeCancellation)
     {
-        var rig = new Rig(TimeSpan.FromSeconds(5));
+        var rig = new CopilotConfirmationAuditBoundaryTestRig(TimeSpan.FromSeconds(5));
         using var caller = new CancellationTokenSource();
         try
         {
@@ -60,7 +60,7 @@ public sealed class CopilotConfirmationAuditBoundaryTests
     public async Task ConfirmationCannotDispatchAfterItsWindowExpiresWhileTerminalAuditAwaits(
         bool expire, bool failAudit)
     {
-        var rig = new Rig(expire ? TimeSpan.FromMilliseconds(250) : TimeSpan.FromSeconds(5));
+        var rig = new CopilotConfirmationAuditBoundaryTestRig(expire ? TimeSpan.FromMilliseconds(250) : TimeSpan.FromSeconds(5));
         using var caller = new CancellationTokenSource();
         var pending = rig.InvokeAsync(caller.Token);
         try
@@ -114,114 +114,5 @@ public sealed class CopilotConfirmationAuditBoundaryTests
             await pending.WaitAsync(TimeSpan.FromSeconds(2));
             rig.Prompt.Dispose();
         }
-    }
-
-    private sealed class Rig : AgentSessionToolDoubles
-    {
-        private readonly Guid _session = Guid.NewGuid();
-        private readonly Guid _turn = Guid.NewGuid();
-        private readonly AgentPrincipal _principal = new(Guid.NewGuid(), AgentPrincipalOrigin.Internal, 191);
-        private readonly AgentToolRegistry _registry;
-        private readonly ConnectionProfile _profile = ConnectionProfile.Create("synthetic", "mongodb://localhost:27017")
-            with { SourceGenerationId = Guid.NewGuid() };
-        private readonly MapPolicies _policies = new();
-        private readonly AgentOutputDestination _destination = AgentOutputDestination.ProviderExternal(AgentProviderIds.GitHubCopilotSubscription);
-        public GatedAudit Audit { get; } = new();
-        public ApprovedPrompt Prompt { get; } = new();
-        public FindSource Source { get; } = new();
-
-        public Rig(TimeSpan timeout)
-        {
-            var permissions = AgentProviderPermissions.Default(AgentProviderIds.GitHubCopilotSubscription) with
-            {
-                ExternalDestinationConsentAt = DateTimeOffset.UtcNow,
-                EnabledReadTools = [AgentToolRegistry.GetIndexesToolName],
-                ConnectionScope = AgentConnectionScope.Selected,
-                SelectedConnectionIds = [_profile.Id],
-                DataSending = new AgentDataSendingPermissions { MongoDocuments = true },
-                ConfirmationCategories = AgentConfirmationCategories.MongoMetadataRead
-            };
-            var scopes = new AgentNativeChatTurnScopeRegistry();
-            scopes.Register(new(_session, _turn, AgentProviderIds.GitHubCopilotSubscription,
-                AgentModePolicy.Plan(AgentOperationMode.Agent, permissions, new AgentPlatformFacts(false, true, false)),
-                permissions, null) { ConversationId = Guid.NewGuid() });
-            RefreshGrants();
-            _registry = new AgentToolRegistry(new Profiles(_profile), _policies, new AgentPermissionEvaluator(_policies),
-                Audit, indexes: Source, exposure: AgentToolExposure.Through(AgentToolExposureStage.Metadata), principalAuthority: new TestAgentPrincipalAuthority(),
-                sessionTools: new(new AgentMcpSessionRegistry())
-                {
-                    NativeChatTurnScopes = scopes, ConfirmationPrompt = Prompt, ApprovalTimeout = timeout
-                }, copilotExposure: AgentToolExposure.Through(AgentToolExposureStage.LiteralQueries));
-        }
-
-        public void RefreshGrants() => _policies.Set(_principal.Id, 191,
-        [
-            Grant(AgentPermission.ReadMetadata)
-        ]);
-
-        private AgentPermissionGrant Grant(AgentPermission permission) => new(_principal.Id,
-            AgentInvocationScope.ForTurn(_session, _turn), _profile.SourceGenerationId!.Value, permission,
-            AgentNamespaceScope.ForCollection(_profile.Id, "app", "people"), _destination, AgentOutputDataScope.Metadata);
-
-        public Task<AgentToolInvocationResult> InvokeAsync(CancellationToken token) => _registry.InvokeAsync(_principal,
-            new(AgentProviderIds.GitHubCopilotSubscription, null, _session, _turn), _destination,
-            AgentOutputDataScope.Metadata, AgentToolRegistry.GetIndexesToolName,
-            JsonSerializer.Serialize(new { connectionId = _profile.Id, database = "app", collection = "people" }), token);
-    }
-
-    private sealed class ApprovedPrompt : IAgentToolConfirmationPrompt, IDisposable
-    {
-        private CancellationTokenRegistration _registration;
-        public TaskCompletionSource Expired { get; } = new(TaskCreationOptions.RunContinuationsAsynchronously);
-        public int Calls { get; private set; }
-        public Exception? Failure { get; set; }
-        public Task<AgentToolConfirmationDecision> ConfirmAsync(AgentToolConfirmationRequest request, CancellationToken token)
-        {
-            Calls++;
-            if (Failure is { } failure) return Task.FromException<AgentToolConfirmationDecision>(failure);
-            _registration = token.Register(() => Expired.TrySetResult());
-            return Task.FromResult(AgentToolConfirmationDecision.ApprovedOnce);
-        }
-        public void Dispose() => _registration.Dispose();
-    }
-
-    private sealed class GatedAudit : IAgentAuditRepository
-    {
-        public List<AgentAuditEvent> Events { get; } = [];
-        public TaskCompletionSource TerminalEntered { get; } = new(TaskCreationOptions.RunContinuationsAsynchronously);
-        public TaskCompletionSource Release { get; } = new(TaskCreationOptions.RunContinuationsAsynchronously);
-        public async Task AppendAsync(AgentAuditEvent entry, CancellationToken cancellationToken = default)
-        {
-            if (entry.ApprovalState == AgentAuditApprovalState.ApprovedOnce)
-            {
-                TerminalEntered.TrySetResult();
-                await Release.Task.ConfigureAwait(false);
-            }
-            Events.Add(entry.Validate());
-        }
-        public Task<IReadOnlyList<AgentAuditEvent>> GetRecentAsync(int maximum = 100, CancellationToken cancellationToken = default)
-            => throw new NotSupportedException();
-        public Task<IReadOnlyList<AgentAuditEvent>> GetPendingAsync(int maximum = 100, CancellationToken cancellationToken = default)
-            => throw new NotSupportedException();
-    }
-
-    private sealed class Profiles(ConnectionProfile profile) : IConnectionProfileRepository
-    {
-        public Task<IReadOnlyList<ConnectionProfile>> GetAllAsync(CancellationToken cancellationToken = default)
-            => Task.FromResult<IReadOnlyList<ConnectionProfile>>([profile]);
-        public Task SaveAsync(ConnectionProfile profile, CancellationToken cancellationToken = default) => throw new NotSupportedException();
-        public Task DeleteAsync(Guid profileId, CancellationToken cancellationToken = default) => throw new NotSupportedException();
-    }
-
-    private sealed class FindSource : IAgentMongoIndexSource
-    {
-        public int Calls { get; private set; }
-        public Task<AgentMongoIndexPage> GetIndexesAsync(ConnectionProfile profile, string database, string collection,
-            TimeSpan maximumExecutionTime, CancellationToken token)
-        {
-            Calls++;
-            return Task.FromResult(new AgentMongoIndexPage([], false, true));
-        }
-
     }
 }

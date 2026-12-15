@@ -18,7 +18,7 @@ public sealed class PersistedSecretScanTests
     [Test]
     public async Task ScannerFindsLegacyPlaintextAsPositiveControlWithoutReturningIt()
     {
-        using var fixture = new ConnectionCredentialRecoveryTests.Workspace();
+        using var fixture = new ConnectionCredentialRecoveryTestWorkspace();
         fixture.SeedLegacy(ConnectionProfile.Create("Legacy", "mongodb://u:" + Password + "@host/db"));
         using var owner = new LiteDbConnectionProfileRepository(fixture.Path, new InMemoryProfileSecretStore());
 
@@ -29,7 +29,7 @@ public sealed class PersistedSecretScanTests
     [Test]
     public async Task EncodedCanaryIsDetected()
     {
-        using var fixture = new ConnectionCredentialRecoveryTests.Workspace();
+        using var fixture = new ConnectionCredentialRecoveryTestWorkspace();
         fixture.SeedLegacy(ConnectionProfile.Create("Legacy", "mongodb://u:p%40ss%2Fword@host/db"));
         using var owner = new LiteDbConnectionProfileRepository(fixture.Path, new InMemoryProfileSecretStore());
 
@@ -39,7 +39,7 @@ public sealed class PersistedSecretScanTests
     [Test]
     public async Task FullCredentialLifecycleLeavesNoCanaryInAnyLiveDocument()
     {
-        using var fixture = new ConnectionCredentialRecoveryTests.Workspace();
+        using var fixture = new ConnectionCredentialRecoveryTestWorkspace();
         var store = new InMemoryProfileSecretStore();
         var legacy = ConnectionProfile.Create("Legacy", "mongodb://u:" + Password + "-legacy@legacy/db");
         fixture.SeedLegacy(legacy);
@@ -72,7 +72,7 @@ public sealed class PersistedSecretScanTests
     [Test]
     public async Task ProtectedSaveNeverWritesPasswordToWorkspaceFiles()
     {
-        using var fixture = new ConnectionCredentialRecoveryTests.Workspace();
+        using var fixture = new ConnectionCredentialRecoveryTestWorkspace();
         var store = new InMemoryProfileSecretStore();
         using (var owner = new LiteDbConnectionProfileRepository(fixture.Path, store))
         {

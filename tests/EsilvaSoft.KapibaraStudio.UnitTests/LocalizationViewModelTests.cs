@@ -1,5 +1,6 @@
 using EsilvaSoft.KapibaraStudio.Core;
 using EsilvaSoft.KapibaraStudio.Application;
+using EsilvaSoft.KapibaraStudio.Desktop;
 using EsilvaSoft.KapibaraStudio.Desktop.ViewModels;
 using EsilvaSoft.KapibaraStudio.LocalAi.Core;
 using EsilvaSoft.KapibaraStudio.Infrastructure.LocalAi;
@@ -38,6 +39,44 @@ public sealed class LocalizationViewModelTests
         var localization = new LocalizationViewModel { Language = language };
 
         Assert.That(localization.Connections, Is.EqualTo(expected));
+    }
+
+    [Test]
+    public void EnglishFallbackDoesNotCountAsAnExplicitTranslationInTheSelectedLanguage()
+    {
+        var catalog = new Dictionary<string, IReadOnlyDictionary<string, string>>(StringComparer.Ordinal)
+        {
+            ["en"] = new Dictionary<string, string>(StringComparer.Ordinal) { ["open"] = "Open", ["save"] = "Save" },
+            ["es"] = new Dictionary<string, string>(StringComparer.Ordinal) { ["open"] = "Abrir" }
+        };
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(LocalizationResolver.Resolve(catalog, " ES ", "open"), Is.EqualTo("Abrir"));
+            Assert.That(LocalizationResolver.HasTranslation(catalog, " ES ", "open"), Is.True);
+            Assert.That(LocalizationResolver.Resolve(catalog, "es", "save"), Is.EqualTo("Save"));
+            Assert.That(LocalizationResolver.HasTranslation(catalog, "es", "save"), Is.False);
+            Assert.That(LocalizationResolver.Resolve(catalog, "es", "Save"), Is.EqualTo("[[Save]]"));
+            Assert.That(LocalizationResolver.Resolve(catalog, "fr", "open"), Is.EqualTo("Open"));
+            Assert.That(LocalizationResolver.HasTranslation(catalog, "fr", "open"), Is.True);
+        });
+    }
+
+    [TestCase("")]
+    [TestCase(" \t")]
+    public void BlankKeysHaveNoTranslationAndCannotBeResolved(string key)
+    {
+        var localization = new LocalizationViewModel();
+        Assert.That(localization.HasTranslation(key), Is.False);
+        Assert.Throws<ArgumentException>(() => localization.Resolve(key));
+    }
+
+    [Test]
+    public void NullKeysAreRejectedByBothLookups()
+    {
+        var localization = new LocalizationViewModel();
+        Assert.Throws<ArgumentNullException>(() => localization.HasTranslation(null!));
+        Assert.Throws<ArgumentNullException>(() => localization.Resolve(null!));
     }
 
     [Test]

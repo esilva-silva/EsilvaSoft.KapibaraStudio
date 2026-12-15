@@ -2,7 +2,7 @@
 
 [Fase 09](../../09-Fases/fase-09.md) · [Índice](../README.md) · [kapibara-write-nunit](../../skills/kapibara-write-nunit/SKILL.md)
 
-**Estado** Pendente · **Prioridade** P2 · **Risco** Médio
+**Estado** Concluída · **Prioridade** P2 · **Risco** Médio
 
 **Responsável** Sol · **Revisão** Luna
 
@@ -27,9 +27,9 @@ Consultar [orientação técnica](../../05-Testes/estrategia-nunit.md) e o [chec
 
 ## Prova e aceite
 
-- [ ] Duplicatas, chaves faltantes e índices incompatíveis falham com idioma e chave.
-- [ ] Cenários, filtro, quantidade executada e regressão capturada.
-- [ ] Compatibilidade conferida e resultado registrado para cada cenário aplicável.
+- [x] Duplicatas, chaves faltantes e índices incompatíveis falham com idioma e chave.
+- [x] Cenários, filtro, quantidade executada e regressão capturada.
+- [x] Compatibilidade conferida e resultado registrado para cada cenário aplicável.
 
 Após restore e build do [checklist](../../CHECKLIST.md), executar localmente o filtro de referência. A seleção vazia não comprova o critério.
 
@@ -40,4 +40,4 @@ node scripts/check-docs-reader.cjs
 
 **Reversão** — Restaurar catálogo e consumidor juntos. Repetir a troca de idioma com as preferências anteriores.
 
-**Evidências e pendências** — Sem execução registrada. Preencher o [modelo](../../templates/evidencia.md) com revisão, ambiente, resultado, lacuna e próximo passo. Aplicar o [checklist comum](../../CHECKLIST.md).
+**Evidências e pendências** — Passaram 60 unitários, 20 integrações e uma integração explícita para o snapshot. As provas usam dados em memória para JSON inválido, duplicatas e paridade de formatos. [Registro da execução](../../evidencias/oc-09-004-paridade-de-formatos.md)

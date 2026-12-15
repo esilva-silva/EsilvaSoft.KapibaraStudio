@@ -132,13 +132,4 @@ public static class JsonSchemaInference
 
         return schema;
     }
-
-    private sealed class SchemaNode
-    {
-        public HashSet<string> Types { get; } = new(StringComparer.Ordinal);
-
-        public Dictionary<string, SchemaNode> Properties { get; } = new(StringComparer.Ordinal);
-
-        public SchemaNode? Items { get; set; }
-    }
 }

@@ -16,8 +16,8 @@ namespace EsilvaSoft.KapibaraStudio.UnitTests;
 [Category("Unit")]
 public sealed class CopilotProductToolRuntimeTests
 {
-    private const string ToolName = "get_workspace_context";
-    private const string ToolPayload = "{\"context\":\"synthetic workspace\"}";
+    internal const string ToolName = "get_workspace_context";
+    internal const string ToolPayload = "{\"context\":\"synthetic workspace\"}";
 
     [Test]
     public async Task FakeCopilotRuntimeRegistersActiveBufferProposalInProductionDesktopStore()
@@ -59,7 +59,7 @@ public sealed class CopilotProductToolRuntimeTests
             var policy = new EmptyPolicyProvider();
             var authority = new SessionPrincipalAuthority();
             var audit = new MemoryAuditRepository();
-            var registry = new AgentToolRegistry(new EmptyProfiles(), policy, new AgentPermissionEvaluator(policy), audit,
+            var registry = new AgentToolRegistry(new CopilotProductToolRuntimeTestEmptyProfiles(), policy, new AgentPermissionEvaluator(policy), audit,
                 exposure: AgentToolExposure.Through(AgentToolExposureStage.Metadata),
                 principalAuthority: authority,
                 sessionTools: new AgentSessionToolPorts(new AgentMcpSessionRegistry())
@@ -147,7 +147,7 @@ public sealed class CopilotProductToolRuntimeTests
         string expectedStatus)
     {
         await using var sessionStore = new MemoryProductToolStorage(persistent: true);
-        var registry = new SessionToolRegistry(registryErrorCode);
+        var registry = new CopilotProductToolRuntimeTestSessionToolRegistry(registryErrorCode);
         var principal = new AgentPrincipal(Guid.NewGuid(), AgentPrincipalOrigin.Internal, 1);
         var binding = new SessionToolBinding(principal, denyBinding);
         var authority = new SessionPrincipalAuthority();
@@ -187,111 +187,6 @@ public sealed class CopilotProductToolRuntimeTests
                 Assert.That(registry.LastPrincipal, Is.EqualTo(principal));
             }
         });
-    }
-
-    private sealed class SessionProvider(IAgentToolRegistry registry,
-        ICopilotSessionFsStore sessionStore, bool editProposalToolRequest = false) : IAgentProvider
-    {
-        public ProductToolMemoryClient Client { get; } = new(editProposalToolRequest);
-        public string ProviderId => CopilotSubscriptionAgentProvider.Id;
-        public Task<IAgentSession> CreateSessionAsync(AgentSessionOptions options, CancellationToken cancellationToken)
-        {
-            cancellationToken.ThrowIfCancellationRequested();
-            return Task.FromResult<IAgentSession>(new CopilotSubscriptionAgentSession(registry, options, Client, sessionStore));
-        }
-    }
-    private sealed class EmptyProfiles : IConnectionProfileRepository
-    {
-        public Task<IReadOnlyList<ConnectionProfile>> GetAllAsync(CancellationToken cancellationToken = default) =>
-            Task.FromResult<IReadOnlyList<ConnectionProfile>>([]);
-        public Task SaveAsync(ConnectionProfile profile, CancellationToken cancellationToken = default) => throw new NotSupportedException();
-        public Task DeleteAsync(Guid profileId, CancellationToken cancellationToken = default) => throw new NotSupportedException();
-    }
-
-    private sealed class EmptyPolicyProvider : IAgentAuthorizationPolicyProvider
-    {
-        public Task<AgentAuthorizationPolicySnapshot?> LoadAsync(Guid principalId, CancellationToken cancellationToken) =>
-            Task.FromResult<AgentAuthorizationPolicySnapshot?>(null);
-    }
-
-    private sealed class MemoryAuditRepository : IAgentAuditRepository
-    {
-        private readonly List<AgentAuditEvent> _events = [];
-        public Task AppendAsync(AgentAuditEvent entry, CancellationToken cancellationToken = default)
-        {
-            lock (_events) _events.Add(entry);
-            return Task.CompletedTask;
-        }
-        public Task<IReadOnlyList<AgentAuditEvent>> GetRecentAsync(int maximum = 100, CancellationToken cancellationToken = default)
-        {
-            lock (_events) return Task.FromResult<IReadOnlyList<AgentAuditEvent>>(_events.Take(maximum).ToArray());
-        }
-        public Task<IReadOnlyList<AgentAuditEvent>> GetPendingAsync(int maximum = 100, CancellationToken cancellationToken = default) =>
-            Task.FromResult<IReadOnlyList<AgentAuditEvent>>([]);
-    }
-
-    private sealed class SessionToolRegistry(string? errorCode = null) : IAgentToolRegistry
-    {
-        private static readonly AgentToolDescriptor Descriptor = new(ToolName, 1, AgentToolRisk.ReadOnly,
-            [AgentPermission.ReadMetadata]);
-        public int Invocations { get; private set; }
-        public AgentPrincipal? LastPrincipal { get; private set; }
-        public AgentOutputDestination? LastDestination { get; private set; }
-        public IReadOnlyList<AgentToolDescriptor> GetDescriptors() => [Descriptor];
-        public AgentToolDescriptor? FindDescriptor(string? name) => name == ToolName ? Descriptor : null;
-        public AgentToolDescriptor? FindInProcessDescriptor(string providerId, string? name) =>
-            providerId == CopilotSubscriptionAgentProvider.Id ? FindDescriptor(name) : null;
-        public string? GetInputSchemaJson(string? name) => name == ToolName
-            ? "{\"type\":\"object\",\"additionalProperties\":false,\"properties\":{\"scope\":{\"type\":\"string\"}}}" : null;
-        public string? GetInProcessInputSchemaJson(string providerId, string? name) =>
-            FindInProcessDescriptor(providerId, name) is null ? null
-                : "{\"type\":\"object\",\"additionalProperties\":false,\"properties\":{\"scope\":{\"type\":\"string\"}}}";
-        public string? GetOutputSchemaJson(string? name) => name == ToolName
-            ? "{\"type\":\"object\",\"properties\":{\"context\":{\"type\":\"string\"}}}" : null;
-        public Task<AgentToolInvocationResult> InvokeAsync(AgentPrincipal? principal,
-            AgentInvocationContext? invocationContext, AgentOutputDestination? destination,
-            AgentOutputDataScope? outputDataScope, string? name, string? argumentsJson,
-            CancellationToken cancellationToken = default)
-        {
-            Assert.That(name, Is.EqualTo(ToolName));
-            Assert.That(argumentsJson, Does.Contain("active"));
-            Invocations++;
-            LastPrincipal = principal;
-            LastDestination = destination;
-            return Task.FromResult(errorCode is null
-                ? AgentToolInvocationResult.Success(ToolPayload)
-                : AgentToolInvocationResult.Failure(errorCode));
-        }
-    }
-
-    private sealed class SessionToolBinding(AgentPrincipal principal, bool deny) : IAgentToolBindingProvider
-    {
-        public int Resolutions { get; private set; }
-        public Task<AgentToolBinding?> ResolveAsync(AgentSessionId sessionId, AgentTurnId turnId,
-            string providerId, string toolName, CancellationToken cancellationToken)
-        {
-            Resolutions++;
-            return Task.FromResult<AgentToolBinding?>(deny ? null : new AgentToolBinding(principal,
-                AgentOutputDestination.ProviderExternal(providerId), AgentOutputDataScope.Metadata));
-        }
-    }
-
-    private sealed class SessionPrincipalAuthority : IAgentPrincipalAuthority
-    {
-        public Task<bool> IsCurrentAsync(AgentPrincipal principal, CancellationToken cancellationToken = default) =>
-            Task.FromResult(true);
-        public Task<AgentPrincipalIssueResult> IssueInternalAsync(CancellationToken cancellationToken = default) =>
-            throw new NotSupportedException();
-        public Task<Guid> GetInternalPrincipalIdAsync(CancellationToken cancellationToken = default) =>
-            throw new NotSupportedException();
-        public Task<AgentChannelEnrollmentResult> EnrollExternalChannelAsync(CancellationToken cancellationToken = default) =>
-            throw new NotSupportedException();
-        public Task<AgentPrincipalIssueResult> AuthenticateExternalAsync(Guid channelId, string proof,
-            CancellationToken cancellationToken = default) => throw new NotSupportedException();
-        public Task<AgentChannelRevocationStatus> RevokeExternalChannelAsync(Guid channelId,
-            CancellationToken cancellationToken = default) => throw new NotSupportedException();
-        public Task<int> RecoverPendingChannelsAsync(CancellationToken cancellationToken = default) =>
-            throw new NotSupportedException();
     }
 
 }

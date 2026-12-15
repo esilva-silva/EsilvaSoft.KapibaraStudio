@@ -21,30 +21,3 @@ public interface IClaudeCodeSystem
     /// <summary>Recebe somente JSON já filtrado pela política de diagnóstico do provider.</summary>
     void AppendDebugLog(string directory, string safeJson);
 }
-
-public sealed record ClaudeCodeExecutableCandidate(string? Path, bool Unsupported = false);
-public readonly record struct ClaudeCodeExecutableFingerprint(DateTime LastWriteTimeUtc, long Length);
-public readonly record struct ClaudeCodeProbeResult(bool TimedOut, bool Overflow, int? ExitCode, string Output);
-
-public enum ClaudeCodeAccountCommandState
-{
-    Completed,
-    StillRunning,
-    ExecutableUnavailable,
-    NoVisibleTerminal,
-    StartFailed,
-    CommandFailed,
-}
-
-/// <summary>Processo isolado por operação, com captura limitada de stderr e propriedade da árvore.</summary>
-public interface IClaudeCodeProcess : IAsyncDisposable
-{
-    Stream StandardOutput { get; }
-    StreamWriter StandardInput { get; }
-    bool HasExited { get; }
-    int? ExitCode { get; }
-    bool WasKilled { get; }
-    string StderrSnapshot { get; }
-    void KillTree();
-    Task<bool> WaitForExitAsync(TimeSpan timeout);
-}

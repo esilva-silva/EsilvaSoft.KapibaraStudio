@@ -14,7 +14,7 @@ public sealed class LiteDbAgentSchemaSamplingConsentTests
     [Test]
     public async Task MissingConsentDeniesAndDoesNotCreateAStoredDefault()
     {
-        using var fixture = new Workspace();
+        using var fixture = new LiteDbAgentSchemaSamplingConsentTestWorkspace();
         var principalId = Guid.NewGuid();
         using (var owner = new LiteDbConnectionProfileRepository(fixture.Path))
         {
@@ -30,7 +30,7 @@ public sealed class LiteDbAgentSchemaSamplingConsentTests
     [Test]
     public async Task GrantedConsentAllowsExactCollectionAndDeniesOtherCollectionDatabaseOrConnection()
     {
-        using var fixture = new Workspace();
+        using var fixture = new LiteDbAgentSchemaSamplingConsentTestWorkspace();
         using var owner = new LiteDbConnectionProfileRepository(fixture.Path);
         var consents = (IAgentSchemaSamplingConsentRepository)owner;
         var provider = (IAgentSchemaSamplingConsentProvider)owner;
@@ -54,7 +54,7 @@ public sealed class LiteDbAgentSchemaSamplingConsentTests
     [Test]
     public async Task ConnectionWideConsentCoversEveryDatabaseAndCollectionOfThatConnectionOnly()
     {
-        using var fixture = new Workspace();
+        using var fixture = new LiteDbAgentSchemaSamplingConsentTestWorkspace();
         using var owner = new LiteDbConnectionProfileRepository(fixture.Path);
         var consents = (IAgentSchemaSamplingConsentRepository)owner;
         var provider = (IAgentSchemaSamplingConsentProvider)owner;
@@ -75,7 +75,7 @@ public sealed class LiteDbAgentSchemaSamplingConsentTests
     [Test]
     public async Task ChangedProfileGenerationDeniesAPreviouslyGrantedConsent()
     {
-        using var fixture = new Workspace();
+        using var fixture = new LiteDbAgentSchemaSamplingConsentTestWorkspace();
         using var owner = new LiteDbConnectionProfileRepository(fixture.Path);
         var consents = (IAgentSchemaSamplingConsentRepository)owner;
         var provider = (IAgentSchemaSamplingConsentProvider)owner;
@@ -93,7 +93,7 @@ public sealed class LiteDbAgentSchemaSamplingConsentTests
     [Test]
     public async Task EachDivergentBindingDeniesAndOnlyTheExactBindingWithinTheSampleCeilingAllows()
     {
-        using var fixture = new Workspace();
+        using var fixture = new LiteDbAgentSchemaSamplingConsentTestWorkspace();
         using var owner = new LiteDbConnectionProfileRepository(fixture.Path);
         var consents = (IAgentSchemaSamplingConsentRepository)owner;
         var provider = (IAgentSchemaSamplingConsentProvider)owner;
@@ -145,7 +145,7 @@ public sealed class LiteDbAgentSchemaSamplingConsentTests
     [Test]
     public async Task SameNamespaceMayHoldDistinctConsentsPerDestination()
     {
-        using var fixture = new Workspace();
+        using var fixture = new LiteDbAgentSchemaSamplingConsentTestWorkspace();
         using var owner = new LiteDbConnectionProfileRepository(fixture.Path);
         var consents = (IAgentSchemaSamplingConsentRepository)owner;
         var provider = (IAgentSchemaSamplingConsentProvider)owner;
@@ -171,7 +171,7 @@ public sealed class LiteDbAgentSchemaSamplingConsentTests
     [Test]
     public async Task LegacyV1DocumentIsListedButNeverAuthorizesAndIsOnlyReplacedByAnExplicitV2Grant()
     {
-        using var fixture = new Workspace();
+        using var fixture = new LiteDbAgentSchemaSamplingConsentTestWorkspace();
         var principalId = Guid.NewGuid();
         var connectionId = Guid.NewGuid();
         var generationId = Guid.NewGuid();
@@ -230,7 +230,7 @@ public sealed class LiteDbAgentSchemaSamplingConsentTests
     [Test]
     public async Task DeletingAProfileKeepsALegacyDocumentAsLegacyWhileRemovingItsGrants()
     {
-        using var fixture = new Workspace();
+        using var fixture = new LiteDbAgentSchemaSamplingConsentTestWorkspace();
         var deleted = ConnectionProfile.Create("deleted-profile", "mongodb://localhost:27017");
         var principalId = Guid.NewGuid();
         using (var owner = new LiteDbConnectionProfileRepository(fixture.Path))
@@ -253,7 +253,7 @@ public sealed class LiteDbAgentSchemaSamplingConsentTests
     [Test]
     public async Task GrantAndExpiryInstantsRoundTripExactlyToTheMillisecondAcrossReopen()
     {
-        using var fixture = new Workspace();
+        using var fixture = new LiteDbAgentSchemaSamplingConsentTestWorkspace();
         var principalId = Guid.NewGuid();
         var generationId = Guid.NewGuid();
         var granted = new DateTimeOffset(2026, 3, 14, 1, 59, 26, 535, TimeSpan.Zero);
@@ -279,7 +279,7 @@ public sealed class LiteDbAgentSchemaSamplingConsentTests
     {
         // With the former decoder, LiteDB's local-time date was relabelled as UTC, moving expiry by the machine
         // offset: west of UTC a live consent looked expired, east of UTC an expired consent looked alive.
-        using var fixture = new Workspace();
+        using var fixture = new LiteDbAgentSchemaSamplingConsentTestWorkspace();
         var principalId = Guid.NewGuid();
         var connectionId = Guid.NewGuid();
         var generationId = Guid.NewGuid();
@@ -331,7 +331,7 @@ public sealed class LiteDbAgentSchemaSamplingConsentTests
     [Test]
     public async Task ExpiredConsentDeniesWhileUnexpiredAndNeverExpiringConsentsStillAllow()
     {
-        using var fixture = new Workspace();
+        using var fixture = new LiteDbAgentSchemaSamplingConsentTestWorkspace();
         using var owner = new LiteDbConnectionProfileRepository(fixture.Path);
         var consents = (IAgentSchemaSamplingConsentRepository)owner;
         var provider = (IAgentSchemaSamplingConsentProvider)owner;
@@ -358,7 +358,7 @@ public sealed class LiteDbAgentSchemaSamplingConsentTests
     [Test]
     public async Task RevocationRemovesTheEntryAndDeniesWithoutAffectingOtherConsents()
     {
-        using var fixture = new Workspace();
+        using var fixture = new LiteDbAgentSchemaSamplingConsentTestWorkspace();
         using var owner = new LiteDbConnectionProfileRepository(fixture.Path);
         var consents = (IAgentSchemaSamplingConsentRepository)owner;
         var provider = (IAgentSchemaSamplingConsentProvider)owner;
@@ -383,7 +383,7 @@ public sealed class LiteDbAgentSchemaSamplingConsentTests
     [Test]
     public async Task RoundTripPreservesConsentsAndOtherWorkspaceDataAcrossReopen()
     {
-        using var fixture = new Workspace();
+        using var fixture = new LiteDbAgentSchemaSamplingConsentTestWorkspace();
         var principalId = Guid.NewGuid();
         var connectionId = Guid.NewGuid();
         var generationId = Guid.NewGuid();
@@ -421,7 +421,7 @@ public sealed class LiteDbAgentSchemaSamplingConsentTests
     [Test]
     public async Task ConcurrentGrantAndRevokeHaveOneWinnerAndAConsistentFinalState()
     {
-        using var fixture = new Workspace();
+        using var fixture = new LiteDbAgentSchemaSamplingConsentTestWorkspace();
         using var owner = new LiteDbConnectionProfileRepository(fixture.Path);
         var consents = (IAgentSchemaSamplingConsentRepository)owner;
         var principalId = Guid.NewGuid();
@@ -483,7 +483,7 @@ public sealed class LiteDbAgentSchemaSamplingConsentTests
     [TestCase("policyRevisionType")]
     public async Task CorruptConsentDeniesAndCannotBeOverwrittenEvenWithEmptyConsents(string corruption)
     {
-        using var fixture = new Workspace();
+        using var fixture = new LiteDbAgentSchemaSamplingConsentTestWorkspace();
         var principalId = Guid.NewGuid();
         var connectionId = Guid.NewGuid();
         var grant = Consent(principalId, Guid.NewGuid(), AgentNamespaceScope.ForCollection(connectionId, "db", "col"));
@@ -514,7 +514,7 @@ public sealed class LiteDbAgentSchemaSamplingConsentTests
     [Test]
     public async Task InvalidDuplicateOrCrossPrincipalReplacementPreservesValidConsent()
     {
-        using var fixture = new Workspace();
+        using var fixture = new LiteDbAgentSchemaSamplingConsentTestWorkspace();
         using var owner = new LiteDbConnectionProfileRepository(fixture.Path);
         var consents = (IAgentSchemaSamplingConsentRepository)owner;
         var principalId = Guid.NewGuid();
@@ -530,7 +530,7 @@ public sealed class LiteDbAgentSchemaSamplingConsentTests
     [Test]
     public async Task DeletingTheProfileRemovesOnlyItsOwnConnectionScopedConsents()
     {
-        using var fixture = new Workspace();
+        using var fixture = new LiteDbAgentSchemaSamplingConsentTestWorkspace();
         using var owner = new LiteDbConnectionProfileRepository(fixture.Path);
         var deleted = ConnectionProfile.Create("deleted-profile", "mongodb://localhost:27017");
         var kept = ConnectionProfile.Create("kept-profile", "mongodb://localhost:27018");
@@ -556,7 +556,7 @@ public sealed class LiteDbAgentSchemaSamplingConsentTests
     [Test]
     public async Task DeletingAProfileLeavesAnUnrelatedCorruptConsentDocumentUntouched()
     {
-        using var fixture = new Workspace();
+        using var fixture = new LiteDbAgentSchemaSamplingConsentTestWorkspace();
         var deleted = ConnectionProfile.Create("deleted-profile", "mongodb://localhost:27017");
         var corruptPrincipalId = Guid.NewGuid();
         using (var owner = new LiteDbConnectionProfileRepository(fixture.Path))
@@ -583,7 +583,7 @@ public sealed class LiteDbAgentSchemaSamplingConsentTests
     [Test]
     public async Task CanceledSaveAndCallerMutationCannotChangeTheStoredConsent()
     {
-        using var fixture = new Workspace();
+        using var fixture = new LiteDbAgentSchemaSamplingConsentTestWorkspace();
         using var owner = new LiteDbConnectionProfileRepository(fixture.Path);
         var consents = (IAgentSchemaSamplingConsentRepository)owner;
         var principalId = Guid.NewGuid();
@@ -603,7 +603,7 @@ public sealed class LiteDbAgentSchemaSamplingConsentTests
     [Test]
     public async Task WriteFailureIsVisibleAndRecoveryDoesNotResetOtherPrincipalsRevision()
     {
-        using var fixture = new Workspace();
+        using var fixture = new LiteDbAgentSchemaSamplingConsentTestWorkspace();
         var first = Guid.NewGuid();
         var second = Guid.NewGuid();
         var firstGrant = Consent(first, Guid.NewGuid(), AgentNamespaceScope.ForConnection(Guid.NewGuid()));
@@ -631,7 +631,7 @@ public sealed class LiteDbAgentSchemaSamplingConsentTests
     [Test]
     public async Task ClosedOwnerFailsVisiblyAndProviderDenies()
     {
-        using var fixture = new Workspace();
+        using var fixture = new LiteDbAgentSchemaSamplingConsentTestWorkspace();
         var owner = new LiteDbConnectionProfileRepository(fixture.Path);
         var consents = (IAgentSchemaSamplingConsentRepository)owner;
         var provider = (IAgentSchemaSamplingConsentProvider)owner;
@@ -724,19 +724,4 @@ public sealed class LiteDbAgentSchemaSamplingConsentTests
             }
         })
     };
-
-    private sealed class Workspace : IDisposable
-    {
-        private readonly string _directory = System.IO.Path.Combine(System.IO.Path.GetTempPath(), "KapibaraStudio.Tests", Guid.NewGuid().ToString("N"));
-        public string Path => System.IO.Path.Combine(_directory, "workspace.db");
-        public LiteDatabase OpenOffline()
-        {
-            Directory.CreateDirectory(_directory);
-            return new($"Filename={Path};Connection=direct");
-        }
-        public void Dispose()
-        {
-            if (Directory.Exists(_directory)) LiteDbTeardownDiagnostics.DeleteDirectory(_directory);
-        }
-    }
 }

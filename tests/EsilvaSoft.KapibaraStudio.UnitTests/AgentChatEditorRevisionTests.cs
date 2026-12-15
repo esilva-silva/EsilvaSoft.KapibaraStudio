@@ -68,14 +68,4 @@ public sealed class AgentChatEditorRevisionTests
             Assert.That(provider.Sessions.Single().Requests.Single().DocumentVersion, Is.EqualTo(revisionAtSend));
         });
     }
-
-    private sealed class RealTabHost(WorkspaceTabViewModel tab) : IAgentChatHost
-    {
-        public AgentWorkspaceContext CaptureWorkspace() => tab.CaptureAgentChatSnapshot();
-        public string? WorkspaceFolder => null;
-        public IReadOnlyList<AgentConnectionChoice> ListConnections() => [];
-        public Task<IAgentBufferEditor?> OpenEditorAsync(string? targetPath, string? tabId) =>
-            Task.FromResult<IAgentBufferEditor?>(null);
-        public void OnPanelPreferencesChanged() { }
-    }
 }

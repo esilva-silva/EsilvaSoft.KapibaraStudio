@@ -10,11 +10,8 @@ namespace EsilvaSoft.KapibaraStudio.Autocomplete.Core.Context;
 /// </summary>
 internal sealed class NamespaceChainReader(string document, List<MongoToken> tokens, NamespaceTarget? tabTarget, CancellationToken cancellationToken)
 {
-    private enum Receiver { Connection, Database, Collection, Cursor, Result }
-    private sealed record Reference(NamespaceTarget Target, Receiver Receiver, bool IsStatic = true);
-    private readonly record struct Statement(int Start, int End);
 
-    private readonly Dictionary<string, Reference> _aliases = new(StringComparer.Ordinal);
+    private readonly Dictionary<string, NamespaceChainReference> _aliases = new(StringComparer.Ordinal);
     private readonly Dictionary<string, int> _declarations = new(StringComparer.Ordinal);
     private readonly HashSet<string> _writes = new(StringComparer.Ordinal);
 
@@ -63,9 +60,9 @@ internal sealed class NamespaceChainReader(string document, List<MongoToken> tok
         return NamespaceTarget.Unknown;
     }
 
-    private List<Statement>? SplitStatements()
+    private List<NamespaceChainStatement>? SplitStatements()
     {
-        var result = new List<Statement>();
+        var result = new List<NamespaceChainStatement>();
         var stack = new Stack<string>();
         var start = 0;
         for (var i = 0; i < tokens.Count; i++)
@@ -97,7 +94,7 @@ internal sealed class NamespaceChainReader(string document, List<MongoToken> tok
         return result;
     }
 
-    private void AddAlias(Statement statement)
+    private void AddAlias(NamespaceChainStatement statement)
     {
         var start = statement.Start;
         if (Value(start) != "const" || !IsIdentifier(start + 1) || Value(start + 2) != "=") return;
@@ -108,20 +105,20 @@ internal sealed class NamespaceChainReader(string document, List<MongoToken> tok
             _aliases[name] = reference with { Target = reference.Target with { Confidence = NamespaceTargetConfidence.Inferred } };
     }
 
-    private Reference? ParseChain(int start, int end, int caret, bool allowOpenCall)
+    private NamespaceChainReference? ParseChain(int start, int end, int caret, bool allowOpenCall)
     {
         if (start >= end || !IsIdentifier(start) || tokens[start].End > caret) return null;
         var root = Value(start);
         if (_writes.Contains(root)) return null;
         var cursor = start + 1;
-        Reference? reference;
+        NamespaceChainReference? reference;
         if (root is "db" or "getConnection" or "ConnectionPool")
         {
             if (_declarations.ContainsKey(root)) return null;
             if (root == "db")
             {
                 if (string.IsNullOrEmpty(tabTarget?.Database)) return null;
-                reference = new(tabTarget with { Collection = null, Confidence = NamespaceTargetConfidence.Explicit }, Receiver.Database);
+                reference = new(tabTarget with { Collection = null, Confidence = NamespaceTargetConfidence.Explicit }, NamespaceChainReceiver.Database);
             }
             else
             {
@@ -134,7 +131,7 @@ internal sealed class NamespaceChainReader(string document, List<MongoToken> tok
                 }
                 if (string.IsNullOrEmpty(name)) return null;
                 var identity = string.Equals(name, tabTarget?.ConnectionName, StringComparison.Ordinal) ? tabTarget?.Connection : null;
-                reference = new(new(name, null, null, NamespaceTargetConfidence.Explicit) { Connection = identity }, Receiver.Connection);
+                reference = new(new(name, null, null, NamespaceTargetConfidence.Explicit) { Connection = identity }, NamespaceChainReceiver.Connection);
             }
         }
         else if (!_aliases.TryGetValue(root, out reference)) return null;
@@ -147,20 +144,20 @@ internal sealed class NamespaceChainReader(string document, List<MongoToken> tok
             var segment = Segment(ref cursor, end, caret);
             if (segment is null) return null;
             var call = cursor < end && Value(cursor) == "(";
-            if ((!indexed || call) && ((reference.Receiver == Receiver.Connection && segment == "getDatabase") ||
-                (reference.Receiver == Receiver.Database && segment is "getSiblingDB" or "getCollection")))
+            if ((!indexed || call) && ((reference.Receiver == NamespaceChainReceiver.Connection && segment == "getDatabase") ||
+                (reference.Receiver == NamespaceChainReceiver.Database && segment is "getSiblingDB" or "getCollection")))
             {
                 var name = Argument(ref cursor, end, caret);
                 if (name is null) return null;
                 reference = segment == "getCollection"
-                    ? reference with { Target = reference.Target with { Collection = name }, Receiver = Receiver.Collection }
-                    : reference with { Target = reference.Target with { Database = name, Collection = null }, Receiver = Receiver.Database };
+                    ? reference with { Target = reference.Target with { Collection = name }, Receiver = NamespaceChainReceiver.Collection }
+                    : reference with { Target = reference.Target with { Database = name, Collection = null }, Receiver = NamespaceChainReceiver.Database };
             }
-            else if (reference.Receiver is Receiver.Connection or Receiver.Database && !call)
+            else if (reference.Receiver is NamespaceChainReceiver.Connection or NamespaceChainReceiver.Database && !call)
             {
-                reference = reference.Receiver == Receiver.Connection
-                    ? reference with { Target = reference.Target with { Database = segment }, Receiver = Receiver.Database }
-                    : reference with { Target = reference.Target with { Collection = segment }, Receiver = Receiver.Collection };
+                reference = reference.Receiver == NamespaceChainReceiver.Connection
+                    ? reference with { Target = reference.Target with { Database = segment }, Receiver = NamespaceChainReceiver.Database }
+                    : reference with { Target = reference.Target with { Collection = segment }, Receiver = NamespaceChainReceiver.Collection };
             }
             else if (IsKnownMethod(reference.Receiver, segment))
             {
@@ -169,7 +166,7 @@ internal sealed class NamespaceChainReader(string document, List<MongoToken> tok
                 var closed = SkipCall(ref cursor, end);
                 if (closed is null || !closed.Value && !allowOpenCall) return null;
                 if (!closed.Value) return reference;
-                reference = reference with { Receiver = segment is "find" or "aggregate" || reference.Receiver == Receiver.Cursor ? Receiver.Cursor : Receiver.Result };
+                reference = reference with { Receiver = segment is "find" or "aggregate" || reference.Receiver == NamespaceChainReceiver.Cursor ? NamespaceChainReceiver.Cursor : NamespaceChainReceiver.Result };
             }
             else return null;
         }
@@ -260,12 +257,12 @@ internal sealed class NamespaceChainReader(string document, List<MongoToken> tok
     private bool IsIdentifier(int index) => index >= 0 && index < tokens.Count && tokens[index].Kind == MongoTokenKind.Identifier;
     private string Value(int index) => index >= 0 && index < tokens.Count ? document.Substring(tokens[index].Start, tokens[index].Length) : "";
     private static bool Matches(string open, string close) => (open, close) is ("(", ")") or ("[", "]") or ("{", "}");
-    private static bool IsKnownMethod(Receiver receiver, string method) => receiver switch
+    private static bool IsKnownMethod(NamespaceChainReceiver receiver, string method) => receiver switch
     {
-        Receiver.Collection => method is "find" or "findOne" or "aggregate" or "countDocuments" or "estimatedDocumentCount" or
+        NamespaceChainReceiver.Collection => method is "find" or "findOne" or "aggregate" or "countDocuments" or "estimatedDocumentCount" or
             "distinct" or "insertOne" or "insertMany" or "updateOne" or "updateMany" or "replaceOne" or "deleteOne" or "deleteMany" or
             "findOneAndUpdate" or "findOneAndReplace" or "findOneAndDelete" or "bulkWrite" or "createIndex",
-        Receiver.Cursor => method is "sort" or "limit" or "skip" or "project" or "collation" or "hint" or "batchSize" or "maxTimeMS" or
+        NamespaceChainReceiver.Cursor => method is "sort" or "limit" or "skip" or "project" or "collation" or "hint" or "batchSize" or "maxTimeMS" or
             "allowDiskUse" or "comment",
         _ => false
     };

@@ -14,7 +14,7 @@ public sealed class AgentPrincipalAuthorityTests
     [Test]
     public async Task InternalPrincipalRequiresPolicyAndIsStableAcrossRestart()
     {
-        using var fixture = new ConnectionCredentialRecoveryTests.Workspace();
+        using var fixture = new ConnectionCredentialRecoveryTestWorkspace();
         var store = new InMemoryProfileSecretStore();
         Guid principalId;
         using (var owner = new LiteDbConnectionProfileRepository(fixture.Path, store))
@@ -42,7 +42,7 @@ public sealed class AgentPrincipalAuthorityTests
     [Test]
     public async Task ExternalChannelAuthenticatesOnlyWithItsOwnOsStoreProof()
     {
-        using var fixture = new ConnectionCredentialRecoveryTests.Workspace();
+        using var fixture = new ConnectionCredentialRecoveryTestWorkspace();
         var store = new InMemoryProfileSecretStore();
         using var owner = new LiteDbConnectionProfileRepository(fixture.Path, store);
         var authority = owner; // public facet of IAgentPrincipalAuthority
@@ -82,7 +82,7 @@ public sealed class AgentPrincipalAuthorityTests
     [Test]
     public async Task PolicyChangeAndRevocationInvalidateIssuedPrincipal()
     {
-        using var fixture = new ConnectionCredentialRecoveryTests.Workspace();
+        using var fixture = new ConnectionCredentialRecoveryTestWorkspace();
         var store = new InMemoryProfileSecretStore();
         using var owner = new LiteDbConnectionProfileRepository(fixture.Path, store);
         var authority = owner; // public facet of IAgentPrincipalAuthority
@@ -113,7 +113,7 @@ public sealed class AgentPrincipalAuthorityTests
     [Test]
     public async Task RevocationDuringAuthenticationWins()
     {
-        using var fixture = new ConnectionCredentialRecoveryTests.Workspace();
+        using var fixture = new ConnectionCredentialRecoveryTestWorkspace();
         var store = new InMemoryProfileSecretStore();
         using var owner = new LiteDbConnectionProfileRepository(fixture.Path, store);
         var authority = owner; // public facet of IAgentPrincipalAuthority
@@ -134,7 +134,7 @@ public sealed class AgentPrincipalAuthorityTests
     [Test]
     public async Task FailedEnrollmentLeavesNoUsableChannelAndNoProof()
     {
-        using var fixture = new ConnectionCredentialRecoveryTests.Workspace();
+        using var fixture = new ConnectionCredentialRecoveryTestWorkspace();
         var store = new InMemoryProfileSecretStore { DenySet = true };
         using var owner = new LiteDbConnectionProfileRepository(fixture.Path, store);
         var authority = owner; // public facet of IAgentPrincipalAuthority
@@ -157,7 +157,7 @@ public sealed class AgentPrincipalAuthorityTests
     [Test]
     public async Task CrashDuringEnrollmentIsRecoveredAfterRestartAndNeverAuthenticates()
     {
-        using var fixture = new ConnectionCredentialRecoveryTests.Workspace();
+        using var fixture = new ConnectionCredentialRecoveryTestWorkspace();
         var store = new InMemoryProfileSecretStore();
         AgentChannelEnrollmentResult enrolled;
         string proof;
@@ -192,7 +192,7 @@ public sealed class AgentPrincipalAuthorityTests
     [Test]
     public async Task StoreExceptionDuringEnrollmentIsTypedAndAbandonedDurably()
     {
-        using var fixture = new ConnectionCredentialRecoveryTests.Workspace();
+        using var fixture = new ConnectionCredentialRecoveryTestWorkspace();
         var store = new InMemoryProfileSecretStore { DenyDelete = true };
         using (var owner = new LiteDbConnectionProfileRepository(fixture.Path, store))
         {
@@ -213,7 +213,7 @@ public sealed class AgentPrincipalAuthorityTests
     [Test]
     public async Task FailedProofRemovalStaysPendingUntilRecovered()
     {
-        using var fixture = new ConnectionCredentialRecoveryTests.Workspace();
+        using var fixture = new ConnectionCredentialRecoveryTestWorkspace();
         var store = new InMemoryProfileSecretStore();
         using var owner = new LiteDbConnectionProfileRepository(fixture.Path, store);
         var authority = owner; // public facet of IAgentPrincipalAuthority
@@ -234,7 +234,7 @@ public sealed class AgentPrincipalAuthorityTests
     [Test]
     public async Task UnreadableChannelRowIsReportedAndNeverRewritten()
     {
-        using var fixture = new ConnectionCredentialRecoveryTests.Workspace();
+        using var fixture = new ConnectionCredentialRecoveryTestWorkspace();
         var store = new InMemoryProfileSecretStore();
         Guid channelId;
         string proof;
@@ -269,7 +269,7 @@ public sealed class AgentPrincipalAuthorityTests
     [Test]
     public async Task ConcurrentEnrollmentsAndAuthenticationsKeepPrincipalsSeparate()
     {
-        using var fixture = new ConnectionCredentialRecoveryTests.Workspace();
+        using var fixture = new ConnectionCredentialRecoveryTestWorkspace();
         var store = new InMemoryProfileSecretStore();
         using var owner = new LiteDbConnectionProfileRepository(fixture.Path, store);
         var authority = owner; // public facet of IAgentPrincipalAuthority
@@ -289,7 +289,7 @@ public sealed class AgentPrincipalAuthorityTests
     [Test]
     public void DependencyInjectionExposesAuthorityAsFacetOfTheSingleOwner()
     {
-        using var fixture = new ConnectionCredentialRecoveryTests.Workspace();
+        using var fixture = new ConnectionCredentialRecoveryTestWorkspace();
         var services = new ServiceCollection();
         services.AddKapibaraStudioInfrastructure(fixture.Path);
         services.AddSingleton<ISecretStore>(new InMemoryProfileSecretStore());

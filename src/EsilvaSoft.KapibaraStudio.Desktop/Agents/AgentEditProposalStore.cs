@@ -7,67 +7,6 @@ using EsilvaSoft.KapibaraStudio.Core.Agents;
 
 namespace EsilvaSoft.KapibaraStudio.Desktop.Agents;
 
-/// <summary>Aggregated state of a registered proposal, shown as text on its card.</summary>
-public enum AgentEditProposalStatus
-{
-    /// <summary>Registered; every hunk still waits for a decision.</summary>
-    Registered,
-
-    /// <summary>Every hunk was applied to the buffer (or kept).</summary>
-    Applied,
-
-    /// <summary>Some hunks were applied and others were not.</summary>
-    PartiallyApplied,
-
-    /// <summary>Every hunk was discarded or reverted: the buffer keeps the original lines.</summary>
-    Discarded,
-
-    /// <summary>At least one hunk can no longer be located and nothing else is pending.</summary>
-    Stale,
-}
-
-/// <summary>
-/// One registered proposal and the current state of its hunks. Immutable snapshot: the store replaces it on every
-/// update. The proposal keeps <see cref="AgentEditProposal.OriginalText"/>, so the original is never lost.
-/// </summary>
-public sealed record AgentEditProposalEntry(AgentEditProposal Proposal, IReadOnlyList<AgentEditHunkState> HunkStates)
-{
-    public Guid Id => Proposal.Id;
-
-    public AgentEditProposalStatus Status
-    {
-        get
-        {
-            var applied = HunkStates.Count(static state => state is AgentEditHunkState.Applied or AgentEditHunkState.Kept);
-            var pending = HunkStates.Count(static state => state == AgentEditHunkState.Pending);
-            var stale = HunkStates.Count(static state => state == AgentEditHunkState.Stale);
-            if (HunkStates.Count == 0 || pending == HunkStates.Count)
-            {
-                return AgentEditProposalStatus.Registered;
-            }
-
-            if (applied == HunkStates.Count)
-            {
-                return AgentEditProposalStatus.Applied;
-            }
-
-            if (applied > 0)
-            {
-                return AgentEditProposalStatus.PartiallyApplied;
-            }
-
-            return stale > 0 && pending == 0 ? AgentEditProposalStatus.Stale
-                : pending > 0 ? AgentEditProposalStatus.Registered
-                : AgentEditProposalStatus.Discarded;
-        }
-    }
-
-    public bool HasPending => HunkStates.Any(static state => state == AgentEditHunkState.Pending);
-
-    public bool HasApplied => HunkStates.Any(static state => state is AgentEditHunkState.Applied or AgentEditHunkState.Kept);
-}
-
-public sealed record AgentEditProposalMutation<TResult>(TResult Result, AgentEditProposalEntry Entry);
 
 /// <summary>
 /// Desktop implementation of <see cref="IAgentEditProposalSink"/> and the in-memory store of edit proposals
@@ -120,7 +59,13 @@ public sealed class AgentEditProposalStore : IAgentEditProposalSink
     {
         ArgumentNullException.ThrowIfNull(currentText);
         _currentText = currentText;
-        return new Detacher(this, currentText);
+        return new AgentAttachmentRegistration(() =>
+        {
+            if (ReferenceEquals(_currentText, currentText))
+            {
+                _currentText = null;
+            }
+        });
     }
 
     public AgentEditProposalSubmission Submit(AgentEditProposal proposal)
@@ -291,17 +236,6 @@ public sealed class AgentEditProposalStore : IAgentEditProposalSink
         catch (Exception exception) when (exception is IOException or UnauthorizedAccessException or ArgumentException or NotSupportedException)
         {
             return null;
-        }
-    }
-
-    private sealed class Detacher(AgentEditProposalStore owner, Func<string?, string?, string?> resolver) : IDisposable
-    {
-        public void Dispose()
-        {
-            if (ReferenceEquals(owner._currentText, resolver))
-            {
-                owner._currentText = null;
-            }
         }
     }
 }

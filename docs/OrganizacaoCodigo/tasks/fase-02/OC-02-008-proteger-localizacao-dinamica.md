@@ -2,7 +2,7 @@
 
 [Fase 02](../../09-Fases/fase-02.md) · [Índice](../README.md) · [kapibara-localize](../../skills/kapibara-localize/SKILL.md)
 
-**Estado** Pendente · **Prioridade** P1 · **Risco** Médio
+**Estado** Concluída · **Prioridade** P1 · **Risco** Médio
 
 **Responsável** Sol · **Revisão** Terra
 
@@ -27,9 +27,9 @@ Consultar [orientação técnica](../../06-Internacionalizacao/catalogos-de-trad
 
 ## Prova e aceite
 
-- [ ] Nome acessível e texto mudam juntos e o marcador de ausência continua visível.
-- [ ] Diferenças por chave e evidência visual com contexto.
-- [ ] Compatibilidade conferida e resultado registrado para cada cenário aplicável.
+- [x] Nome acessível e texto mudam juntos e o marcador de ausência continua visível.
+- [x] Diferenças por chave e evidência visual com contexto.
+- [x] Compatibilidade conferida e resultado registrado para cada cenário aplicável.
 
 Após restore e build do [checklist](../../CHECKLIST.md), executar localmente o filtro de referência. Integração manual fora do CI. A seleção vazia não comprova o critério.
 
@@ -40,4 +40,4 @@ node scripts/check-docs-reader.cjs
 
 **Reversão** — Reverter apenas a unidade alterada e seus chamadores. Repetir a caracterização mantendo fixtures válidas, formatos e proteções existentes.
 
-**Evidências e pendências** — Sem execução registrada. Preencher o [modelo](../../templates/evidencia.md) com revisão, ambiente, resultado, lacuna e próximo passo. Aplicar o [checklist comum](../../CHECKLIST.md).
+**Evidências e pendências** — Sol acrescentou a prova na janela de permissões. Terra e o chat principal inspecionaram seis PNGs de uma matriz de 72. O filtro aprovou nove casos e o controle de binding de uma única leitura falhou na primeira troca de idioma. [Evidência](../../evidencias/oc-02-008-2026-12-14-2f00200.md).

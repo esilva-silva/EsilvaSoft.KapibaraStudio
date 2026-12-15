@@ -2,7 +2,7 @@
 
 [Fase 08](../../09-Fases/fase-08.md) · [Índice](../README.md) · [kapibara-review-async](../../skills/kapibara-review-async/SKILL.md)
 
-**Estado** Pendente · **Prioridade** P1 · **Risco** Alto
+**Estado** Concluída · **Prioridade** P1 · **Risco** Alto
 
 **Responsável** Astra · **Revisão** Sol
 
@@ -27,17 +27,17 @@ Consultar [orientação técnica](../../03-Padroes/assincronismo-e-cancelamento.
 
 ## Prova e aceite
 
-- [ ] Duas abas não compartilham CancellationTokenSource nem destino de resultado.
-- [ ] Linha temporal de eventos com estados terminais e recursos liberados.
-- [ ] Compatibilidade conferida e resultado registrado para cada cenário aplicável.
+- [x] Duas abas não compartilham CancellationTokenSource nem destino de resultado.
+- [x] Linha temporal de eventos com estados terminais e recursos liberados.
+- [x] Compatibilidade conferida e resultado registrado para cada cenário aplicável.
 
 Após restore e build do [checklist](../../CHECKLIST.md), executar localmente o filtro de referência. A seleção vazia não comprova o critério.
 
 ```powershell
-dotnet test tests/EsilvaSoft.KapibaraStudio.UnitTests/EsilvaSoft.KapibaraStudio.UnitTests.csproj --no-build --no-restore --filter "FullyQualifiedName~WorkspaceBehaviorTests&TestCategory!=LocalModelIntegration"
+dotnet test tests/EsilvaSoft.KapibaraStudio.UnitTests/EsilvaSoft.KapibaraStudio.UnitTests.csproj --no-build --no-restore --filter "(FullyQualifiedName~WorkspaceTabExecutionLifetimeTests|FullyQualifiedName~WorkspaceBehaviorTests|FullyQualifiedName~ConsoleWorkspaceTests)&TestCategory!=LocalModelIntegration"
 node scripts/check-docs-reader.cjs
 ```
 
 **Reversão** — Reverter apenas a unidade alterada e seus chamadores. Repetir a caracterização mantendo fixtures válidas, formatos e proteções existentes.
 
-**Evidências e pendências** — Sem execução registrada. Preencher o [modelo](../../templates/evidencia.md) com revisão, ambiente, resultado, lacuna e próximo passo. Aplicar o [checklist comum](../../CHECKLIST.md).
+**Evidências e pendências** — Após reproduzir as duas falhas, passaram 31 unitários e 20 integrações. A prova é sintética e distingue cancelamento de rollback. [Registro da execução](../../evidencias/oc-08-003-ciclo-de-execucao-por-aba.md)

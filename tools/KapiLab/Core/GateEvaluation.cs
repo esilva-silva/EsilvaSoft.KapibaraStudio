@@ -17,12 +17,12 @@ internal static class GateEvaluation
     private static readonly JsonSerializerOptions JsonOptions = new(JsonSerializerDefaults.Web) { WriteIndented = true };
     private static readonly HashSet<string> Operators = new(["eq", "lt", "lte", "gt", "gte"], StringComparer.Ordinal);
 
-    public static EvaluationReport Evaluate(string gatesJson, string evidenceJson, string? workspace = null, string? outputPath = null)
+    public static GateEvaluationReport Evaluate(string gatesJson, string evidenceJson, string? workspace = null, string? outputPath = null)
     {
         var gates = ParseGates(gatesJson);
         var evidence = ParseEvidence(evidenceJson);
         var reportSchema = evidence.Schema == EvidenceSchemaV4 ? "kapilab-report-v4" : ReportSchema;
-        var gateResults = new List<GateResult>();
+        var gateResults = new List<GateEvaluationResult>();
         var verification = workspace is null ? null : new EvidenceArtifactVerification(workspace, outputPath);
         if (gates.Gates.Length == 0)
             return new(reportSchema, gates.Version, gates.SourceHash, Hash(gatesJson), evidence.RunId,
@@ -95,9 +95,9 @@ internal static class GateEvaluation
             evidence.Identity, evidence.Qualified, complete, passedAll, outcome, gateResults.ToArray());
     }
 
-    public static string Serialize(EvaluationReport report) => JsonSerializer.Serialize(report, JsonOptions);
+    public static string Serialize(GateEvaluationReport report) => JsonSerializer.Serialize(report, JsonOptions);
 
-    private static GateResult Result(GateDefinition gate, MetricEvidence? metric, string status) =>
+    private static GateEvaluationResult Result(GateDefinition gate, MetricEvidence? metric, string status) =>
         new(gate.Id, gate.Owner, gate.Required, gate.MetricId, metric?.Value, gate.Operator, gate.Threshold,
             status, string.IsNullOrWhiteSpace(metric?.EvidenceRef) ? null : Hash(metric.EvidenceRef));
 
@@ -144,7 +144,7 @@ internal static class GateEvaluation
         return new(version, sourceHash, gates.ToArray());
     }
 
-    private static RunEvidence ParseEvidence(string json)
+    private static GateEvaluationRunEvidence ParseEvidence(string json)
     {
         using var document = JsonDocument.Parse(json, new JsonDocumentOptions { MaxDepth = 32 });
         var root = document.RootElement;
@@ -157,7 +157,7 @@ internal static class GateEvaluation
             throw new InvalidDataException("Qualificação da execução ausente.");
         if (!root.TryGetProperty("identity", out var identity)) throw new InvalidDataException("Proveniência da execução ausente.");
         RequireObject(identity);
-        var provenance = new RunIdentity(
+        var provenance = new GateEvaluationRunIdentity(
             RequiredString(identity, "build_fingerprint"),
             RequiredString(identity, "package_fingerprint"),
             RequiredString(identity, "backend"),
@@ -227,16 +227,4 @@ internal static class GateEvaluation
     }
 
     private static string Hash(string value) => Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(value))).ToLowerInvariant();
-
-    private sealed record GateSet(string Version, string SourceHash, GateDefinition[] Gates);
-    private sealed record GateDefinition(string Id, string Owner, string MetricId, string Operator, double Threshold, bool Required);
-    private sealed record RunEvidence(string Schema, string RunId, RunIdentity Identity, bool Qualified, string Status, MetricEvidence[] Metrics);
-    private sealed record MetricEvidence(string Id, double? Value, string? EvidenceRef, string? EvidencePointer, bool Qualified, string? EvidenceSha256);
-
-    internal sealed record GateResult(string Id, string Owner, bool Required, string MetricId, double? Value,
-        string Operator, double? Threshold, string Status, string? EvidenceReferenceSha256, string? EvidenceArtifactSha256 = null);
-    internal sealed record RunIdentity(string BuildFingerprint, string PackageFingerprint, string Backend, string Provider);
-    internal sealed record EvaluationReport(string Schema, string GateSetVersion, string GateSourceHash,
-        string GateArtifactSha256, string RunId, RunIdentity Identity, bool Qualified, bool Complete, bool Passed, string Outcome,
-        IReadOnlyList<GateResult> Gates);
 }

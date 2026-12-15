@@ -13,7 +13,7 @@ public sealed class LegacyCredentialInventoryTests
     [Test]
     public async Task InventoryReportsOnlyOpaqueProfileIdsCategoriesAndVaultCountWithoutWriting()
     {
-        using var workspace = new Workspace();
+        using var workspace = new LegacyCredentialInventoryTestWorkspace();
         var direct = ConnectionProfile.Create("sensitive-name", "mongodb://user:secret-canary@host-canary/db");
         var dynamic = ConnectionProfile.Create("dynamic-name", """mongodb://user:${ENV.get("API_KEY")}@server/db""");
         var clean = ConnectionProfile.Create("clean-name", "mongodb://server/db");
@@ -56,7 +56,7 @@ public sealed class LegacyCredentialInventoryTests
     [Test]
     public async Task MixedPasswordAndMalformedUserInfoRemainVisibleAsUnrecognizedWithoutLeakingText()
     {
-        using var workspace = new Workspace();
+        using var workspace = new LegacyCredentialInventoryTestWorkspace();
         var mixed = ConnectionProfile.Create("mixed-name", """mongodb://u:literal-canary${ENV.get("KEY")}@host/db""");
         var malformed = ConnectionProfile.Create("malformed-name", "mongodb://u:slash-canary/fragment@host/db");
         var queryDelimiter = ConnectionProfile.Create("query-name", "mongodb://u:query-canary?fragment@host/db");
@@ -88,7 +88,7 @@ public sealed class LegacyCredentialInventoryTests
     [Test]
     public async Task UnreadableVaultFailsWithoutReturningOrEchoingItsContents()
     {
-        using var workspace = new Workspace();
+        using var workspace = new LegacyCredentialInventoryTestWorkspace();
         using (var offline = workspace.OpenOffline())
             offline.GetCollection("environmentVault").Upsert(new BsonDocument
             {
@@ -104,7 +104,7 @@ public sealed class LegacyCredentialInventoryTests
     [Test]
     public void CancelledInventoryDoesNotReadOrWrite()
     {
-        using var workspace = new Workspace();
+        using var workspace = new LegacyCredentialInventoryTestWorkspace();
         using var owner = new LiteDbConnectionProfileRepository(workspace.Path);
         using var cancellation = new CancellationTokenSource();
         cancellation.Cancel();
@@ -115,7 +115,7 @@ public sealed class LegacyCredentialInventoryTests
     [Test]
     public async Task ConcurrentSavesAndInventoryReadsSeeCompleteProfileSnapshots()
     {
-        using var workspace = new Workspace();
+        using var workspace = new LegacyCredentialInventoryTestWorkspace();
         using var owner = new LiteDbConnectionProfileRepository(workspace.Path);
         var profile = ConnectionProfile.Create("profile", """mongodb://user:${ENV.get("KEY")}@host/db""");
         await owner.SaveAsync(profile);
@@ -144,34 +144,11 @@ public sealed class LegacyCredentialInventoryTests
     [Test]
     public void DependencyInjectionUsesTheExistingWorkspaceOwner()
     {
-        using var workspace = new Workspace();
+        using var workspace = new LegacyCredentialInventoryTestWorkspace();
         var services = new ServiceCollection();
         services.AddKapibaraStudioInfrastructure(workspace.Path);
         using var provider = services.BuildServiceProvider();
         Assert.That(provider.GetRequiredService<ILegacyCredentialInventoryRepository>(),
             Is.SameAs(provider.GetRequiredService<LiteDbConnectionProfileRepository>()));
-    }
-
-    private sealed class Workspace : IDisposable
-    {
-        private readonly string _directory = System.IO.Path.Combine(System.IO.Path.GetTempPath(), "KapibaraStudio.Tests",
-            "credential-inventory-" + Guid.NewGuid().ToString("N"));
-
-        public Workspace() => Directory.CreateDirectory(_directory);
-        public string Path => System.IO.Path.Combine(_directory, "workspace.db");
-        public LiteDatabase OpenOffline() => new(Path);
-        public void SeedLegacy(ConnectionProfile profile)
-        {
-            using var database = OpenOffline();
-            database.GetCollection("connectionProfiles").Upsert(new BsonDocument
-            {
-                ["_id"] = profile.Id, ["Name"] = profile.Name,
-                ["ConnectionString"] = profile.ConnectionString
-            });
-        }
-        public void Dispose()
-        {
-            if (Directory.Exists(_directory)) LiteDbTeardownDiagnostics.DeleteDirectory(_directory);
-        }
     }
 }

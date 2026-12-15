@@ -1,4 +1,3 @@
-using System.Runtime.CompilerServices;
 using System.Security.Cryptography;
 using System.Text;
 using System.Text.Json;
@@ -39,7 +38,7 @@ internal static class AgentReplayCommand
 
         var tempRoot = Path.Combine(Path.GetTempPath(), "kapilab-agent-replay", Guid.NewGuid().ToString("N"));
         Directory.CreateDirectory(tempRoot);
-        var fixture = new ReplayFixtureProvider();
+        var fixture = new AgentReplayFixtureProvider();
         ReplayReport report;
         try
         {
@@ -252,75 +251,4 @@ internal static class AgentReplayCommand
         finally { if (File.Exists(temporaryPath)) File.Delete(temporaryPath); }
     }
 
-    private sealed record ReplayCase(string Id, string ToolName, string ArgumentsJson, string? PermissionDecision,
-        string ExpectedStatus, string? ExpectedErrorCode, string? ExpectedHash);
-    private sealed record ReplayCaseResult(string Id, string Status, string? ErrorCode, string? ActualResultSha256, string? ExpectedResultSha256,
-        string? PermissionDecision, string? AuditOutcome, string? AuditDecisionReason, int TerminalAuditCount,
-        int MetadataHandlerCalls, bool Matches);
-    private sealed record ReplayReport(string Schema, string EvidenceKind, bool GrantsSupported, bool? TaskSuccess, IReadOnlyList<ReplayCaseResult> Cases);
-
-    private sealed class ReplayFixtureProvider : IAgentProvider
-    {
-        private TaskCompletionSource<AgentToolResult> _completion = NewCompletion();
-        public string ProviderId => LocalAgentProvider.Id;
-        public bool IsLocal => true;
-        public List<AgentToolResult> Results { get; } = [];
-        private string _toolName = "list_connections";
-        private string _arguments = "{}";
-        public void Reset() { Results.Clear(); _completion = NewCompletion(); }
-        public void Configure(string toolName, string arguments) { _toolName = toolName; _arguments = arguments; }
-        public Task<IAgentSession> CreateSessionAsync(AgentSessionOptions options, CancellationToken cancellationToken) => Task.FromResult<IAgentSession>(new Session(this));
-        private static TaskCompletionSource<AgentToolResult> NewCompletion() => new(TaskCreationOptions.RunContinuationsAsynchronously);
-
-        private sealed class Session(ReplayFixtureProvider owner) : IAgentSession
-        {
-            public async IAsyncEnumerable<AgentProviderEvent> RunTurnAsync(AgentTurnRequest request, [EnumeratorCancellation] CancellationToken cancellationToken)
-            {
-                var callId = AgentToolCallId.New();
-                yield return new(AgentEventKind.ToolRequested, ToolCallId: callId, ToolName: owner._toolName, ArgumentsJson: owner._arguments);
-                owner.Results.Add(await owner._completion.Task.WaitAsync(cancellationToken).ConfigureAwait(false));
-            }
-            public Task SubmitToolResultAsync(AgentToolResult result, CancellationToken cancellationToken) { owner._completion.TrySetResult(result); return Task.CompletedTask; }
-            public Task SubmitApprovalAsync(AgentApprovalDecision decision, CancellationToken cancellationToken) => Task.CompletedTask;
-            public Task CancelTurnAsync(AgentTurnId turnId, CancellationToken cancellationToken) => Task.CompletedTask;
-            public ValueTask DisposeAsync() => ValueTask.CompletedTask;
-        }
-    }
-
-    private sealed class ReplayMetadataSource : IMongoMetadataSource
-    {
-        public int DatabaseCalls { get; private set; }
-
-        public Task<BoundedMetadataResult<string>> ListDatabaseNamesBoundedAsync(ConnectionProfile profile, int maximum,
-            CancellationToken cancellationToken)
-        {
-            cancellationToken.ThrowIfCancellationRequested();
-            DatabaseCalls++;
-            return Task.FromResult(new BoundedMetadataResult<string>([], false));
-        }
-
-        public Task<IReadOnlyList<string>> ListDatabaseNamesAsync(ConnectionProfile profile, CancellationToken cancellationToken) =>
-            Task.FromException<IReadOnlyList<string>>(new InvalidOperationException("Replay metadata must use the bounded API."));
-        public Task<IReadOnlyList<CollectionEntry>> ListCollectionNamesAsync(ConnectionProfile profile, string database, CancellationToken cancellationToken) =>
-            Task.FromException<IReadOnlyList<CollectionEntry>>(new InvalidOperationException("Tool outside replay allowlist."));
-        public Task<BoundedMetadataResult<CollectionEntry>> ListCollectionNamesBoundedAsync(ConnectionProfile profile, string database, int maximum, CancellationToken cancellationToken) =>
-            Task.FromException<BoundedMetadataResult<CollectionEntry>>(new InvalidOperationException("Tool outside replay allowlist."));
-        public Task<CollectionDefinition?> GetCollectionDefinitionAsync(ConnectionProfile profile, string database, string collection, CancellationToken cancellationToken) =>
-            Task.FromException<CollectionDefinition?>(new InvalidOperationException("Tool outside replay allowlist."));
-        public Task<IReadOnlyList<IndexInfo>> ListIndexesAsync(ConnectionProfile profile, string database, string collection, CancellationToken cancellationToken) =>
-            Task.FromException<IReadOnlyList<IndexInfo>>(new InvalidOperationException("Tool outside replay allowlist."));
-        public Task<IReadOnlyList<SampledDocument>> SampleSchemaAsync(ConnectionProfile profile, string database, string collection, SchemaSampleOptions options, CancellationToken cancellationToken) =>
-            Task.FromException<IReadOnlyList<SampledDocument>>(new InvalidOperationException("Tool outside replay allowlist."));
-        public Task<ConcreteCollectionSchemaSampleResult> SampleConcreteCollectionSchemaBoundedAsync(ConnectionProfile profile,
-            string database, string collection, SchemaSampleOptions options, int maximumProjectedBytes, CancellationToken cancellationToken) =>
-            Task.FromException<ConcreteCollectionSchemaSampleResult>(new InvalidOperationException("Tool outside replay allowlist."));
-    }
-
-    private sealed class UnavailableReplaySecretStore : ISecretStore
-    {
-        public Task<SecretStoreResult<SecretStoreAvailability>> GetAvailabilityAsync(CancellationToken cancellationToken = default) => Task.FromResult(SecretStoreResults.Success(SecretStoreAvailability.UnsupportedPlatform));
-        public Task<SecretStoreResult<string>> GetAsync(SecretReference reference, CancellationToken cancellationToken = default) => Task.FromResult(SecretStoreResults.Failed<string>(SecretStoreFailureCode.Unavailable));
-        public Task<SecretStoreOperationResult> SetAsync(SecretReference reference, string secret, CancellationToken cancellationToken = default) => Task.FromResult(SecretStoreOperationResult.Failed(SecretStoreFailureCode.Unavailable));
-        public Task<SecretStoreOperationResult> DeleteAsync(SecretReference reference, CancellationToken cancellationToken = default) => Task.FromResult(SecretStoreOperationResult.Failed(SecretStoreFailureCode.Unavailable));
-    }
 }

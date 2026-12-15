@@ -22,5 +22,5 @@ A dupla padrão cobre propriedade do LiteDB, recuperação e compatibilidade dos
 ## Referências locais
 
 - [Procedimento específico](../../04-Seguranca/persistencia-e-recuperacao.md) e [invariantes](../../../MVP/03-arquitetura-e-invariantes.md).
-- Exemplo na revisão inicial em [IWorkspaceSessionRepository](../../../../src/EsilvaSoft.KapibaraStudio.Application/IWorkspaceSessionRepository.cs).
+- Exemplo na revisão inicial em [IWorkspaceSessionRepository](../../../../src/Abstractions/EsilvaSoft.KapibaraStudio.Workspace.Abstractions/IWorkspaceSessionRepository.cs).
 - Tarefas aplicáveis — [OC-02-003](../../tasks/fase-02/OC-02-003-proteger-recuperacao-de-sessao.md), [OC-04-004](../../tasks/fase-04/OC-04-004-separar-contratos-de-sessao.md), [OC-05-007](../../tasks/fase-05/OC-05-007-recompor-parciais-de-persistencia.md), [OC-07-001](../../tasks/fase-07/OC-07-001-isolar-banco-local.md), [OC-07-002](../../tasks/fase-07/OC-07-002-proteger-sessao-persistida.md), [OC-07-006](../../tasks/fase-07/OC-07-006-isolar-retomada-de-importacao.md), [OC-12-004](../../tasks/fase-12/OC-12-004-ensaiar-recuperacao-e-reversao.md).

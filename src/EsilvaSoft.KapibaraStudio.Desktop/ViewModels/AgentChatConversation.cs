@@ -89,7 +89,7 @@ public sealed partial class AgentChatConversation : ObservableObject
     internal bool HasSessionWorkingDirectory { get; set; }
 
     /// <summary>The running turn of this conversation (one at a time), null when idle.</summary>
-    internal AgentChatViewModel.TurnRun? Turn { get; set; }
+    internal AgentChatTurnRun? Turn { get; set; }
 
     /// <summary>The provider session could not be resumed: the next send starts a new one with a local summary.</summary>
     internal bool ResumeLost { get; set; }

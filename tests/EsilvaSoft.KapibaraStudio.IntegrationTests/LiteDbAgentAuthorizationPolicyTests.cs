@@ -14,7 +14,7 @@ public sealed class LiteDbAgentAuthorizationPolicyTests
     [Test]
     public async Task MissingPolicyDeniesAndDoesNotCreateAStoredDefault()
     {
-        using var fixture = new Workspace();
+        using var fixture = new LiteDbAgentAuthorizationPolicyTestWorkspace();
         var grant = Grant();
         using (var owner = new LiteDbConnectionProfileRepository(fixture.Path))
         {
@@ -30,7 +30,7 @@ public sealed class LiteDbAgentAuthorizationPolicyTests
     [Test]
     public async Task RoundTripPreservesEveryAuthorizationDimensionAndExistingWorkspaceData()
     {
-        using var fixture = new Workspace();
+        using var fixture = new LiteDbAgentAuthorizationPolicyTestWorkspace();
         var grant = Grant();
         var turn = new AgentPermissionGrant(grant.PrincipalId,
             AgentInvocationScope.ForTurn(grant.InvocationScope.SessionId, Guid.NewGuid()), grant.SourceGenerationId,
@@ -71,7 +71,7 @@ public sealed class LiteDbAgentAuthorizationPolicyTests
     [Test]
     public async Task ConcurrentWritersHaveOneWinnerAndCannotResurrectRevokedGrants()
     {
-        using var fixture = new Workspace();
+        using var fixture = new LiteDbAgentAuthorizationPolicyTestWorkspace();
         using var owner = new LiteDbConnectionProfileRepository(fixture.Path);
         var policies = (IAgentAuthorizationPolicyRepository)owner;
         var grant = Grant();
@@ -115,7 +115,7 @@ public sealed class LiteDbAgentAuthorizationPolicyTests
     [TestCase("missingOutputScope")]
     public async Task CorruptPolicyDeniesAndCannotBeOverwrittenEvenWithEmptyGrants(string corruption)
     {
-        using var fixture = new Workspace();
+        using var fixture = new LiteDbAgentAuthorizationPolicyTestWorkspace();
         var grant = Grant();
         using (var owner = new LiteDbConnectionProfileRepository(fixture.Path))
             await ((IAgentAuthorizationPolicyRepository)owner).SaveAsync(grant.PrincipalId, [grant], 0);
@@ -142,7 +142,7 @@ public sealed class LiteDbAgentAuthorizationPolicyTests
     [Test]
     public async Task InvalidDuplicateOrCrossPrincipalReplacementPreservesValidPolicy()
     {
-        using var fixture = new Workspace();
+        using var fixture = new LiteDbAgentAuthorizationPolicyTestWorkspace();
         using var owner = new LiteDbConnectionProfileRepository(fixture.Path);
         var policies = (IAgentAuthorizationPolicyRepository)owner;
         var grant = Grant();
@@ -156,7 +156,7 @@ public sealed class LiteDbAgentAuthorizationPolicyTests
     [Test]
     public async Task CanceledSaveAndCallerMutationCannotChangeTheStoredPolicy()
     {
-        using var fixture = new Workspace();
+        using var fixture = new LiteDbAgentAuthorizationPolicyTestWorkspace();
         using var owner = new LiteDbConnectionProfileRepository(fixture.Path);
         var policies = (IAgentAuthorizationPolicyRepository)owner;
         var grant = Grant();
@@ -175,7 +175,7 @@ public sealed class LiteDbAgentAuthorizationPolicyTests
     [Test]
     public async Task WriteFailureIsVisibleAndRecoveryDoesNotResetOtherPrincipalsRevision()
     {
-        using var fixture = new Workspace();
+        using var fixture = new LiteDbAgentAuthorizationPolicyTestWorkspace();
         var first = Grant();
         var second = Grant();
         using (var owner = new LiteDbConnectionProfileRepository(fixture.Path))
@@ -201,7 +201,7 @@ public sealed class LiteDbAgentAuthorizationPolicyTests
     [Test]
     public async Task ClosedOwnerFailsVisiblyAndEvaluatorDenies()
     {
-        using var fixture = new Workspace();
+        using var fixture = new LiteDbAgentAuthorizationPolicyTestWorkspace();
         var owner = new LiteDbConnectionProfileRepository(fixture.Path);
         var policies = (IAgentAuthorizationPolicyRepository)owner;
         var grant = Grant();
@@ -252,15 +252,4 @@ public sealed class LiteDbAgentAuthorizationPolicyTests
 
     private static object Identity(AgentPermissionGrant grant) => (grant.PrincipalId, grant.InvocationScope,
         grant.SourceGenerationId, grant.Permission, grant.Scope, grant.Destination, grant.OutputDataScope);
-
-    private sealed class Workspace : IDisposable
-    {
-        private readonly string _directory = System.IO.Path.Combine(System.IO.Path.GetTempPath(), "KapibaraStudio.Tests", Guid.NewGuid().ToString("N"));
-        public string Path => System.IO.Path.Combine(_directory, "workspace.db");
-        public LiteDatabase OpenOffline() => new($"Filename={Path};Connection=direct");
-        public void Dispose()
-        {
-            if (Directory.Exists(_directory)) Directory.Delete(_directory, recursive: true);
-        }
-    }
 }

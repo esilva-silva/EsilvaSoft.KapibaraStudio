@@ -2,7 +2,7 @@
 
 [Fase 06](../../09-Fases/fase-06.md) · [Índice](../README.md) · [kapibara-design-context](../../skills/kapibara-design-context/SKILL.md)
 
-**Estado** Pendente · **Prioridade** P2 · **Risco** Médio
+**Estado** Concluída · **Prioridade** P2 · **Risco** Médio
 
 **Responsável** Sol · **Revisão** Astra
 
@@ -27,9 +27,9 @@ Consultar [orientação técnica](../../02-Arquitetura/contextos-e-responsabilid
 
 ## Prova e aceite
 
-- [ ] Reabrir em outra cultura não altera instante ou associação ao perfil.
-- [ ] Mapa de entradas, saídas, consumidores, riscos e destino por tipo.
-- [ ] Compatibilidade conferida e resultado registrado para cada cenário aplicável.
+- [x] Reabrir em outra cultura não altera instante ou associação ao perfil.
+- [x] Mapa de entradas, saídas, consumidores, riscos e destino por tipo.
+- [x] Compatibilidade conferida e resultado registrado para cada cenário aplicável.
 
 Após restore e build do [checklist](../../CHECKLIST.md), executar localmente o filtro de referência. A seleção vazia não comprova o critério.
 
@@ -40,4 +40,4 @@ node scripts/check-docs-reader.cjs
 
 **Reversão** — Reverter apenas a unidade alterada e seus chamadores. Repetir a caracterização mantendo fixtures válidas, formatos e proteções existentes.
 
-**Evidências e pendências** — Sem execução registrada. Preencher o [modelo](../../templates/evidencia.md) com revisão, ambiente, resultado, lacuna e próximo passo. Aplicar o [checklist comum](../../CHECKLIST.md).
+**Evidências e pendências** — A caracterização em duas culturas passou antes e depois da extração. [Registro e mapa de consumidores](../../evidencias/oc-06-002-leitura-do-historico.md)

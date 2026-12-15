@@ -3,16 +3,6 @@ using EsilvaSoft.KapibaraStudio.KapiLab.Cli;
 
 namespace EsilvaSoft.KapibaraStudio.KapiLab.Core;
 
-internal sealed record ChatBenchmarkOutcome(LatencySampleDisposition Disposition, TimeSpan? RuntimeTimeToFirstToken,
-    TimeSpan? RuntimeElapsed, int? GeneratedTokens, string? Provider, bool? UsedCpuFallback, string? Reason = null);
-
-internal sealed record ChatBenchmarkSample(int RecordIndex, int Iteration, LatencySampleDisposition Disposition,
-    TimeSpan ObservedWall, TimeSpan? RuntimeTimeToFirstToken, TimeSpan? RuntimeElapsed,
-    int? GeneratedTokens, string? Provider, bool? UsedCpuFallback, string? Reason);
-
-internal sealed record ChatBenchmarkReport(int WarmupRequested, int WarmupExecuted, int Iterations,
-    IReadOnlyList<ChatBenchmarkSample> Samples, LatencyStatistics Statistics, bool Complete, bool Cancelled,
-    string? StopReason);
 
 /// <summary>Warmup never enters the measured sample list or its distributions.</summary>
 internal static class ChatBenchmark
@@ -21,8 +11,8 @@ internal static class ChatBenchmark
     internal const int MaximumIterations = 10;
     internal const int MaximumMeasuredSamples = 500;
 
-    internal static async Task<ChatBenchmarkReport> RunAsync(IReadOnlyList<ModelRunChatCommand.ChatInput> inputs,
-        int warmup, int iterations, Func<ModelRunChatCommand.ChatInput, CancellationToken, Task<ChatBenchmarkOutcome>> infer,
+    internal static async Task<ChatBenchmarkReport> RunAsync(IReadOnlyList<ModelRunChatInput> inputs,
+        int warmup, int iterations, Func<ModelRunChatInput, CancellationToken, Task<ChatBenchmarkOutcome>> infer,
         CancellationToken cancellationToken = default)
     {
         ArgumentNullException.ThrowIfNull(inputs);

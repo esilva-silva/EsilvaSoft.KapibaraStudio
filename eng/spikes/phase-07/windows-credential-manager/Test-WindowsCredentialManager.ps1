@@ -5,7 +5,12 @@ $ErrorActionPreference = 'Stop'
 if (-not $IsWindows) { throw 'Spike disponível somente no Windows; nenhum teste foi executado.' }
 
 if (-not ('KapibaraStudio.Spikes.WindowsCredentials.CredentialManagerProbe' -as [type])) {
-    Add-Type -Path (Join-Path $PSScriptRoot 'CredentialManagerProbe.cs')
+    Add-Type -Path @(
+        (Join-Path $PSScriptRoot 'CredentialManagerProbe.cs'),
+        (Join-Path $PSScriptRoot 'ProbeResult.cs'),
+        (Join-Path $PSScriptRoot 'Credential.cs'),
+        (Join-Path $PSScriptRoot 'InjectedFailureException.cs')
+    )
 }
 
 $results = @(

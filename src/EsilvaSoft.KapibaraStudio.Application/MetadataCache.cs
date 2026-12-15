@@ -14,7 +14,7 @@ namespace EsilvaSoft.KapibaraStudio.Application;
 public sealed class MetadataCache : IMetadataCache, IDisposable
 {
     private readonly object _gate = new();
-    private readonly Dictionary<MetadataKey, Entry> _entries = [];
+    private readonly Dictionary<MetadataKey, MetadataCacheEntry> _entries = [];
     private readonly Dictionary<ConnectionIdentity, ConnectionState> _connections = [];
     private readonly HashSet<Guid> _samplingProfiles = [];
     private readonly IMongoMetadataSource _source;
@@ -166,7 +166,7 @@ public sealed class MetadataCache : IMetadataCache, IDisposable
             ObjectDisposedException.ThrowIf(_disposed, this);
             if (!_connections.TryGetValue(key.Connection, out var state))
                 throw new InvalidOperationException("Conecte a origem antes de atualizar os metadados.");
-            if (!_entries.TryGetValue(key, out var entry)) _entries[key] = entry = new Entry();
+            if (!_entries.TryGetValue(key, out var entry)) _entries[key] = entry = new MetadataCacheEntry();
             entry.Loading ??= StartLoad(key, entry, state);
             loading = entry.Loading;
         }
@@ -181,7 +181,7 @@ public sealed class MetadataCache : IMetadataCache, IDisposable
         ArgumentException.ThrowIfNullOrWhiteSpace(collection);
         options = (options ?? new SchemaSampleOptions()).Validate();
         var key = new MetadataKey(ConnectionIdentity.From(profile), MetadataScope.SampledSchema, database, collection);
-        Entry entry;
+        MetadataCacheEntry entry;
         long generation;
         ConnectionState? state;
         CancellationToken connectionToken;
@@ -189,7 +189,7 @@ public sealed class MetadataCache : IMetadataCache, IDisposable
         {
             ObjectDisposedException.ThrowIf(_disposed, this);
             // The key is registered before the await: disconnection, invalidation or opt-out while sampling supersede the result.
-            if (!_entries.TryGetValue(key, out var existing)) _entries[key] = existing = new Entry { LastAccess = ++_accessCounter };
+            if (!_entries.TryGetValue(key, out var existing)) _entries[key] = existing = new MetadataCacheEntry { LastAccess = ++_accessCounter };
             entry = existing;
             generation = entry.Generation;
             _connections.TryGetValue(key.Connection, out state);
@@ -308,7 +308,7 @@ public sealed class MetadataCache : IMetadataCache, IDisposable
             if (access == MetadataAccess.LoadIfNeeded && !_disposed && _connections.TryGetValue(key.Connection, out var state) && CanLoad(key)
                 && (entry is null || entry.Loading is null && IsExpired(entry, key.Scope, now) && now >= entry.RetryAfter))
             {
-                if (entry is null) _entries[key] = entry = new Entry { LastAccess = ++_accessCounter };
+                if (entry is null) _entries[key] = entry = new MetadataCacheEntry { LastAccess = ++_accessCounter };
                 entry.Loading = StartLoad(key, entry, state);
             }
             view = View<T>(entry, key.Scope, now);
@@ -318,7 +318,7 @@ public sealed class MetadataCache : IMetadataCache, IDisposable
         return view;
     }
 
-    private MetadataView<T> View<T>(Entry? entry, MetadataScope scope, DateTimeOffset now) where T : class
+    private MetadataView<T> View<T>(MetadataCacheEntry? entry, MetadataScope scope, DateTimeOffset now) where T : class
     {
         if (entry is null) return new(null, MetadataFreshness.Unknown, null, false);
         var value = entry.Value as T;
@@ -330,7 +330,7 @@ public sealed class MetadataCache : IMetadataCache, IDisposable
     }
 
     // Caller holds _gate. Task.Run keeps the source off the calling thread even when it completes synchronously.
-    private Task StartLoad(MetadataKey key, Entry entry, ConnectionState state)
+    private Task StartLoad(MetadataKey key, MetadataCacheEntry entry, ConnectionState state)
     {
         var generation = entry.Generation;
         _activeLoads++;
@@ -350,7 +350,7 @@ public sealed class MetadataCache : IMetadataCache, IDisposable
         });
     }
 
-    private async Task LoadAsync(MetadataKey key, Entry entry, long generation, ConnectionState state)
+    private async Task LoadAsync(MetadataKey key, MetadataCacheEntry entry, long generation, ConnectionState state)
     {
         var started = Stopwatch.GetTimestamp();
         object? value = null;
@@ -488,7 +488,7 @@ public sealed class MetadataCache : IMetadataCache, IDisposable
     // Caller holds _gate. Advancing the generation supersedes any load or sample of the key that started earlier.
     private void Store(MetadataKey key, object value)
     {
-        if (!_entries.TryGetValue(key, out var entry)) _entries[key] = entry = new Entry();
+        if (!_entries.TryGetValue(key, out var entry)) _entries[key] = entry = new MetadataCacheEntry();
         entry.Value = value;
         entry.LoadedAt = _clock.GetUtcNow();
         entry.ForcedStale = false;
@@ -508,7 +508,7 @@ public sealed class MetadataCache : IMetadataCache, IDisposable
     }
 
     // Caller holds _gate. True while the entry is still cached and nothing replaced, invalidated or withdrew it.
-    private bool IsCurrent(MetadataKey key, Entry entry, long generation) =>
+    private bool IsCurrent(MetadataKey key, MetadataCacheEntry entry, long generation) =>
         !_disposed && _entries.TryGetValue(key, out var current) && ReferenceEquals(current, entry) && entry.Generation == generation;
 
     // Caller holds _gate. A reconnection creates a new state, so work captured under the previous connection never publishes.
@@ -516,7 +516,7 @@ public sealed class MetadataCache : IMetadataCache, IDisposable
         _connections.TryGetValue(connection, out var current) ? ReferenceEquals(current, state) : state is null;
 
     // Drops the slot registered by an explicit sample that stored nothing, unless something else started using it.
-    private void ReleaseEmpty(MetadataKey key, Entry entry, long generation)
+    private void ReleaseEmpty(MetadataKey key, MetadataCacheEntry entry, long generation)
     {
         lock (_gate)
             if (IsCurrent(key, entry, generation) && entry.Value is null && entry.Loading is null && entry.Failures == 0) _entries.Remove(key);
@@ -564,7 +564,7 @@ public sealed class MetadataCache : IMetadataCache, IDisposable
     // Caller holds _gate.
     private bool CanLoad(MetadataKey key) => key.Scope != MetadataScope.SampledSchema || _samplingProfiles.Contains(key.Connection.ProfileId);
 
-    private bool IsExpired(Entry entry, MetadataScope scope, DateTimeOffset now) =>
+    private bool IsExpired(MetadataCacheEntry entry, MetadataScope scope, DateTimeOffset now) =>
         entry.Value is null || entry.ForcedStale || now - entry.LoadedAt >= scope switch
         {
             MetadataScope.Databases => _options.DatabasesTtl,
@@ -588,64 +588,4 @@ public sealed class MetadataCache : IMetadataCache, IDisposable
     };
 
     private void RaiseChanged(Guid profileId, MetadataKey? key = null) => Changed?.Invoke(this, new(profileId, key));
-
-    private sealed class Entry
-    {
-        public object? Value { get; set; }
-        public DateTimeOffset LoadedAt { get; set; }
-        public bool ForcedStale { get; set; }
-        public Task? Loading { get; set; }
-        public int Failures { get; set; }
-        public DateTimeOffset RetryAfter { get; set; }
-        public long LastAccess { get; set; }
-        /// <summary>Advanced under the gate by every change of value or validity; loads and samples capture it before awaiting.</summary>
-        public long Generation { get; set; }
-    }
-
-    private sealed class ConnectionState(ConnectionProfile profile, int maximumConcurrentLoads) : IDisposable
-    {
-        private readonly CancellationTokenSource _cancellation = new();
-        private readonly object _lifetimeGate = new();
-        private int _loads;
-        private bool _disposeRequested;
-        private bool _cancellationCompleted;
-        public ConnectionProfile Profile { get; } = profile;
-        public CancellationToken Token => _cancellation.Token;
-        /// <summary>Caps concurrent background loads of this connection; a burst of distinct keys queues past this bound.</summary>
-        public SemaphoreSlim LoadGate { get; } = new(maximumConcurrentLoads);
-
-        // SemaphoreSlim.Dispose is unsafe while WaitAsync/Release are in flight. Register before Task.Run,
-        // cancel immediately on disconnect, and dispose only after every captured load has finished.
-        public void RegisterLoad() { lock (_lifetimeGate) _loads++; }
-
-        public void ReleaseLoad()
-        {
-            lock (_lifetimeGate)
-            {
-                _loads--;
-                if (_cancellationCompleted && _loads == 0) DisposeResources();
-            }
-        }
-
-        public void Dispose()
-        {
-            lock (_lifetimeGate)
-            {
-                if (_disposeRequested) return;
-                _disposeRequested = true;
-            }
-            _cancellation.Cancel();
-            lock (_lifetimeGate)
-            {
-                _cancellationCompleted = true;
-                if (_loads == 0) DisposeResources();
-            }
-        }
-
-        private void DisposeResources()
-        {
-            _cancellation.Dispose();
-            LoadGate.Dispose();
-        }
-    }
 }

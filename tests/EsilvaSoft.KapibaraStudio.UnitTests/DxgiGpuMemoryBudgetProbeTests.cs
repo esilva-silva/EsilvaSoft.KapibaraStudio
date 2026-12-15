@@ -15,18 +15,6 @@ public sealed class DxgiGpuMemoryBudgetProbeTests
     private const ulong IntegratedLuid = 0x0000_0000_0001_A2B3;
     private const ulong DiscreteLuid = 0x0000_0001_0000_C4D5;
 
-    private sealed class FakeDxgi(params DxgiAdapterInfo[] adapters) : IDxgiAdapterSource
-    {
-        public Exception? Failure { get; init; }
-        public int Calls { get; private set; }
-        public IReadOnlyList<DxgiAdapterInfo> EnumerateAdapters()
-        {
-            Calls++;
-            if (Failure is not null) throw Failure;
-            return adapters;
-        }
-    }
-
     private static OnnxEpDevice Dml(long memory, int? number, ulong? luid, string name = "GPU") =>
         new(DxgiGpuMemoryBudgetProbe.DirectMlProvider, AiAccelerationMode.Gpu, name, memory, number) { Luid = luid };
 

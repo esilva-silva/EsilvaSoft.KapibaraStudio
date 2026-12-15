@@ -15,8 +15,8 @@ public sealed class TokenCacheTests
     {
         var cache = new TokenCache();
         var source = new StringTextSnapshot("db.Clientes.find({ ativo: true })");
-        var first = new ProbeSnapshot(source);
-        var wrapper = new ProbeSnapshot(source);
+        var first = new TokenCacheTestProbeSnapshot(source);
+        var wrapper = new TokenCacheTestProbeSnapshot(source);
 
         var lexed = cache.GetOrLex(first);
         var reused = cache.GetOrLex(wrapper);
@@ -125,7 +125,7 @@ public sealed class TokenCacheTests
     {
         var cache = new TokenCache();
         var source = new StringTextSnapshot("db.Clientes.find({");
-        var probe = new ProbeSnapshot(source);
+        var probe = new TokenCacheTestProbeSnapshot(source);
         _ = cache.GetOrLex(probe);
 
         Assert.That(cache.RemoveDocument(source.Version.DocumentId), Is.True);
@@ -170,7 +170,7 @@ public sealed class TokenCacheTests
         var source = new StringTextSnapshot("db.A.find({");
         using var started = new SemaphoreSlim(0);
         using var release = new SemaphoreSlim(0);
-        var slow = new ProbeSnapshot(source, onRead: () =>
+        var slow = new TokenCacheTestProbeSnapshot(source, onRead: () =>
         {
             started.Release();
             release.Wait(TimeSpan.FromSeconds(5));
@@ -193,23 +193,5 @@ public sealed class TokenCacheTests
         Assert.That(late.Version, Is.EqualTo(source.Version));
         Assert.That(late.LexKind, Is.EqualTo(TokenCacheLexKind.Superseded));
         Assert.That(cache.GetOrLex(source).LexKind, Is.EqualTo(TokenCacheLexKind.Superseded));
-    }
-
-    private sealed class ProbeSnapshot(ITextSnapshot inner, Action? onRead = null) : ITextSnapshot
-    {
-        private readonly ITextSnapshot _inner = inner;
-        private int _readCount;
-        public int ReadCount => Volatile.Read(ref _readCount);
-        public TextSnapshotVersion Version => _inner.Version;
-        public int Length => _inner.Length;
-        public char this[int index] => _inner[index];
-        public string GetText(int start, int length)
-        {
-            Interlocked.Increment(ref _readCount);
-            onRead?.Invoke();
-            return _inner.GetText(start, length);
-        }
-        public IReadOnlyList<TextChange>? GetChangesSince(ITextSnapshot previous) =>
-            _inner.GetChangesSince(previous is ProbeSnapshot probe ? probe._inner : previous);
     }
 }

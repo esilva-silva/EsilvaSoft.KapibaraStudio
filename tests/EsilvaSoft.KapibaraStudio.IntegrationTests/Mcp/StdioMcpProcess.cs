@@ -84,7 +84,7 @@ internal sealed class StdioMcpProcess : IAsyncDisposable
         return new StdioMcpProcess(Process.Start(start) ?? throw new InvalidOperationException("Processo não iniciado."));
     }
 
-    public static IEnumerable<string> Arguments(Guid workspaceId, McpBrokerFixture.Channel channel, string? protocol = null)
+    public static IEnumerable<string> Arguments(Guid workspaceId, McpBrokerFixtureChannel channel, string? protocol = null)
     {
         yield return "--stdio";
         yield return "--workspace-id";

@@ -15,7 +15,7 @@ public sealed class AgentPlanSnapshotTests
             EnabledReadTools = ["list_connections", "get_query_results", "get_cached_schema"],
             DataSending = new AgentDataSendingPermissions { MongoDocuments = true, InferredSchema = false },
         };
-        var input = Input(new AgentPlanSnapshot.PlanCaseInput("agent", AgentOperationMode.Agent,
+        var input = Input(new AgentPlanSnapshotCaseInput("agent", AgentOperationMode.Agent,
             permissions, HasWorkspaceFolder: true, ProductToolsAvailable: true, NativeToolsAvailable: true,
             RequireExternalDestinationConsent: false));
 
@@ -39,7 +39,7 @@ public sealed class AgentPlanSnapshotTests
     [Test]
     public void EvaluatePreservesConsentBlockAndDoesNotTreatSyntheticConsentAsToolAuthorization()
     {
-        var input = Input(new AgentPlanSnapshot.PlanCaseInput("no-consent", AgentOperationMode.Agent,
+        var input = Input(new AgentPlanSnapshotCaseInput("no-consent", AgentOperationMode.Agent,
             AgentProviderPermissions.Default("copilot"), HasWorkspaceFolder: true,
             ProductToolsAvailable: true, NativeToolsAvailable: true));
 
@@ -56,7 +56,7 @@ public sealed class AgentPlanSnapshotTests
     [Test]
     public void InputRequiresVersionValidPermissionsAndUniqueSafeIds()
     {
-        var valid = Input(new AgentPlanSnapshot.PlanCaseInput("case-1", AgentOperationMode.Planning,
+        var valid = Input(new AgentPlanSnapshotCaseInput("case-1", AgentOperationMode.Planning,
             AgentProviderPermissions.Default("local"), false, false, false));
         Assert.That(AgentPlanSnapshot.ParseInput(AgentPlanSnapshot.Serialize(valid)), Is.Not.Null);
         Assert.That(AgentPlanSnapshot.ParseInput(AgentPlanSnapshot.Serialize(valid with { Schema = "unknown" })), Is.Null);
@@ -78,6 +78,6 @@ public sealed class AgentPlanSnapshotTests
         Assert.That(() => AgentPlanSnapshot.ParseInput(json), Throws.TypeOf<InvalidDataException>());
     }
 
-    private static AgentPlanSnapshot.PlanInput Input(params AgentPlanSnapshot.PlanCaseInput[] cases) =>
+    private static AgentPlanSnapshotInput Input(params AgentPlanSnapshotCaseInput[] cases) =>
         new(AgentPlanSnapshot.InputSchema, cases);
 }

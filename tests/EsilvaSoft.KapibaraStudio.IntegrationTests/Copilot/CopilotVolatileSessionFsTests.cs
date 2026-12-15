@@ -17,7 +17,7 @@ internal sealed class CopilotVolatileSessionFsTests
     private static readonly string[] WorkspaceEntries = ["notes.txt"];
     private static readonly string[] WindowsSubEntries = ["Sub"];
     private static readonly string[] ValueColumn = ["value"];
-    private static CopilotVolatileSessionFsStore.SessionState NewState() => new(StringComparer.Ordinal);
+    private static CopilotVolatileSessionFsState NewState() => new(StringComparer.Ordinal);
 
     [Test]
     public async Task FileSystemSupportsNestedCrudAndTypedDirectoryEntries()
@@ -84,7 +84,7 @@ internal sealed class CopilotVolatileSessionFsTests
     [Test]
     public async Task WindowsPathSemanticsHandleCasingForDeleteAndRename()
     {
-        await using var state = new CopilotVolatileSessionFsStore.SessionState(StringComparer.OrdinalIgnoreCase);
+        await using var state = new CopilotVolatileSessionFsState(StringComparer.OrdinalIgnoreCase);
         await state.WriteFileAsync("/Workspace/Sub/note.txt", "x", CancellationToken.None);
         Assert.That(await state.ReadDirectoryAsync("/workspace", CancellationToken.None), Is.EqualTo(WindowsSubEntries));
         await state.RenameAsync("/workspace", "/Moved", CancellationToken.None);

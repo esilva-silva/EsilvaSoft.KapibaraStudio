@@ -37,10 +37,3 @@ public static class ClaudeErrorCodes
     public const string ToolArgumentsTooLarge = "ToolArgumentsTooLarge";
     public const string InvalidToolArguments = "InvalidToolArguments";
 }
-
-internal sealed record ToolErrorPayload(
-    [property: JsonPropertyName("status")] string Status,
-    [property: JsonPropertyName("error")] string Error);
-
-[JsonSerializable(typeof(ToolErrorPayload))]
-internal sealed partial class ClaudeJsonContext : JsonSerializerContext;

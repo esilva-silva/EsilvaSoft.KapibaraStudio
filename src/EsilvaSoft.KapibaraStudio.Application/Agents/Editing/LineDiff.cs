@@ -3,43 +3,6 @@ using EsilvaSoft.KapibaraStudio.Core.Agents;
 
 namespace EsilvaSoft.KapibaraStudio.Application.Agents.Editing;
 
-/// <summary>Outcome of applying or reverting one hunk on a given text.</summary>
-public enum LineDiffHunkStatus
-{
-    /// <summary>The hunk was located; <see cref="LineDiffHunkResult.Text"/> and <see cref="LineDiffHunkResult.Edit"/> are set.</summary>
-    Succeeded,
-
-    /// <summary>The expected lines (with anchors) are no longer present, or are ambiguous; nothing changed.</summary>
-    Stale,
-}
-
-/// <summary>
-/// A replacement in character offsets of the text it was computed on, for editors that apply only the region
-/// (e.g. <c>document.Replace(Offset, Length, Replacement)</c> inside one undo group). Text outside the region, line
-/// terminators included, is untouched.
-/// </summary>
-public sealed record LineDiffTextEdit(int Offset, int Length, string Replacement)
-{
-    public string ApplyTo(string text)
-    {
-        ArgumentNullException.ThrowIfNull(text);
-        return string.Concat(text.AsSpan(0, Offset), Replacement, text.AsSpan(Offset + Length));
-    }
-
-    public override string ToString() =>
-        $"{nameof(LineDiffTextEdit)} {{ Offset = {Offset}, Length = {Length}, ReplacementLength = {Replacement.Length} }}";
-}
-
-/// <summary>Result of applying/reverting one hunk. <see cref="ToString"/> omits the text.</summary>
-public sealed record LineDiffHunkResult(LineDiffHunkStatus Status, string? Text, LineDiffTextEdit? Edit = null)
-{
-    public bool Succeeded => Status == LineDiffHunkStatus.Succeeded;
-
-    internal static LineDiffHunkResult Stale { get; } = new(LineDiffHunkStatus.Stale, null);
-
-    public override string ToString() => $"{nameof(LineDiffHunkResult)} {{ Status = {Status}, Edit = {Edit} }}";
-}
-
 /// <summary>
 /// Line diff (Myers, greedy O((N+M)·D)) with per-hunk apply/revert. Texts are split on CRLF, LF or CR; lines carry no
 /// terminator and a trailing line break is represented by a final empty line. Apply/revert replace only the hunk's
@@ -82,8 +45,8 @@ public static class LineDiff
 
     private static List<AgentEditHunk> ComputeCore(string original, string proposed)
     {
-        var a = LineTable.Parse(original).Lines;
-        var b = LineTable.Parse(proposed).Lines;
+        var a = LineDiffTable.Parse(original).Lines;
+        var b = LineDiffTable.Parse(proposed).Lines;
         var merged = Merge(Diff(a, b));
         var hunks = new List<AgentEditHunk>(merged.Count);
         foreach (var region in merged)
@@ -163,82 +126,10 @@ public static class LineDiff
             throw new ArgumentException("Terminador de linha inválido.", nameof(lineEnding));
         }
 
-        return string.Join(lineEnding, LineTable.Parse(text).Lines);
+        return string.Join(lineEnding, LineDiffTable.Parse(text).Lines);
     }
 
-    private static bool IsTerminator(string? value) => value is "\n" or "\r\n" or "\r";
-
-    /// <summary>Lines with their offsets and terminators; the last line never has a terminator.</summary>
-    private sealed class LineTable
-    {
-        private LineTable(string[] lines, int[] starts, string[] terminators, int length)
-        {
-            Lines = lines;
-            Starts = starts;
-            Terminators = terminators;
-            Length = length;
-        }
-
-        public string[] Lines { get; }
-
-        public int[] Starts { get; }
-
-        public string[] Terminators { get; }
-
-        public int Length { get; }
-
-        public int Count => Lines.Length;
-
-        public int ContentEnd(int line) => Starts[line] + Lines[line].Length;
-
-        public static LineTable Parse(string text)
-        {
-            var lines = new List<string>();
-            var starts = new List<int>();
-            var terminators = new List<string>();
-            var start = 0;
-            for (var i = 0; i < text.Length; i++)
-            {
-                if (text[i] is not ('\r' or '\n'))
-                {
-                    continue;
-                }
-
-                lines.Add(text[start..i]);
-                starts.Add(start);
-                if (text[i] == '\r' && i + 1 < text.Length && text[i + 1] == '\n')
-                {
-                    terminators.Add("\r\n");
-                    i++;
-                }
-                else
-                {
-                    terminators.Add(text[i] == '\r' ? "\r" : "\n");
-                }
-
-                start = i + 1;
-            }
-
-            lines.Add(text[start..]);
-            starts.Add(start);
-            terminators.Add(string.Empty);
-            return new LineTable([.. lines], [.. starts], [.. terminators], text.Length);
-        }
-
-        /// <summary>Terminator of the line at <paramref name="line"/> or its nearest predecessor that has one.</summary>
-        public string LocalTerminator(int line, string? fallback)
-        {
-            for (var index = Math.Min(line, Count - 2); index >= 0; index--)
-            {
-                if (Terminators[index].Length > 0)
-                {
-                    return Terminators[index];
-                }
-            }
-
-            return IsTerminator(fallback) ? fallback! : Environment.NewLine;
-        }
-    }
+    internal static bool IsTerminator(string? value) => value is "\n" or "\r\n" or "\r";
 
     private static LineDiffHunkResult Replace(
         string text,
@@ -251,7 +142,7 @@ public static class LineDiff
         bool allowExactHintForAmbiguous = true)
     {
         ArgumentNullException.ThrowIfNull(text);
-        var table = LineTable.Parse(text);
+        var table = LineDiffTable.Parse(text);
         var lines = table.Lines;
         var before = hunk.AnchorBefore;
         var after = hunk.AnchorAfter;
@@ -292,7 +183,7 @@ public static class LineDiff
     }
 
     private static LineDiffTextEdit BuildEdit(
-        LineTable table, int start, int count, IReadOnlyList<string> replacement, string? fallbackLineEnding)
+        LineDiffTable table, int start, int count, IReadOnlyList<string> replacement, string? fallbackLineEnding)
     {
         var eol = table.LocalTerminator(start, fallbackLineEnding);
         var n = table.Count;
@@ -359,8 +250,6 @@ public static class LineDiff
 
         return true;
     }
-
-    private readonly record struct Region(int AStart, int AEnd, int BStart, int BEnd);
 
     private static List<Region> Merge(List<Region> regions)
     {
@@ -466,13 +355,6 @@ public static class LineDiff
         }
 
         return id;
-    }
-
-    private enum Op : byte
-    {
-        Equal,
-        Delete,
-        Insert,
     }
 
     /// <summary>Greedy Myers with one V snapshot per D; null when D exceeds <see cref="MaximumEditDistance"/>.</summary>

@@ -1,14 +1,5 @@
 namespace EsilvaSoft.KapibaraStudio.Core.Agents;
 
-public enum AgentToolResultStatus
-{
-    Succeeded,
-    Failed,
-    Denied,
-    Cancelled,
-    OutcomeUnknown,
-}
-
 /// <summary>A broker-produced result, bound to one pending call and turn.</summary>
 public sealed record AgentToolResult(
     AgentSessionId SessionId,

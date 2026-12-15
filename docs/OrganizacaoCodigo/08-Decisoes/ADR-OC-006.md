@@ -16,4 +16,4 @@ Reaproveitar fixtures e priorizar caracterização negativa antes de mover códi
 
 Reavaliar quando aparecer suíte com outro framework.
 
-**Referências na revisão inicial** — [IAgentProvider](../../../src/EsilvaSoft.KapibaraStudio.Application/Agents/IAgentProvider.cs) · [AgentProviderContractTests](../../../tests/EsilvaSoft.KapibaraStudio.UnitTests/AgentProviderContractTests.cs) · [IAppUpdateStorage](../../../src/EsilvaSoft.KapibaraStudio.Application/IAppUpdateStorage.cs) · [AppUpdateStorageContractTests](../../../tests/EsilvaSoft.KapibaraStudio.UnitTests/AppUpdateStorageContractTests.cs).
+**Referências na revisão inicial** — [IAgentProvider](../../../src/Abstractions/EsilvaSoft.KapibaraStudio.Agents.Abstractions/IAgentProvider.cs) · [AgentProviderContractTests](../../../tests/EsilvaSoft.KapibaraStudio.UnitTests/AgentProviderContractTests.cs) · [IAppUpdateStorage](../../../src/Abstractions/EsilvaSoft.KapibaraStudio.Updates.Abstractions/IAppUpdateStorage.cs) · [AppUpdateStorageContractTests](../../../tests/EsilvaSoft.KapibaraStudio.UnitTests/AppUpdateStorageContractTests.cs).

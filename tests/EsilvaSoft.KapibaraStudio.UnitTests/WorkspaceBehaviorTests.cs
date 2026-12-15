@@ -1,3 +1,4 @@
+using EsilvaSoft.KapibaraStudio.Application;
 using EsilvaSoft.KapibaraStudio.Core;
 using EsilvaSoft.KapibaraStudio.Desktop;
 using EsilvaSoft.KapibaraStudio.Desktop.ViewModels;
@@ -209,12 +210,236 @@ public sealed class WorkspaceBehaviorTests
         using var context = new WorkspaceTestContext();
         using var vm = new WorkspaceViewModel(context.Workspace, context.Repository);
         await vm.InitializeAsync(); await vm.OpenConnectionAsync(ConnectionProfile.Create("Local", "mongodb://localhost"));
-        var bank = vm.Roots[0].Children[0]; await bank.LoadAsync();
-        vm.OpenCollection(bank.Children[0]);
+        await vm.Details.SelectionTask;
+        var originalTab = vm.ActiveTab!;
+        var originalDestination = (originalTab.Profile, originalTab.Database, originalTab.Collection);
+        var calls = new System.Collections.Concurrent.ConcurrentQueue<(string Method, string? Collection)>();
+        var firstStats = new TaskCompletionSource<string>(TaskCreationOptions.RunContinuationsAsynchronously);
+        var originalHandler = context.Mongo.Handler!;
+        context.Mongo.Handler = (method, arguments) =>
+        {
+            var collection = arguments.Length > 2 ? arguments[2] as string : null;
+            calls.Enqueue((method, collection));
+            return method switch
+            {
+                nameof(IMongoWorkspaceService.GetCollectionStatsAsync) when collection == "clientes" => firstStats.Task,
+                nameof(IMongoWorkspaceService.GetCollectionStatsAsync) => Task.FromResult("selected-stats"),
+                nameof(IMongoWorkspaceService.GetCollectionDefinitionAsync) => Task.FromResult("collection-definition"),
+                _ => originalHandler(method, arguments)
+            };
+        };
+
+        var bank = vm.Roots[0].Children[0];
+        await bank.LoadAsync();
+        var first = bank.Children.Single(node => node.Collection == "clientes");
+        var second = bank.Children.Single(node => node.Collection == "pedidos");
+        vm.SelectedNode = first;
+        var lateSelection = vm.Details.SelectionTask;
+        try
+        {
+            vm.SelectedNode = second;
+            await vm.Details.SelectionTask.WaitAsync(TimeSpan.FromSeconds(5));
+            Assert.That(vm.ActiveTab, Is.SameAs(originalTab));
+            vm.OpenCollection(second);
+        }
+        finally
+        {
+            firstStats.TrySetResult("obsolete-stats");
+            await lateSelection.WaitAsync(TimeSpan.FromSeconds(5));
+        }
+
+        Assert.That(vm.Details.Node, Is.SameAs(second));
+        Assert.That(vm.Details.Text, Does.Contain("selected-stats").And.Contain("collection-definition").And.Not.Contain("obsolete-stats"));
         Assert.That(vm.ActiveTab!.Mode, Is.EqualTo("Console"));
-        Assert.That(vm.ActiveTab.Text, Does.Contain("db.getCollection("));
-        Assert.That(vm.ActiveTab.Text, Is.EqualTo("db.getCollection(\"clientes\").find({}).limit(100)"));
+        Assert.That(vm.ActiveTab.Text, Is.EqualTo("db.getCollection(\"pedidos\").find({}).limit(100)"));
         Assert.That(vm.Roots[0].Children[1].Children[0].Name, Is.EqualTo("Expandir para carregar"));
+        Assert.That((originalTab.Profile, originalTab.Database, originalTab.Collection), Is.EqualTo(originalDestination));
+        Assert.That(calls, Does.Contain((nameof(IMongoWorkspaceService.GetCollectionStatsAsync), "clientes")));
+        Assert.That(calls, Does.Contain((nameof(IMongoWorkspaceService.GetCollectionStatsAsync), "pedidos")));
+        Assert.That(calls, Does.Contain((nameof(IMongoWorkspaceService.GetCollectionDefinitionAsync), "pedidos")));
+        Assert.That(calls.All(call => call.Method is nameof(IMongoWorkspaceService.GetCollectionNamesAsync)
+            or nameof(IMongoWorkspaceService.GetCollectionStatsAsync) or nameof(IMongoWorkspaceService.GetCollectionDefinitionAsync)), Is.True);
     }
 
+    [Test]
+    public async Task QueryCapturesSelectionDestinationAndOptionsBeforeOperationChanged()
+    {
+        using var context = new WorkspaceTestContext();
+        var original = ConnectionProfile.Create("Original", "mongodb://original.test") with
+        {
+            TargetHost = "primary.original.test:27017",
+            SourceGenerationId = Guid.NewGuid()
+        };
+        var replacement = ConnectionProfile.Create("Replacement", "mongodb://replacement.test");
+        const string selection = """{"_id":{"$numberLong":"9007199254740993"}}""";
+        var expected = new MongoQuery("original_db", "original_collection", selection,
+            ProjectionJson: """{"name":1}""", SortJson: """{"name":-1}""", Limit: 17, Skip: 5,
+            HintJson: """{"name":-1}""", MaxTimeMs: 7010, Comment: "captured", BatchSize: 3,
+            CollationJson: """{"locale":"simple"}""");
+        using var tab = new WorkspaceTabViewModel(context.Workspace)
+        {
+            Profile = original,
+            Database = expected.Database,
+            Collection = expected.Collection,
+            IsConnected = true,
+            Mode = "Consulta JSON",
+            Text = """{"fromEditor":true}""",
+            Projection = expected.ProjectionJson!,
+            Sort = expected.SortJson!,
+            Limit = expected.Limit,
+            Skip = expected.Skip,
+            Hint = expected.HintJson!,
+            MaxTimeMs = expected.MaxTimeMs!.Value,
+            Comment = expected.Comment!,
+            BatchSize = expected.BatchSize!.Value,
+            Collation = expected.CollationJson!
+        };
+        var requests = new List<(string Method, ConnectionProfile Profile, MongoQuery Query)>();
+        context.Mongo.Handler = (method, args) =>
+        {
+            requests.Add((method, (ConnectionProfile)args[0]!, (MongoQuery)args[1]!));
+            return Task.FromResult(new QueryPage(["""{"name":"captured"}"""], TimeSpan.Zero, false));
+        };
+
+        var changed = 0;
+        var operations = tab.Operations;
+        void OnChanged(object? sender, EventArgs e)
+        {
+            operations.Changed -= OnChanged;
+            changed++;
+            tab.Profile = replacement;
+            tab.Database = "different_db";
+            tab.Collection = "different_collection";
+            tab.Text = """{"changed":true}""";
+            tab.Projection = "";
+            tab.Sort = "";
+            tab.Limit = 2;
+            tab.Skip = 0;
+            tab.Hint = "";
+            tab.MaxTimeMs = 100;
+            tab.Comment = "";
+            tab.BatchSize = 1;
+            tab.Collation = "";
+            tab.HistoryEnabled = false;
+        }
+        operations.Changed += OnChanged;
+        try
+        {
+            await tab.ExecuteCommand.ExecuteAsync(selection).WaitAsync(TimeSpan.FromSeconds(5));
+        }
+        finally
+        {
+            operations.Changed -= OnChanged;
+        }
+
+        var request = requests.Single();
+        var origin = tab.ResultSets.Single().Origin;
+        var history = (await context.Workspace.GetRecentQueryHistoryAsync(original.Id)).Single();
+        Assert.Multiple(() =>
+        {
+            Assert.That(changed, Is.EqualTo(1));
+            Assert.That(request.Method, Is.EqualTo(nameof(IMongoWorkspaceService.QueryAsync)));
+            Assert.That(request.Profile, Is.SameAs(original));
+            Assert.That(request.Query, Is.EqualTo(expected));
+            Assert.That((origin.Profile, origin.Database, origin.Collection),
+                Is.EqualTo((original, expected.Database, expected.Collection)));
+            Assert.That(history.ToQuery(), Is.EqualTo(expected));
+            Assert.That(tab.Profile, Is.SameAs(replacement));
+            Assert.That(tab.Text, Is.EqualTo("""{"changed":true}"""));
+        });
+    }
+
+    [Test]
+    public async Task ReverseQueryCompletionKeepsEachResultAndHistoryWithItsOrigin()
+    {
+        using var context = new WorkspaceTestContext();
+        var originalA = ConnectionProfile.Create("A", "mongodb://a.test") with { SourceGenerationId = Guid.NewGuid() };
+        var originalB = ConnectionProfile.Create("B", "mongodb://b.test") with { SourceGenerationId = Guid.NewGuid() };
+        using var a = new WorkspaceTabViewModel(context.Workspace)
+        {
+            Mode = "Consulta JSON", Profile = originalA, IsConnected = true,
+            Database = "a_db", Collection = "a_collection", Text = """{"which":"a"}""", Limit = 7
+        };
+        using var b = new WorkspaceTabViewModel(context.Workspace)
+        {
+            Mode = "Consulta JSON", Profile = originalB, IsConnected = true,
+            Database = "b_db", Collection = "b_collection", Text = """{"which":"b"}""", Limit = 9
+        };
+        var startedA = new TaskCompletionSource<(ConnectionProfile Profile, MongoQuery Query)>(TaskCreationOptions.RunContinuationsAsynchronously);
+        var startedB = new TaskCompletionSource<(ConnectionProfile Profile, MongoQuery Query)>(TaskCreationOptions.RunContinuationsAsynchronously);
+        var releaseA = new TaskCompletionSource<QueryPage>(TaskCreationOptions.RunContinuationsAsynchronously);
+        var releaseB = new TaskCompletionSource<QueryPage>(TaskCreationOptions.RunContinuationsAsynchronously);
+        context.Mongo.Handler = (method, args) =>
+        {
+            if (method != nameof(IMongoWorkspaceService.QueryAsync)) throw new NotSupportedException(method);
+            var profile = (ConnectionProfile)args[0]!;
+            var query = (MongoQuery)args[1]!;
+            var token = (CancellationToken)args[2]!;
+            if (profile.Id == originalA.Id)
+            {
+                startedA.SetResult((profile, query));
+                return releaseA.Task.WaitAsync(token);
+            }
+
+            if (profile.Id != originalB.Id) throw new InvalidOperationException("Unexpected query profile.");
+            startedB.SetResult((profile, query));
+            return releaseB.Task.WaitAsync(token);
+        };
+
+        var deadline = TimeSpan.FromSeconds(5);
+        const string docA = """{"result":"only-for-A"}""";
+        const string docB = """{"result":"only-for-B"}""";
+        Task runB = Task.CompletedTask;
+        var runA = a.ExecuteCommand.ExecuteAsync(null);
+        try
+        {
+            var first = await startedA.Task.WaitAsync(deadline);
+            a.Profile = originalB;
+            a.Database = "changed_db";
+            a.Collection = "changed_collection";
+            a.Text = "{}";
+            a.Limit = 1;
+            runB = b.ExecuteCommand.ExecuteAsync(null);
+            var second = await startedB.Task.WaitAsync(deadline);
+            var expectedA = new MongoQuery("a_db", "a_collection", """{"which":"a"}""", Limit: 7, BatchSize: 100, MaxTimeMs: 30000);
+            var expectedB = new MongoQuery("b_db", "b_collection", """{"which":"b"}""", Limit: 9, BatchSize: 100, MaxTimeMs: 30000);
+
+            releaseB.SetResult(new QueryPage([docB], TimeSpan.Zero, false));
+            await runB.WaitAsync(deadline);
+            Assert.That(a.IsRunning, Is.True);
+            Assert.That(a.LastAgentQueryExecution, Is.Null);
+            var bSnapshot = b.LastAgentQueryExecution;
+            Assert.That(bSnapshot, Is.Not.Null);
+
+            releaseA.SetResult(new QueryPage([docA], TimeSpan.Zero, false));
+            await runA.WaitAsync(deadline);
+            var aSnapshot = a.LastAgentQueryExecution!;
+            var aOrigin = aSnapshot.Origins.Single();
+            var bOrigin = bSnapshot!.Origins.Single();
+            Assert.Multiple(() =>
+            {
+                Assert.That(first, Is.EqualTo((originalA, expectedA)));
+                Assert.That(second, Is.EqualTo((originalB, expectedB)));
+                Assert.That(a.Results, Does.Contain("only-for-A").And.Not.Contain("only-for-B"));
+                Assert.That(b.Results, Does.Contain("only-for-B").And.Not.Contain("only-for-A"));
+                Assert.That(a.ResultSets.Single().Origin.Profile, Is.SameAs(originalA));
+                Assert.That(b.ResultSets.Single().Origin.Profile, Is.SameAs(originalB));
+                Assert.That(b.LastAgentQueryExecution, Is.SameAs(bSnapshot));
+                Assert.That((aSnapshot.TabId, bSnapshot.TabId), Is.EqualTo((a.Id.ToString("N"), b.Id.ToString("N"))));
+                Assert.That(aSnapshot.ExecutionId, Is.Not.EqualTo(bSnapshot.ExecutionId));
+                Assert.That((aOrigin.ConnectionId, aOrigin.SourceGenerationId, aOrigin.Database, aOrigin.Collection),
+                    Is.EqualTo((originalA.Id, originalA.SourceGenerationId, expectedA.Database, expectedA.Collection)));
+                Assert.That((bOrigin.ConnectionId, bOrigin.SourceGenerationId, bOrigin.Database, bOrigin.Collection),
+                    Is.EqualTo((originalB.Id, originalB.SourceGenerationId, expectedB.Database, expectedB.Collection)));
+                Assert.That((a.History.Single().ProfileId, a.History.Single().ToQuery()), Is.EqualTo((originalA.Id, expectedA)));
+                Assert.That((b.History.Single().ProfileId, b.History.Single().ToQuery()), Is.EqualTo((originalB.Id, expectedB)));
+            });
+        }
+        finally
+        {
+            releaseA.TrySetCanceled();
+            releaseB.TrySetCanceled();
+            await Task.WhenAll(runA, runB).WaitAsync(deadline);
+        }
+    }
 }

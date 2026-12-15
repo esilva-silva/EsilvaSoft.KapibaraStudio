@@ -10,10 +10,3 @@ public interface IAgentBrokerLocalTransport
     Task<Stream> ConnectAsync(AgentBrokerEndpoint endpoint, TimeSpan timeout, CancellationToken cancellationToken);
     void RemoveServerEndpoint(AgentBrokerEndpoint endpoint);
 }
-
-/// <summary>A listening transport instance whose connected stream is owned by its broker connection.</summary>
-public interface IAgentBrokerServerInstance : IAsyncDisposable
-{
-    Stream Stream { get; }
-    Task WaitForConnectionAsync(CancellationToken cancellationToken);
-}

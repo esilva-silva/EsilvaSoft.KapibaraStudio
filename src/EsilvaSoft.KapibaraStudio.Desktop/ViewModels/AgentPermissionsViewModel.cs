@@ -27,7 +27,7 @@ public sealed partial class AgentPermissionsViewModel : ObservableObject
         _conversations = conversations;
         _providerId = providerId;
         ProviderName = providerName;
-        WorkspacePath = workspace ?? Text.Resolve("agentPermissionsNoWorkspace");
+        _workspacePath = workspace;
         ProductToolsAvailable = productToolsAvailable;
         var supportsMongoDocumentReads = providerId is AgentProviderIds.GitHubCopilotSubscription or AgentProviderIds.ClaudeCodeSubscription or LocalAgentProvider.Id;
         foreach (var connection in connections.OrderBy(static item => item.Name, StringComparer.CurrentCultureIgnoreCase))
@@ -44,13 +44,20 @@ public sealed partial class AgentPermissionsViewModel : ObservableObject
     private bool _loadFailed;
     public Task LoadTask { get; }
     public string ProviderName { get; }
-    public string WorkspacePath { get; }
+    private readonly string? _workspacePath;
+    public string WorkspacePath => _workspacePath ?? Text.Resolve("agentPermissionsNoWorkspace");
     public bool ShowMongoDocumentConsent => _providerId is AgentProviderIds.GitHubCopilotSubscription or AgentProviderIds.ClaudeCodeSubscription or LocalAgentProvider.Id;
     public bool ShowFileCreation => _providerId is AgentProviderIds.GitHubCopilotSubscription or AgentProviderIds.ClaudeCodeSubscription or LocalAgentProvider.Id;
     public bool ShowNativeToolOptions => _providerId is not (AgentProviderIds.GitHubCopilotSubscription or LocalAgentProvider.Id);
     public bool ShowExternalDestinationConsent => _providerId != LocalAgentProvider.Id;
     public bool ProductToolsAvailable { get; }
-    public string Status { get; private set; } = Text.Resolve("agentPermissionsLoading");
+    private string _status = Text.Resolve("agentPermissionsLoading");
+    private string? _localizedStatusKey = "agentPermissionsLoading";
+    public string Status
+    {
+        get => _status;
+        private set { _localizedStatusKey = null; _status = value; }
+    }
     public bool IsBusy { get; private set; }
     private bool _canEdit;
     public bool CanEdit => _canEdit && !IsBusy;
@@ -103,6 +110,19 @@ public sealed partial class AgentPermissionsViewModel : ObservableObject
     public string ProductToolsStatus => ProductToolsAvailable
         ? Text.Format("agentPermissionsToolsReadOnly", string.Join(", ", ReadTools.Select(static tool => tool.Name)))
         : Text.Resolve("agentPermissionsToolsUnavailable");
+    internal void RefreshLanguage()
+    {
+        if (_workspacePath is null) OnPropertyChanged(nameof(WorkspacePath));
+        OnPropertyChanged(nameof(ConsentStatusText));
+        OnPropertyChanged(nameof(ProductToolsStatus));
+        foreach (var tool in ReadTools)
+            tool.SetDisplayName(Text.Format("agentPermissionsReadTool", tool.Name));
+        if (_localizedStatusKey is { } key)
+        {
+            _status = Text.Resolve(key);
+            OnPropertyChanged(nameof(Status));
+        }
+    }
     public string DeleteHistoryConfirmation => Text.Format("agentPermissionsConfirmDeleteHistory", ProviderName);
     public bool ActiveFile { get => _permissions.DataSending.ActiveFile; set => Change(p => p with { DataSending = p.DataSending with { ActiveFile = value } }); }
     public bool WorkspaceFiles { get => _permissions.DataSending.WorkspaceFiles; set => Change(p => p with { DataSending = p.DataSending with { WorkspaceFiles = value } }); }
@@ -173,7 +193,8 @@ public sealed partial class AgentPermissionsViewModel : ObservableObject
             _canEdit = true;
             _toolCallLimitText = _permissions.MaximumToolCallsPerTurn?.ToString(CultureInfo.InvariantCulture) ?? string.Empty;
             SyncConnectionSelection();
-            Status = Text.Resolve(_permissions.HasExternalDestinationConsent ? "agentPermissionsConsentActive" : "agentPermissionsNoConsent");
+            _localizedStatusKey = _permissions.HasExternalDestinationConsent ? "agentPermissionsConsentActive" : "agentPermissionsNoConsent";
+            _status = Text.Resolve(_localizedStatusKey);
             OnPropertyChanged(nameof(CanSave));
             OnPropertyChanged(nameof(CanDeleteHistory));
             OnPropertyChanged(nameof(CanRetryLoad));
@@ -326,43 +347,5 @@ public sealed partial class AgentPermissionsViewModel : ObservableObject
         }
         catch { Status = Text.Resolve("agentPermissionsSaveFailed"); }
         finally { IsBusy = false; OnPropertyChanged(nameof(IsBusy)); OnPropertyChanged(nameof(Status)); OnPropertyChanged(nameof(CanEdit)); OnPropertyChanged(nameof(CanSave)); OnPropertyChanged(nameof(CanDeleteHistory)); NotifyCommandStates(); }
-    }
-}
-
-public sealed partial class AgentConnectionPermissionItem : ObservableObject
-{
-    private readonly Action<AgentConnectionPermissionItem, bool> _changed;
-    private bool _suppressChanged;
-    public AgentConnectionPermissionItem(Guid id, string name, bool isSelected, Action<AgentConnectionPermissionItem, bool> changed)
-    { Id = id; Name = name; _isSelected = isSelected; _changed = changed; }
-    public Guid Id { get; }
-    public string Name { get; }
-    [ObservableProperty] private bool _isSelected;
-    partial void OnIsSelectedChanged(bool value) { if (!_suppressChanged) _changed(this, value); }
-    internal void SetSelected(bool value)
-    {
-        if (IsSelected == value) return;
-        _suppressChanged = true;
-        try { IsSelected = value; }
-        finally { _suppressChanged = false; }
-    }
-}
-
-public sealed partial class AgentProductToolPermissionItem : ObservableObject
-{
-    private readonly Action<AgentProductToolPermissionItem, bool> _changed;
-    private bool _suppressChanged;
-    public AgentProductToolPermissionItem(string name, string displayName, bool enabled, Action<AgentProductToolPermissionItem, bool> changed)
-    { Name = name; DisplayName = displayName; _isEnabled = enabled; _changed = changed; }
-    public string Name { get; }
-    public string DisplayName { get; }
-    [ObservableProperty] private bool _isEnabled;
-    partial void OnIsEnabledChanged(bool value) { if (!_suppressChanged) _changed(this, value); }
-    internal void SetSelected(bool value)
-    {
-        if (IsEnabled == value) return;
-        _suppressChanged = true;
-        try { IsEnabled = value; }
-        finally { _suppressChanged = false; }
     }
 }

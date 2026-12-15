@@ -13,7 +13,7 @@ namespace EsilvaSoft.KapibaraStudio.Infrastructure.Agents.Tests.Copilot;
 internal sealed class CopilotEventReplayTests
 {
     private static readonly Type SessionType = typeof(CopilotSubscriptionAgentSession);
-    private static readonly Type TurnType = SessionType.GetNestedType("ActiveTurn", BindingFlags.NonPublic)!;
+    private static readonly Type TurnType = typeof(CopilotActiveTurn);
     private static readonly MethodInfo EventHandler = SessionType.GetMethod("OnEvent", BindingFlags.NonPublic | BindingFlags.Static)!;
     private static readonly HashSet<string> NoTools = new(StringComparer.Ordinal);
     private static readonly AgentEventKind[] CompletedWithTwoDeltas =
@@ -207,17 +207,6 @@ internal sealed class CopilotEventReplayTests
         var events = new List<AgentProviderEvent>();
         await foreach (var item in session.RunTurnAsync(request, CancellationToken.None)) events.Add(item);
         return events;
-    }
-
-    private sealed class EmptyRegistry : IAgentToolRegistry
-    {
-        public IReadOnlyList<AgentToolDescriptor> GetDescriptors() => [];
-        public AgentToolDescriptor? FindDescriptor(string? name) => null;
-        public string? GetInputSchemaJson(string? name) => null;
-        public string? GetOutputSchemaJson(string? name) => null;
-        public Task<AgentToolInvocationResult> InvokeAsync(AgentPrincipal? principal, AgentInvocationContext? invocationContext,
-            AgentOutputDestination? destination, AgentOutputDataScope? outputDataScope, string? name, string? argumentsJson,
-            CancellationToken cancellationToken = default) => throw new InvalidOperationException("No tool is planned.");
     }
 
     private static AssistantMessageDeltaEvent Delta(Guid id, string text) => new()

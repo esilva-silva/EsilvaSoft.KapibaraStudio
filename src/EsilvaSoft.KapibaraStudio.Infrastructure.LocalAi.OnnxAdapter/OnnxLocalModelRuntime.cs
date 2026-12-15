@@ -2,7 +2,6 @@ using EsilvaSoft.KapibaraStudio.LocalAi.Core;
 using System.Diagnostics;
 using System.Runtime.CompilerServices;
 using System.Text;
-using System.Threading.Channels;
 using System.Text.Json;
 using System.Globalization;
 using EsilvaSoft.KapibaraStudio.Application;
@@ -35,7 +34,7 @@ public sealed class OnnxLocalModelRuntime(IAutocompleteDiagnostics? diagnostics 
     private bool _fellBack;
     private LocalModelRuntimeInfo? _info;
     private Func<string, string> _localize = static key => key;
-    private readonly PrefixSessionCache<Generator> _prefixSessions = new(reason =>
+    private readonly PrefixSessionCache<IOnnxTokenGenerator> _prefixSessions = new(reason =>
         EsilvaSoft.KapibaraStudio.Autocomplete.Core.AutocompleteMetrics.PrefixCacheInvalidations.Add(1,
             new KeyValuePair<string, object?>("reason", reason)));
 
@@ -297,44 +296,22 @@ public sealed class OnnxLocalModelRuntime(IAutocompleteDiagnostics? diagnostics 
     {
         ArgumentNullException.ThrowIfNull(request);
         cancellationToken.ThrowIfCancellationRequested();
+        request.PrefixCache?.SessionLifetime.ThrowIfCancellationRequested();
         var model = _model ?? throw new InvalidOperationException(L("aiModelNotInitialized", "Modelo não inicializado."));
         var tokenizer = _tokenizer ?? throw new InvalidOperationException(L("aiTokenizerNotInitialized", "Tokenizer não inicializado."));
         var input = BuildPrompt(request, tokenizer);
         if (_definition?.IsHtpPipeline == true) ValidateHtpBudget(input.Length, request.MaximumTokens);
-        var channel = Channel.CreateUnbounded<GeneratedChunk>(new UnboundedChannelOptions { SingleReader = true, SingleWriter = true });
-        using var linked = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken, request.PrefixCache?.SessionLifetime ?? default);
-        var token = linked.Token;
-        var worker = Task.Run(() =>
+        var reuse = PrefixReusePolicy.IsEligible(_provider.Kind, request, _settings?.PrefixCacheMode,
+            _definition?.Metadata?.CpuPrefixCacheValidated == true, allowUnvalidatedPrefixCache);
+        var cacheContextLength = Math.Min(WindowOf(request), Math.Max(request.ContextTokens, input.Length + request.MaximumTokens));
+        var maximumLength = _definition?.IsHtpPipeline == true ? 2048 : reuse ? cacheContextLength : input.Length + request.MaximumTokens;
+        var generation = new OnnxGenerationStream(request, input, _stops, _provider.GenAiName, _fellBack,
+            _prefixSessions, reuse ? _settings!.PrefixCacheMaxSessions : null, cacheContextLength, diagnostics);
+        await foreach (var chunk in generation.RunAsync(() => CreateParameters(model, request, maximumLength),
+            parameters => new OnnxTokenGenerator(new Generator(model, parameters)), tokenizer.CreateIncrementalDecoder,
+            cancellationToken).ConfigureAwait(false))
         {
-            try { Generate(model, tokenizer, request, input, channel.Writer, token); }
-            finally { channel.Writer.TryComplete(); }
-        }, CancellationToken.None);
-        var finalDelivered = false;
-        try
-        {
-            await foreach (var chunk in channel.Reader.ReadAllAsync(cancellationToken).ConfigureAwait(false))
-            {
-                // ReadAllAsync pode drenar itens já enfileirados sem verificar novamente o cancelamento.
-                // Não entregar tokens/final depois de Esc, mesmo quando o trabalhador já terminou.
-                token.ThrowIfCancellationRequested();
-                finalDelivered |= chunk.IsFinal;
-                yield return chunk;
-            }
-            await worker.ConfigureAwait(false);
-        }
-        finally
-        {
-            // Abandono da enumeração ou cancelamento: encerra a sessão nativa e espera o gerador ser liberado.
-            // O consumidor pode encerrar ao receber o final. Nesse caso só aguardamos a limpeza,
-            // preservando a sessão válida; abandono/cancelamento antes do final sempre invalida.
-            if (!finalDelivered) await linked.CancelAsync().ConfigureAwait(false);
-            try { await worker.ConfigureAwait(false); }
-            catch (OperationCanceledException) { diagnostics?.Record("generation.stopped", cancellationToken.IsCancellationRequested ? "cancelado" : "abandonado"); }
-            // Qualquer outra falha do trabalhador já subiu pelo laço acima; aqui ela seria a mesma exceção duas vezes.
-            catch (Exception) { }
-            var cancelled = cancellationToken.IsCancellationRequested || request.PrefixCache?.SessionLifetime.IsCancellationRequested == true;
-            if ((!finalDelivered || cancelled || worker.IsFaulted) && request.PrefixCache is { } cache)
-                _prefixSessions.InvalidateSession(PrefixReusePolicy.SessionKey(request), worker.IsFaulted ? "failure" : cancelled ? "cancelled" : "abandoned");
+            yield return chunk;
         }
     }
 
@@ -403,107 +380,23 @@ public sealed class OnnxLocalModelRuntime(IAutocompleteDiagnostics? diagnostics 
             throw new LocalModelContextException("O prompt com padding excede a janela HTP de 2048 tokens.");
     }
 
-    /// <summary>Parada por texto: o sufixo do editor (como antes) mais as sequências que o chamador declarar.</summary>
-    private static string[] StopTexts(ModelGenerationRequest request) =>
-        (request.Suffix.Length >= 2 ? new[] { request.Suffix } : [])
-        .Concat(request.StopSequences?.Where(stop => !string.IsNullOrEmpty(stop)) ?? [])
-        .Distinct(StringComparer.Ordinal).ToArray();
-
-    private void Generate(Model model, ITokenizer tokenizer, ModelGenerationRequest request, int[] input,
-        ChannelWriter<GeneratedChunk> writer, CancellationToken cancellationToken)
+    private static GeneratorParams CreateParameters(Model model, ModelGenerationRequest request, int maximumLength)
     {
-        // Marcadores de parada são calculados uma única vez na inicialização; nada aqui os recalcula por token.
-        var stops = _stops;
-        var stopTexts = StopTexts(request);
-        var window = stopTexts.Length == 0 ? 0 : stopTexts.Max(stop => stop.Length) - 1;
-        var cache = request.PrefixCache;
-        var reuse = PrefixReusePolicy.IsEligible(_provider.Kind, request, _settings?.PrefixCacheMode,
-            _definition?.Metadata?.CpuPrefixCacheValidated == true, allowUnvalidatedPrefixCache);
-        var cacheContextLength = Math.Min(WindowOf(request), Math.Max(request.ContextTokens, input.Length + request.MaximumTokens));
-        using var parameters = new GeneratorParams(model);
-        parameters.SetSearchOption("max_length", _definition?.IsHtpPipeline == true ? 2048 : reuse ? cacheContextLength : input.Length + request.MaximumTokens);
-        parameters.SetSearchOption("do_sample", request.Temperature > 0);
-        if (request.Temperature > 0) parameters.SetSearchOption("temperature", request.Temperature);
-        if (request.TopP is { } topP && double.IsFinite(topP) && topP is > 0 and <= 1) parameters.SetSearchOption("top_p", topP);
-        if (request.TopK is { } topK && topK > 0) parameters.SetSearchOption("top_k", topK);
-        if (request.Seed is { } seed) parameters.SetSearchOption("random_seed", seed);
-        using var session = reuse ? _prefixSessions.Acquire(PrefixReusePolicy.SessionKey(request), _settings!.PrefixCacheMaxSessions,
-            cacheContextLength, () => new Generator(model, parameters), cache!.SessionLifetime) : null;
-        using var transient = session is null ? new Generator(model, parameters) : null;
-        var generator = session?.Generator ?? transient!;
-        // Bloco mínimo reprocessado e teto do chamador: ver PrefixSessionCache.ReusableTokensForPrompt.
-        var reused = session is null ? 0 : PrefixSessionCache<Generator>.ReusableTokensForPrompt(session.Tokens, input, cache?.CapTokens);
-        using var decoder = tokenizer.CreateIncrementalDecoder();
-        var watch = Stopwatch.StartNew();
-        TimeSpan? firstToken = null;
-        var generated = 0;
-        var stopped = false;
-        var registration = cancellationToken.Register(() =>
-        {
-            try { generator.SetRuntimeOption("terminate_session", "1"); }
-            catch (Exception) { diagnostics?.Record("generation.cancel.failed"); }
-        });
+        var parameters = new GeneratorParams(model);
         try
         {
-            if (session is not null && session.Tokens.Length > 0) generator.RewindTo((ulong)reused);
-            generator.AppendTokens(input.AsSpan(reused).ToArray());
-            var previousCount = input.Length;
-            var tail = "";
-            for (var i = 0; i < request.MaximumTokens && !generator.IsDone(); i++)
-            {
-                cancellationToken.ThrowIfCancellationRequested();
-                generator.GenerateNextToken();
-                if (!GeneratedTokenReader.TryRead(generator.GetSequence(0), previousCount, out var id))
-                { stopped = true; break; }
-                previousCount++;
-                if (generated == 0) diagnostics?.Record("provider.generation.first-token");
-                firstToken ??= watch.Elapsed;
-                if (stops.Contains(id)) { stopped = true; break; }
-                generated++;
-                var piece = decoder.Append(id);
-                // Empty text still carries a token boundary (UTF-8 fragments and reasoning delimiters).
-                writer.TryWrite(new GeneratedChunk(piece, generated, false) { TokenId = id });
-                if (stopTexts.Length == 0) continue;
-                // Só a cauda importa: uma ocorrência nova termina dentro do pedaço recém-decodificado.
-                tail += piece;
-                if (Array.Exists(stopTexts, stop => tail.Contains(stop, StringComparison.Ordinal))) { stopped = true; break; }
-                if (tail.Length > window) tail = tail[^window..];
-            }
-            cancellationToken.ThrowIfCancellationRequested();
-            if (session is not null) session.Tokens = input;
-            EsilvaSoft.KapibaraStudio.Autocomplete.Core.AutocompleteMetrics.PrefixCacheReusedTokens.Record(reused);
-            if (session is not null)
-            {
-                var outcome = new KeyValuePair<string, object?>("outcome", reused > 0 ? "hit" : "miss");
-                EsilvaSoft.KapibaraStudio.Autocomplete.Core.AutocompleteMetrics.PrefixCacheLookup.Add(1, outcome);
-                if (firstToken is { } ttft)
-                    EsilvaSoft.KapibaraStudio.Autocomplete.Core.AutocompleteMetrics.PrefixCacheTimeToFirstToken.Record(ttft.TotalMilliseconds, outcome);
-            }
-            writer.TryWrite(new GeneratedChunk(decoder.Flush(), generated, true)
-            {
-                Elapsed = watch.Elapsed, TimeToFirstToken = firstToken, Provider = _provider.GenAiName,
-                IsComplete = generated < request.MaximumTokens || stopped, UsedCpuFallback = _fellBack,
-                PrefixCacheReusedTokens = reused
-            });
+            parameters.SetSearchOption("max_length", maximumLength);
+            parameters.SetSearchOption("do_sample", request.Temperature > 0);
+            if (request.Temperature > 0) parameters.SetSearchOption("temperature", request.Temperature);
+            if (request.TopP is { } topP && double.IsFinite(topP) && topP is > 0 and <= 1) parameters.SetSearchOption("top_p", topP);
+            if (request.TopK is { } topK && topK > 0) parameters.SetSearchOption("top_k", topK);
+            if (request.Seed is { } seed) parameters.SetSearchOption("random_seed", seed);
+            return parameters;
         }
         catch
         {
-            if (session is not null)
-            {
-                _prefixSessions.Invalidate(session, cancellationToken.IsCancellationRequested ? "cancelled" : "failure");
-            }
-            cancellationToken.ThrowIfCancellationRequested();
+            parameters.Dispose();
             throw;
-        }
-        finally
-        {
-            // Dispose the callback before touching or disposing its generator; recover the reusable session.
-            registration.Dispose();
-            if (cancellationToken.IsCancellationRequested)
-            {
-                if (session is not null) _prefixSessions.Invalidate(session, "cancelled");
-                generator.SetRuntimeOption("terminate_session", "0");
-            }
         }
     }
 

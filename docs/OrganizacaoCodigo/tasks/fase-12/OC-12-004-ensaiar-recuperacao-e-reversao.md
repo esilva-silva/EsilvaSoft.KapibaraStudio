@@ -14,7 +14,7 @@
 
 Usar cópias descartáveis de sessão anterior e simular interrupção e retorno de versão.
 
-Na revisão inicial, [IWorkspaceSessionRepository](../../../../src/EsilvaSoft.KapibaraStudio.Application/IWorkspaceSessionRepository.cs) está em `Application` (10 linhas no arquivo). Outros projetos ou pastas com menções a conferir como consumidores — Desktop, Infrastructure, Infrastructure.System, IntegrationTests, TestSupport, UnitTests. A prova de referência é [WorkspaceStorageContractTests](../../../../tests/EsilvaSoft.KapibaraStudio.IntegrationTests/WorkspaceStorageContractTests.cs) em `IntegrationTests`. Conferir o alcance da fixture antes de inferir cobertura.
+Na revisão inicial, [IWorkspaceSessionRepository](../../../../src/Abstractions/EsilvaSoft.KapibaraStudio.Workspace.Abstractions/IWorkspaceSessionRepository.cs) está em `Application` (10 linhas no arquivo). Outros projetos ou pastas com menções a conferir como consumidores — Desktop, Infrastructure, Infrastructure.System, IntegrationTests, TestSupport, UnitTests. A prova de referência é [WorkspaceStorageContractTests](../../../../tests/EsilvaSoft.KapibaraStudio.IntegrationTests/WorkspaceStorageContractTests.cs) em `IntegrationTests`. Conferir o alcance da fixture antes de inferir cobertura.
 
 ## Execução e limites
 

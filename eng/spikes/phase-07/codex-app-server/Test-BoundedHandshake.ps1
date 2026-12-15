@@ -1,6 +1,6 @@
 #requires -Version 7.4
 $ErrorActionPreference = 'Stop'
-Add-Type -Path (Join-Path $PSScriptRoot 'BoundedHandshake.cs')
+Add-Type -Path @((Join-Path $PSScriptRoot 'BoundedHandshake.cs'), (Join-Path $PSScriptRoot 'Evidence.cs'), (Join-Path $PSScriptRoot 'Manifest.cs'))
 
 # Independent synthetic child processes. This test never starts Codex or reads credentials.
 $syntheticHome = [IO.Path]::GetFullPath((Join-Path ([IO.Path]::GetTempPath()) 'slop-synthetic-home-not-created'))

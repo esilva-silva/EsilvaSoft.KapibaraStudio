@@ -124,4 +124,49 @@ public sealed class MvpPolishTests
         Assert.That(parsed.RootElement.GetProperty("n").GetInt64(), Is.EqualTo(long.MaxValue));
     }
 
+
+    [Test]
+    public void MongoDriverExceptionSuppressesAllExternalDetailInFallbackAndLocalizedOutput()
+    {
+        var error = new MongoDB.Driver.MongoException(
+            "server-canary document-canary mongodb://uri-user:uri-password@sample.test/?token=uri-token");
+        const string suffix = ". Verifique o destino, as permissões e os parâmetros informados.";
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(OperationErrorMessages.Describe(error), Is.EqualTo("Erro MongoDB" + suffix));
+            Assert.That(OperationErrorMessages.Describe(error, localize: key => $"<{key}>"),
+                Is.EqualTo("<errorMongo><errorMongoDetailsSuffix>"));
+        });
+    }
+
+    [TestCase("mongodb://")]
+    [TestCase("mongodb+srv://")]
+    public void FileErrorPreservesSafeContextAndMasksMongoUri(string scheme)
+    {
+        var exception = new IOException($"Synthetic detail {scheme}fixture-user:fixture-password@sample.test/?token=fixture-token trailing");
+        Assert.Multiple(() =>
+        {
+            Assert.That(OperationErrorMessages.Describe(exception),
+                Is.EqualTo("Erro de arquivo ou armazenamento: Synthetic detail [URI MongoDB protegida] trailing"));
+            Assert.That(OperationErrorMessages.Describe(exception, export: true, localize: key => $"<{key}>"),
+                Is.EqualTo("<errorExport>: Synthetic detail [URI MongoDB protegida] trailing"));
+        });
+    }
+
+    [Test]
+    public void TimeoutAndCancellationHaveDistinctCategoriesAndPortugueseFallback()
+    {
+        var timeout = new TimeoutException("synthetic-timeout");
+        var canceled = new OperationCanceledException("synthetic-cancellation");
+        Assert.Multiple(() =>
+        {
+            Assert.That(OperationErrorMessages.Describe(timeout), Is.EqualTo("Tempo limite excedido: synthetic-timeout"));
+            Assert.That(OperationErrorMessages.Describe(canceled), Is.EqualTo("Operação cancelada: synthetic-cancellation"));
+            Assert.That(OperationErrorMessages.Describe(timeout, localize: key => key),
+                Is.EqualTo("errorTimeout: synthetic-timeout"));
+            Assert.That(OperationErrorMessages.Describe(canceled, localize: key => key),
+                Is.EqualTo("errorOperationCancelled: synthetic-cancellation"));
+        });
+    }
 }

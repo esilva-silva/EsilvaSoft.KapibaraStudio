@@ -2,7 +2,7 @@
 
 [Fase 07](../../09-Fases/fase-07.md) · [Índice](../README.md) · [kapibara-review-persistence](../../skills/kapibara-review-persistence/SKILL.md)
 
-**Estado** Pendente · **Prioridade** P1 · **Risco** Alto
+**Estado** Concluída · **Prioridade** P1 · **Risco** Alto
 
 **Responsável** Astra · **Revisão** Sol
 
@@ -27,17 +27,17 @@ Consultar [orientação técnica](../../04-Seguranca/persistencia-e-recuperacao.
 
 ## Prova e aceite
 
-- [ ] Um arquivo tem uma conexão e reabrir base migrada é idempotente.
-- [ ] Matriz versão, falha, recuperação e risco de retorno.
-- [ ] Compatibilidade conferida e resultado registrado para cada cenário aplicável.
+- [x] Um arquivo tem uma conexão e reabrir base migrada é idempotente.
+- [x] Matriz versão, falha, recuperação e risco de retorno.
+- [x] Compatibilidade conferida e resultado registrado para cada cenário aplicável.
 
 Após restore e build do [checklist](../../CHECKLIST.md), executar localmente o filtro de referência. Integração manual fora do CI. A seleção vazia não comprova o critério.
 
 ```powershell
-dotnet test tests/EsilvaSoft.KapibaraStudio.IntegrationTests/EsilvaSoft.KapibaraStudio.IntegrationTests.csproj --no-build --no-restore --filter "FullyQualifiedName~LiteDbConnectionProfileRepositoryTests&TestCategory!=LocalModelIntegration"
+dotnet test tests/EsilvaSoft.KapibaraStudio.IntegrationTests/EsilvaSoft.KapibaraStudio.IntegrationTests.csproj --no-build --no-restore --filter "(FullyQualifiedName~LiteDbConnectionProfileRepositoryTests|FullyQualifiedName~LiteDbConnectionProfileRepositoryLifetimeTests|FullyQualifiedName~TextSessionPersistenceTests)&TestCategory!=LocalModelIntegration"
 node scripts/check-docs-reader.cjs
 ```
 
 **Reversão** — Interromper publicação. Guardar o estado recuperável e testar a versão anterior em cópia compatível antes de reverter adaptadores. Não rebaixar esquema em uso.
 
-**Evidências e pendências** — Sem execução registrada. Preencher o [modelo](../../templates/evidencia.md) com revisão, ambiente, resultado, lacuna e próximo passo. Aplicar o [checklist comum](../../CHECKLIST.md).
+**Evidências e pendências** — A caracterização reproduziu a retenção da conexão após falha na inicialização. As verificações de liberação e reabertura sequencial passaram no Windows e no Ubuntu WSL após a correção. [Registro da execução](../../evidencias/oc-07-001-proprietario-litedb.md)

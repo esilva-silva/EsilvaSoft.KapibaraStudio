@@ -194,6 +194,45 @@ public sealed class ConsoleRuntimeTests : IDisposable
     }
 
     [Test]
+    public async Task OutputBudgetAcceptsOneHundredResultsRejectsTheNextAndResetsForEachSession()
+    {
+        var sessions = new ConsoleRuntimeTestIndependentSessions();
+        var runtime = new ConsoleRuntime(_repository, _repository, new SessionConnectionSecretStore(),
+            sessions, _repository, _repository);
+        var localization = new LocalizationViewModel { Language = "en" };
+        runtime.SetLocalization(localization.Resolve);
+        Task<ConsoleExecutionResult> Evaluate(string script) =>
+            runtime.ExecuteAsync(new(_primary, "CakeShop", script, SaveHistory: false), (_, _) => Task.FromResult(false));
+
+        var expressions = string.Concat(Enumerable.Range(1, 100).Select(number => $"{number};"));
+        var accepted = await Evaluate(expressions);
+        Assert.That(accepted.Error, Is.Null, accepted.Error);
+        Assert.That(accepted.Results.Select(result => result.Number), Is.EqualTo(Enumerable.Range(1, 100)));
+        Assert.That(sessions.DisposedCount, Is.EqualTo(1));
+
+        var rejected = await Evaluate(expressions + "101;");
+        Assert.Multiple(() =>
+        {
+            Assert.That(rejected.Error, Does.Contain(localization.Resolve("consoleOutputLimit")));
+            Assert.That(rejected.IsCanceled, Is.False);
+            Assert.That(rejected.IsTimedOut, Is.False);
+            Assert.That(rejected.Results, Is.EqualTo(accepted.Results));
+            Assert.That(sessions.DisposedCount, Is.EqualTo(2));
+        });
+
+        var next = await Evaluate("42;");
+        Assert.Multiple(() =>
+        {
+            Assert.That(next.Error, Is.Null, next.Error);
+            Assert.That(next.Results.Single().Number, Is.EqualTo(1));
+            Assert.That(next.Results.Single().Json, Is.EqualTo("42"));
+            Assert.That(sessions.DisposedCount, Is.EqualTo(3));
+            Assert.That(sessions.FirstStarted.Task.IsCompleted, Is.False);
+            Assert.That(sessions.SecondStarted.Task.IsCompleted, Is.False);
+        });
+    }
+
+    [Test]
     public async Task FailedSessionAcquisitionIsReportedAndNextExecutionCanRecover()
     {
         _session.CreateFailure = new InvalidOperationException("Sessão indisponível.");
@@ -210,7 +249,7 @@ public sealed class ConsoleRuntimeTests : IDisposable
     [Test]
     public async Task ConcurrentExecutionsHaveIndependentCancellationAndCapturedDestinations()
     {
-        var factory = new IndependentSessions();
+        var factory = new ConsoleRuntimeTestIndependentSessions();
         var runtime = new ConsoleRuntime(_repository, _repository, new SessionConnectionSecretStore(), factory, _repository, _repository);
         using var firstCancellation = new CancellationTokenSource();
         var first = runtime.ExecuteAsync(new(_primary, "First", "db.Customers.find({})", SaveHistory: false),
@@ -234,60 +273,5 @@ public sealed class ConsoleRuntimeTests : IDisposable
             Assert.That(secondResult.Results.Single().Collection, Is.EqualTo("Orders"));
             Assert.That(factory.DisposedCount, Is.EqualTo(2));
         });
-    }
-
-    private sealed class IndependentSessions : IConsoleDatabaseSessionFactory
-    {
-        private int _created;
-        private int _disposed;
-        public int DisposedCount => _disposed;
-        public TaskCompletionSource FirstStarted { get; } = new(TaskCreationOptions.RunContinuationsAsynchronously);
-        public TaskCompletionSource SecondStarted { get; } = new(TaskCreationOptions.RunContinuationsAsynchronously);
-        public TaskCompletionSource ReleaseSecond { get; } = new(TaskCreationOptions.RunContinuationsAsynchronously);
-        public IConsoleDatabaseSession Create(IReadOnlyList<ConnectionProfile> resolvedProfiles, int documentLimit, int timeoutMs) =>
-            new Session(this, Interlocked.Increment(ref _created));
-
-        private sealed class Session(IndependentSessions owner, int number) : IConsoleDatabaseSession
-        {
-            public async Task<string> ExecuteAsync(ConsoleOperation operation, CancellationToken cancellationToken)
-            {
-                if (number == 1)
-                {
-                    owner.FirstStarted.SetResult();
-                    await Task.Delay(Timeout.Infinite, cancellationToken);
-                }
-                else
-                {
-                    owner.SecondStarted.SetResult();
-                    await owner.ReleaseSecond.Task.WaitAsync(cancellationToken);
-                }
-                return """{"value":[{"name":"captured"}],"truncated":false}""";
-            }
-
-            public void Dispose() => Interlocked.Increment(ref owner._disposed);
-        }
-    }
-
-    private sealed class FakeSession : IConsoleDatabaseSessionFactory, IConsoleDatabaseSession
-    {
-        public List<ConsoleOperation> Operations { get; } = [];
-        public Action? Before { get; set; }
-        public Func<CancellationToken, Task>? Wait { get; set; }
-        public Func<ConsoleOperation, string>? Reply { get; set; }
-        public Exception? CreateFailure { get; set; }
-        public IConsoleDatabaseSession Create(IReadOnlyList<ConnectionProfile> resolvedProfiles, int documentLimit, int timeoutMs) =>
-            CreateFailure is { } exception ? throw exception : this;
-        public async Task<string> ExecuteAsync(ConsoleOperation operation, CancellationToken cancellationToken)
-        {
-            Operations.Add(operation); Before?.Invoke();
-            if (Wait is not null) await Wait(cancellationToken);
-            if (Reply is not null) return Reply(operation);
-            return operation.Method switch {
-                "find" or "aggregate" => """{"value":[{"_id":{"$numberLong":"9223372036854775807"},"Name":"Eduardo"}],"truncated":false}""",
-                "findOne" => """{"value":{"Name":"Eduardo"}}""",
-                _ => """{"value":1532}"""
-            };
-        }
-        public void Dispose() { }
     }
 }

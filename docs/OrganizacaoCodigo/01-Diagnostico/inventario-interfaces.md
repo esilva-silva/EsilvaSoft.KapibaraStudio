@@ -6,8 +6,8 @@ Há 138 declarações públicas em produção, 101 em Application. Interfaces in
 
 | Projeto | Acesso declarado | Interface e linha |
 | --- | --- | --- |
-| Application | public | [IAgentMcpSessionScopes](../../../src/EsilvaSoft.KapibaraStudio.Application/Agents/AgentMcpSessionScopes.cs) · 48 |
-| Application | public | [IAgentNativeChatTurnScopes](../../../src/EsilvaSoft.KapibaraStudio.Application/Agents/AgentNativeChatTurnScopes.cs) · 23 |
+| Application | public | [IAgentMcpSessionScopes](../../../src/EsilvaSoft.KapibaraStudio.Application/Agents/IAgentMcpSessionScopes.cs) · 8 |
+| Application | public | [IAgentNativeChatTurnScopes](../../../src/EsilvaSoft.KapibaraStudio.Application/Agents/IAgentNativeChatTurnScopes.cs) · 7 |
 | Application | public | [IAgentBrokerLocalTransport](../../../src/EsilvaSoft.KapibaraStudio.Application/Agents/Broker/IAgentBrokerLocalTransport.cs) · 4 |
 | Application | public | [IAgentBrokerServerInstance](../../../src/EsilvaSoft.KapibaraStudio.Application/Agents/Broker/IAgentBrokerLocalTransport.cs) · 15 |
 | Application | public | [IAgentMcpConsole](../../../src/EsilvaSoft.KapibaraStudio.Application/Agents/Broker/IAgentMcpConsole.cs) · 4 |
@@ -33,8 +33,8 @@ Há 138 declarações públicas em produção, 101 em Application. Interfaces in
 | Application | public | [IAgentMongoIndexSource](../../../src/EsilvaSoft.KapibaraStudio.Application/Agents/IAgentMongoIndexSource.cs) · 7 |
 | Application | public | [IAgentMongoWriteSource](../../../src/EsilvaSoft.KapibaraStudio.Application/Agents/IAgentMongoWriteSource.cs) · 31 |
 | Application | public | [IAgentPermissionEvaluator](../../../src/EsilvaSoft.KapibaraStudio.Application/Agents/IAgentPermissionEvaluator.cs) · 6 |
-| Application | public | [IAgentProvider](../../../src/EsilvaSoft.KapibaraStudio.Application/Agents/IAgentProvider.cs) · 5 |
-| Application | public | [IAgentSession](../../../src/EsilvaSoft.KapibaraStudio.Application/Agents/IAgentProvider.cs) · 32 |
+| Application | public | [IAgentProvider](../../../src/Abstractions/EsilvaSoft.KapibaraStudio.Agents.Abstractions/IAgentProvider.cs) · 5 |
+| Application | public | [IAgentSession](../../../src/Abstractions/EsilvaSoft.KapibaraStudio.Agents.Abstractions/IAgentSession.cs) · 32 |
 | Application | public | [IAgentProviderPermissionsRepository](../../../src/EsilvaSoft.KapibaraStudio.Application/Agents/IAgentProviderPermissionsRepository.cs) · 13 |
 | Application | public | [IAgentProviderSessionCleanup](../../../src/EsilvaSoft.KapibaraStudio.Application/Agents/IAgentProviderSessionCleanup.cs) · 4 |
 | Application | public | [IAgentRuntime](../../../src/EsilvaSoft.KapibaraStudio.Application/Agents/IAgentRuntime.cs) · 5 |
@@ -56,13 +56,13 @@ Há 138 declarações públicas em produção, 101 em Application. Interfaces in
 | Application | public | [ICodexAppServerProcessLauncher](../../../src/EsilvaSoft.KapibaraStudio.Application/Agents/ICodexAppServerProcessLauncher.cs) · 4 |
 | Application | public | [ICopilotAccountCommands](../../../src/EsilvaSoft.KapibaraStudio.Application/Agents/ICopilotAccountCommands.cs) · 15 |
 | Application | public | [ICopilotCliConfiguration](../../../src/EsilvaSoft.KapibaraStudio.Application/Agents/ICopilotCliConfiguration.cs) · 4 |
-| Application | public | [IAiCompletionProvider](../../../src/EsilvaSoft.KapibaraStudio.Application/AiCompletionProvider.cs) · 13 |
+| Application | public | [IAiCompletionProvider](../../../src/EsilvaSoft.KapibaraStudio.Application/IAiCompletionProvider.cs) · 13 |
 | Application | public | [IAiContextContract](../../../src/EsilvaSoft.KapibaraStudio.Application/AiContext/IAiContextContract.cs) · 17 |
 | Application | public | [IAgentCredentialProvider](../../../src/EsilvaSoft.KapibaraStudio.Application/IAgentCredentialProvider.cs) · 7 |
 | Application | public | [IAgentPrincipalAuthority](../../../src/EsilvaSoft.KapibaraStudio.Application/IAgentPrincipalAuthority.cs) · 83 |
 | Application | public | [IAppUpdateService](../../../src/EsilvaSoft.KapibaraStudio.Application/IAppUpdateService.cs) · 5 |
-| Application | public | [IAppUpdateStorage](../../../src/EsilvaSoft.KapibaraStudio.Application/IAppUpdateStorage.cs) · 13 |
-| Application | public | [IAppUpdateStaging](../../../src/EsilvaSoft.KapibaraStudio.Application/IAppUpdateStorage.cs) · 23 |
+| Application | public | [IAppUpdateStorage](../../../src/Abstractions/EsilvaSoft.KapibaraStudio.Updates.Abstractions/IAppUpdateStorage.cs) · 13 |
+| Application | public | [IAppUpdateStaging](../../../src/Abstractions/EsilvaSoft.KapibaraStudio.Updates.Abstractions/IAppUpdateStaging.cs) · 23 |
 | Application | public | [IApplicationOperationService](../../../src/EsilvaSoft.KapibaraStudio.Application/IApplicationOperationService.cs) · 3 |
 | Application | public | [IAuditRepository](../../../src/EsilvaSoft.KapibaraStudio.Application/IAuditRepository.cs) · 5 |
 | Application | public | [IAutocompleteDiagnostics](../../../src/EsilvaSoft.KapibaraStudio.Application/IAutocompleteDiagnostics.cs) · 3 |
@@ -70,10 +70,10 @@ Há 138 declarações públicas em produção, 101 em Application. Interfaces in
 | Application | public | [ICodeFormatter](../../../src/EsilvaSoft.KapibaraStudio.Application/ICodeFormatter.cs) · 3 |
 | Application | public | [ICodeValidator](../../../src/EsilvaSoft.KapibaraStudio.Application/ICodeValidator.cs) · 3 |
 | Application | public | [IConnectionProfileCredentialStatusProvider](../../../src/EsilvaSoft.KapibaraStudio.Application/IConnectionProfileCredentialStatusProvider.cs) · 4 |
-| Application | public | [IConnectionProfileRepository](../../../src/EsilvaSoft.KapibaraStudio.Application/IConnectionProfileRepository.cs) · 5 |
+| Application | public | [IConnectionProfileRepository](../../../src/Abstractions/EsilvaSoft.KapibaraStudio.Connections.Abstractions/IConnectionProfileRepository.cs) · 5 |
 | Application | public | [IConnectionSecretStore](../../../src/EsilvaSoft.KapibaraStudio.Application/IConnectionSecretStore.cs) · 4 |
-| Application | public | [IConsoleDatabaseSession](../../../src/EsilvaSoft.KapibaraStudio.Application/IConsoleDatabaseSession.cs) · 6 |
-| Application | public | [IConsoleDatabaseSessionFactory](../../../src/EsilvaSoft.KapibaraStudio.Application/IConsoleDatabaseSessionFactory.cs) · 5 |
+| Application | public | [IConsoleDatabaseSession](../../../src/Abstractions/EsilvaSoft.KapibaraStudio.Console.Abstractions/IConsoleDatabaseSession.cs) · 6 |
+| Application | public | [IConsoleDatabaseSessionFactory](../../../src/Abstractions/EsilvaSoft.KapibaraStudio.Console.Abstractions/IConsoleDatabaseSessionFactory.cs) · 5 |
 | Application | public | [IConsoleHistoryRepository](../../../src/EsilvaSoft.KapibaraStudio.Application/IConsoleHistoryRepository.cs) · 5 |
 | Application | public | [IConsoleRuntime](../../../src/EsilvaSoft.KapibaraStudio.Application/IConsoleRuntime.cs) · 5 |
 | Application | public | [IDiagnosticLogDirectoryResolver](../../../src/EsilvaSoft.KapibaraStudio.Application/IDiagnosticLogDirectoryResolver.cs) · 4 |
@@ -82,17 +82,17 @@ Há 138 declarações públicas em produção, 101 em Application. Interfaces in
 | Application | public | [IExternalUriLauncher](../../../src/EsilvaSoft.KapibaraStudio.Application/IExternalUriLauncher.cs) · 4 |
 | Application | public | [IHostEnvironmentSnapshot](../../../src/EsilvaSoft.KapibaraStudio.Application/IHostEnvironmentSnapshot.cs) · 4 |
 | Application | public | [IHostPlatformSnapshot](../../../src/EsilvaSoft.KapibaraStudio.Application/IHostPlatformSnapshot.cs) · 4 |
-| Application | public | [IImportCheckpointRepository](../../../src/EsilvaSoft.KapibaraStudio.Application/IImportCheckpointRepository.cs) · 5 |
+| Application | public | [IImportCheckpointRepository](../../../src/Abstractions/EsilvaSoft.KapibaraStudio.Persistence.Abstractions/IImportCheckpointRepository.cs) · 5 |
 | Application | public | [ILegacyConnectionCredentialMigration](../../../src/EsilvaSoft.KapibaraStudio.Application/ILegacyConnectionCredentialMigration.cs) · 24 |
 | Application | public | [ILegacyCredentialInventoryRepository](../../../src/EsilvaSoft.KapibaraStudio.Application/ILegacyCredentialInventoryRepository.cs) · 6 |
 | Application | public | [ILocalDirectoryLauncher](../../../src/EsilvaSoft.KapibaraStudio.Application/ILocalDirectoryLauncher.cs) · 4 |
 | Application | public | [ILocalWorkspacePaths](../../../src/EsilvaSoft.KapibaraStudio.Application/ILocalWorkspacePaths.cs) · 4 |
 | Application | public | [IModelDirectoryService](../../../src/EsilvaSoft.KapibaraStudio.Application/IModelDirectoryService.cs) · 4 |
 | Application | public | [IMongoDatabaseExportFileAccess](../../../src/EsilvaSoft.KapibaraStudio.Application/IMongoDatabaseExportFileAccess.cs) · 4 |
-| Application | public | [IStreamingMongoDatabaseExportFileAccess](../../../src/EsilvaSoft.KapibaraStudio.Application/IMongoDatabaseExportFileAccess.cs) · 17 |
-| Application | public | [IExportDirectoryCleanupAccess](../../../src/EsilvaSoft.KapibaraStudio.Application/IMongoDatabaseExportFileAccess.cs) · 24 |
-| Application | public | [IExportDirectoryCommitAccess](../../../src/EsilvaSoft.KapibaraStudio.Application/IMongoDatabaseExportFileAccess.cs) · 31 |
-| Application | public | [IMongoWorkspaceService](../../../src/EsilvaSoft.KapibaraStudio.Application/IMongoWorkspaceService.cs) · 5 |
+| Application | public | [IStreamingMongoDatabaseExportFileAccess](../../../src/EsilvaSoft.KapibaraStudio.Application/IStreamingMongoDatabaseExportFileAccess.cs) · 17 |
+| Application | public | [IExportDirectoryCleanupAccess](../../../src/EsilvaSoft.KapibaraStudio.Application/IExportDirectoryCleanupAccess.cs) · 24 |
+| Application | public | [IExportDirectoryCommitAccess](../../../src/EsilvaSoft.KapibaraStudio.Application/IExportDirectoryCommitAccess.cs) · 31 |
+| Application | public | [IMongoWorkspaceService](../../../src/Abstractions/EsilvaSoft.KapibaraStudio.MongoDB.Abstractions/IMongoWorkspaceService.cs) · 5 |
 | Application | public | [IProcessMemorySnapshot](../../../src/EsilvaSoft.KapibaraStudio.Application/IProcessMemorySnapshot.cs) · 4 |
 | Application | public | [IProfilerCaptureRepository](../../../src/EsilvaSoft.KapibaraStudio.Application/IProfilerCaptureRepository.cs) · 5 |
 | Application | public | [IQueryHistoryRepository](../../../src/EsilvaSoft.KapibaraStudio.Application/IQueryHistoryRepository.cs) · 5 |
@@ -100,16 +100,16 @@ Há 138 declarações públicas em produção, 101 em Application. Interfaces in
 | Application | public | [ISavedQueryRepository](../../../src/EsilvaSoft.KapibaraStudio.Application/ISavedQueryRepository.cs) · 5 |
 | Application | public | [IScriptFileService](../../../src/EsilvaSoft.KapibaraStudio.Application/IScriptFileService.cs) · 3 |
 | Application | public | [IScriptHistoryRepository](../../../src/EsilvaSoft.KapibaraStudio.Application/IScriptHistoryRepository.cs) · 5 |
-| Application | public | [ISecretStore](../../../src/EsilvaSoft.KapibaraStudio.Application/ISecretStore.cs) · 10 |
+| Application | public | [ISecretStore](../../../src/Abstractions/EsilvaSoft.KapibaraStudio.Security.Abstractions/ISecretStore.cs) · 10 |
 | Application | public | [ITextExportFileService](../../../src/EsilvaSoft.KapibaraStudio.Application/ITextExportFileService.cs) · 4 |
 | Application | public | [ITextFileService](../../../src/EsilvaSoft.KapibaraStudio.Application/ITextFileService.cs) · 29 |
 | Application | public | [IWorkspaceFileService](../../../src/EsilvaSoft.KapibaraStudio.Application/IWorkspaceFileService.cs) · 5 |
-| Application | public | [IWorkspaceSessionRepository](../../../src/EsilvaSoft.KapibaraStudio.Application/IWorkspaceSessionRepository.cs) · 5 |
+| Application | public | [IWorkspaceSessionRepository](../../../src/Abstractions/EsilvaSoft.KapibaraStudio.Workspace.Abstractions/IWorkspaceSessionRepository.cs) · 5 |
 | Application | public | [ILearnedSchemaRepository](../../../src/EsilvaSoft.KapibaraStudio.Application/SchemaLearning/ILearnedSchemaRepository.cs) · 30 |
-| Application | public | [ILearnedSchemaOptOut](../../../src/EsilvaSoft.KapibaraStudio.Application/SchemaLearning/LearnedSchemaCatalogSource.cs) · 12 |
+| Application | public | [ILearnedSchemaOptOut](../../../src/EsilvaSoft.KapibaraStudio.Application/SchemaLearning/ILearnedSchemaOptOut.cs) · 12 |
 | Autocomplete.Core | public | [ICompletionProfileResolver](../../../src/EsilvaSoft.KapibaraStudio.Autocomplete.Core/Completion/ICompletionProfileResolver.cs) · 5 |
 | Autocomplete.Core | public | [ICompletionProvider](../../../src/EsilvaSoft.KapibaraStudio.Autocomplete.Core/Completion/ICompletionProvider.cs) · 3 |
-| Autocomplete.Core | public | [IAiFactSource](../../../src/EsilvaSoft.KapibaraStudio.Autocomplete.Core/Facts/IRelevantContextSelector.cs) · 45 |
+| Autocomplete.Core | public | [IAiFactSource](../../../src/EsilvaSoft.KapibaraStudio.Autocomplete.Core/Facts/IAiFactSource.cs) · 13 |
 | Autocomplete.Core | public | [IRelevantContextSelector](../../../src/EsilvaSoft.KapibaraStudio.Autocomplete.Core/Facts/IRelevantContextSelector.cs) · 64 |
 | Autocomplete.Core | public | [ITokenEstimator](../../../src/EsilvaSoft.KapibaraStudio.Autocomplete.Core/Facts/ITokenEstimator.cs) · 8 |
 | Autocomplete.Core | public | [ICatalogSource](../../../src/EsilvaSoft.KapibaraStudio.Autocomplete.Core/ICatalogSource.cs) · 3 |
@@ -119,8 +119,8 @@ Há 138 declarações públicas em produção, 101 em Application. Interfaces in
 | Autocomplete.Core | public | [IMongoMetadataSource](../../../src/EsilvaSoft.KapibaraStudio.Autocomplete.Core/IMongoMetadataSource.cs) · 6 |
 | Autocomplete.Core | public | [ISyntaxHighlightingService](../../../src/EsilvaSoft.KapibaraStudio.Autocomplete.Core/SyntaxHighlighting/ISyntaxHighlightingService.cs) · 3 |
 | Autocomplete.Core | public | [ITextSnapshot](../../../src/EsilvaSoft.KapibaraStudio.Autocomplete.Core/Text/ITextSnapshot.cs) · 7 |
-| Desktop | public | [IAgentProviderCatalog](../../../src/EsilvaSoft.KapibaraStudio.Desktop/Agents/AgentChatPorts.cs) · 88 |
-| Desktop | public | [IAgentCliAccountPresentation](../../../src/EsilvaSoft.KapibaraStudio.Desktop/Agents/AgentCliAccountPorts.cs) · 101 |
+| Desktop | public | [IAgentProviderCatalog](../../../src/EsilvaSoft.KapibaraStudio.Desktop/Agents/IAgentProviderCatalog.cs) · 12 |
+| Desktop | public | [IAgentCliAccountPresentation](../../../src/EsilvaSoft.KapibaraStudio.Desktop/Agents/IAgentCliAccountPresentation.cs) · 8 |
 | Desktop | public | [IAgentBufferEditor](../../../src/EsilvaSoft.KapibaraStudio.Desktop/Agents/AgentEditProposalApplier.cs) · 12 |
 | Desktop | public | [IAgentCliAccountPresentationHandler](../../../src/EsilvaSoft.KapibaraStudio.Desktop/Agents/DesktopAgentAccountManager.cs) · 7 |
 | Desktop | public | [IAgentChatHost](../../../src/EsilvaSoft.KapibaraStudio.Desktop/Agents/IAgentChatHost.cs) · 13 |
@@ -135,8 +135,8 @@ Há 138 declarações públicas em produção, 101 em Application. Interfaces in
 | Infrastructure.System | internal | [ICopilotRuntimeResources](../../../src/EsilvaSoft.KapibaraStudio.Infrastructure.System/Copilot/ICopilotRuntimeResources.cs) · 4 |
 | Infrastructure.System | internal | [ICopilotRuntimeResourcesFactory](../../../src/EsilvaSoft.KapibaraStudio.Infrastructure.System/Copilot/ICopilotRuntimeResourcesFactory.cs) · 6 |
 | Infrastructure.System | internal | [ICopilotSessionFsStore](../../../src/EsilvaSoft.KapibaraStudio.Infrastructure.System/Copilot/ICopilotSessionFsStore.cs) · 6 |
-| Infrastructure.System | internal | [ISecretServiceWire](../../../src/EsilvaSoft.KapibaraStudio.Infrastructure.System/SecretServiceProtocol.cs) · 7 |
-| Infrastructure.System | internal | [IWindowsCredentialManagerNative](../../../src/EsilvaSoft.KapibaraStudio.Infrastructure.System/WindowsCredentialSecretStore.cs) · 238 |
+| Infrastructure.System | internal | [ISecretServiceWire](../../../src/EsilvaSoft.KapibaraStudio.Infrastructure.System/ISecretServiceWire.cs) · 7 |
+| Infrastructure.System | internal | [IWindowsCredentialManagerNative](../../../src/EsilvaSoft.KapibaraStudio.Infrastructure.System/IWindowsCredentialManagerNative.cs) · 10 |
 | Infrastructure | public | [IMongoClientPool](../../../src/EsilvaSoft.KapibaraStudio.Infrastructure/IMongoClientPool.cs) · 6 |
 | LocalAi.Core | public | [IGpuMemoryBudgetProbe](../../../src/EsilvaSoft.KapibaraStudio.LocalAi.Core/GpuMemoryBudget.cs) · 43 |
 | LocalAi.Core | public | [ISystemMemoryProbe](../../../src/EsilvaSoft.KapibaraStudio.LocalAi.Core/GpuMemoryBudget.cs) · 52 |
@@ -156,4 +156,4 @@ Há 138 declarações públicas em produção, 101 em Application. Interfaces in
 | LocalAi.Core | public | [ITokenCounter](../../../src/EsilvaSoft.KapibaraStudio.LocalAi.Core/ITokenCounter.cs) · 8 |
 | LocalAi.Core | public | [ITokenizer](../../../src/EsilvaSoft.KapibaraStudio.LocalAi.Core/ITokenizer.cs) · 3 |
 
-**Referências na revisão inicial** — [IAppUpdateStorage](../../../src/EsilvaSoft.KapibaraStudio.Application/IAppUpdateStorage.cs) · [AppUpdateStorageContractTests](../../../tests/EsilvaSoft.KapibaraStudio.UnitTests/AppUpdateStorageContractTests.cs) · [IConsoleDatabaseSession](../../../src/EsilvaSoft.KapibaraStudio.Application/IConsoleDatabaseSession.cs) · [ConsoleRuntimeTests](../../../tests/EsilvaSoft.KapibaraStudio.UnitTests/ConsoleRuntimeTests.cs).
+**Referências na revisão inicial** — [IAppUpdateStorage](../../../src/Abstractions/EsilvaSoft.KapibaraStudio.Updates.Abstractions/IAppUpdateStorage.cs) · [AppUpdateStorageContractTests](../../../tests/EsilvaSoft.KapibaraStudio.UnitTests/AppUpdateStorageContractTests.cs) · [IConsoleDatabaseSession](../../../src/Abstractions/EsilvaSoft.KapibaraStudio.Console.Abstractions/IConsoleDatabaseSession.cs) · [ConsoleRuntimeTests](../../../tests/EsilvaSoft.KapibaraStudio.UnitTests/ConsoleRuntimeTests.cs).

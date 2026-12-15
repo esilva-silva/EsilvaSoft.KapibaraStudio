@@ -31,8 +31,3 @@ public sealed record StandaloneImportRequest(
         return this;
     }
 }
-
-public sealed record StandaloneImportResult(string SourceFile, string TargetDatabase, string TargetCollection, long DocumentCount);
-
-public sealed record TransferPreviewField(string Name, string Type, string? SourceColumn = null);
-public sealed record TransferDocumentPreview(IReadOnlyList<TransferPreviewField> Fields, int SampledRows, bool HasMoreRows);

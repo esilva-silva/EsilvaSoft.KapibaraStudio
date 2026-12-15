@@ -15,7 +15,7 @@ public sealed class LiteDbAgentAuditTests
     [Test]
     public async Task AppendPersistsClosedVersionedEventAcrossReopenWithoutConnectionSecrets()
     {
-        using var workspace = new Workspace();
+        using var workspace = new LiteDbAgentAuditTestWorkspace();
         var entry = Event() with { ConnectionId = Guid.NewGuid(), SessionId = Guid.NewGuid(),
             ExternalIdentifier = "provider-a", Channel = AgentAuditChannel.ProviderExternal,
             Permission = AgentPermission.ReadMetadata, ItemCount = 7, OutputBytes = 1234 };
@@ -43,7 +43,7 @@ public sealed class LiteDbAgentAuditTests
     [Test]
     public void SensitiveIdentifiersAndOutOfBoundsMetricsAreRejectedBeforeStorage()
     {
-        using var workspace = new Workspace();
+        using var workspace = new LiteDbAgentAuditTestWorkspace();
         using var owner = new LiteDbConnectionProfileRepository(workspace.Path);
         var audit = (IAgentAuditRepository)owner;
         var entry = Event();
@@ -62,7 +62,7 @@ public sealed class LiteDbAgentAuditTests
     [Test]
     public async Task UnsupportedSchemaFailsClosedAndPreservesUnreadableDocument()
     {
-        using var workspace = new Workspace();
+        using var workspace = new LiteDbAgentAuditTestWorkspace();
         var first = Event();
         using (var owner = new LiteDbConnectionProfileRepository(workspace.Path))
             await ((IAgentAuditRepository)owner).AppendAsync(first);
@@ -87,7 +87,7 @@ public sealed class LiteDbAgentAuditTests
     [Test]
     public async Task LegacyV1RemainsReadableWithoutSilentlyRewritingItsUnknownEvidence()
     {
-        using var workspace = new Workspace();
+        using var workspace = new LiteDbAgentAuditTestWorkspace();
         var first = Event();
         using (var owner = new LiteDbConnectionProfileRepository(workspace.Path))
             await ((IAgentAuditRepository)owner).AppendAsync(first);
@@ -128,7 +128,7 @@ public sealed class LiteDbAgentAuditTests
     [Test]
     public async Task PreviousV2RemainsReadableWhileNewAppendsUseV3Int64Duration()
     {
-        using var workspace = new Workspace();
+        using var workspace = new LiteDbAgentAuditTestWorkspace();
         var previous = Event();
         using (var owner = new LiteDbConnectionProfileRepository(workspace.Path))
             await ((IAgentAuditRepository)owner).AppendAsync(previous);
@@ -161,7 +161,7 @@ public sealed class LiteDbAgentAuditTests
     [Test]
     public async Task StaleReadOnlyIntentGetsOneAuditIncompleteTerminalWithoutClaimingDelivery()
     {
-        using var workspace = new Workspace();
+        using var workspace = new LiteDbAgentAuditTestWorkspace();
         using var owner = new LiteDbConnectionProfileRepository(workspace.Path);
         var audit = (IAgentAuditRepository)owner;
         var started = DateTimeOffset.UtcNow.AddHours(-2);
@@ -186,7 +186,7 @@ public sealed class LiteDbAgentAuditTests
     [Test]
     public async Task AuditIncompleteWithoutMatchingIntentIsRejectedOnAppendAndStoredReads()
     {
-        using var workspace = new Workspace();
+        using var workspace = new LiteDbAgentAuditTestWorkspace();
         var started = DateTimeOffset.UtcNow.AddHours(-2);
         var intent = Intent() with { StartedAtUtc = started, OccurredAtUtc = started };
         AgentAuditEvent incomplete;
@@ -219,7 +219,7 @@ public sealed class LiteDbAgentAuditTests
     [Test]
     public async Task StaleReadOnlyIntentAwaitingApprovalRemainsPendingWithoutBlockingNextAppend()
     {
-        using var workspace = new Workspace();
+        using var workspace = new LiteDbAgentAuditTestWorkspace();
         using var owner = new LiteDbConnectionProfileRepository(workspace.Path);
         var audit = (IAgentAuditRepository)owner;
         var started = DateTimeOffset.UtcNow.AddHours(-2);
@@ -240,7 +240,7 @@ public sealed class LiteDbAgentAuditTests
     [Test]
     public async Task ReadOnlyRecoveryIsBoundedToSixtyFourAndIdempotentAcrossAppends()
     {
-        using var workspace = new Workspace();
+        using var workspace = new LiteDbAgentAuditTestWorkspace();
         var template = Intent();
         using (var owner = new LiteDbConnectionProfileRepository(workspace.Path))
             await ((IAgentAuditRepository)owner).AppendAsync(template);
@@ -279,7 +279,7 @@ public sealed class LiteDbAgentAuditTests
     [Test]
     public async Task OldWriteIntentRemainsPendingUntilExplicitVerifiedTerminalAfterInt32DurationRange()
     {
-        using var workspace = new Workspace();
+        using var workspace = new LiteDbAgentAuditTestWorkspace();
         var intent = Intent(AgentToolRisk.Write);
         using (var owner = new LiteDbConnectionProfileRepository(workspace.Path))
             await ((IAgentAuditRepository)owner).AppendAsync(intent);
@@ -323,7 +323,7 @@ public sealed class LiteDbAgentAuditTests
     [Test]
     public async Task V3PersistsExplicitNamespaceDecisionReasonAndLinkedApprovalTimeline()
     {
-        using var workspace = new Workspace();
+        using var workspace = new LiteDbAgentAuditTestWorkspace();
         var intent = Intent(AgentToolRisk.Write) with
         {
             NamespaceKind = AgentAuditNamespaceKind.Explicit,
@@ -374,7 +374,7 @@ public sealed class LiteDbAgentAuditTests
     [Test]
     public async Task ApprovalWaitLongerThanExecutionCapStillAllowsCoherentTerminal()
     {
-        using var workspace = new Workspace();
+        using var workspace = new LiteDbAgentAuditTestWorkspace();
         using var owner = new LiteDbConnectionProfileRepository(workspace.Path);
         var audit = (IAgentAuditRepository)owner;
         var started = DateTimeOffset.UtcNow.AddMinutes(-2);
@@ -403,7 +403,7 @@ public sealed class LiteDbAgentAuditTests
     [Test]
     public async Task PendingApprovalCanEndAsCancelledOrFailedWithoutClaimingExecution()
     {
-        using var workspace = new Workspace();
+        using var workspace = new LiteDbAgentAuditTestWorkspace();
         using var owner = new LiteDbConnectionProfileRepository(workspace.Path);
         var audit = (IAgentAuditRepository)owner;
         foreach (var outcome in new[] { AgentAuditOutcome.Cancelled, AgentAuditOutcome.Failed })
@@ -426,7 +426,7 @@ public sealed class LiteDbAgentAuditTests
     [Test]
     public void WriteSuccessCannotUseAbsentPolicyOrDeniedDecision()
     {
-        using var workspace = new Workspace();
+        using var workspace = new LiteDbAgentAuditTestWorkspace();
         using var owner = new LiteDbConnectionProfileRepository(workspace.Path);
         var audit = (IAgentAuditRepository)owner;
         var intent = Intent(AgentToolRisk.Write);
@@ -453,7 +453,7 @@ public sealed class LiteDbAgentAuditTests
     [Test]
     public void DecisionReasonAndApprovalMustMatchStageAndTerminalDecision()
     {
-        using var workspace = new Workspace();
+        using var workspace = new LiteDbAgentAuditTestWorkspace();
         using var owner = new LiteDbConnectionProfileRepository(workspace.Path);
         var audit = (IAgentAuditRepository)owner;
         var intent = Intent();
@@ -511,7 +511,7 @@ public sealed class LiteDbAgentAuditTests
     [Test]
     public async Task ExpiredApprovalHasDistinctReasonAndDeniesTheCall()
     {
-        using var workspace = new Workspace();
+        using var workspace = new LiteDbAgentAuditTestWorkspace();
         using var owner = new LiteDbConnectionProfileRepository(workspace.Path);
         var entry = Event() with
         {
@@ -529,7 +529,7 @@ public sealed class LiteDbAgentAuditTests
     [Test]
     public async Task V3PseudonymRoundTripsWithoutRawNamespace()
     {
-        using var workspace = new Workspace();
+        using var workspace = new LiteDbAgentAuditTestWorkspace();
         using var owner = new LiteDbConnectionProfileRepository(workspace.Path);
         var entry = Event() with { NamespaceKind = AgentAuditNamespaceKind.Pseudonym,
             NamespacePseudonym = "ns_7f4a" };
@@ -541,7 +541,7 @@ public sealed class LiteDbAgentAuditTests
     [Test]
     public async Task MissingV3FieldFailsClosedAndPreservesDocument()
     {
-        using var workspace = new Workspace();
+        using var workspace = new LiteDbAgentAuditTestWorkspace();
         var entry = Event();
         using (var owner = new LiteDbConnectionProfileRepository(workspace.Path))
             await ((IAgentAuditRepository)owner).AppendAsync(entry);
@@ -565,7 +565,7 @@ public sealed class LiteDbAgentAuditTests
     [Test]
     public void V3RejectsUnboundedNamespaceAndInconsistentApprovalOrTimeline()
     {
-        using var workspace = new Workspace();
+        using var workspace = new LiteDbAgentAuditTestWorkspace();
         using var owner = new LiteDbConnectionProfileRepository(workspace.Path);
         var audit = (IAgentAuditRepository)owner;
         var valid = Event();
@@ -599,7 +599,7 @@ public sealed class LiteDbAgentAuditTests
     [Test]
     public async Task ConcurrentAppendsSerializeAndDuplicateEventCannotOverwrite()
     {
-        using var workspace = new Workspace();
+        using var workspace = new LiteDbAgentAuditTestWorkspace();
         using var owner = new LiteDbConnectionProfileRepository(workspace.Path);
         var audit = (IAgentAuditRepository)owner;
         var entries = Enumerable.Range(0, 64).Select(_ => Event()).ToArray();
@@ -615,7 +615,7 @@ public sealed class LiteDbAgentAuditTests
     [Test]
     public async Task RetentionDeletesExpiredClosedEventsButKeepsUnresolvedIntent()
     {
-        using var workspace = new Workspace();
+        using var workspace = new LiteDbAgentAuditTestWorkspace();
         var intent = Intent(AgentToolRisk.Write);
         var closed = Event();
         using (var owner = new LiteDbConnectionProfileRepository(workspace.Path))
@@ -651,7 +651,7 @@ public sealed class LiteDbAgentAuditTests
     [Test]
     public async Task SecondIntentForOneInvocationIsRejectedAndFirstStaysPending()
     {
-        using var workspace = new Workspace();
+        using var workspace = new LiteDbAgentAuditTestWorkspace();
         using var owner = new LiteDbConnectionProfileRepository(workspace.Path);
         var audit = (IAgentAuditRepository)owner;
         var intent = Intent();
@@ -664,7 +664,7 @@ public sealed class LiteDbAgentAuditTests
     [Test]
     public async Task TerminalMustMatchEveryTrustedIdentityAndActionDimension()
     {
-        using var workspace = new Workspace();
+        using var workspace = new LiteDbAgentAuditTestWorkspace();
         using var owner = new LiteDbConnectionProfileRepository(workspace.Path);
         var audit = (IAgentAuditRepository)owner;
         var intent = Intent() with { Channel = AgentAuditChannel.ProviderExternal,
@@ -706,7 +706,7 @@ public sealed class LiteDbAgentAuditTests
     [Test]
     public async Task OrphanTerminalCannotResolveLaterIntentWithSameInvocationId()
     {
-        using var workspace = new Workspace();
+        using var workspace = new LiteDbAgentAuditTestWorkspace();
         using var owner = new LiteDbConnectionProfileRepository(workspace.Path);
         var audit = (IAgentAuditRepository)owner;
         var terminal = Event(); // Read-only tool calls may have one terminal event without a write intent.
@@ -730,7 +730,7 @@ public sealed class LiteDbAgentAuditTests
     [Test]
     public async Task PersistedDuplicateIntentClosesReadsAndAppendsWithoutRewritingEitherRecord()
     {
-        using var workspace = new Workspace();
+        using var workspace = new LiteDbAgentAuditTestWorkspace();
         var intent = Intent();
         var duplicateId = Guid.NewGuid();
         using (var owner = new LiteDbConnectionProfileRepository(workspace.Path))
@@ -755,7 +755,7 @@ public sealed class LiteDbAgentAuditTests
     [Test]
     public void DisposedStorageFailsVisiblyAndDiResolvesTheSingleOwner()
     {
-        using var workspace = new Workspace();
+        using var workspace = new LiteDbAgentAuditTestWorkspace();
         var services = new ServiceCollection();
         services.AddKapibaraStudioInfrastructure(workspace.Path);
         using var provider = services.BuildServiceProvider();
@@ -803,14 +803,5 @@ public sealed class LiteDbAgentAuditTests
             CompletedAtUtc = null,
             DurationMilliseconds = 0
         };
-    }
-
-    private sealed class Workspace : IDisposable
-    {
-        private readonly string _directory = System.IO.Path.Combine(System.IO.Path.GetTempPath(), "KapibaraStudio.AgentAuditTests", Guid.NewGuid().ToString("N"));
-        public Workspace() => Directory.CreateDirectory(_directory);
-        public string Path => System.IO.Path.Combine(_directory, "workspace.db");
-        public LiteDatabase OpenOffline() => new($"Filename={Path};Connection=direct");
-        public void Dispose() => Directory.Delete(_directory, recursive: true);
     }
 }

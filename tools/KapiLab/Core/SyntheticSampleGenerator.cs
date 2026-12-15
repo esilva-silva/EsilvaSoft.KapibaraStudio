@@ -40,7 +40,7 @@ internal static class SyntheticSampleGenerator
         return results;
     }
 
-    private static SyntheticSample Build(int rootSeed, int index, CancellationToken cancellationToken)
+    private static SyntheticGeneratedSample Build(int rootSeed, int index, CancellationToken cancellationToken)
     {
         var random = new StableRandom(unchecked((uint)rootSeed * 397u + (uint)index));
         var collection = $"lab_collection_{index % 1000:D3}";
@@ -52,7 +52,7 @@ internal static class SyntheticSampleGenerator
         var operatorName = "";
         string statement;
         int caret;
-        IReadOnlyList<ParsedStage> parsedStages;
+        IReadOnlyList<SyntheticParsedStage> parsedStages;
 
         if (form == "find")
         {
@@ -93,7 +93,7 @@ internal static class SyntheticSampleGenerator
             if (pipelineRoot < 0) throw new InvalidDataException("O editor não localizou o pipeline sintético.");
             parsedStages = PipelineStageReader.ReadStagesBefore(tokens, statement, pipelineRoot, caret,
                     cancellationToken: cancellationToken)
-                .Select(stage => new ParsedStage(stage.Name, stage.Properties.Select(property =>
+                .Select(stage => new SyntheticParsedStage(stage.Name, stage.Properties.Select(property =>
                     new ParsedStageProperty(property.Name, property.Value.Kind.ToString())).ToArray())).ToArray();
         }
 
@@ -119,21 +119,4 @@ internal static class SyntheticSampleGenerator
             throw new InvalidDataException("O catálogo de sintaxe do editor não contém o símbolo necessário ao fixture.");
     }
 
-    internal sealed record SyntheticSample(string Schema, string Id, int Seed, int Index, string Form, string Collection,
-        string Statement, int CaretUtf16, string CursorRole, SampleProvenance Provenance,
-        IReadOnlyList<SyntheticField> SchemaFields, IReadOnlyList<ParsedStage> StagesBeforeCursor,
-        IReadOnlyList<string> Operators, string ValidationScope);
-    internal sealed record SampleProvenance(string Split, string Origin, string Execution, string ExecutionReason);
-    internal sealed record SyntheticField(string Name, string Type);
-    internal sealed record ParsedStage(string Name, IReadOnlyList<ParsedStageProperty> Properties);
-    internal sealed record ParsedStageProperty(string Name, string ValueKind);
-
-    private struct StableRandom(uint state)
-    {
-        public int Next(int upperBound)
-        {
-            state = unchecked(state * 1664525u + 1013904223u);
-            return (int)((state >> 8) % (uint)upperBound);
-        }
-    }
 }

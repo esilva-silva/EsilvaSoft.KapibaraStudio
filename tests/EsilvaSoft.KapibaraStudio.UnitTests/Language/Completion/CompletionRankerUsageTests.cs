@@ -13,7 +13,7 @@ public sealed class CompletionRankerUsageTests
     [Test]
     public void AcceptedSymbolRisesWithoutBreakingTheDeterministicTieBreak()
     {
-        var clock = new FakeTimeProvider(new(2026, 9, 15, 12, 0, 0, TimeSpan.Zero));
+        var clock = new CompletionRankerUsageTestFakeTimeProvider(new(2026, 9, 15, 12, 0, 0, TimeSpan.Zero));
         var tracker = new CompletionUsageTracker(clock, TimeSpan.FromMinutes(30));
         var context = Context();
         Assert.That(CompletionRanker.TryCreateUsageKey(context, "C", out var key), Is.True);
@@ -34,7 +34,7 @@ public sealed class CompletionRankerUsageTests
     [Test]
     public void AcceptedAndPromptlyUndoneSymbolIsNotRaised()
     {
-        var clock = new FakeTimeProvider(new(2026, 9, 15, 12, 0, 0, TimeSpan.Zero));
+        var clock = new CompletionRankerUsageTestFakeTimeProvider(new(2026, 9, 15, 12, 0, 0, TimeSpan.Zero));
         var tracker = new CompletionUsageTracker(clock, TimeSpan.FromMinutes(30), TimeSpan.FromSeconds(5));
         var context = Context();
         CompletionRanker.TryCreateUsageKey(context, "C", out var key);
@@ -161,10 +161,4 @@ public sealed class CompletionRankerUsageTests
             Scope = new(new(ProfileId, "localhost", "ABCD1234"), "catalogo", "clientes"),
             ShapeId = "FilterKey"
         };
-
-    private sealed class FakeTimeProvider(DateTimeOffset now) : TimeProvider
-    {
-        public override DateTimeOffset GetUtcNow() => now;
-        public void Advance(TimeSpan value) => now = now.Add(value);
-    }
 }

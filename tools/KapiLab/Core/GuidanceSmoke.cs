@@ -90,21 +90,3 @@ internal static class GuidanceSmoke
     }
 
 }
-
-internal sealed record GuidanceSmokeResult(
-    [property: JsonPropertyName("schema")] string Schema,
-    [property: JsonPropertyName("supported")] bool Supported,
-    [property: JsonPropertyName("error")] string? Error,
-    [property: JsonPropertyName("grammar_ok")] bool? GrammarOk,
-    [property: JsonPropertyName("overhead_us_per_token")] double? OverheadUsPerToken);
-
-internal sealed record GuidanceSmokeMeasurement(
-    bool Supported,
-    string? Error,
-    bool? GrammarOk,
-    TimeSpan BaselineElapsed,
-    TimeSpan GuidedElapsed,
-    int OutputTokens);
-
-internal sealed class GuidanceUnavailableException(string exceptionType)
-    : Exception($"Guidance indisponível ({exceptionType}).");

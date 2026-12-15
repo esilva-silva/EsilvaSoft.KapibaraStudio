@@ -42,7 +42,7 @@ public sealed class CopilotFakeStdioRuntimeTests
     {
         var contractLogPath = CreateContractLogPath();
         var client = CreateFakeClient(contractLogPath: contractLogPath);
-        await using var session = new CopilotSubscriptionAgentSession(new NoToolsRegistry(),
+        await using var session = new CopilotSubscriptionAgentSession(new CopilotFakeStdioRuntimeTestNoToolsRegistry(),
             new AgentSessionOptions(CopilotSubscriptionAgentProvider.Id, "fake-model"), client);
         var request = new AgentTurnRequest(AgentTurnId.New(), "mensagem sintética", "tab-test", 1)
         {
@@ -82,7 +82,7 @@ public sealed class CopilotFakeStdioRuntimeTests
     public async Task ExplicitAccountCheckEnablesOnlyVerifiedMessageCapabilities()
     {
         var factoryCalls = 0;
-        using var provider = new CopilotSubscriptionAgentProvider(new NoToolsRegistry(), _ =>
+        using var provider = new CopilotSubscriptionAgentProvider(new CopilotFakeStdioRuntimeTestNoToolsRegistry(), _ =>
         {
             factoryCalls++;
             return CreateFakeClient();
@@ -118,7 +118,7 @@ public sealed class CopilotFakeStdioRuntimeTests
     {
         Assert.That(OperatingSystem.IsWindows() || OperatingSystem.IsLinux(), Is.True,
             "Requer runtime oficial em Windows ou Linux; executar não implica homologação.");
-        using var provider = new CopilotSubscriptionAgentProvider(new NoToolsRegistry());
+        using var provider = new CopilotSubscriptionAgentProvider(new CopilotFakeStdioRuntimeTestNoToolsRegistry());
 
         var account = await provider.CheckAccountAndModelsAsync();
         var status = await provider.GetStatusAsync(CancellationToken.None);
@@ -153,7 +153,7 @@ public sealed class CopilotFakeStdioRuntimeTests
                 ["COPILOT_HOME"] = isolatedHome.FullName,
                 ["PATH"] = isolatedHome.FullName,
             };
-            using var provider = new CopilotSubscriptionAgentProvider(new NoToolsRegistry(),
+            using var provider = new CopilotSubscriptionAgentProvider(new CopilotFakeStdioRuntimeTestNoToolsRegistry(),
                 _ => new CopilotClient(options), static () => true, Path.Combine(isolatedHome.FullName, "sessions"));
 
             var account = await provider.CheckAccountAndModelsAsync(TestContext.CurrentContext.CancellationToken);
@@ -180,7 +180,7 @@ public sealed class CopilotFakeStdioRuntimeTests
         var sessionRoot = Path.Combine(Path.GetTempPath(), $"KapibaraCopilotDelete-{Guid.NewGuid():N}");
         try
         {
-            using var provider = new CopilotSubscriptionAgentProvider(new NoToolsRegistry(),
+            using var provider = new CopilotSubscriptionAgentProvider(new CopilotFakeStdioRuntimeTestNoToolsRegistry(),
                 _ => CreateFakeClient(authenticated: false), static () => false, sessionRoot);
 
             await provider.DeleteProviderSessionAsync("fake-copilot-session", CancellationToken.None);
@@ -197,7 +197,7 @@ public sealed class CopilotFakeStdioRuntimeTests
         var sessionRoot = Path.Combine(Path.GetTempPath(), $"KapibaraCopilotDelete-{Guid.NewGuid():N}");
         try
         {
-            using var provider = new CopilotSubscriptionAgentProvider(new NoToolsRegistry(),
+            using var provider = new CopilotSubscriptionAgentProvider(new CopilotFakeStdioRuntimeTestNoToolsRegistry(),
                 _ => CreateFakeClient(sessionExists: false), static () => true, sessionRoot);
 
             await provider.DeleteProviderSessionAsync("already-deleted-session", CancellationToken.None);
@@ -213,7 +213,7 @@ public sealed class CopilotFakeStdioRuntimeTests
     {
         var contractLogPath = CreateContractLogPath();
         var updates = new List<AgentProviderSessionUpdate>();
-        await using var session = new CopilotSubscriptionAgentSession(new NoToolsRegistry(),
+        await using var session = new CopilotSubscriptionAgentSession(new CopilotFakeStdioRuntimeTestNoToolsRegistry(),
             new AgentSessionOptions(CopilotSubscriptionAgentProvider.Id, "fake-model")
             {
                 ResumeProviderSessionId = "missing-session",
@@ -243,7 +243,7 @@ public sealed class CopilotFakeStdioRuntimeTests
     {
         const string reservedId = "e68f67bb-305f-42b5-b407-d4f6e78b6fa7";
         var updates = new List<AgentProviderSessionUpdate>();
-        await using var session = new CopilotSubscriptionAgentSession(new NoToolsRegistry(),
+        await using var session = new CopilotSubscriptionAgentSession(new CopilotFakeStdioRuntimeTestNoToolsRegistry(),
             new AgentSessionOptions(CopilotSubscriptionAgentProvider.Id, "fake-model")
             {
                 ReservedProviderSessionId = reservedId,
@@ -272,7 +272,7 @@ public sealed class CopilotFakeStdioRuntimeTests
     {
         const string reservedId = "3a811a75-47e0-4b77-b00e-a3f8332165d9";
         var contractLogPath = CreateContractLogPath();
-        await using var session = new CopilotSubscriptionAgentSession(new NoToolsRegistry(),
+        await using var session = new CopilotSubscriptionAgentSession(new CopilotFakeStdioRuntimeTestNoToolsRegistry(),
             new AgentSessionOptions(CopilotSubscriptionAgentProvider.Id, "fake-model")
             {
                 ReservedProviderSessionId = reservedId,
@@ -294,7 +294,7 @@ public sealed class CopilotFakeStdioRuntimeTests
     {
         const string reservedId = "reserved-policy-refusal-session";
         var contractLogPath = CreateContractLogPath();
-        await using var session = new CopilotSubscriptionAgentSession(new NoToolsRegistry(),
+        await using var session = new CopilotSubscriptionAgentSession(new CopilotFakeStdioRuntimeTestNoToolsRegistry(),
             new AgentSessionOptions(CopilotSubscriptionAgentProvider.Id, "fake-model")
             {
                 ReservedProviderSessionId = reservedId,
@@ -336,7 +336,7 @@ public sealed class CopilotFakeStdioRuntimeTests
         const string reservedId = "reserved-resume-failure-session";
         var contractLogPath = CreateContractLogPath();
         var updates = new List<AgentProviderSessionUpdate>();
-        await using var session = new CopilotSubscriptionAgentSession(new NoToolsRegistry(),
+        await using var session = new CopilotSubscriptionAgentSession(new CopilotFakeStdioRuntimeTestNoToolsRegistry(),
             new AgentSessionOptions(CopilotSubscriptionAgentProvider.Id, "fake-model")
             {
                 ReservedProviderSessionId = reservedId, ResumeProviderSessionId = reservedId,
@@ -366,7 +366,7 @@ public sealed class CopilotFakeStdioRuntimeTests
     [Test]
     public async Task NativeToolRequestFromRuntimeFailsClosedBeforeItCanReachProductTools()
     {
-        await using var session = new CopilotSubscriptionAgentSession(new NoToolsRegistry(),
+        await using var session = new CopilotSubscriptionAgentSession(new CopilotFakeStdioRuntimeTestNoToolsRegistry(),
             new AgentSessionOptions(CopilotSubscriptionAgentProvider.Id, "fake-model"),
             CreateFakeClient(nativeToolRequest: true));
 
@@ -511,7 +511,7 @@ public sealed class CopilotFakeStdioRuntimeTests
         };
         // This fake runtime models session.create/resume but not SessionFs RPCs; SessionFs client wiring is
         // asserted independently by CopilotVolatileSessionFsTests.RuntimeClientAndSessionConfigAreWiredToTheVolatileProvider.
-        await using (var first = new CopilotSubscriptionAgentSession(new NoToolsRegistry(), firstOptions,
+        await using (var first = new CopilotSubscriptionAgentSession(new CopilotFakeStdioRuntimeTestNoToolsRegistry(), firstOptions,
             CreateFakeClient(), store))
         {
             var firstEvents = new List<AgentProviderEvent>();
@@ -522,7 +522,7 @@ public sealed class CopilotFakeStdioRuntimeTests
         var volatileId = firstUpdates.Single(update => update.Change == AgentProviderSessionChange.Established).ProviderSessionId!;
         Assert.That(store.ContainsSession(volatileId), Is.True);
         var secondUpdates = new List<AgentProviderSessionUpdate>();
-        await using (var second = new CopilotSubscriptionAgentSession(new NoToolsRegistry(),
+        await using (var second = new CopilotSubscriptionAgentSession(new CopilotFakeStdioRuntimeTestNoToolsRegistry(),
             new AgentSessionOptions(CopilotSubscriptionAgentProvider.Id, "fake-model")
             {
                 PersistProviderSession = false,
@@ -550,7 +550,7 @@ public sealed class CopilotFakeStdioRuntimeTests
         await using var store = new CopilotVolatileSessionFsStore();
         const string staleId = "session-from-a-previous-process";
         var updates = new List<AgentProviderSessionUpdate>();
-        await using var session = new CopilotSubscriptionAgentSession(new NoToolsRegistry(),
+        await using var session = new CopilotSubscriptionAgentSession(new CopilotFakeStdioRuntimeTestNoToolsRegistry(),
             new AgentSessionOptions(CopilotSubscriptionAgentProvider.Id, "fake-model")
             {
                 PersistProviderSession = false,
@@ -577,7 +577,7 @@ public sealed class CopilotFakeStdioRuntimeTests
     public async Task CancellationAfterRuntimeEmitsOutputIsReportedAsPossiblyEffective()
     {
         var turnId = AgentTurnId.New();
-        await using var session = new CopilotSubscriptionAgentSession(new NoToolsRegistry(),
+        await using var session = new CopilotSubscriptionAgentSession(new CopilotFakeStdioRuntimeTestNoToolsRegistry(),
             new AgentSessionOptions(CopilotSubscriptionAgentProvider.Id, "fake-model"), CreateFakeClient());
         var request = new AgentTurnRequest(turnId, "mensagem sintética", "tab-test", 1)
         {
@@ -884,40 +884,6 @@ public sealed class CopilotFakeStdioRuntimeTests
         }
 
         throw new FileNotFoundException("Fake runtime script was not found above the test output directory.");
-    }
-
-    private sealed class NoToolsRegistry : IAgentToolRegistry
-    {
-        public IReadOnlyList<AgentToolDescriptor> GetDescriptors() => [];
-        public AgentToolDescriptor? FindDescriptor(string? name) => null;
-        public string? GetInputSchemaJson(string? name) => null;
-        public string? GetOutputSchemaJson(string? name) => null;
-        public Task<AgentToolInvocationResult> InvokeAsync(AgentPrincipal? principal, AgentInvocationContext? invocationContext,
-            AgentOutputDestination? destination, AgentOutputDataScope? outputDataScope, string? name, string? argumentsJson,
-            CancellationToken cancellationToken = default) => throw new InvalidOperationException("No tools are expected in this contract test.");
-    }
-
-    private sealed class OneToolRegistry(string toolName) : IAgentToolRegistry
-    {
-        private readonly AgentToolDescriptor _descriptor = new(toolName, 1, AgentToolRisk.ReadOnly,
-            [AgentPermission.ReadMetadata]);
-
-        public IReadOnlyList<AgentToolDescriptor> GetDescriptors() => [_descriptor];
-        public AgentToolDescriptor? FindDescriptor(string? name) => string.Equals(name, toolName, StringComparison.Ordinal)
-            ? _descriptor : null;
-        public AgentToolDescriptor? FindInProcessDescriptor(string providerId, string? name) =>
-            providerId == AgentProviderIds.GitHubCopilotSubscription ? FindDescriptor(name) : null;
-        public string? GetInputSchemaJson(string? name) => FindDescriptor(name) is null
-            ? null : "{\"type\":\"object\",\"properties\":{},\"additionalProperties\":false}";
-        public string? GetInProcessInputSchemaJson(string providerId, string? name) =>
-            FindInProcessDescriptor(providerId, name) is null ? null : "{\"type\":\"object\",\"properties\":{},\"additionalProperties\":false}";
-        public string? GetOutputSchemaJson(string? name) => FindDescriptor(name) is null
-            ? null : "{\"type\":\"object\",\"properties\":{}}";
-        public Task<AgentToolInvocationResult> InvokeAsync(AgentPrincipal? principal,
-            AgentInvocationContext? invocationContext, AgentOutputDestination? destination,
-            AgentOutputDataScope? outputDataScope, string? name, string? argumentsJson,
-            CancellationToken cancellationToken = default) => throw new InvalidOperationException(
-                "The product tool registry is not invoked directly by the Copilot adapter.");
     }
 }
 

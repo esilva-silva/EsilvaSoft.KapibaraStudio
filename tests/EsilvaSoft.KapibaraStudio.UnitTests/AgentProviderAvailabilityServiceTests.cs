@@ -7,13 +7,13 @@ namespace EsilvaSoft.KapibaraStudio.UnitTests;
 [TestFixture]
 public sealed class AgentProviderAvailabilityServiceTests
 {
-    private const string ProviderId = "copilot-test";
+    internal const string ProviderId = "copilot-test";
 
     [Test]
     public async Task ConcurrentStartupAndForcedRetryShareOneAccountAndCatalogCheck()
     {
-        var catalog = new Catalog(ProviderId);
-        var accounts = new Accounts(new AgentAccountCheckPolicy(true, true));
+        var catalog = new AgentProviderAvailabilityServiceTestCatalog(ProviderId);
+        var accounts = new AgentProviderAvailabilityServiceTestAccounts(new AgentAccountCheckPolicy(true, true));
         var entered = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
         var release = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
         accounts.Check = async (_, token) =>
@@ -42,8 +42,8 @@ public sealed class AgentProviderAvailabilityServiceTests
     [Test]
     public async Task SavedProviderStartupChecksOnlyRegisteredEligibleSelection()
     {
-        var catalog = new Catalog(ProviderId, "other-provider");
-        var accounts = new Accounts(new AgentAccountCheckPolicy(true, true));
+        var catalog = new AgentProviderAvailabilityServiceTestCatalog(ProviderId, "other-provider");
+        var accounts = new AgentProviderAvailabilityServiceTestAccounts(new AgentAccountCheckPolicy(true, true));
         var service = new AgentProviderAvailabilityService(catalog, accounts: accounts);
 
         var skippedUnknown = await service.InitializeSavedProviderAsync("not-registered");
@@ -63,8 +63,8 @@ public sealed class AgentProviderAvailabilityServiceTests
     [Test]
     public async Task CollapsedWorkspaceStartupUsesAvailabilityWithoutComposingChatServicesAndForceBypassesCache()
     {
-        var catalog = new Catalog(ProviderId);
-        var accounts = new Accounts(new AgentAccountCheckPolicy(true, true));
+        var catalog = new AgentProviderAvailabilityServiceTestCatalog(ProviderId);
+        var accounts = new AgentProviderAvailabilityServiceTestAccounts(new AgentAccountCheckPolicy(true, true));
         var availability = new AgentProviderAvailabilityService(catalog, accounts: accounts);
         var serviceCompositionCalls = 0;
         var factory = new AgentChatServicesFactory(() =>
@@ -88,8 +88,8 @@ public sealed class AgentProviderAvailabilityServiceTests
     [Test]
     public async Task FailedAccountCheckClearsPreviousSignedInSnapshotWithoutReportingSignedOut()
     {
-        var catalog = new Catalog(ProviderId);
-        var accounts = new Accounts(new AgentAccountCheckPolicy(true, true));
+        var catalog = new AgentProviderAvailabilityServiceTestCatalog(ProviderId);
+        var accounts = new AgentProviderAvailabilityServiceTestAccounts(new AgentAccountCheckPolicy(true, true));
         var service = new AgentProviderAvailabilityService(catalog, accounts: accounts);
 
         await service.CheckAsync(ProviderId);
@@ -108,8 +108,8 @@ public sealed class AgentProviderAvailabilityServiceTests
     [Test]
     public async Task TimedOutCheckClearsOldStatusAndForcedRetryRecovers()
     {
-        var catalog = new Catalog(ProviderId);
-        var accounts = new Accounts(new AgentAccountCheckPolicy(true, true));
+        var catalog = new AgentProviderAvailabilityServiceTestCatalog(ProviderId);
+        var accounts = new AgentProviderAvailabilityServiceTestAccounts(new AgentAccountCheckPolicy(true, true));
         var service = new AgentProviderAvailabilityService(catalog, accounts: accounts)
         {
             Timeout = TimeSpan.FromMilliseconds(40),
@@ -142,8 +142,8 @@ public sealed class AgentProviderAvailabilityServiceTests
     [Test]
     public async Task AutomaticCheckSkipsCredentialPromptRiskAndCatalogProbeButExplicitRetryRunsIt()
     {
-        var catalog = new Catalog(ProviderId);
-        var accounts = new Accounts(new AgentAccountCheckPolicy(false, true, MayShowCredentialDialog: true));
+        var catalog = new AgentProviderAvailabilityServiceTestCatalog(ProviderId);
+        var accounts = new AgentProviderAvailabilityServiceTestAccounts(new AgentAccountCheckPolicy(false, true, MayShowCredentialDialog: true));
         var service = new AgentProviderAvailabilityService(catalog, accounts: accounts);
 
         var automatic = await service.CheckAsync(ProviderId);
@@ -162,8 +162,8 @@ public sealed class AgentProviderAvailabilityServiceTests
     [Test]
     public async Task PostLoginRefreshWaitsForPreCommandFlightThenStartsFreshCheck()
     {
-        var catalog = new Catalog(ProviderId);
-        var accounts = new Accounts(new AgentAccountCheckPolicy(true, true));
+        var catalog = new AgentProviderAvailabilityServiceTestCatalog(ProviderId);
+        var accounts = new AgentProviderAvailabilityServiceTestAccounts(new AgentAccountCheckPolicy(true, true));
         var firstEntered = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
         var releaseFirst = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
         accounts.Check = async (_, token) =>
@@ -198,8 +198,8 @@ public sealed class AgentProviderAvailabilityServiceTests
     [Test]
     public async Task StopCancelsSharedCheckBeforeProvidersAreDisposed()
     {
-        var catalog = new Catalog(ProviderId);
-        var accounts = new Accounts(new AgentAccountCheckPolicy(true, true));
+        var catalog = new AgentProviderAvailabilityServiceTestCatalog(ProviderId);
+        var accounts = new AgentProviderAvailabilityServiceTestAccounts(new AgentAccountCheckPolicy(true, true));
         var entered = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
         accounts.Check = async (_, token) =>
         {
@@ -234,64 +234,12 @@ public sealed class AgentProviderAvailabilityServiceTests
     [TestCase("CopilotSubscriptionRequired", AgentProviderAvailabilityState.NotConnected)]
     public async Task CopilotSpecificAccountCodesMapToActionableStates(string code, AgentProviderAvailabilityState expected)
     {
-        var catalog = new Catalog(ProviderId) { NextUnavailableCode = code };
-        var accounts = new Accounts(new AgentAccountCheckPolicy(true, true));
+        var catalog = new AgentProviderAvailabilityServiceTestCatalog(ProviderId) { NextUnavailableCode = code };
+        var accounts = new AgentProviderAvailabilityServiceTestAccounts(new AgentAccountCheckPolicy(true, true));
         var service = new AgentProviderAvailabilityService(catalog, accounts: accounts);
 
         var result = await service.CheckAsync(ProviderId, force: true);
 
         Assert.That(result.State, Is.EqualTo(expected));
-    }
-
-    private sealed class Catalog(params string[] ids) : IAgentProviderCatalog
-    {
-        private readonly IReadOnlyList<AgentProviderPresentation> _items = ids.Select(id => new AgentProviderPresentation(
-            id, id, AgentDataDestinationKind.External, true, ["model"], [AgentAuthenticationMethod.OfficialCliDelegated],
-            AgentProviderAuthState.Configured)).ToArray();
-
-        public int RefreshCalls { get; private set; }
-        public List<string> RefreshedProviders { get; } = [];
-        public string? NextUnavailableCode { get; init; }
-        public IReadOnlyList<AgentProviderPresentation> List() => _items;
-        public Task RefreshAsync(CancellationToken cancellationToken) => Task.CompletedTask;
-        public Task RefreshProviderAsync(string providerId, CancellationToken cancellationToken)
-        {
-            RefreshCalls++;
-            RefreshedProviders.Add(providerId);
-            if (NextUnavailableCode is { } code && _items.FirstOrDefault(item => item.ProviderId == providerId) is { } existing)
-            {
-                var index = Array.FindIndex((AgentProviderPresentation[])_items, item => item.ProviderId == providerId);
-                ((AgentProviderPresentation[])_items)[index] = existing with
-                {
-                    IsAvailable = false,
-                    UnavailableReason = code,
-                };
-            }
-            return Task.CompletedTask;
-        }
-    }
-
-    private sealed class Accounts(AgentAccountCheckPolicy policy) : IAgentAccountManager
-    {
-        public int CheckCalls { get; private set; }
-        public List<string> CheckedProviders { get; } = [];
-        public Func<string, CancellationToken, Task<AgentAccountStatus>> Check { get; set; } =
-            (_, _) => Task.FromResult(new AgentAccountStatus(AgentAccountInstallState.Installed, "1.0", AgentAccountAuthState.Subscription));
-
-        public AgentAccountCheckPolicy DescribeCheckPolicy(string providerId) =>
-            providerId == ProviderId ? policy : AgentAccountCheckPolicy.Unsupported;
-
-        public Task<AgentAccountStatus> CheckAsync(string providerId, CancellationToken cancellationToken)
-        {
-            CheckCalls++;
-            CheckedProviders.Add(providerId);
-            return Check(providerId, cancellationToken);
-        }
-
-        public Task<AgentAccountCommandResult> SignInAsync(string providerId, CancellationToken cancellationToken) =>
-            throw new NotSupportedException();
-
-        public Task<AgentAccountCommandResult> SignOutAsync(string providerId, bool userConfirmedGlobalSignOut,
-            CancellationToken cancellationToken) => throw new NotSupportedException();
     }
 }

@@ -1,5 +1,5 @@
 namespace EsilvaSoft.KapibaraStudio.SystemAdapters.ClaudeCode;
-internal enum ClaudeCodeExecutableState { Found, NotFound, UnsupportedExecutable }
+
 internal sealed class ClaudeCodeExecutableLocator(string? pathVariable, string homeDirectory, string? localAppData,
     Func<string, string?>? validateCandidate = null, Func<string, bool>? fileExists = null, bool? isWindows = null)
 {
@@ -103,12 +103,9 @@ internal sealed class ClaudeCodeExecutableLocator(string? pathVariable, string h
     internal static string? Validate(string candidate) => Validate(candidate, OperatingSystem.IsWindows(),
         OperatingSystem.IsLinux(), ReadCandidate);
 
-    internal sealed record CandidateMetadata(string FinalPath, bool IsDirectory, UnixFileMode Mode,
-        Func<byte[]> ReadHeader);
-
     /// <summary>Pure selection policy; metadata, link resolution and bytes belong to the supplied probe.</summary>
     internal static string? Validate(string candidate, bool isWindows, bool isLinux,
-        Func<string, CandidateMetadata?> probe)
+        Func<string, ClaudeCodeCandidateMetadata?> probe)
     {
         if (string.IsNullOrWhiteSpace(candidate) || !Path.IsPathFullyQualified(candidate) || candidate.Any(char.IsControl))
         {
@@ -149,7 +146,7 @@ internal sealed class ClaudeCodeExecutableLocator(string? pathVariable, string h
         }
     }
 
-    private static CandidateMetadata? ReadCandidate(string candidate)
+    private static ClaudeCodeCandidateMetadata? ReadCandidate(string candidate)
     {
         var info = new FileInfo(candidate);
         if (!info.Exists) return null;

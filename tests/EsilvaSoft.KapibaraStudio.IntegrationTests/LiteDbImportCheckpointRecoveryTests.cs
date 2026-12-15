@@ -13,7 +13,7 @@ public sealed class LiteDbImportCheckpointRecoveryTests
     [Test]
     public async Task PendingCheckpointSurvivesOwnerRestartAndCannotChangeBinding()
     {
-        using var workspace = new Workspace();
+        using var workspace = new LiteDbImportCheckpointRecoveryTestWorkspace();
         var checkpoint = Checkpoint();
         using (var owner = new LiteDbConnectionProfileRepository(workspace.Path))
         {
@@ -41,7 +41,7 @@ public sealed class LiteDbImportCheckpointRecoveryTests
     [Test]
     public async Task UnreadableFutureVersionIsPreservedAndBlocksWrites()
     {
-        using var workspace = new Workspace();
+        using var workspace = new LiteDbImportCheckpointRecoveryTestWorkspace();
         var checkpoint = Checkpoint();
         using (var owner = new LiteDbConnectionProfileRepository(workspace.Path))
             await ((IImportCheckpointRepository)owner).CreateAsync(checkpoint);
@@ -68,7 +68,7 @@ public sealed class LiteDbImportCheckpointRecoveryTests
     [Test]
     public async Task AtomicResetRequiresExactReceiptAndSurvivesOwnerRestart()
     {
-        using var workspace = new Workspace();
+        using var workspace = new LiteDbImportCheckpointRecoveryTestWorkspace();
         var prepared = Checkpoint();
         var writing = prepared with { ProcessedDocuments = 2, InsertedDocuments = 2,
             State = ImportCheckpointState.Writing, UpdatedAtUtc = prepared.UpdatedAtUtc.AddSeconds(1) };
@@ -98,19 +98,4 @@ public sealed class LiteDbImportCheckpointRecoveryTests
         "target", null, 0, 10, 0, 0, 0, ImportCheckpointState.Prepared, DateTimeOffset.UtcNow);
 
     private static string Hash(string value) => ImportCheckpointRecovery.Sha256OfText(value);
-
-    private sealed class Workspace : IDisposable
-    {
-        private readonly string _directory = System.IO.Path.Combine(System.IO.Path.GetTempPath(), "KapibaraStudio.Tests", Guid.NewGuid().ToString("N"));
-        public string Path => System.IO.Path.Combine(_directory, "workspace.db");
-        public LiteDatabase OpenOffline()
-        {
-            Directory.CreateDirectory(_directory);
-            return new LiteDatabase($"Filename={Path};Connection=direct");
-        }
-        public void Dispose()
-        {
-            if (Directory.Exists(_directory)) Directory.Delete(_directory, recursive: true);
-        }
-    }
 }

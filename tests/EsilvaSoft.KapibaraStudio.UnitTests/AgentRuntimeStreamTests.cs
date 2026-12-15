@@ -5,6 +5,7 @@ using EsilvaSoft.KapibaraStudio.Application.Agents;
 using EsilvaSoft.KapibaraStudio.Core;
 using EsilvaSoft.KapibaraStudio.Core.Agents;
 using NUnit.Framework;
+using static EsilvaSoft.KapibaraStudio.UnitTests.RuntimeStreamTestSupport;
 
 namespace EsilvaSoft.KapibaraStudio.UnitTests;
 
@@ -13,7 +14,7 @@ namespace EsilvaSoft.KapibaraStudio.UnitTests;
 /// through the registry port, cancellation isolation and failing adapters. No real provider, network or MongoDB.
 /// </summary>
 [TestFixture]
-public sealed partial class AgentRuntimeStreamTests
+public sealed class AgentRuntimeStreamTests
 {
     [TestCase(100, 101, 100)]
     [TestCase(3, 4, 3)]
@@ -21,8 +22,8 @@ public sealed partial class AgentRuntimeStreamTests
     public async Task CopilotCapturedToolBudgetReplacesTheRuntimeThirtyTwoCallLimit(int? maximum, int requested, int expected)
     {
         const string providerId = AgentProviderIds.GitHubCopilotSubscription;
-        var provider = new ScriptedProvider((session, _, token) => Script(session, token), providerId);
-        await using var runtime = new AgentRuntime([provider], new FakeAuthority());
+        var provider = new RuntimeStreamTestScriptedProvider((session, _, token) => Script(session, token), providerId);
+        await using var runtime = new AgentRuntime([provider], new RuntimeStreamTestFakeAuthority());
         var sessionId = await runtime.StartSessionAsync(new(providerId), CancellationToken.None);
         var turnId = AgentTurnId.New();
         var permissions = AgentProviderPermissions.Default(providerId) with
@@ -44,7 +45,7 @@ public sealed partial class AgentRuntimeStreamTests
         Assert.That(events.Last().Outcome, Is.EqualTo(maximum is null ? AgentTurnOutcome.Completed : AgentTurnOutcome.Failed));
         Assert.That(events.Any(item => item.ErrorCode == "ToolCallLimitExceeded"), Is.EqualTo(maximum is not null));
 
-        async IAsyncEnumerable<AgentProviderEvent> Script(ScriptedSession session, [EnumeratorCancellation] CancellationToken token)
+        async IAsyncEnumerable<AgentProviderEvent> Script(RuntimeStreamTestScriptedSession session, [EnumeratorCancellation] CancellationToken token)
         {
             for (var call = 0; call < requested; call++)
             {
@@ -54,15 +55,12 @@ public sealed partial class AgentRuntimeStreamTests
         }
     }
 
-    private static readonly TimeSpan Wait = TimeSpan.FromSeconds(5);
-    private const string ToolName = "list_connections";
-
     [Test]
     public async Task DuplicateLateAndOrphanProviderEventsYieldOneTerminalPerItem()
     {
         var m1 = AgentMessageId.New();
         var m2 = AgentMessageId.New();
-        var provider = new ScriptedProvider((_, _, _) => Script());
+        var provider = new RuntimeStreamTestScriptedProvider((_, _, _) => Script());
         await using var runtime = new AgentRuntime([provider]);
         var session = await runtime.StartSessionAsync(new("scripted"), CancellationToken.None);
         var request = new AgentContextSnapshot("tab-7", 42, DateTimeOffset.UtcNow, AuthorizedContext: "ctx")
@@ -100,11 +98,11 @@ public sealed partial class AgentRuntimeStreamTests
     [Test]
     public async Task RuntimeDispatchesThroughRegistryWhileStreamKeepsFlowing()
     {
-        var registry = new FakeRegistry();
-        var bindings = new FakeBindings();
+        var registry = new RuntimeStreamTestRegistry();
+        var bindings = new RuntimeStreamTestFakeBindings();
         var call = AgentToolCallId.New();
         var message = AgentMessageId.New();
-        var provider = new ScriptedProvider((session, _, token) => Script(session, token));
+        var provider = new RuntimeStreamTestScriptedProvider((session, _, token) => Script(session, token));
         await using var runtime = AgentRuntimeTestFactory.Dispatch([provider], registry, bindings, new TestAgentPrincipalAuthority());
         var sessionId = await runtime.StartSessionAsync(new("scripted"), CancellationToken.None);
         var turn = AgentTurnId.New();
@@ -145,9 +143,9 @@ public sealed partial class AgentRuntimeStreamTests
         Assert.That(events.Where(item => item.ToolCallId == call).Select(item => item.ToolName), Is.All.EqualTo(ToolName));
         Assert.That(events.Where(item => item.ToolCallId == call).Select(item => item.Text), Is.All.Null,
             "Tool data is delivered to the provider only, never copied into UI events.");
-        Assert.That(provider.Sessions[0].Results.Single().Data, Is.EqualTo(FakeRegistry.Payload));
+        Assert.That(provider.Sessions[0].Results.Single().Data, Is.EqualTo(RuntimeStreamTestRegistry.Payload));
 
-        async IAsyncEnumerable<AgentProviderEvent> Script(ScriptedSession session, [EnumeratorCancellation] CancellationToken token)
+        async IAsyncEnumerable<AgentProviderEvent> Script(RuntimeStreamTestScriptedSession session, [EnumeratorCancellation] CancellationToken token)
         {
             await Task.Yield();
             yield return new(AgentEventKind.MessageStarted, MessageId: message);
@@ -167,8 +165,8 @@ public sealed partial class AgentRuntimeStreamTests
         var message = AgentMessageId.New();
         var yielded = 0;
         var options = new AgentRuntimeOptions { MaxQueuedEvents = 4, MaxDeltaChars = 16 };
-        var provider = new ScriptedProvider((session, _, token) => Script(session, token));
-        await using var runtime = new AgentRuntime([provider], new FakeAuthority(), options);
+        var provider = new RuntimeStreamTestScriptedProvider((session, _, token) => Script(session, token));
+        await using var runtime = new AgentRuntime([provider], new RuntimeStreamTestFakeAuthority(), options);
         var sessionId = await runtime.StartSessionAsync(new("scripted"), CancellationToken.None);
         var turn = AgentTurnId.New();
         var submittedWhileBlocked = -1;
@@ -192,7 +190,7 @@ public sealed partial class AgentRuntimeStreamTests
         Assert.That(events.Last().Outcome, Is.EqualTo(AgentTurnOutcome.Completed));
         Assert.That(events.Count(item => item.Kind == AgentEventKind.MessageDelta), Is.EqualTo(20));
 
-        async IAsyncEnumerable<AgentProviderEvent> Script(ScriptedSession session, [EnumeratorCancellation] CancellationToken token)
+        async IAsyncEnumerable<AgentProviderEvent> Script(RuntimeStreamTestScriptedSession session, [EnumeratorCancellation] CancellationToken token)
         {
             await Task.Yield();
             yield return new(AgentEventKind.MessageStarted, MessageId: message);
@@ -212,7 +210,7 @@ public sealed partial class AgentRuntimeStreamTests
     public async Task StalledConsumerInOneSessionDoesNotStarveAnotherAndEndsWithConsumerUnavailable()
     {
         var options = new AgentRuntimeOptions { MaxQueuedEvents = 4, MaxDeltaChars = 16, ConsumerTimeout = TimeSpan.FromMilliseconds(400) };
-        var provider = new ScriptedProvider((_, request, token) => request.UserMessage == "flood" ? Flood(token) : Short());
+        var provider = new RuntimeStreamTestScriptedProvider((_, request, token) => request.UserMessage == "flood" ? Flood(token) : Short());
         await using var runtime = new AgentRuntime([provider], null, options);
         var sessionA = await runtime.StartSessionAsync(new("scripted"), CancellationToken.None);
         var sessionB = await runtime.StartSessionAsync(new("scripted"), CancellationToken.None);
@@ -256,7 +254,7 @@ public sealed partial class AgentRuntimeStreamTests
     [Test]
     public async Task AbandonedConsumerCancelsOnlyItsTurnAndFreesTheSession()
     {
-        var provider = new ScriptedProvider((_, request, token) => request.UserMessage == "wait" ? Waiting(token) : Short());
+        var provider = new RuntimeStreamTestScriptedProvider((_, request, token) => request.UserMessage == "wait" ? Waiting(token) : Short());
         await using var runtime = new AgentRuntime([provider]);
         var session = await runtime.StartSessionAsync(new("scripted"), CancellationToken.None);
 
@@ -277,10 +275,10 @@ public sealed partial class AgentRuntimeStreamTests
     [Test]
     public async Task CancelDuringDispatchedToolReportsOutcomeUnknownAndLeavesOtherSessionRunning()
     {
-        var registry = new FakeRegistry { HonorCancellation = true };
-        var provider = new ScriptedProvider((session, request, token) =>
+        var registry = new RuntimeStreamTestRegistry { HonorCancellation = true };
+        var provider = new RuntimeStreamTestScriptedProvider((session, request, token) =>
             request.UserMessage == "tool" ? RequestTool(session, token) : Gated(session, token));
-        await using var runtime = AgentRuntimeTestFactory.Dispatch([provider], registry, new FakeBindings(), new TestAgentPrincipalAuthority());
+        await using var runtime = AgentRuntimeTestFactory.Dispatch([provider], registry, new RuntimeStreamTestFakeBindings(), new TestAgentPrincipalAuthority());
         var sessionA = await runtime.StartSessionAsync(new("scripted"), CancellationToken.None);
         var sessionB = await runtime.StartSessionAsync(new("scripted"), CancellationToken.None);
         var turnA = AgentTurnId.New();
@@ -316,10 +314,10 @@ public sealed partial class AgentRuntimeStreamTests
     [Test]
     public async Task LateRegistryResultAfterCancellationIsDiscardedAndNeverDelivered()
     {
-        var registry = new FakeRegistry();
+        var registry = new RuntimeStreamTestRegistry();
         var options = new AgentRuntimeOptions { StopTimeout = TimeSpan.FromMilliseconds(300) };
-        var provider = new ScriptedProvider((session, _, token) => RequestTool(session, token));
-        await using var runtime = AgentRuntimeTestFactory.Dispatch([provider], registry, new FakeBindings(), new TestAgentPrincipalAuthority(), options);
+        var provider = new RuntimeStreamTestScriptedProvider((session, _, token) => RequestTool(session, token));
+        await using var runtime = AgentRuntimeTestFactory.Dispatch([provider], registry, new RuntimeStreamTestFakeBindings(), new TestAgentPrincipalAuthority(), options);
         var session = await runtime.StartSessionAsync(new("scripted"), CancellationToken.None);
         var turn = AgentTurnId.New();
         var started = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
@@ -346,8 +344,8 @@ public sealed partial class AgentRuntimeStreamTests
     public async Task CancelDuringApprovalDeniesItAndLateDecisionIsRejected()
     {
         var approval = AgentApprovalId.New();
-        var provider = new ScriptedProvider((session, _, token) => AskApproval(session, approval, token));
-        await using var runtime = new AgentRuntime([provider], new FakeAuthority());
+        var provider = new RuntimeStreamTestScriptedProvider((session, _, token) => AskApproval(session, approval, token));
+        await using var runtime = new AgentRuntime([provider], new RuntimeStreamTestFakeAuthority());
         var session = await runtime.StartSessionAsync(new("scripted"), CancellationToken.None);
         var turn = AgentTurnId.New();
         var requested = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
@@ -375,8 +373,8 @@ public sealed partial class AgentRuntimeStreamTests
     {
         var approval = AgentApprovalId.New();
         var options = new AgentRuntimeOptions { ApprovalTimeout = TimeSpan.FromMilliseconds(200) };
-        var provider = new ScriptedProvider((session, _, token) => AskApproval(session, approval, token));
-        await using var runtime = new AgentRuntime([provider], new FakeAuthority(), options);
+        var provider = new RuntimeStreamTestScriptedProvider((session, _, token) => AskApproval(session, approval, token));
+        await using var runtime = new AgentRuntime([provider], new RuntimeStreamTestFakeAuthority(), options);
         var session = await runtime.StartSessionAsync(new("scripted"), CancellationToken.None);
         var turn = AgentTurnId.New();
 
@@ -393,8 +391,8 @@ public sealed partial class AgentRuntimeStreamTests
     public async Task ProviderThatThrowsDuringPendingToolEndsEveryItemOnceWithoutLeakingDetails()
     {
         var call = AgentToolCallId.New();
-        var provider = new ScriptedProvider((_, _, _) => Throwing());
-        await using var runtime = new AgentRuntime([provider], new FakeAuthority());
+        var provider = new RuntimeStreamTestScriptedProvider((_, _, _) => Throwing());
+        await using var runtime = new AgentRuntime([provider], new RuntimeStreamTestFakeAuthority());
         var session = await runtime.StartSessionAsync(new("scripted"), CancellationToken.None);
         var turn = AgentTurnId.New();
 
@@ -420,14 +418,14 @@ public sealed partial class AgentRuntimeStreamTests
     [Test]
     public async Task HangingOrThrowingSessionStartIsBoundedAndLateSessionIsDisposed()
     {
-        var hanging = new HangingProvider();
+        var hanging = new RuntimeStreamTestHangingProvider();
         var options = new AgentRuntimeOptions { SessionStartTimeout = TimeSpan.FromMilliseconds(200) };
-        await using var runtime = new AgentRuntime([hanging, new ThrowingProvider()], null, options);
+        await using var runtime = new AgentRuntime([hanging, new RuntimeStreamTestThrowingProvider()], null, options);
 
         var timeout = Assert.ThrowsAsync<AgentRuntimeException>(async () =>
             await runtime.StartSessionAsync(new("hanging"), CancellationToken.None).WaitAsync(Wait));
         Assert.That(timeout!.Code, Is.EqualTo("ProviderUnavailable"));
-        var late = new ScriptedSession((_, _, _) => Short());
+        var late = new RuntimeStreamTestScriptedSession((_, _, _) => Short());
         hanging.Creation.TrySetResult(late);
         await late.DisposedSignal.Task.WaitAsync(Wait);
 
@@ -441,7 +439,7 @@ public sealed partial class AgentRuntimeStreamTests
     public async Task TurnBudgetEndsAsTimedOutAndClosesOpenMessage()
     {
         var options = new AgentRuntimeOptions { TurnTimeout = TimeSpan.FromMilliseconds(200) };
-        var provider = new ScriptedProvider((_, _, token) => Waiting(token));
+        var provider = new RuntimeStreamTestScriptedProvider((_, _, token) => Waiting(token));
         await using var runtime = new AgentRuntime([provider], null, options);
         var session = await runtime.StartSessionAsync(new("scripted"), CancellationToken.None);
 
@@ -456,13 +454,13 @@ public sealed partial class AgentRuntimeStreamTests
     [Test]
     public async Task UnknownToolAndUntrustedBindingsNeverReachRegistry()
     {
-        var registry = new FakeRegistry();
-        var bindings = new FakeBindings();
+        var registry = new RuntimeStreamTestRegistry();
+        var bindings = new RuntimeStreamTestFakeBindings();
         bindings.Next.Enqueue(null);
         bindings.Next.Enqueue(new AgentToolBinding(bindings.Principal, AgentOutputDestination.ProviderExternal("other"),
             AgentOutputDataScope.Metadata));
         var calls = new[] { AgentToolCallId.New(), AgentToolCallId.New(), AgentToolCallId.New() };
-        var provider = new ScriptedProvider((session, _, token) => Script(session, token));
+        var provider = new RuntimeStreamTestScriptedProvider((session, _, token) => Script(session, token));
         await using var runtime = AgentRuntimeTestFactory.Dispatch([provider], registry, bindings, new TestAgentPrincipalAuthority());
         var session = await runtime.StartSessionAsync(new("scripted"), CancellationToken.None);
 
@@ -482,7 +480,7 @@ public sealed partial class AgentRuntimeStreamTests
         }));
         Assert.That(events.Last().Outcome, Is.EqualTo(AgentTurnOutcome.Completed));
 
-        async IAsyncEnumerable<AgentProviderEvent> Script(ScriptedSession scripted, [EnumeratorCancellation] CancellationToken token)
+        async IAsyncEnumerable<AgentProviderEvent> Script(RuntimeStreamTestScriptedSession scripted, [EnumeratorCancellation] CancellationToken token)
         {
             yield return new(AgentEventKind.ToolRequested, ToolCallId: calls[0], ToolName: "drop_everything_SECRET", ArgumentsJson: "{}");
             await scripted.NextResultAsync(token);
@@ -499,7 +497,7 @@ public sealed partial class AgentRuntimeStreamTests
         var text = string.Concat(Enumerable.Repeat("a\U0001F600", 5000));
         var message = AgentMessageId.New();
         var options = new AgentRuntimeOptions { MaxDeltaChars = 1000 };
-        var provider = new ScriptedProvider((_, _, _) => Script());
+        var provider = new RuntimeStreamTestScriptedProvider((_, _, _) => Script());
         await using var runtime = new AgentRuntime([provider], null, options);
         var session = await runtime.StartSessionAsync(new("scripted"), CancellationToken.None);
 
@@ -580,23 +578,6 @@ public sealed partial class AgentRuntimeStreamTests
             type.IsGenericType ? type.GetGenericArguments().SelectMany(Flatten).Append(type) : [type];
     }
 
-    private static AgentTurnRequest Request(AgentTurnId id, string message = "short") => new(id, message, "tab-1", 1);
-
-    private static async Task<List<AgentEvent>> CollectAsync(IAsyncEnumerable<AgentEvent> stream, Func<AgentEvent, Task>? onEvent = null)
-    {
-        var events = new List<AgentEvent>();
-        await foreach (var item in stream)
-        {
-            events.Add(item);
-            if (onEvent is not null)
-            {
-                await onEvent(item);
-            }
-        }
-
-        return events;
-    }
-
     private static async Task WaitUntilAsync(Func<bool> condition)
     {
         var deadline = DateTime.UtcNow + Wait;
@@ -608,43 +589,6 @@ public sealed partial class AgentRuntimeStreamTests
             }
 
             await Task.Delay(10);
-        }
-    }
-
-    /// <summary>Contract invariants that every normalized stream must satisfy, whatever the provider did.</summary>
-    private static void AssertStreamInvariants(List<AgentEvent> events)
-    {
-        Assert.That(events, Is.Not.Empty);
-        Assert.That(events[0].Kind, Is.EqualTo(AgentEventKind.TaskStarted));
-        Assert.That(events[^1].Kind, Is.EqualTo(AgentEventKind.TaskCompleted));
-        Assert.That(events.Count(item => item.Kind == AgentEventKind.TaskCompleted), Is.EqualTo(1));
-        Assert.That(events.Zip(events.Skip(1)).All(pair => pair.Second.Sequence > pair.First.Sequence), Is.True,
-            "Sequence is strictly increasing.");
-        Assert.That(events.Select(item => item.EventId).Distinct().Count(), Is.EqualTo(events.Count));
-        Assert.That(events.Select(item => (item.SessionId, item.TurnId, item.CorrelationId)).Distinct().Count(), Is.EqualTo(1));
-        Assert.That(events.All(item => item.ProtocolVersion == 1), Is.True);
-
-        foreach (var message in events.Where(item => item.Kind == AgentEventKind.MessageStarted).Select(item => item.MessageId))
-        {
-            var ofMessage = events.Where(item => item.MessageId == message).ToList();
-            Assert.That(ofMessage.Count(item => item.Kind == AgentEventKind.MessageStarted), Is.EqualTo(1));
-            Assert.That(ofMessage.Count(item => item.Kind == AgentEventKind.MessageCompleted), Is.EqualTo(1));
-            Assert.That(ofMessage[^1].Kind, Is.EqualTo(AgentEventKind.MessageCompleted), "No delta after the terminal.");
-        }
-
-        foreach (var call in events.Where(item => item.Kind == AgentEventKind.ToolRequested).Select(item => item.ToolCallId))
-        {
-            var ofCall = events.Where(item => item.ToolCallId == call).ToList();
-            Assert.That(ofCall.Count(item => item.Kind == AgentEventKind.ToolRequested), Is.EqualTo(1));
-            Assert.That(ofCall.Count(item => item.Kind is AgentEventKind.ToolCompleted or AgentEventKind.ToolFailed), Is.EqualTo(1));
-            Assert.That(ofCall[^1].Kind, Is.AnyOf(AgentEventKind.ToolCompleted, AgentEventKind.ToolFailed));
-        }
-
-        foreach (var approval in events.Where(item => item.Kind == AgentEventKind.ApprovalRequested).Select(item => item.ApprovalId))
-        {
-            var ofApproval = events.Where(item => item.ApprovalId == approval).ToList();
-            Assert.That(ofApproval.Count(item => item.Kind is AgentEventKind.ApprovalGranted or AgentEventKind.ApprovalDenied),
-                Is.EqualTo(1));
         }
     }
 
@@ -663,215 +607,10 @@ public sealed partial class AgentRuntimeStreamTests
         await Task.Delay(Timeout.Infinite, token);
     }
 
-    private static async IAsyncEnumerable<AgentProviderEvent> Gated(ScriptedSession session, [EnumeratorCancellation] CancellationToken token)
+    private static async IAsyncEnumerable<AgentProviderEvent> Gated(RuntimeStreamTestScriptedSession session, [EnumeratorCancellation] CancellationToken token)
     {
         yield return new(AgentEventKind.MessageStarted);
         await session.Release.Task.WaitAsync(token);
         yield return new(AgentEventKind.MessageCompleted);
-    }
-
-    private static async IAsyncEnumerable<AgentProviderEvent> RequestTool(ScriptedSession session, [EnumeratorCancellation] CancellationToken token)
-    {
-        yield return new(AgentEventKind.ToolRequested, ToolCallId: AgentToolCallId.New(), ToolName: ToolName, ArgumentsJson: "{}");
-        await session.NextResultAsync(token);
-    }
-
-    private static async IAsyncEnumerable<AgentProviderEvent> AskApproval(
-        ScriptedSession session, AgentApprovalId approval, [EnumeratorCancellation] CancellationToken token)
-    {
-        yield return new(AgentEventKind.ApprovalRequested, ApprovalId: approval);
-        await session.NextDecisionAsync(token);
-    }
-
-    private delegate IAsyncEnumerable<AgentProviderEvent> TurnScript(
-        ScriptedSession session, AgentTurnRequest request, CancellationToken cancellationToken);
-
-    private sealed class ScriptedProvider(TurnScript script, string providerId = "scripted", bool isLocal = false) : IAgentProvider
-    {
-        public bool IsLocal => isLocal;
-
-        private readonly List<ScriptedSession> _sessions = [];
-
-        public string ProviderId => providerId;
-
-        public IReadOnlyList<ScriptedSession> Sessions
-        {
-            get
-            {
-                lock (_sessions)
-                {
-                    return [.. _sessions];
-                }
-            }
-        }
-
-        public Task<IAgentSession> CreateSessionAsync(AgentSessionOptions options, CancellationToken cancellationToken)
-        {
-            var session = new ScriptedSession(script);
-            lock (_sessions)
-            {
-                _sessions.Add(session);
-            }
-
-            return Task.FromResult<IAgentSession>(session);
-        }
-    }
-
-    private sealed class ScriptedSession(TurnScript script) : IAgentSession
-    {
-        private readonly Channel<AgentToolResult> _results = Channel.CreateUnbounded<AgentToolResult>();
-        private readonly Channel<AgentApprovalDecision> _decisions = Channel.CreateUnbounded<AgentApprovalDecision>();
-
-        public ConcurrentQueue<AgentToolResult> Results { get; } = new();
-
-        public ConcurrentQueue<AgentApprovalDecision> Decisions { get; } = new();
-
-        public AgentTurnRequest? LastRequest { get; private set; }
-
-        public TaskCompletionSource Entered { get; } = new(TaskCreationOptions.RunContinuationsAsynchronously);
-
-        public TaskCompletionSource Release { get; } = new(TaskCreationOptions.RunContinuationsAsynchronously);
-
-        public TaskCompletionSource TokenCancelled { get; } = new(TaskCreationOptions.RunContinuationsAsynchronously);
-
-        public TaskCompletionSource DisposedSignal { get; } = new(TaskCreationOptions.RunContinuationsAsynchronously);
-
-        public IAsyncEnumerable<AgentProviderEvent> RunTurnAsync(AgentTurnRequest request, CancellationToken cancellationToken)
-        {
-            LastRequest = request;
-            cancellationToken.Register(() => TokenCancelled.TrySetResult());
-            Entered.TrySetResult();
-            return script(this, request, cancellationToken);
-        }
-
-        public async Task<AgentToolResult> NextResultAsync(CancellationToken cancellationToken) =>
-            await _results.Reader.ReadAsync(cancellationToken);
-
-        public async Task<AgentApprovalDecision> NextDecisionAsync(CancellationToken cancellationToken) =>
-            await _decisions.Reader.ReadAsync(cancellationToken);
-
-        public Task SubmitToolResultAsync(AgentToolResult result, CancellationToken cancellationToken)
-        {
-            Results.Enqueue(result);
-            _results.Writer.TryWrite(result);
-            return Task.CompletedTask;
-        }
-
-        public Task SubmitApprovalAsync(AgentApprovalDecision decision, CancellationToken cancellationToken)
-        {
-            Decisions.Enqueue(decision);
-            _decisions.Writer.TryWrite(decision);
-            return Task.CompletedTask;
-        }
-
-        public Task CancelTurnAsync(AgentTurnId turnId, CancellationToken cancellationToken) => Task.CompletedTask;
-
-        public ValueTask DisposeAsync()
-        {
-            DisposedSignal.TrySetResult();
-            return ValueTask.CompletedTask;
-        }
-    }
-
-    private sealed class HangingProvider : IAgentProvider
-    {
-        public string ProviderId => "hanging";
-
-        public TaskCompletionSource<IAgentSession> Creation { get; } = new(TaskCreationOptions.RunContinuationsAsynchronously);
-
-        public Task<IAgentSession> CreateSessionAsync(AgentSessionOptions options, CancellationToken cancellationToken) =>
-            Creation.Task;
-    }
-
-    private sealed class ThrowingProvider : IAgentProvider
-    {
-        public string ProviderId => "throwing";
-
-        public Task<IAgentSession> CreateSessionAsync(AgentSessionOptions options, CancellationToken cancellationToken) =>
-            throw new InvalidOperationException("SECRET_TOKEN");
-    }
-
-    private sealed class FakeAuthority : IAgentInteractionAuthority
-    {
-        public Func<AgentToolResult, bool> AcceptResult { get; init; } = static _ => true;
-
-        public Func<AgentApprovalDecision, bool> AcceptDecision { get; init; } = static _ => true;
-
-        public Action<AgentToolCallId>? OnToolRequest { get; set; }
-
-        public Task<bool> ValidateToolRequestAsync(AgentSessionId sessionId, AgentTurnId turnId, AgentToolCallId toolCallId,
-            CancellationToken cancellationToken)
-        {
-            OnToolRequest?.Invoke(toolCallId);
-            return Task.FromResult(true);
-        }
-
-        public Task<bool> ValidateToolResultAsync(AgentToolResult result, CancellationToken cancellationToken) =>
-            Task.FromResult(AcceptResult(result));
-
-        public Task<bool> ValidateApprovalRequestAsync(AgentSessionId sessionId, AgentTurnId turnId, AgentApprovalId approvalId,
-            CancellationToken cancellationToken) => Task.FromResult(true);
-
-        public Task<bool> ValidateApprovalDecisionAsync(AgentApprovalDecision decision, CancellationToken cancellationToken) =>
-            Task.FromResult(AcceptDecision(decision));
-    }
-
-    private sealed class FakeBindings : IAgentToolBindingProvider
-    {
-        public AgentPrincipal Principal { get; } = new(Guid.NewGuid(), AgentPrincipalOrigin.Internal, 1);
-
-        public ConcurrentQueue<AgentToolBinding?> Next { get; } = new();
-
-        public Task<AgentToolBinding?> ResolveAsync(AgentSessionId sessionId, AgentTurnId turnId, string providerId,
-            string toolName, CancellationToken cancellationToken) =>
-            Task.FromResult(Next.TryDequeue(out var configured)
-                ? configured
-                : Default?.Invoke(providerId) ??
-                  new AgentToolBinding(Principal, AgentOutputDestination.ProviderExternal(providerId), AgentOutputDataScope.Metadata));
-
-        public Func<string, AgentToolBinding?>? Default { get; set; }
-    }
-
-    private sealed record RegistryCall(
-        AgentPrincipal Principal, AgentInvocationContext Context, AgentOutputDestination Destination, string? Arguments);
-
-    private sealed class FakeRegistry : IAgentToolRegistry
-    {
-        public const string Payload = "{\"connections\":[]}";
-        private static readonly AgentToolDescriptor Descriptor = new(ToolName, 1, AgentToolRisk.ReadOnly, [AgentPermission.ReadMetadata]);
-        private readonly ConcurrentQueue<RegistryCall> _calls = new();
-        private int _completed;
-
-        public bool HonorCancellation { get; init; }
-
-        public TaskCompletionSource Release { get; } = new(TaskCreationOptions.RunContinuationsAsynchronously);
-
-        public IReadOnlyList<RegistryCall> Calls => [.. _calls];
-
-        public int CompletedCount => Volatile.Read(ref _completed);
-
-        public IReadOnlyList<AgentToolDescriptor> GetDescriptors() => [Descriptor];
-
-        public AgentToolDescriptor? FindDescriptor(string? name) => name == ToolName ? Descriptor : null;
-
-        public string? GetInputSchemaJson(string? name) => null;
-
-        public string? GetOutputSchemaJson(string? name) => null;
-
-        public async Task<AgentToolInvocationResult> InvokeAsync(AgentPrincipal? principal, AgentInvocationContext? invocationContext,
-            AgentOutputDestination? destination, AgentOutputDataScope? outputDataScope, string? name, string? argumentsJson,
-            CancellationToken cancellationToken = default)
-        {
-            _calls.Enqueue(new RegistryCall(principal!, invocationContext!, destination!, argumentsJson));
-            try
-            {
-                await (HonorCancellation ? Release.Task.WaitAsync(cancellationToken) : Release.Task);
-                return AgentToolInvocationResult.Success(Payload);
-            }
-            finally
-            {
-                Interlocked.Increment(ref _completed);
-            }
-        }
     }
 }

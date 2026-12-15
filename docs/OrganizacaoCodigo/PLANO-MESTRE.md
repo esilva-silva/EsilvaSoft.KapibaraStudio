@@ -14,8 +14,8 @@ Diminuir o número de responsabilidades que precisam mudar juntas, permitir test
 4. Isolar dados por aba, segredos e recursos com proprietário explícito. Vincular a [matriz de riscos](01-Diagnostico/riscos-seguranca.md) às provas de recusa e recuperação. Concluir os quatro [catálogos](06-Internacionalizacao/catalogos-de-traducao.md).
 5. Validar em Windows e Linux, medir apenas localmente e registrar decisões excepcionais. O fechamento requer [aceite por tarefa](07-Qualidade/criterios-de-aceite.md), sem pendências ocultas.
 
-## Limites desta entrega
+## Escopo e limites
 
-Apenas Markdown nesta árvore. Os caminhos futuros em src, a estrutura de testes, catálogos JSON e guardas são propostas. Não instalar skills globalmente. Não renumerar [fases oficiais](../MVP/fases/README.md), antecipar Copilot em relação à IA local, reabrir [cortes](../Remover/inventario-tecnico.md) ou remover providers preservados em [Melhorias](../Melhorias/conceitos.md).
+A primeira entrega reuniu o plano, as fichas e as skills nesta árvore. As fases de implementação atualizam código, testes, catálogos e guardas conforme os aceites registrados no [estado da reorganização](STATUS.md). As skills ficam disponíveis localmente. A sequência OC preserva as [fases oficiais](../MVP/fases/README.md), os [cortes aprovados](../Remover/inventario-tecnico.md) e os providers preservados em [Melhorias](../Melhorias/conceitos.md).
 
-Ao executar mudanças futuras observar [AGENTS.md](../../AGENTS.md), [requisitos](../MVP/02-requisitos-e-estado.md), [invariantes](../MVP/03-arquitetura-e-invariantes.md) e [validação](../MVP/06-validacao-e-evidencias.md). Mudanças concretas de decisão ou comportamento exigem sincronizar a documentação responsável naquela entrega futura.
+Cada lote segue [AGENTS.md](../../AGENTS.md), [requisitos](../MVP/02-requisitos-e-estado.md), [invariantes](../MVP/03-arquitetura-e-invariantes.md) e [validação](../MVP/06-validacao-e-evidencias.md). Mudanças concretas de decisão ou comportamento exigem sincronizar a documentação responsável na mesma entrega.

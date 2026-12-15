@@ -2,7 +2,7 @@
 
 [Fase 09](../../09-Fases/fase-09.md) · [Índice](../README.md) · [kapibara-localize](../../skills/kapibara-localize/SKILL.md)
 
-**Estado** Pendente · **Prioridade** P2 · **Risco** Médio
+**Estado** Concluída · **Prioridade** P2 · **Risco** Médio
 
 **Responsável** Sol · **Revisão** Luna
 
@@ -27,9 +27,9 @@ Consultar [orientação técnica](../../06-Internacionalizacao/catalogos-de-trad
 
 ## Prova e aceite
 
-- [ ] 24 recursos carregam no pacote sem depender do diretório atual ou arquivos externos.
-- [ ] Diferenças por chave e evidência visual com contexto.
-- [ ] Compatibilidade conferida e resultado registrado para cada cenário aplicável.
+- [x] 24 recursos carregam no pacote sem depender do diretório atual ou arquivos externos.
+- [x] Diferenças por chave e evidência visual com contexto.
+- [x] Compatibilidade conferida e resultado registrado para cada cenário aplicável.
 
 Após restore e build do [checklist](../../CHECKLIST.md), executar localmente o filtro de referência. A seleção vazia não comprova o critério.
 
@@ -40,4 +40,4 @@ node scripts/check-docs-reader.cjs
 
 **Reversão** — Restaurar catálogo e consumidor juntos. Repetir a troca de idioma com as preferências anteriores.
 
-**Evidências e pendências** — Sem execução registrada. Preencher o [modelo](../../templates/evidencia.md) com revisão, ambiente, resultado, lacuna e próximo passo. Aplicar o [checklist comum](../../CHECKLIST.md).
+**Evidências e pendências** — Passaram 38 unitários, 15 guardas e uma integração explícita com snapshots idênticos. Os pacotes Release no Windows e no Ubuntu WSL carregaram os 24 catálogos e o índice a partir de diretórios vazios. [Registro da execução](../../evidencias/oc-09-002-recursos-incorporados.md)

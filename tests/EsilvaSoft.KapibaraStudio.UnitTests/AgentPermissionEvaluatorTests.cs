@@ -286,13 +286,4 @@ public sealed class AgentPermissionEvaluatorTests
 
     private static AgentAuthorizationPolicySnapshot PolicyFor(Guid principalId, long revision, params AgentPermissionGrant[] grants) =>
         AgentAuthorizationPolicySnapshot.Load(principalId, AgentAuthorizationPolicySnapshot.CurrentSchemaVersion, revision, grants);
-
-    private sealed class StubPolicyProvider(AgentAuthorizationPolicySnapshot? snapshot) : IAgentAuthorizationPolicyProvider
-    {
-        public Task<AgentAuthorizationPolicySnapshot?> LoadAsync(Guid principalId, CancellationToken cancellationToken)
-        {
-            cancellationToken.ThrowIfCancellationRequested();
-            return Task.FromResult(snapshot);
-        }
-    }
 }

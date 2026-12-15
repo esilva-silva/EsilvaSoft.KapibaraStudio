@@ -26,7 +26,7 @@ public sealed class AgentToolRegistryWriteTests
     [Test]
     public async Task WritesAreClosedByDefaultEvenWithEverythingComposed()
     {
-        var fixture = new Fixture(AgentToolExposure.Through(AgentToolExposureStage.UnitaryWrites).WithWriteTools(
+        var fixture = new AgentToolRegistryWriteTestFixture(AgentToolExposure.Through(AgentToolExposureStage.UnitaryWrites).WithWriteTools(
             AgentWriteToolRelease.InsertOne | AgentWriteToolRelease.UpdateOne | AgentWriteToolRelease.DeleteOne |
             AgentWriteToolRelease.CreateIndex | AgentWriteToolRelease.DropIndex));
 
@@ -50,8 +50,8 @@ public sealed class AgentToolRegistryWriteTests
     [Test]
     public void WriteWithoutApprovalAuthorityOrSourceIsNotDiscoverable()
     {
-        var withoutApprovals = new Fixture(AllWrites(), composeApprovals: false);
-        var withoutSource = new Fixture(AllWrites(), composeSource: false);
+        var withoutApprovals = new AgentToolRegistryWriteTestFixture(AllWrites(), composeApprovals: false);
+        var withoutSource = new AgentToolRegistryWriteTestFixture(AllWrites(), composeSource: false);
 
         Assert.That(withoutApprovals.Registry.GetDescriptors().Select(item => item.Name), Has.None.AnyOf(WriteTools));
         Assert.That(withoutSource.Registry.GetDescriptors().Select(item => item.Name), Has.None.AnyOf(WriteTools));
@@ -60,7 +60,7 @@ public sealed class AgentToolRegistryWriteTests
     [Test]
     public void LegacyWriteConfigurationHasNoDescriptorsOrSchemas()
     {
-        var registry = new Fixture(AllWrites()).Registry;
+        var registry = new AgentToolRegistryWriteTestFixture(AllWrites()).Registry;
         foreach (var name in WriteTools)
         {
             Assert.That(registry.FindDescriptor(name), Is.Null, name);
@@ -69,35 +69,21 @@ public sealed class AgentToolRegistryWriteTests
         }
     }
 
-    private sealed class ForwardingAudit(IAgentAuditRepository inner, Func<bool> failTerminals) : IAgentAuditRepository
-    {
-        public Task AppendAsync(AgentAuditEvent entry, CancellationToken cancellationToken = default) =>
-            failTerminals() && entry.Outcome != AgentAuditOutcome.Intent
-                ? throw new IOException("terminal append lost")
-                : inner.AppendAsync(entry, cancellationToken);
-
-        public Task<IReadOnlyList<AgentAuditEvent>> GetRecentAsync(int maximum = 100,
-            CancellationToken cancellationToken = default) => inner.GetRecentAsync(maximum, cancellationToken);
-
-        public Task<IReadOnlyList<AgentAuditEvent>> GetPendingAsync(int maximum = 100,
-            CancellationToken cancellationToken = default) => inner.GetPendingAsync(maximum, cancellationToken);
-    }
-
     private static AgentToolExposure AllWrites() =>
         AgentToolExposure.Through(AgentToolExposureStage.UnitaryWrites).WithWriteTools(
             AgentWriteToolRelease.InsertOne | AgentWriteToolRelease.UpdateOne | AgentWriteToolRelease.DeleteOne |
             AgentWriteToolRelease.CreateIndex | AgentWriteToolRelease.DropIndex);
 
-    private static AgentInvocationContext Context() => new(null, null, SessionId, TurnId);
+    internal static AgentInvocationContext Context() => new(null, null, SessionId, TurnId);
 
-    private static AgentPermissionGrant[] Grants(Guid principalId, ConnectionProfile profile,
+    internal static AgentPermissionGrant[] Grants(Guid principalId, ConnectionProfile profile,
         AgentOutputDestination destination, AgentPermission permission,
         AgentOutputDataScope scope = AgentOutputDataScope.DocumentValues) =>
         [new AgentPermissionGrant(principalId, AgentInvocationScope.ForSession(SessionId),
             profile.SourceGenerationId!.Value, permission, AgentNamespaceScope.ForCollection(profile.Id, "app", "items"),
             destination, scope)];
 
-    private static readonly Guid ConnectionId = Guid.Parse("7a1f0c3e-9999-4e47-8f71-08a1a7e2a1c1");
+    internal static readonly Guid ConnectionId = Guid.Parse("7a1f0c3e-9999-4e47-8f71-08a1a7e2a1c1");
 
     private static string Insert(string document) => JsonSerializer.Serialize(new
     {
@@ -127,50 +113,5 @@ public sealed class AgentToolRegistryWriteTests
             if (DateTime.UtcNow > deadline) Assert.Fail("Condição não atingida.");
             await Task.Delay(5);
         }
-    }
-
-    private sealed class Fixture
-    {
-        public Fixture(AgentToolExposure exposure, bool composeApprovals = true, bool composeSource = true,
-            IAgentWriteApprovalPrompt? prompt = null, TimeSpan? approvalTimeout = null,
-            IAgentAuditRepository? audit = null)
-        {
-            Profiles = new MutableProfiles(ConnectionProfile.Create("Escrita", "mongodb://localhost:27017") with
-            {
-                Id = ConnectionId, SourceGenerationId = Guid.NewGuid()
-            });
-            Policies = new MutablePolicyProvider();
-            Policies.Set(PrincipalId, 3,
-            [
-                .. Grants(PrincipalId, Profiles.Profile, AgentOutputDestination.Local(), AgentPermission.InsertDocuments),
-                .. Grants(PrincipalId, Profiles.Profile, AgentOutputDestination.Local(), AgentPermission.UpdateDocuments),
-                .. Grants(PrincipalId, Profiles.Profile, AgentOutputDestination.Local(), AgentPermission.DeleteDocuments),
-                .. Grants(PrincipalId, Profiles.Profile, AgentOutputDestination.Local(), AgentPermission.CreateIndexes,
-                    AgentOutputDataScope.Metadata)
-            ]);
-            Audit = new ConcurrentMemoryAudit();
-            Source = new FakeAgentWriteSource();
-            Prompt = new ScriptedWritePrompt();
-            Authority = new TestAgentPrincipalAuthority();
-            Registry = new AgentToolRegistry(Profiles, Policies, new AgentPermissionEvaluator(Policies), audit ?? Audit,
-                exposure: exposure, principalAuthority: Authority, write: composeSource ? Source : null,
-                writeApprovals: composeApprovals
-                    ? new AgentWriteApprovalCoordinator(prompt ?? Prompt, approvalTimeout: approvalTimeout)
-                    : null);
-        }
-
-        public MutableProfiles Profiles { get; }
-        public MutablePolicyProvider Policies { get; }
-        public ConcurrentMemoryAudit Audit { get; }
-        public FakeAgentWriteSource Source { get; }
-        public ScriptedWritePrompt Prompt { get; }
-        public TestAgentPrincipalAuthority Authority { get; }
-        public AgentToolRegistry Registry { get; }
-        public AgentPrincipal Principal { get; } = new(PrincipalId, AgentPrincipalOrigin.Internal, 3);
-
-        public Task<AgentToolInvocationResult> InvokeAsync(string tool, string arguments,
-            CancellationToken cancellationToken = default) =>
-            Registry.InvokeAsync(Principal, Context(), AgentOutputDestination.Local(),
-                AgentToolOutputScopes.For(tool), tool, arguments, cancellationToken);
     }
 }

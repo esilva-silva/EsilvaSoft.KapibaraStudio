@@ -8,7 +8,7 @@ namespace EsilvaSoft.KapibaraStudio.UnitTests;
 [TestFixture, Category("Unit")]
 public sealed class NativeChatTurnPolicyProviderTests
 {
-    private const string ProviderId = AgentProviderIds.GitHubCopilotSubscription;
+    internal const string ProviderId = AgentProviderIds.GitHubCopilotSubscription;
 
     [Test]
     public async Task NonemptyInternalAnchorIsDeniedEvenAfterEveryTurnHasEnded()
@@ -370,7 +370,7 @@ public sealed class NativeChatTurnPolicyProviderTests
         turns.Register(new AgentNativeChatTurnScope(Guid.NewGuid(), Guid.NewGuid(), ProviderId,
             Plan(permissions), permissions, null));
         var profiles = new Mcp.McpFixedProfiles(profile);
-        var provider = new Provider();
+        var provider = new NativeChatTurnPolicyProviderTestProvider();
         var repository = owner.Policies;
         var policy = new NativeChatTurnPolicyProvider(repository, owner, turns, profiles);
 
@@ -397,7 +397,7 @@ public sealed class NativeChatTurnPolicyProviderTests
         var owner = new MemoryAuthority();
         var principalId = await owner.GetInternalPrincipalIdAsync();
         var repository = owner.Policies;
-        var binding = new InternalAgentToolBindingProvider(owner, [new Provider()], repository);
+        var binding = new InternalAgentToolBindingProvider(owner, [new NativeChatTurnPolicyProviderTestProvider()], repository);
         var session = AgentSessionId.New();
         var turn = AgentTurnId.New();
 
@@ -437,7 +437,7 @@ public sealed class NativeChatTurnPolicyProviderTests
         var principalId = await owner.GetInternalPrincipalIdAsync();
         var invalid = AgentAuthorizationPolicySnapshot.Load(principalId, 999, 1, []);
         var repository = new StubPolicyRepository(invalid);
-        var binding = new InternalAgentToolBindingProvider(owner, [new Provider()], repository);
+        var binding = new InternalAgentToolBindingProvider(owner, [new NativeChatTurnPolicyProviderTestProvider()], repository);
 
         var resolved = await binding.ResolveAsync(AgentSessionId.New(), AgentTurnId.New(), ProviderId,
             AgentToolRegistry.ListConnectionsToolName, default);
@@ -457,7 +457,7 @@ public sealed class NativeChatTurnPolicyProviderTests
         var failure = new IOException("Synthetic policy storage failure.");
         if (failLoad) owner.Policies.LoadFailure = failure;
         else owner.Policies.SaveFailure = failure;
-        var binding = new InternalAgentToolBindingProvider(owner, [new Provider()], owner.Policies);
+        var binding = new InternalAgentToolBindingProvider(owner, [new NativeChatTurnPolicyProviderTestProvider()], owner.Policies);
 
         var resolved = await binding.ResolveAsync(AgentSessionId.New(), AgentTurnId.New(), ProviderId,
             AgentToolRegistry.ListConnectionsToolName, default);
@@ -473,7 +473,7 @@ public sealed class NativeChatTurnPolicyProviderTests
     public void BindingPreservesCallerCancellation()
     {
         var owner = new MemoryAuthority();
-        var binding = new InternalAgentToolBindingProvider(owner, [new Provider()], owner.Policies);
+        var binding = new InternalAgentToolBindingProvider(owner, [new NativeChatTurnPolicyProviderTestProvider()], owner.Policies);
         using var cancellation = new CancellationTokenSource();
         cancellation.Cancel();
 
@@ -485,20 +485,6 @@ public sealed class NativeChatTurnPolicyProviderTests
     private static ConnectionProfile Profile(string name) =>
         ConnectionProfile.Create(name, "mongodb://localhost:27017") with { SourceGenerationId = Guid.NewGuid() };
 
-    private sealed class WaitingProfiles(ConnectionProfile profile) : IConnectionProfileRepository
-    {
-        public TaskCompletionSource Entered { get; } = new(TaskCreationOptions.RunContinuationsAsynchronously);
-        public TaskCompletionSource Release { get; } = new(TaskCreationOptions.RunContinuationsAsynchronously);
-        public async Task<IReadOnlyList<ConnectionProfile>> GetAllAsync(CancellationToken cancellationToken = default)
-        {
-            Entered.TrySetResult();
-            await Release.Task.WaitAsync(cancellationToken);
-            return [profile];
-        }
-        public Task SaveAsync(ConnectionProfile value, CancellationToken cancellationToken = default) => throw new NotSupportedException();
-        public Task DeleteAsync(Guid profileId, CancellationToken cancellationToken = default) => throw new NotSupportedException();
-    }
-
     private static AgentProviderPermissions Permissions() => AgentProviderPermissions.Default(ProviderId) with
     {
         ExternalDestinationConsentAt = DateTimeOffset.UtcNow,
@@ -507,61 +493,4 @@ public sealed class NativeChatTurnPolicyProviderTests
 
     private static AgentTurnPlan Plan(AgentProviderPermissions permissions) =>
         AgentModePolicy.Plan(AgentOperationMode.Agent, permissions, new AgentPlatformFacts(false, true, false));
-
-    private sealed class Provider : IAgentProvider
-    {
-        public string ProviderId => NativeChatTurnPolicyProviderTests.ProviderId;
-        public Task<IAgentSession> CreateSessionAsync(AgentSessionOptions options, CancellationToken cancellationToken) =>
-            throw new NotSupportedException();
-    }
-
-    /// <summary>Issues only the fixture principal from its simulated anchor; no external enrollment or credentials.</summary>
-    private sealed class MemoryAuthority : IAgentPrincipalAuthority
-    {
-        private readonly Guid _principalId = Guid.NewGuid();
-        public MemoryAgentPolicyRepository Policies { get; } = new();
-
-        public Task<Guid> GetInternalPrincipalIdAsync(CancellationToken cancellationToken = default)
-        {
-            cancellationToken.ThrowIfCancellationRequested();
-            return Task.FromResult(_principalId);
-        }
-
-        public async Task<AgentPrincipalIssueResult> IssueInternalAsync(CancellationToken cancellationToken = default)
-        {
-            var snapshot = await Policies.LoadAsync(_principalId, cancellationToken);
-            return snapshot is { IsValid: true }
-                ? AgentPrincipalIssueResult.Issued(new AgentPrincipal(_principalId, AgentPrincipalOrigin.Internal, snapshot.Revision))
-                : AgentPrincipalIssueResult.Denied(snapshot is null ? AgentPrincipalIssueStatus.PolicyMissing : AgentPrincipalIssueStatus.Corrupt);
-        }
-
-        public Task<bool> IsCurrentAsync(AgentPrincipal principal, CancellationToken cancellationToken = default) =>
-            throw new NotSupportedException();
-        public Task<AgentChannelEnrollmentResult> EnrollExternalChannelAsync(CancellationToken cancellationToken = default) =>
-            throw new NotSupportedException();
-        public Task<AgentPrincipalIssueResult> AuthenticateExternalAsync(Guid channelId, string proof, CancellationToken cancellationToken = default) =>
-            throw new NotSupportedException();
-        public Task<AgentChannelRevocationStatus> RevokeExternalChannelAsync(Guid channelId, CancellationToken cancellationToken = default) =>
-            throw new NotSupportedException();
-        public Task<int> RecoverPendingChannelsAsync(CancellationToken cancellationToken = default) =>
-            throw new NotSupportedException();
-    }
-
-    private sealed class StubPolicyRepository(AgentAuthorizationPolicySnapshot snapshot) : IAgentAuthorizationPolicyRepository
-    {
-        public int SaveCalls { get; private set; }
-
-        public Task<AgentAuthorizationPolicySnapshot?> LoadAsync(Guid principalId, CancellationToken cancellationToken) =>
-            Task.FromResult<AgentAuthorizationPolicySnapshot?>(snapshot);
-
-        public Task<AgentAuthorizationPolicySnapshot> SaveAsync(Guid principalId,
-            IReadOnlyList<AgentPermissionGrant> grants, long expectedRevision, CancellationToken cancellationToken = default) =>
-            throw CountAndFail();
-
-        private NotSupportedException CountAndFail()
-        {
-            SaveCalls++;
-            return new NotSupportedException();
-        }
-    }
 }

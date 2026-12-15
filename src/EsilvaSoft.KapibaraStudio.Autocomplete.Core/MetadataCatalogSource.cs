@@ -17,7 +17,7 @@ public sealed class MetadataCatalogSource(IMetadataCache cache) : ICatalogSource
     /// reuses the merge instead of forcing every switch back to a single global slot to rebuild it.
     /// </summary>
     private const int MergeCacheCapacity = 8;
-    private readonly List<SchemaMemo> _mergeCache = new(MergeCacheCapacity);
+    private readonly List<MetadataSchemaMemo> _mergeCache = new(MergeCacheCapacity);
 
     public SymbolKinds ProvidedKinds => MetadataKinds | SymbolKinds.Connection;
 
@@ -187,7 +187,4 @@ public sealed class MetadataCatalogSource(IMetadataCache cache) : ICatalogSource
         _ => "Coleção"
     };
 
-    private sealed record SchemaMemo(ConnectionIdentity Connection, string Database, string Collection, CollectionSchema? Validator,
-        IReadOnlyList<IndexInfo>? Indexes, CollectionSchema? Sampled, IReadOnlyList<CollectionSchema> Local, bool Restricted,
-        CollectionSchema Schema);
 }

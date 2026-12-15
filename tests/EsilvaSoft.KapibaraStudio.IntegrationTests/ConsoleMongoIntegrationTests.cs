@@ -7,11 +7,12 @@ using EsilvaSoft.KapibaraStudio.Infrastructure;
 using MongoDB.Bson;
 using MongoDB.Bson.Serialization;
 using MongoDB.Driver;
+using static EsilvaSoft.KapibaraStudio.IntegrationTests.ConsoleMongoTestServerSupport;
 
 namespace EsilvaSoft.KapibaraStudio.IntegrationTests;
 
 [TestFixture, NonParallelizable, Category("Integration"), Category("MongoReal"), Explicit("Exige MongoDB de homologação dedicado e autorização de execução.")]
-public sealed partial class ConsoleMongoIntegrationTests
+public sealed class ConsoleMongoIntegrationTests
 {
     [Test, Category("MongoReal")]
     public async Task MvpPagesProtectedEditingAndStreamingExportUseRealServer()
@@ -217,54 +218,5 @@ public sealed partial class ConsoleMongoIntegrationTests
             completed = true;
         }
         finally { CleanupDatabaseDirectory(directory, completed); }
-    }
-
-    private static async Task<Server> StartServer(string executable, string directory)
-    {
-        Directory.CreateDirectory(directory);
-        using var listener = new TcpListener(IPAddress.Loopback, 0); listener.Start();
-        var port = ((IPEndPoint)listener.LocalEndpoint).Port; listener.Stop();
-        var start = new ProcessStartInfo(executable) { UseShellExecute = false, CreateNoWindow = true, WindowStyle = ProcessWindowStyle.Hidden };
-        var logName = $"{Path.GetFileName(Path.GetDirectoryName(directory))}-{Path.GetFileName(directory)}";
-        var logPath = Path.Combine(TestContext.CurrentContext.WorkDirectory, $"mongod-{logName}.log");
-        foreach (var argument in new[] { "--dbpath", directory, "--port", port.ToString(System.Globalization.CultureInfo.InvariantCulture), "--bind_ip", "127.0.0.1", "--logpath", logPath, "--wiredTigerCacheSizeGB", "0.25" }) start.ArgumentList.Add(argument);
-        var process = Process.Start(start)!;
-        var uri = $"mongodb://127.0.0.1:{port}/?directConnection=true&serverSelectionTimeoutMS=300";
-        try
-        {
-            using var client = new MongoClient(uri);
-            for (var attempt = 0; attempt < 30; attempt++)
-            {
-                try
-                {
-                    var info = await client.GetDatabase("admin").RunCommandAsync<BsonDocument>(new BsonDocument("buildInfo", 1));
-                    return new(process, uri, info["version"].AsString);
-                }
-                catch (TimeoutException) { if (process.HasExited) throw new InvalidOperationException("mongod encerrou; log: " + logPath + Environment.NewLine + (File.Exists(logPath) ? File.ReadAllText(logPath) : "log ainda não criado")); await Task.Delay(100); }
-            }
-            throw new TimeoutException("mongod não iniciou dentro do limite.");
-        }
-        catch { if (!process.HasExited) process.Kill(true); process.WaitForExit(); process.Dispose(); throw; }
-    }
-
-    private static void CleanupDatabaseDirectory(string directory, bool testCompleted)
-    {
-        try
-        {
-            if (Directory.Exists(directory)) Directory.Delete(directory, recursive: true);
-            if (Directory.Exists(directory)) throw new IOException("MongoDB temporário continuou presente após limpeza.");
-        }
-        catch (Exception exception)
-        {
-            if (testCompleted) throw new IOException($"Falha ao remover o dbpath temporário '{directory}'.", exception);
-            TestContext.Error.WriteLine($"Limpeza do dbpath também falhou após falha de teste; preservando a falha original. Diretório: {directory}; erro: {exception.GetType().Name}: {exception.Message}");
-        }
-    }
-    private sealed class Server(Process process, string uri, string version) : IDisposable
-    {
-        public string Uri { get; } = uri;
-        public string Version { get; } = version;
-        public void Stop() { if (!process.HasExited) { process.Kill(true); process.WaitForExit(); } }
-        public void Dispose() { Stop(); process.Dispose(); }
     }
 }

@@ -202,6 +202,74 @@ public sealed class InlineCompletionCoordinatorTests
         Assert.That(second.Computations, Is.EqualTo(1));
     }
 
+    [TestCase(false)]
+    [TestCase(true)]
+    public async Task ANewRevisionReturnsBeforeTheOlderProviderThatIgnoresCancellation(bool immediate)
+    {
+        var clock = new ManualTimeProvider();
+        using var coordinator = new InlineCompletionCoordinator(clock);
+        var deadline = TimeSpan.FromSeconds(5);
+        var aStarted = new TaskCompletionSource<CancellationToken>(TaskCreationOptions.RunContinuationsAsynchronously);
+        var bStarted = new TaskCompletionSource<CancellationToken>(TaskCreationOptions.RunContinuationsAsynchronously);
+        var releaseA = new TaskCompletionSource<InlineCompletionSuggestion?>(TaskCreationOptions.RunContinuationsAsynchronously);
+        var releaseB = new TaskCompletionSource<InlineCompletionSuggestion?>(TaskCreationOptions.RunContinuationsAsynchronously);
+        var suggestionA = Suggestion("older revision");
+        var suggestionB = Suggestion("newer revision");
+
+        Task<InlineCompletionSuggestion?> Request(Func<CancellationToken, Task<InlineCompletionSuggestion?>> compute) =>
+            immediate
+                ? coordinator.RequestAsync(Settings, Ready, compute,
+                    _ => throw new InvalidOperationException("A successful immediate provider must skip the fallback."))
+                : coordinator.RequestAsync(Settings, Ready, compute);
+
+        var first = Request(token =>
+        {
+            aStarted.SetResult(token);
+            return releaseA.Task; // Simula um provedor que retorna mesmo depois do cancelamento.
+        });
+        Task<InlineCompletionSuggestion?>? second = null;
+        try
+        {
+            if (!immediate) clock.Advance(TimeSpan.FromMilliseconds(Settings.DelayMilliseconds));
+            var tokenA = await aStarted.Task.WaitAsync(deadline);
+            var revisionA = coordinator.Generation;
+
+            second = Request(token =>
+            {
+                bStarted.SetResult(token);
+                return releaseB.Task;
+            });
+            if (!immediate) clock.Advance(TimeSpan.FromMilliseconds(Settings.DelayMilliseconds));
+            var tokenB = await bStarted.Task.WaitAsync(deadline);
+            var revisionB = coordinator.Generation;
+
+            Assert.Multiple(() =>
+            {
+                Assert.That(revisionB, Is.GreaterThan(revisionA));
+                Assert.That(tokenA.IsCancellationRequested, Is.True);
+                Assert.That(tokenB.IsCancellationRequested, Is.False);
+                Assert.That(first.IsCompleted, Is.False);
+            });
+
+            releaseB.SetResult(suggestionB);
+            Assert.That(await second.WaitAsync(deadline), Is.SameAs(suggestionB));
+            Assert.That(first.IsCompleted, Is.False);
+
+            releaseA.SetResult(suggestionA);
+            Assert.That(await first.WaitAsync(deadline), Is.Null);
+            Assert.That(coordinator.Computations, Is.EqualTo(2));
+            Assert.That(coordinator.Generation, Is.EqualTo(revisionB));
+        }
+        finally
+        {
+            coordinator.Cancel();
+            releaseA.TrySetResult(suggestionA);
+            releaseB.TrySetResult(suggestionB);
+            await first.WaitAsync(deadline);
+            if (second is not null) await second.WaitAsync(deadline);
+        }
+    }
+
     [Test]
     public async Task DisposingTheEditorCancelsAndRefusesNewRequests()
     {

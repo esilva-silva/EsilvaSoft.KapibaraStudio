@@ -10,7 +10,7 @@ public sealed class ParityCommandTests
     [Test]
     public void MatchedObservationProducesVersionedReportAndProvenanceHash()
     {
-        using var workspace = new TemporaryWorkspace();
+        using var workspace = new ParityCommandTestsTemporaryWorkspace();
         workspace.Write("data/lab/observations.json", """
             {"schema":"kapilab-parity-observations-v1","level":"tokenizer",
              "expected":{"schema":"kapilab-parity-observation-v1","tokenIds":[1,2]},
@@ -29,7 +29,7 @@ public sealed class ParityCommandTests
     [Test]
     public void DivergenceReturnsParityMismatchCode()
     {
-        using var workspace = new TemporaryWorkspace();
+        using var workspace = new ParityCommandTestsTemporaryWorkspace();
         workspace.Write("data/lab/observations.json", """
             {"schema":"kapilab-parity-observations-v1","level":"tokenizer",
              "expected":{"schema":"kapilab-parity-observation-v1","tokenIds":[1,2]},
@@ -47,7 +47,7 @@ public sealed class ParityCommandTests
     [Test]
     public void BlindSetInputIsRejected()
     {
-        using var workspace = new TemporaryWorkspace();
+        using var workspace = new ParityCommandTestsTemporaryWorkspace();
         workspace.Write("data/eval/blind/observations.json", "{}");
 
         var result = CaptureStdout(() => ParityCommand.Run("data/eval/blind/observations.json", null, null, workspace.Path));
@@ -59,7 +59,7 @@ public sealed class ParityCommandTests
     [Test]
     public void DuplicateCaseVariantPropertiesAreRejectedBeforeDeserialization()
     {
-        using var workspace = new TemporaryWorkspace();
+        using var workspace = new ParityCommandTestsTemporaryWorkspace();
         workspace.Write("data/lab/observations.json", """
             {"schema":"kapilab-parity-observations-v1","Schema":"kapilab-parity-observations-v1","level":"tokenizer",
              "expected":{"schema":"kapilab-parity-observation-v1","tokenIds":[1]},
@@ -84,21 +84,5 @@ public sealed class ParityCommandTests
         finally { Console.SetOut(original); }
     }
 
-    private sealed class TemporaryWorkspace : IDisposable
-    {
-        public TemporaryWorkspace() => Path = System.IO.Path.Combine(System.IO.Path.GetTempPath(), "kapilab-parity-tests", Guid.NewGuid().ToString("N"));
-        public string Path { get; }
 
-        public void Write(string relativePath, string content)
-        {
-            var path = System.IO.Path.Combine(Path, relativePath.Replace('/', System.IO.Path.DirectorySeparatorChar));
-            Directory.CreateDirectory(System.IO.Path.GetDirectoryName(path)!);
-            File.WriteAllText(path, content);
-        }
-
-        public void Dispose()
-        {
-            if (Directory.Exists(Path)) Directory.Delete(Path, recursive: true);
-        }
-    }
 }

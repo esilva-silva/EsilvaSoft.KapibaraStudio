@@ -1,81 +1,6 @@
 using EsilvaSoft.KapibaraStudio.Application.Agents;
 namespace EsilvaSoft.KapibaraStudio.Infrastructure.Agents.ClaudeCode;
 
-/// <summary>Por que a pasta candidata não virou o cwd (a pasta dedicada vazia é usada no lugar).</summary>
-public enum ClaudeCodeWorkspaceRejection
-{
-    /// <summary>A candidata foi aceita (<see cref="ClaudeCodeWorkingDirectoryKind.Workspace"/>).</summary>
-    None,
-
-    /// <summary>Nenhuma pasta de workspace definida no painel "Arquivos".</summary>
-    NotProvided,
-
-    /// <summary>Caminho relativo, vazio ou com caractere de controle.</summary>
-    InvalidPath,
-
-    NotFound,
-
-    /// <summary>A pasta (ou o destino do link) não pôde ser verificada por permissão/E/S.</summary>
-    Unreadable,
-
-    /// <summary>Raiz de um volume (ex.: <c>C:\</c>, <c>/</c>).</summary>
-    VolumeRoot,
-
-    /// <summary>O perfil inteiro do usuário.</summary>
-    UserProfile,
-
-    /// <summary>A pasta é, contém ou está dentro de uma área protegida (<see cref="ClaudeCodeWorkingDirectoryPreview.ProtectedArea"/>).</summary>
-    ProtectedArea,
-}
-
-/// <summary>Área protegida envolvida numa recusa.</summary>
-public enum ClaudeCodeProtectedArea
-{
-    None,
-
-    /// <summary>Diretório de dados do app (inclui o LiteDB, modelos e exports).</summary>
-    AppData,
-
-    /// <summary>Arquivo LiteDB do app.</summary>
-    Database,
-
-    /// <summary><c>~/.claude</c> (configuração, transcripts e credencial do próprio Claude Code).</summary>
-    ClaudeConfig,
-
-    /// <summary><c>~/.ssh</c>.</summary>
-    SshKeys,
-}
-
-/// <summary>Relação entre a pasta candidata e a área protegida que causou a recusa.</summary>
-public enum ClaudeCodeProtectedRelation
-{
-    None,
-
-    /// <summary>A candidata é a própria área ou fica dentro dela.</summary>
-    SameOrInside,
-
-    /// <summary>A candidata contém a área (ex.: a pasta pai do diretório de dados).</summary>
-    Contains,
-}
-
-/// <summary>
-/// Pasta de trabalho efetiva que uma nova sessão usaria para uma pasta candidata, sem efeito colateral: nada é criado,
-/// nenhum processo é iniciado e nenhum conteúdo de arquivo é lido (só existência/links da candidata são verificados).
-/// <see cref="Directory"/> é a candidata aceita (links resolvidos) ou a pasta dedicada vazia do app, que pode ainda não
-/// existir (é criada só ao abrir a sessão). <see cref="DedicatedDirectoryUsable"/> é falso quando a própria pasta
-/// dedicada configurada está em área protegida: nesse caso a sessão não abre (<c>InvalidConfiguration</c>).
-/// </summary>
-public sealed record ClaudeCodeWorkingDirectoryPreview(
-    string Directory,
-    ClaudeCodeWorkingDirectoryKind Kind,
-    ClaudeCodeWorkspaceRejection Rejection,
-    ClaudeCodeProtectedArea ProtectedArea = ClaudeCodeProtectedArea.None,
-    ClaudeCodeProtectedRelation Relation = ClaudeCodeProtectedRelation.None,
-    bool DedicatedDirectoryUsable = true)
-{
-    /// <summary>Com pasta dedicada, toda leitura nativa é <c>ask</c> (negada sem ferramenta de aprovação).</summary>
-    public bool ReadsRequireApproval => Kind == ClaudeCodeWorkingDirectoryKind.Dedicated;
-}
 
 /// <summary>
 /// Escolha do cwd do turno (ADR-054 revisada): a pasta de workspace do usuário quando ela é segura; senão a pasta
@@ -173,10 +98,6 @@ internal static class ClaudeCodeWorkspacePolicy
         (Path.Combine(home, ".claude"), ClaudeCodeProtectedArea.ClaudeConfig),
         (Path.Combine(home, ".ssh"), ClaudeCodeProtectedArea.SshKeys),
     ];
-
-    private readonly record struct Evaluation(
-        string? Directory, ClaudeCodeWorkspaceRejection Rejection, ClaudeCodeProtectedArea Area = ClaudeCodeProtectedArea.None,
-        ClaudeCodeProtectedRelation Relation = ClaudeCodeProtectedRelation.None);
 
     private static Evaluation Evaluate(string? requested, string home, IReadOnlyList<(string Path, ClaudeCodeProtectedArea Area)> areas, IClaudeCodeSystem system)
     {

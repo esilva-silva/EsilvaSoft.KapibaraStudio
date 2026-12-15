@@ -81,8 +81,10 @@ public sealed partial class ApplicationStatusViewModel : ObservableObject, IDisp
 
     private static string Describe(ApplicationOperation operation)
     {
-        if (operation.DescriptionSource is not { } source) return operation.Description;
         var localize = LocalizationViewModel.Current;
+        if (operation.WorkspaceCompletionText is { } completion)
+            return $"{localize.Resolve(completion.StatusKey)} — {completion.ProfileName} › {completion.Database}";
+        if (operation.DescriptionSource is not { } source) return operation.Description;
         return localize.ResolveOperationText(source) +
             (operation.DescriptionSuffixSource is { } suffix ? localize.ResolveOperationText(suffix) : "");
     }

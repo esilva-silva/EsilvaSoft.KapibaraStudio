@@ -2,7 +2,7 @@
 
 [Fase 01](../../09-Fases/fase-01.md) · [Índice](../README.md) · [kapibara-split-types](../../skills/kapibara-split-types/SKILL.md)
 
-**Estado** Pendente · **Prioridade** P2 · **Risco** Baixo
+**Estado** Concluída · **Prioridade** P2 · **Risco** Baixo
 
 **Responsável** Sol · **Revisão** Luna
 
@@ -14,7 +14,7 @@
 
 Especificar nomes, visibilidade e exceções de geração.
 
-Na revisão inicial, [ApplicationLanguages](../../../../src/EsilvaSoft.KapibaraStudio.Core/ApplicationLanguage.cs) está em `Core` (41 linhas no arquivo, 2 declarações de tipo). Outros projetos ou pastas com menções a conferir como consumidores — Application, Desktop, Infrastructure.System, IntegrationTests, UnitTests. A prova de referência é [ApplicationLanguageTests](../../../../tests/EsilvaSoft.KapibaraStudio.UnitTests/ApplicationLanguageTests.cs) em `UnitTests`. Conferir o alcance da fixture antes de inferir cobertura.
+Na revisão inicial, [ApplicationLanguages](../../../../src/EsilvaSoft.KapibaraStudio.Core/ApplicationLanguages.cs) está em `Core` (41 linhas no arquivo, 2 declarações de tipo). Outros projetos ou pastas com menções a conferir como consumidores — Application, Desktop, Infrastructure.System, IntegrationTests, UnitTests. A prova de referência é [ApplicationLanguageTests](../../../../tests/EsilvaSoft.KapibaraStudio.UnitTests/ApplicationLanguageTests.cs) em `UnitTests`. Conferir o alcance da fixture antes de inferir cobertura.
 
 ## Execução e limites
 
@@ -27,9 +27,9 @@ Consultar [orientação técnica](../../03-Padroes/organizacao-arquivos.md) e o 
 
 ## Prova e aceite
 
-- [ ] Exemplos cobrem record, enum, delegate, privado e partial gerado.
-- [ ] Registro vinculado à revisão com localização do símbolo e da prova de referência.
-- [ ] Fontes e limitações registradas sem alterar o produto.
+- [x] Exemplos cobrem record, enum, delegate, privado e partial gerado.
+- [x] Registro vinculado à revisão com localização do símbolo e da prova de referência.
+- [x] Fontes e limitações registradas sem alterar o produto.
 
 Comando de inspeção. A seleção vazia não comprova o critério.
 
@@ -40,4 +40,4 @@ node scripts/check-docs-reader.cjs
 
 **Reversão** — Retificar o levantamento mantendo a identificação da revisão anterior. Não editar fontes.
 
-**Evidências e pendências** — Sem execução registrada. Preencher o [modelo](../../templates/evidencia.md) com revisão, ambiente, resultado, lacuna e próximo passo. Aplicar o [checklist comum](../../CHECKLIST.md).
+**Evidências e pendências** — Sol verificou os cinco casos em fontes reais e Luna aprovou as convenções e o recorte da prova. A guarda permanece na OC-02-007. [Evidência](../../evidencias/oc-01-005-2026-12-14-2f00200.md).

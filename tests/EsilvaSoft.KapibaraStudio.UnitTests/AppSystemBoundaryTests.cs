@@ -17,7 +17,7 @@ public sealed class AppSystemBoundaryTests
     [Test]
     public void DebugLogDestinationUsesOnlyTheInjectedResolver()
     {
-        var resolver = new LogResolverFake { Directory = SyntheticPaths.Combine("diagnostic-logs") };
+        var resolver = new AppSystemBoundaryTestLogResolverFake { Directory = SyntheticPaths.Combine("diagnostic-logs") };
         var directory = App.DebugLogDirectoryForDesktop(resolver);
 #if DEBUG
         Assert.That(directory, Is.EqualTo(resolver.Directory));
@@ -31,7 +31,7 @@ public sealed class AppSystemBoundaryTests
     [Test]
     public void CompositionPreservesAnInjectedBrowserInsteadOfCreatingAnAdapter()
     {
-        var browser = new BrowserFake();
+        var browser = new AppSystemBoundaryTestBrowserFake();
         var services = new ServiceCollection();
         services.AddSingleton<IExternalUriLauncher>(browser);
 
@@ -47,7 +47,7 @@ public sealed class AppSystemBoundaryTests
     public async Task BrowserLoginAwaitsTheCapturedUrlThenChecksTheAccount(bool completed, AgentAccountCommandOutcome expected)
     {
         var steps = new List<string>();
-        var browser = new BrowserFake { Steps = steps };
+        var browser = new AppSystemBoundaryTestBrowserFake { Steps = steps };
         using var cancellation = new CancellationTokenSource();
         var result = await App.SignInCodexWithBrowserAsync(async (open, token) =>
         {
@@ -76,7 +76,7 @@ public sealed class AppSystemBoundaryTests
     [Test]
     public async Task BrowserFailureReportsStartFailedAndRechecksStatusWithoutRetrying()
     {
-        var browser = new BrowserFake { Failure = new InvalidOperationException("launch unavailable") };
+        var browser = new AppSystemBoundaryTestBrowserFake { Failure = new InvalidOperationException("launch unavailable") };
         var checks = 0;
         var result = await App.SignInCodexWithBrowserAsync(async (open, token) =>
         {
@@ -109,7 +109,7 @@ public sealed class AppSystemBoundaryTests
     public async Task CancellationDuringBrowserLaunchRemainsObservableAndDoesNotRecheckAccount()
     {
         var pending = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
-        var browser = new BrowserFake { Pending = pending };
+        var browser = new AppSystemBoundaryTestBrowserFake { Pending = pending };
         using var cancellation = new CancellationTokenSource();
         var checks = 0;
         var operation = App.SignInCodexWithBrowserAsync(async (open, token) =>
@@ -123,34 +123,5 @@ public sealed class AppSystemBoundaryTests
         Assert.CatchAsync<OperationCanceledException>(async () => await operation);
         Assert.That(browser.Calls, Is.EqualTo(1));
         Assert.That(checks, Is.Zero);
-    }
-
-    private sealed class LogResolverFake : IDiagnosticLogDirectoryResolver
-    {
-        public string Directory { get; init; } = "logs";
-        public int Calls { get; private set; }
-        public string Resolve() { Calls++; return Directory; }
-    }
-
-    private sealed class BrowserFake : IExternalUriLauncher
-    {
-        public int Calls { get; private set; }
-        public Uri? Destination { get; private set; }
-        public CancellationToken Token { get; private set; }
-        public List<string>? Steps { get; init; }
-        public Exception? Failure { get; init; }
-        public TaskCompletionSource? Pending { get; init; }
-        public TaskCompletionSource Started { get; } = new(TaskCreationOptions.RunContinuationsAsynchronously);
-        public Task OpenAsync(Uri uri, CancellationToken cancellationToken = default)
-        {
-            Calls++;
-            Destination = uri;
-            Token = cancellationToken;
-            Steps?.Add("browser");
-            Started.TrySetResult();
-            cancellationToken.ThrowIfCancellationRequested();
-            return Failure is { } failure ? Task.FromException(failure)
-                : Pending?.Task.WaitAsync(cancellationToken) ?? Task.CompletedTask;
-        }
     }
 }

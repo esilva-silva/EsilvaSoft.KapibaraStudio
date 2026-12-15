@@ -183,9 +183,7 @@ internal sealed class SecretServiceDbusWire : ISecretServiceWire
         }
     }
 
-    private delegate void WriteBody(ref MessageWriter writer);
-
-    private Task<T> CallAsync<T>(string path, string @interface, string member, string? signature, WriteBody? body,
+    private Task<T> CallAsync<T>(string path, string @interface, string member, string? signature, SecretServiceWriteBody? body,
         MessageValueReader<T> read, string? destination = null)
     {
         _token.ThrowIfCancellationRequested();
@@ -202,7 +200,7 @@ internal sealed class SecretServiceDbusWire : ISecretServiceWire
         }
     }
 
-    private Task CallVoidAsync(string path, string @interface, string member, string? signature, WriteBody? body)
+    private Task CallVoidAsync(string path, string @interface, string member, string? signature, SecretServiceWriteBody? body)
     {
         _token.ThrowIfCancellationRequested();
         var writer = _connection.GetMessageWriter();
@@ -242,38 +240,5 @@ internal sealed class SecretServiceDbusWire : ISecretServiceWire
         writer.WriteArray(secret.Parameters);
         writer.WriteArray(secret.Value);
         writer.WriteString(secret.ContentType);
-    }
-}
-
-internal static class SecretServicePrompt
-{
-    public static async Task<SecretServicePromptResult> WaitAsync(
-        Func<Action<SecretServicePromptResult?, Exception?>, Task<IDisposable>> observe,
-        Func<Task> show, CancellationToken cancellationToken)
-    {
-        cancellationToken.ThrowIfCancellationRequested();
-        // Keep observer failures as data so a concurrent failing Prompt() cannot leave an unobserved
-        // faulted task behind when disposal also completes the observer.
-        var completion = new TaskCompletionSource<(SecretServicePromptResult? Result, Exception? Error)>(TaskCreationOptions.RunContinuationsAsynchronously);
-        using var subscription = await observe((result, error) =>
-        {
-            if (error is not null)
-            {
-                completion.TrySetResult((null, error));
-            }
-            else if (result is not null)
-            {
-                completion.TrySetResult((result, null));
-            }
-        }).ConfigureAwait(false);
-        // AddMatch has completed before Prompt: Completed can arrive before the method reply.
-        await show().ConfigureAwait(false);
-        var completed = await completion.Task.WaitAsync(cancellationToken).ConfigureAwait(false);
-        if (completed.Error is not null)
-        {
-            throw new SecretServiceException(LinuxSecretServiceSecretStore.MapFailure(completed.Error));
-        }
-
-        return completed.Result!;
     }
 }

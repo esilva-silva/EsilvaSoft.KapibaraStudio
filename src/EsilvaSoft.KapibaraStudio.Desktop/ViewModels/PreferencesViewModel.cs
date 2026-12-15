@@ -4,26 +4,12 @@ using CommunityToolkit.Mvvm.ComponentModel;
 
 namespace EsilvaSoft.KapibaraStudio.Desktop.ViewModels;
 
-public enum PreferencesSection { General, Appearance, Identifiers, Autocomplete, LocalAgent, Models, Hardware, Providers }
-
-public sealed partial class PreferenceLink(PreferencesSection section, string label, string group, string? target, bool selected) : ObservableObject
-{
-    public PreferencesSection Section { get; } = section;
-    public string Label { get; } = label;
-    public string Group { get; } = group;
-    public string? Target { get; } = target;
-    public bool ShowGroup => Group.Length > 0;
-    [ObservableProperty] private bool _selected = selected;
-}
-
 public sealed partial class PreferencesViewModel : ObservableObject, IDisposable
 {
-    private sealed record Page(PreferencesSection Id, string Group, string Title, string Hint, params string[] Settings);
-
     // Index translated labels only. Searching must not construct a provider or load the model catalog.
-    private static readonly Page[] Pages =
+    private static readonly PreferencesPageIndexEntry[] Pages =
     [
-        new(PreferencesSection.General, "prefApp", "prefGeneral", "prefGeneralHint", "language", "theme"),
+        new(PreferencesSection.General, "prefApp", "prefGeneral", "prefGeneralHint", "language", "theme", "prefSchemaLearning"),
         new(PreferencesSection.Appearance, "prefApp", "appearanceDrafts", "prefAppearanceHint",
             "prefFont", "recoverDrafts", "recoverConnectionDrafts", "draftsSensitiveNote"),
         new(PreferencesSection.Identifiers, "prefApp", "prefIds", "prefIdsHint", "identifierModeTitle", "uuidBsonTitle"),
@@ -42,7 +28,7 @@ public sealed partial class PreferencesViewModel : ObservableObject, IDisposable
     ];
 
     private static string T(string key) => LocalizationViewModel.Current.Resolve(key);
-    private Page Current => Pages.First(p => p.Id == Section);
+    private PreferencesPageIndexEntry Current => Pages.First(p => p.Id == Section);
     public string Title => T(Current.Title);
     public string Description => T(Current.Hint);
     public bool IsLocal => Section is PreferencesSection.Autocomplete or PreferencesSection.LocalAgent
@@ -79,7 +65,7 @@ public sealed partial class PreferencesViewModel : ObservableObject, IDisposable
         if (args.PropertyName == nameof(Workspace.Language)) OnPropertyChanged(nameof(Language));
         if (args.PropertyName is nameof(Workspace.Theme) or nameof(Workspace.Language) or nameof(Workspace.CodeFontSize)
             or nameof(Workspace.RecoverDrafts) or nameof(Workspace.RecoverActiveProfile) or nameof(Workspace.IdentifierMode)
-            or nameof(Workspace.UuidRepresentation)) SessionChanged = true;
+            or nameof(Workspace.UuidRepresentation) or nameof(Workspace.SchemaLearningEnabled)) SessionChanged = true;
     }
 
     [ObservableProperty] private string _search = "";

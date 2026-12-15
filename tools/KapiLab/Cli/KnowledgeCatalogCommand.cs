@@ -26,7 +26,7 @@ internal static class KnowledgeCatalogCommand
     internal static Task<int> CheckAsync(string expected, string actual, string? workspace)
     {
         var root = LabWorkspace.Resolve(workspace) ?? throw new ArgumentException("Informe --workspace.");
-        KnowledgeCatalogSnapshot.Snapshot Read(string path)
+        KnowledgeCatalogSnapshotData Read(string path)
         {
             var fullPath = Path.GetFullPath(path, root);
             LabWorkspace.RefuseBlindInput(fullPath, root);

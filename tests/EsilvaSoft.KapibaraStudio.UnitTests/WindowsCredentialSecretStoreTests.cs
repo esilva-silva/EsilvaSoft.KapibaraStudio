@@ -44,7 +44,7 @@ public sealed class WindowsCredentialSecretStoreTests
     [Test]
     public async Task SetWritesGenericSecretToVersionedTargetAndClearsManagedUtf8Buffer()
     {
-        var native = new FakeCredentialManager();
+        var native = new WindowsCredentialSecretStoreTestFakeCredentialManager();
         var store = new WindowsCredentialSecretStore(native, () => true);
         var reference = new SecretReference(Guid.Parse("4702705f-99fa-4ec0-a5a7-8aec4238b770"), 4);
         const string secret = "ápi-key";
@@ -66,7 +66,7 @@ public sealed class WindowsCredentialSecretStoreTests
     [TestCase(ErrorInvalidData, SecretStoreFailureCode.Corrupt)]
     public async Task SetMapsNativeErrorsWithoutReturningProviderText(int nativeError, SecretStoreFailureCode expected)
     {
-        var native = new FakeCredentialManager { WriteError = nativeError };
+        var native = new WindowsCredentialSecretStoreTestFakeCredentialManager { WriteError = nativeError };
         var store = new WindowsCredentialSecretStore(native, () => true);
 
         var result = await store.SetAsync(new SecretReference(Guid.NewGuid()), "secret-value");
@@ -83,7 +83,7 @@ public sealed class WindowsCredentialSecretStoreTests
     public async Task SetObservesCancellationAfterNativeWriteAndStillClearsUtf8Buffer()
     {
         using var cancellation = new CancellationTokenSource();
-        var native = new FakeCredentialManager { OnWrite = cancellation.Cancel };
+        var native = new WindowsCredentialSecretStoreTestFakeCredentialManager { OnWrite = cancellation.Cancel };
         var store = new WindowsCredentialSecretStore(native, () => true);
 
         Assert.ThrowsAsync<OperationCanceledException>(async () =>
@@ -95,7 +95,7 @@ public sealed class WindowsCredentialSecretStoreTests
     [Test]
     public async Task SetRejectsBlobLargerThanWindowsCredentialManagerLimitBeforeNativeCall()
     {
-        var native = new FakeCredentialManager();
+        var native = new WindowsCredentialSecretStoreTestFakeCredentialManager();
         var store = new WindowsCredentialSecretStore(native, () => true);
 
         Assert.ThrowsAsync<ArgumentOutOfRangeException>(async () =>
@@ -107,7 +107,7 @@ public sealed class WindowsCredentialSecretStoreTests
     [Test]
     public async Task SetRejectsMalformedUtf16WithoutNativeWrite()
     {
-        var native = new FakeCredentialManager();
+        var native = new WindowsCredentialSecretStoreTestFakeCredentialManager();
         var store = new WindowsCredentialSecretStore(native, () => true);
 
         var result = await store.SetAsync(new SecretReference(Guid.NewGuid()), "before\uD800after");
@@ -123,7 +123,7 @@ public sealed class WindowsCredentialSecretStoreTests
     [Test]
     public async Task GetDecodesUtf8AndClearsNativeCopyAfterSuccess()
     {
-        var native = new FakeCredentialManager { ReadBytes = Encoding.UTF8.GetBytes("chave-ç") };
+        var native = new WindowsCredentialSecretStoreTestFakeCredentialManager { ReadBytes = Encoding.UTF8.GetBytes("chave-ç") };
         var store = new WindowsCredentialSecretStore(native, () => true);
 
         var result = await store.GetAsync(new SecretReference(Guid.NewGuid()));
@@ -139,7 +139,7 @@ public sealed class WindowsCredentialSecretStoreTests
     public async Task GetObservesCancellationAfterNativeReadAndClearsReturnedBytes()
     {
         using var cancellation = new CancellationTokenSource();
-        var native = new FakeCredentialManager { ReadBytes = Encoding.UTF8.GetBytes("temporary"), OnRead = cancellation.Cancel };
+        var native = new WindowsCredentialSecretStoreTestFakeCredentialManager { ReadBytes = Encoding.UTF8.GetBytes("temporary"), OnRead = cancellation.Cancel };
         var store = new WindowsCredentialSecretStore(native, () => true);
 
         Assert.ThrowsAsync<OperationCanceledException>(async () =>
@@ -154,7 +154,7 @@ public sealed class WindowsCredentialSecretStoreTests
     [TestCase(ErrorInvalidData, SecretStoreFailureCode.Corrupt)]
     public async Task GetMapsNativeErrors(int nativeError, SecretStoreFailureCode expected)
     {
-        var native = new FakeCredentialManager { ReadError = nativeError, ReadBytes = Encoding.UTF8.GetBytes("private") };
+        var native = new WindowsCredentialSecretStoreTestFakeCredentialManager { ReadError = nativeError, ReadBytes = Encoding.UTF8.GetBytes("private") };
         var store = new WindowsCredentialSecretStore(native, () => true);
 
         var result = await store.GetAsync(new SecretReference(Guid.NewGuid()));
@@ -169,7 +169,7 @@ public sealed class WindowsCredentialSecretStoreTests
     [Test]
     public async Task InvalidUtf8IsCorruptAndReturnedBytesAreCleared()
     {
-        var native = new FakeCredentialManager { ReadBytes = [0xC3, 0x28] };
+        var native = new WindowsCredentialSecretStoreTestFakeCredentialManager { ReadBytes = [0xC3, 0x28] };
         var store = new WindowsCredentialSecretStore(native, () => true);
 
         var result = await store.GetAsync(new SecretReference(Guid.NewGuid()));
@@ -184,7 +184,7 @@ public sealed class WindowsCredentialSecretStoreTests
     [Test]
     public async Task OversizedNativeBlobIsCorruptAndReturnedBytesAreCleared()
     {
-        var native = new FakeCredentialManager { ReadBytes = new byte[2561] };
+        var native = new WindowsCredentialSecretStoreTestFakeCredentialManager { ReadBytes = new byte[2561] };
         var store = new WindowsCredentialSecretStore(native, () => true);
 
         var result = await store.GetAsync(new SecretReference(Guid.NewGuid()));
@@ -199,7 +199,7 @@ public sealed class WindowsCredentialSecretStoreTests
     [Test]
     public async Task DeleteMapsNotFoundAndChecksCancellationBeforeNativeCall()
     {
-        var native = new FakeCredentialManager { DeleteError = ErrorNotFound };
+        var native = new WindowsCredentialSecretStoreTestFakeCredentialManager { DeleteError = ErrorNotFound };
         var store = new WindowsCredentialSecretStore(native, () => true);
         var missing = await store.DeleteAsync(new SecretReference(Guid.NewGuid()));
         using var cancellation = new CancellationTokenSource();
@@ -218,7 +218,7 @@ public sealed class WindowsCredentialSecretStoreTests
     public async Task DeleteObservesCancellationAfterNativeCall()
     {
         using var cancellation = new CancellationTokenSource();
-        var native = new FakeCredentialManager { OnDelete = cancellation.Cancel };
+        var native = new WindowsCredentialSecretStoreTestFakeCredentialManager { OnDelete = cancellation.Cancel };
         var store = new WindowsCredentialSecretStore(native, () => true);
 
         Assert.ThrowsAsync<OperationCanceledException>(async () =>
@@ -231,13 +231,13 @@ public sealed class WindowsCredentialSecretStoreTests
     public async Task CancellationAfterAvailabilityReadIsObservedAndMissingLogonSessionIsUnavailable()
     {
         using var cancellation = new CancellationTokenSource();
-        var native = new FakeCredentialManager { ReadError = ErrorNotFound, OnRead = cancellation.Cancel };
+        var native = new WindowsCredentialSecretStoreTestFakeCredentialManager { ReadError = ErrorNotFound, OnRead = cancellation.Cancel };
         var store = new WindowsCredentialSecretStore(native, () => true);
 
         Assert.ThrowsAsync<OperationCanceledException>(async () =>
             await store.GetAvailabilityAsync(cancellation.Token));
 
-        var unavailableNative = new FakeCredentialManager { ReadError = ErrorNoSuchLogonSession };
+        var unavailableNative = new WindowsCredentialSecretStoreTestFakeCredentialManager { ReadError = ErrorNoSuchLogonSession };
         var unavailableStore = new WindowsCredentialSecretStore(unavailableNative, () => true);
         var availability = await unavailableStore.GetAvailabilityAsync();
 
@@ -247,7 +247,7 @@ public sealed class WindowsCredentialSecretStoreTests
     [Test]
     public async Task AvailabilityReadFailureMapsAccessDeniedWithoutMutation()
     {
-        var native = new FakeCredentialManager { ReadError = ErrorAccessDenied };
+        var native = new WindowsCredentialSecretStoreTestFakeCredentialManager { ReadError = ErrorAccessDenied };
         var store = new WindowsCredentialSecretStore(native, () => true);
 
         var availability = await store.GetAvailabilityAsync();
@@ -264,7 +264,7 @@ public sealed class WindowsCredentialSecretStoreTests
     [Test]
     public async Task AvailableStatusMeansOnlyThatNonceReadReturnedNotFound()
     {
-        var native = new FakeCredentialManager { ReadError = ErrorNotFound };
+        var native = new WindowsCredentialSecretStoreTestFakeCredentialManager { ReadError = ErrorNotFound };
         var store = new WindowsCredentialSecretStore(native, () => true);
 
         var availability = await store.GetAvailabilityAsync();
@@ -280,7 +280,7 @@ public sealed class WindowsCredentialSecretStoreTests
     [Test]
     public async Task AvailabilityDistinguishesUnsupportedPlatformAndDoesNotCallNativeApi()
     {
-        var native = new FakeCredentialManager();
+        var native = new WindowsCredentialSecretStoreTestFakeCredentialManager();
         var store = new WindowsCredentialSecretStore(native, () => false);
 
         var availability = await store.GetAvailabilityAsync();
@@ -290,51 +290,5 @@ public sealed class WindowsCredentialSecretStoreTests
             Assert.That(availability.Value, Is.EqualTo(SecretStoreAvailability.UnsupportedPlatform));
             Assert.That(native.ReadCalls, Is.Zero);
         });
-    }
-
-    private sealed class FakeCredentialManager : IWindowsCredentialManagerNative
-    {
-        public int ReadError { get; init; }
-        public int WriteError { get; init; }
-        public int DeleteError { get; init; }
-        public byte[]? ReadBytes { get; init; } = [];
-        public Action? OnRead { get; init; }
-        public Action? OnWrite { get; init; }
-        public Action? OnDelete { get; init; }
-        public string? LastTarget { get; private set; }
-        public byte[]? LastWriteBytes { get; private set; }
-        public byte[]? ObservedWriteBuffer { get; private set; }
-        public byte[]? LastReadBytes { get; private set; }
-        public int ReadCalls { get; private set; }
-        public int WriteCalls { get; private set; }
-        public int DeleteCalls { get; private set; }
-
-        public int Read(string targetName, out byte[]? secret)
-        {
-            LastTarget = targetName;
-            ReadCalls++;
-            OnRead?.Invoke();
-            secret = ReadBytes;
-            LastReadBytes = secret;
-            return ReadError;
-        }
-
-        public int Write(string targetName, byte[] secret)
-        {
-            LastTarget = targetName;
-            WriteCalls++;
-            ObservedWriteBuffer = secret;
-            LastWriteBytes = secret.ToArray();
-            OnWrite?.Invoke();
-            return WriteError;
-        }
-
-        public int Delete(string targetName)
-        {
-            LastTarget = targetName;
-            DeleteCalls++;
-            OnDelete?.Invoke();
-            return DeleteError;
-        }
     }
 }

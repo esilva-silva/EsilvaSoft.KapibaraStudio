@@ -2,7 +2,7 @@
 
 [Fase 01](../../09-Fases/fase-01.md) · [Índice](../README.md) · [kapibara-organize-projects](../../skills/kapibara-organize-projects/SKILL.md)
 
-**Estado** Pendente · **Prioridade** P2 · **Risco** Baixo
+**Estado** Concluída · **Prioridade** P2 · **Risco** Baixo
 
 **Responsável** Astra · **Revisão** Sol
 
@@ -27,9 +27,9 @@ Consultar [orientação técnica](../../02-Arquitetura/regras-de-dependencia.md)
 
 ## Prova e aceite
 
-- [ ] Retorno de contrato para Application é rejeitado no desenho.
-- [ ] Registro vinculado à revisão com localização do símbolo e da prova de referência.
-- [ ] Fontes e limitações registradas sem alterar o produto.
+- [x] Retorno de contrato para Application é rejeitado no desenho.
+- [x] Registro vinculado à revisão com localização do símbolo e da prova de referência.
+- [x] Fontes e limitações registradas sem alterar o produto.
 
 Comando de inspeção. A seleção vazia não comprova o critério.
 
@@ -40,4 +40,4 @@ node scripts/check-docs-reader.cjs
 
 **Reversão** — Retificar o levantamento mantendo a identificação da revisão anterior. Não editar fontes.
 
-**Evidências e pendências** — Sem execução registrada. Preencher o [modelo](../../templates/evidencia.md) com revisão, ambiente, resultado, lacuna e próximo passo. Aplicar o [checklist comum](../../CHECKLIST.md).
+**Evidências e pendências** — Astra verificou o grafo e Sol conferiu a regra de rejeição de retornos a Application, inclusive por fachadas, e reproduziu os 10 testes de referência. A implementação da guarda permanece na OC-02-006. [Evidência](../../evidencias/oc-01-002-2026-12-14-2f00200.md).

@@ -33,7 +33,7 @@ public sealed class AgentProposalReviewLayoutTests
                 $"const field{index} = '{new string(index < 15 || index is >= 45 and < 60 ? 'y' : 'x', 180)}';")) + "\n";
             Assert.That(LineDiff.TryCompute(original, proposed, out var hunks), Is.True);
             Assert.That(hunks, Has.Count.EqualTo(2));
-            var editor = new Buffer(original);
+            var editor = new AgentProposalReviewLayoutTestBuffer(original);
             var store = new AgentEditProposalStore();
             using var resolver = store.AttachTextResolver((_, tab) => tab == "origin-tab" ? editor.Text : null);
             var proposal = new AgentEditProposal(Guid.NewGuid(), Guid.NewGuid(), null, "origin-tab",
@@ -150,16 +150,5 @@ public sealed class AgentProposalReviewLayoutTests
         using var frame = window.CaptureRenderedFrame();
         Assert.That(frame, Is.Not.Null);
         frame!.Save(Path.Combine(directory, name), new PngBitmapEncoderOptions());
-    }
-
-    private sealed class Buffer(string text) : IAgentBufferEditor
-    {
-        public string Text { get; private set; } = text;
-        public bool TryApply(IReadOnlyList<LineDiffTextEdit> edits)
-        {
-            foreach (var edit in edits)
-                Text = Text.Remove(edit.Offset, edit.Length).Insert(edit.Offset, edit.Replacement);
-            return true;
-        }
     }
 }

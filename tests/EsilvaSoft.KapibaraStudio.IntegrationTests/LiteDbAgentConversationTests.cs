@@ -21,7 +21,7 @@ public sealed class LiteDbAgentConversationTests
     [Test]
     public async Task SavedConversationRoundTripsAcrossOwnerInstancesWithNextRevision()
     {
-        using var fixture = new Workspace();
+        using var fixture = new LiteDbAgentConversationTestWorkspace();
         var conversation = Conversation(Provider, "Índices de clientes") with
         {
             ModelId = "claude-opus-5",
@@ -77,7 +77,7 @@ public sealed class LiteDbAgentConversationTests
     [Test]
     public async Task StaleOrMissingRevisionIsAConflictAndKeepsTheStoredCopy()
     {
-        using var fixture = new Workspace();
+        using var fixture = new LiteDbAgentConversationTestWorkspace();
         using var owner = new LiteDbConnectionProfileRepository(fixture.Path);
         var repository = Repository(owner);
         var conversation = Conversation(Provider, "Original");
@@ -101,7 +101,7 @@ public sealed class LiteDbAgentConversationTests
     [Test]
     public async Task ConcurrentSavesWithTheSameExpectedRevisionLetExactlyOneWin()
     {
-        using var fixture = new Workspace();
+        using var fixture = new LiteDbAgentConversationTestWorkspace();
         using var owner = new LiteDbConnectionProfileRepository(fixture.Path);
         var repository = Repository(owner);
         var conversation = Conversation(Provider, "Base");
@@ -118,7 +118,7 @@ public sealed class LiteDbAgentConversationTests
     [Test]
     public async Task StoredKeepHistoryOptOutRejectsLateSaveWithoutRemovingEarlierHistory()
     {
-        using var fixture = new Workspace();
+        using var fixture = new LiteDbAgentConversationTestWorkspace();
         using var owner = new LiteDbConnectionProfileRepository(fixture.Path);
         var conversations = Repository(owner);
         var permissions = (IAgentProviderPermissionsRepository)owner;
@@ -145,7 +145,7 @@ public sealed class LiteDbAgentConversationTests
     [Test]
     public async Task SecretsAreRedactedBeforeWritingAndTheStoredCopyIsReturned()
     {
-        using var fixture = new Workspace();
+        using var fixture = new LiteDbAgentConversationTestWorkspace();
         const string uri = "mongodb://admin:S3nh4Forte@db.example.com:27017/app";
         var conversation = Conversation(Provider, "Conectar em " + uri) with
         {
@@ -173,7 +173,7 @@ public sealed class LiteDbAgentConversationTests
     [Test]
     public async Task ToolCallsRejectResultTextAttachmentsAndProposalReferencesWithoutChangingStoredConversation()
     {
-        using var fixture = new Workspace();
+        using var fixture = new LiteDbAgentConversationTestWorkspace();
         using var owner = new LiteDbConnectionProfileRepository(fixture.Path);
         var repository = Repository(owner);
         var conversation = Conversation(Provider, "Resumo da ferramenta") with
@@ -221,7 +221,7 @@ public sealed class LiteDbAgentConversationTests
     [TestCase("Attachments")]
     public async Task LegacyToolCallWithUnexpectedContentIsUnreadableAndCannotBeOverwritten(string member)
     {
-        using var fixture = new Workspace();
+        using var fixture = new LiteDbAgentConversationTestWorkspace();
         var conversation = Conversation(Provider, "Legado") with
         {
             Entries = [new AgentConversationEntry(AgentConversationEntryKind.ToolCall, "", Now)
@@ -273,7 +273,7 @@ public sealed class LiteDbAgentConversationTests
     [Test]
     public async Task ExternalAbsolutePathsAndAttachmentContentCannotBeStored()
     {
-        using var fixture = new Workspace();
+        using var fixture = new LiteDbAgentConversationTestWorkspace();
         using var owner = new LiteDbConnectionProfileRepository(fixture.Path);
         var repository = Repository(owner);
         var absolute = OperatingSystem.IsWindows() ? @"C:\Users\ana\secrets.txt" : "/home/ana/secrets.txt";
@@ -305,7 +305,7 @@ public sealed class LiteDbAgentConversationTests
     [Test]
     public async Task EntryAndDocumentSizeLimitsAreRefusedBeforeWriting()
     {
-        using var fixture = new Workspace();
+        using var fixture = new LiteDbAgentConversationTestWorkspace();
         using var owner = new LiteDbConnectionProfileRepository(fixture.Path);
         var repository = Repository(owner);
         var entryLimit = AgentConversationDocumentCodec.MaximumEntryTextChars;
@@ -335,7 +335,7 @@ public sealed class LiteDbAgentConversationTests
     [Test]
     public async Task CreatingBeyondTheProviderLimitIsRefusedWithoutDeletingAnything()
     {
-        using var fixture = new Workspace();
+        using var fixture = new LiteDbAgentConversationTestWorkspace();
         using var owner = new LiteDbConnectionProfileRepository(fixture.Path);
         var repository = Repository(owner);
         for (var index = 0; index < AgentConversationDocumentCodec.MaximumConversationsPerProvider; index++)
@@ -356,7 +356,7 @@ public sealed class LiteDbAgentConversationTests
     [Test]
     public async Task UnreadableDocumentIsListedRefusedAndPreservedUntilAnExplicitDelete()
     {
-        using var fixture = new Workspace();
+        using var fixture = new LiteDbAgentConversationTestWorkspace();
         var id = Guid.NewGuid();
         BsonDocument original;
         using (var raw = fixture.OpenOffline())
@@ -399,7 +399,7 @@ public sealed class LiteDbAgentConversationTests
     [Test]
     public async Task ExpirationPrunesOnlyExpiredReasoningUnderTheRegisteredOwner()
     {
-        using var fixture = new Workspace();
+        using var fixture = new LiteDbAgentConversationTestWorkspace();
         using var owner = new LiteDbConnectionProfileRepository(fixture.Path);
         var repository = Repository(owner);
         Assert.That((await repository.SetReasoningRetentionPolicyAsync(true, 7, default)).Succeeded, Is.True);
@@ -429,7 +429,7 @@ public sealed class LiteDbAgentConversationTests
     [Test]
     public async Task ReasoningPersistenceRequiresTheLocalOwnerOptInPolicy()
     {
-        using var fixture = new Workspace();
+        using var fixture = new LiteDbAgentConversationTestWorkspace();
         using var owner = new LiteDbConnectionProfileRepository(fixture.Path);
         var repository = Repository(owner);
         var reasoning = new AgentConversationEntry(AgentConversationEntryKind.ReasoningText, "private", Now)
@@ -464,7 +464,7 @@ public sealed class LiteDbAgentConversationTests
     [Test]
     public async Task DisablingRetentionPurgesReasoningOnlyAndLeavesConversationHistory()
     {
-        using var fixture = new Workspace();
+        using var fixture = new LiteDbAgentConversationTestWorkspace();
         using var owner = new LiteDbConnectionProfileRepository(fixture.Path);
         var repository = Repository(owner);
         Assert.That((await repository.SetReasoningRetentionPolicyAsync(true, 7, default)).Succeeded, Is.True);
@@ -492,7 +492,7 @@ public sealed class LiteDbAgentConversationTests
     [Test]
     public async Task AQueuedAutosaveCannotRestoreReasoningAfterTheOwnerPolicyIsDisabled()
     {
-        using var fixture = new Workspace();
+        using var fixture = new LiteDbAgentConversationTestWorkspace();
         using var owner = new LiteDbConnectionProfileRepository(fixture.Path);
         var repository = Repository(owner);
         Assert.That((await repository.SetReasoningRetentionPolicyAsync(true, 7, default)).Succeeded, Is.True);
@@ -520,7 +520,7 @@ public sealed class LiteDbAgentConversationTests
     [Test]
     public async Task ConversationAutosaveCannotExtendAnExistingReasoningExpiry()
     {
-        using var fixture = new Workspace();
+        using var fixture = new LiteDbAgentConversationTestWorkspace();
         using var owner = new LiteDbConnectionProfileRepository(fixture.Path);
         var repository = Repository(owner);
         var originalExpiry = Now.AddDays(7).ToUniversalTime();
@@ -548,7 +548,7 @@ public sealed class LiteDbAgentConversationTests
     [TestCase(2)]
     public async Task OldConversationsReadAndMigrateAdditivelyOnNextWrite(int version)
     {
-        using var fixture = new Workspace();
+        using var fixture = new LiteDbAgentConversationTestWorkspace();
         var conversation = Conversation(Provider, "Histórico anterior") with { Revision = 1, FormatVersion = version };
         var jsonNode = JsonNode.Parse(System.Text.Json.JsonSerializer.Serialize(conversation, AgentPersistenceJson.Conversation))!.AsObject();
         if (version == 1)
@@ -584,7 +584,7 @@ public sealed class LiteDbAgentConversationTests
     [Test]
     public async Task UnknownMembersAndTamperedMetadataMakeTheDocumentUnreadable()
     {
-        using var fixture = new Workspace();
+        using var fixture = new LiteDbAgentConversationTestWorkspace();
         var conversation = Conversation(Provider, "Válida");
         using (var owner = new LiteDbConnectionProfileRepository(fixture.Path))
             await Repository(owner).SaveAsync(conversation, 0, default);
@@ -619,7 +619,7 @@ public sealed class LiteDbAgentConversationTests
     [Test]
     public async Task NewerFormatVersionIsReadOnlyAndListedAsUnsupported()
     {
-        using var fixture = new Workspace();
+        using var fixture = new LiteDbAgentConversationTestWorkspace();
         var id = Guid.NewGuid();
         using (var raw = fixture.OpenOffline())
         {
@@ -647,7 +647,7 @@ public sealed class LiteDbAgentConversationTests
     [Test]
     public async Task ListIsNewestFirstAndFilteredByProvider()
     {
-        using var fixture = new Workspace();
+        using var fixture = new LiteDbAgentConversationTestWorkspace();
         using var owner = new LiteDbConnectionProfileRepository(fixture.Path);
         var repository = Repository(owner);
         var older = Conversation(Provider, "Antiga") with { UpdatedAt = Now.AddDays(-2) };
@@ -669,7 +669,7 @@ public sealed class LiteDbAgentConversationTests
     [Test]
     public async Task DeleteAllRemovesOnlyTheRequestedProviderIncludingItsUnreadableDocuments()
     {
-        using var fixture = new Workspace();
+        using var fixture = new LiteDbAgentConversationTestWorkspace();
         var unreadable = Guid.NewGuid();
         using (var raw = fixture.OpenOffline())
             raw.GetCollection(CollectionName).Insert(StoredDocument(unreadable, Provider, "não é json"));
@@ -693,7 +693,7 @@ public sealed class LiteDbAgentConversationTests
     [Test]
     public async Task RevisionCheckedDeleteDetectsConflictsAndMissingDocuments()
     {
-        using var fixture = new Workspace();
+        using var fixture = new LiteDbAgentConversationTestWorkspace();
         using var owner = new LiteDbConnectionProfileRepository(fixture.Path);
         var repository = Repository(owner);
         var conversation = Conversation(Provider, "Apagar");
@@ -707,7 +707,7 @@ public sealed class LiteDbAgentConversationTests
     [Test]
     public async Task InvalidValuesAndDisposedOwnerAreTypedFailuresNotExceptions()
     {
-        using var fixture = new Workspace();
+        using var fixture = new LiteDbAgentConversationTestWorkspace();
         var owner = new LiteDbConnectionProfileRepository(fixture.Path);
         var repository = Repository(owner);
 
@@ -752,19 +752,4 @@ public sealed class LiteDbAgentConversationTests
         ["title"] = "Título",
         ["json"] = json,
     };
-
-    private sealed class Workspace : IDisposable
-    {
-        private readonly string _directory = System.IO.Path.Combine(System.IO.Path.GetTempPath(), "KapibaraStudio.Tests", Guid.NewGuid().ToString("N"));
-        public string Path => System.IO.Path.Combine(_directory, "workspace.db");
-        public LiteDatabase OpenOffline()
-        {
-            Directory.CreateDirectory(_directory);
-            return new($"Filename={Path};Connection=direct");
-        }
-        public void Dispose()
-        {
-            if (Directory.Exists(_directory)) Directory.Delete(_directory, recursive: true);
-        }
-    }
 }

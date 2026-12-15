@@ -4,24 +4,10 @@ namespace EsilvaSoft.KapibaraStudio.Infrastructure.LocalAi;
 internal sealed class PrefixSessionCache<T>(Action<string>? invalidated = null) : IDisposable where T : IDisposable
 {
     private readonly object _gate = new();
-    private readonly Dictionary<string, Lease> _sessions = new(StringComparer.Ordinal);
+    private readonly Dictionary<string, PrefixSessionLease<T>> _sessions = new(StringComparer.Ordinal);
     private long _clock;
 
-    internal sealed class Lease : IDisposable
-    {
-        internal required PrefixSessionCache<T> Owner { get; init; }
-        internal required string Key { get; init; }
-        internal required T Generator { get; init; }
-        internal int ContextLength { get; init; }
-        internal long LastUsed { get; set; }
-        internal bool Active { get; set; }
-        internal bool Removed { get; set; }
-        internal CancellationTokenRegistration Registration { get; set; }
-        internal int[] Tokens { get; set; } = [];
-        public void Dispose() => Owner.Return(this);
-    }
-
-    internal Lease Acquire(string key, int capacity, int contextLength, Func<T> create, CancellationToken lifetime = default)
+    internal PrefixSessionLease<T> Acquire(string key, int capacity, int contextLength, Func<T> create, CancellationToken lifetime = default)
     {
         lock (_gate)
         {
@@ -43,7 +29,7 @@ internal sealed class PrefixSessionCache<T>(Action<string>? invalidated = null) 
                     ?? throw new InvalidOperationException("Todas as sessões de prefixo estão em uso.");
                 Remove(victim, "lru");
             }
-            var lease = new Lease { Owner = this, Key = key, Generator = create(), ContextLength = contextLength,
+            var lease = new PrefixSessionLease<T> { Owner = this, Key = key, Generator = create(), ContextLength = contextLength,
                 LastUsed = ++_clock, Active = true };
             _sessions.Add(key, lease);
             lease.Registration = lifetime.Register(() => Invalidate(lease, "session_closed"));
@@ -51,7 +37,7 @@ internal sealed class PrefixSessionCache<T>(Action<string>? invalidated = null) 
         }
     }
 
-    internal void Invalidate(Lease lease, string reason = "failure")
+    internal void Invalidate(PrefixSessionLease<T> lease, string reason = "failure")
     {
         lock (_gate) Remove(lease, reason);
     }
@@ -62,7 +48,7 @@ internal sealed class PrefixSessionCache<T>(Action<string>? invalidated = null) 
             if (_sessions.TryGetValue(key, out var lease)) Remove(lease, reason);
     }
 
-    private void Remove(Lease lease, string reason)
+    private void Remove(PrefixSessionLease<T> lease, string reason)
     {
         if (lease.Removed) return;
         lease.Removed = true;
@@ -73,7 +59,7 @@ internal sealed class PrefixSessionCache<T>(Action<string>? invalidated = null) 
         invalidated?.Invoke(reason);
     }
 
-    private void Return(Lease lease)
+    internal void Return(PrefixSessionLease<T> lease)
     {
         lock (_gate)
         {

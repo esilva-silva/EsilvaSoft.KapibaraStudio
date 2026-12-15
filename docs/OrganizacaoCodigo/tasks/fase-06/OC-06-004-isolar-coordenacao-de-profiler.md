@@ -2,7 +2,7 @@
 
 [Fase 06](../../09-Fases/fase-06.md) · [Índice](../README.md) · [kapibara-refactor-class](../../skills/kapibara-refactor-class/SKILL.md)
 
-**Estado** Pendente · **Prioridade** P2 · **Risco** Médio
+**Estado** Concluída · **Prioridade** P2 · **Risco** Médio
 
 **Responsável** Astra · **Revisão** Sol
 
@@ -27,9 +27,9 @@ Consultar [orientação técnica](../../03-Padroes/classes-e-metodos.md) e o [ch
 
 ## Prova e aceite
 
-- [ ] Falha de restauração continua visível e mantém dados para recuperação.
-- [ ] Responsabilidade extraída, diferença de métricas e resultado dos cenários.
-- [ ] Compatibilidade conferida e resultado registrado para cada cenário aplicável.
+- [x] Falha de restauração continua visível e mantém dados para recuperação.
+- [x] Responsabilidade extraída, diferença de métricas e resultado dos cenários.
+- [x] Compatibilidade conferida e resultado registrado para cada cenário aplicável.
 
 Após restore e build do [checklist](../../CHECKLIST.md), executar localmente o filtro de referência. A seleção vazia não comprova o critério.
 
@@ -40,4 +40,4 @@ node scripts/check-docs-reader.cjs
 
 **Reversão** — Reverter apenas a unidade alterada e seus chamadores. Repetir a caracterização mantendo fixtures válidas, formatos e proteções existentes.
 
-**Evidências e pendências** — Sem execução registrada. Preencher o [modelo](../../templates/evidencia.md) com revisão, ambiente, resultado, lacuna e próximo passo. Aplicar o [checklist comum](../../CHECKLIST.md).
+**Evidências e pendências** — A reentrada com ticket incerto passou antes e depois da extração. [Registro da execução](../../evidencias/oc-06-004-recuperacao-do-profiler.md)

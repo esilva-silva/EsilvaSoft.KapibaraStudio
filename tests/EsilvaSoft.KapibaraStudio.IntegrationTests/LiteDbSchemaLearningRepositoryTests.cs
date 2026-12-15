@@ -1,5 +1,6 @@
 using System.Text;
 using EsilvaSoft.KapibaraStudio.Application.SchemaLearning;
+using EsilvaSoft.KapibaraStudio.Core;
 using EsilvaSoft.KapibaraStudio.Infrastructure;
 using LiteDB;
 
@@ -25,7 +26,7 @@ public sealed class LiteDbSchemaLearningRepositoryTests
     [Test]
     public async Task ApplyThenGetRoundTripsEveryStatisticOfEveryPath()
     {
-        await using var workspace = new TemporaryWorkspace();
+        await using var workspace = new LiteDbSchemaLearningRepositoryTestTemporaryWorkspace();
         using var repository = new LiteDbConnectionProfileRepository(workspace.DatabasePath);
         var key = Pedidos;
 
@@ -78,7 +79,7 @@ public sealed class LiteDbSchemaLearningRepositoryTests
     [Test]
     public async Task RepeatingTheSameBatchIdDoesNotCountTwice()
     {
-        await using var workspace = new TemporaryWorkspace();
+        await using var workspace = new LiteDbSchemaLearningRepositoryTestTemporaryWorkspace();
         using var repository = new LiteDbConnectionProfileRepository(workspace.DatabasePath);
         var key = Pedidos;
         var batchId = Guid.NewGuid();
@@ -103,7 +104,7 @@ public sealed class LiteDbSchemaLearningRepositoryTests
     [Test]
     public async Task ConcurrentCommitsOfTheSameNamespaceSumInsteadOfOverwriting()
     {
-        await using var workspace = new TemporaryWorkspace();
+        await using var workspace = new LiteDbSchemaLearningRepositoryTestTemporaryWorkspace();
         using var repository = new LiteDbConnectionProfileRepository(workspace.DatabasePath);
         var key = Pedidos;
 
@@ -131,34 +132,44 @@ public sealed class LiteDbSchemaLearningRepositoryTests
     [Test]
     public async Task ASchemaLearningCommitDoesNotLoseAConcurrentWorkspaceAutosave()
     {
-        await using var workspace = new TemporaryWorkspace();
-        using var repository = new LiteDbConnectionProfileRepository(workspace.DatabasePath);
+        await using var workspace = new LiteDbSchemaLearningRepositoryTestTemporaryWorkspace();
         var key = Pedidos;
-
-        var learning = Enumerable.Range(0, 6)
-            .Select(_ => repository.ApplyAsync(SampleDelta(key, Guid.NewGuid(), GenerationOne), CancellationToken.None))
-            .Cast<Task>()
-            .ToList();
-        for (var index = 0; index < 6; index++)
+        var draft = new WorkspaceDraft
         {
-            learning.Add(repository.SaveSessionAsync(new EsilvaSoft.KapibaraStudio.Core.WorkspaceSession(), CancellationToken.None));
+            ProfileId = ProfileId, Database = "Vendas", Collection = "Pedidos", Mode = "Texto",
+            Text = "rascunho concorrente", IsDirty = true, Limit = 42, Skip = 3
+        };
+        var autosave = new WorkspaceSession { ActiveTabId = draft.Id, Tabs = [draft] };
+        using (var repository = new LiteDbConnectionProfileRepository(workspace.DatabasePath))
+        {
+            var operations = new List<Task>();
+            for (var index = 0; index < 6; index++)
+            {
+                operations.Add(repository.ApplyAsync(SampleDelta(key, Guid.NewGuid(), GenerationOne), CancellationToken.None));
+                operations.Add(repository.SaveSessionAsync(autosave, CancellationToken.None));
+            }
+
+            await Task.WhenAll(operations);
+            Assert.That((await repository.LoadSessionAsync()).Tabs, Is.EqualTo(autosave.Tabs));
         }
 
-        await Task.WhenAll(learning);
-        var snapshot = await repository.GetAsync(key, CancellationToken.None);
-        var session = await repository.LoadSessionAsync(CancellationToken.None);
+        using var reopened = new LiteDbConnectionProfileRepository(workspace.DatabasePath);
+        var snapshot = await reopened.GetAsync(key, CancellationToken.None);
+        var session = await reopened.LoadSessionAsync(CancellationToken.None);
 
         Assert.Multiple(() =>
         {
             Assert.That(snapshot!.SampledBatches, Is.EqualTo(6));
             Assert.That(session.Version, Is.EqualTo(2));
+            Assert.That(session.ActiveTabId, Is.EqualTo(draft.Id));
+            Assert.That(session.Tabs, Is.EqualTo(autosave.Tabs));
         });
     }
 
     [Test]
     public async Task ANewGenerationRollsOverTheTotalsWithoutForgettingCommittedBatchIds()
     {
-        await using var workspace = new TemporaryWorkspace();
+        await using var workspace = new LiteDbSchemaLearningRepositoryTestTemporaryWorkspace();
         using var repository = new LiteDbConnectionProfileRepository(workspace.DatabasePath);
         var key = Pedidos;
         var firstBatch = Guid.NewGuid();
@@ -182,7 +193,7 @@ public sealed class LiteDbSchemaLearningRepositoryTests
     [Test]
     public async Task ClosingAndReopeningTheFilePreservesEverythingLearned()
     {
-        await using var workspace = new TemporaryWorkspace();
+        await using var workspace = new LiteDbSchemaLearningRepositoryTestTemporaryWorkspace();
         var key = Pedidos;
         using (var repository = new LiteDbConnectionProfileRepository(workspace.DatabasePath))
         {
@@ -207,7 +218,7 @@ public sealed class LiteDbSchemaLearningRepositoryTests
     [Test]
     public async Task ADocumentOfAnOlderSchemaVersionIsMigratedAdditivelyOnRead()
     {
-        await using var workspace = new TemporaryWorkspace();
+        await using var workspace = new LiteDbSchemaLearningRepositoryTestTemporaryWorkspace();
         var key = Pedidos;
         var legacy = new BsonDocument
         {
@@ -275,7 +286,7 @@ public sealed class LiteDbSchemaLearningRepositoryTests
     [Test]
     public async Task ACorruptDocumentIsolatesOnlyItsOwnNamespaceAndIsNeverOverwritten()
     {
-        await using var workspace = new TemporaryWorkspace();
+        await using var workspace = new LiteDbSchemaLearningRepositoryTestTemporaryWorkspace();
         var corrupt = Pedidos;
         var healthy = LearnedSchemaKey.Create(ProfileId, "Vendas", "Clientes");
         using (var repository = new LiteDbConnectionProfileRepository(workspace.DatabasePath))
@@ -327,7 +338,7 @@ public sealed class LiteDbSchemaLearningRepositoryTests
     [Test]
     public async Task ADocumentOfANewerFormatIsIsolatedInsteadOfDowngraded()
     {
-        await using var workspace = new TemporaryWorkspace();
+        await using var workspace = new LiteDbSchemaLearningRepositoryTestTemporaryWorkspace();
         var key = Pedidos;
         using (var repository = new LiteDbConnectionProfileRepository(workspace.DatabasePath))
         {
@@ -359,7 +370,7 @@ public sealed class LiteDbSchemaLearningRepositoryTests
     [Test]
     public async Task ALockedWorkspaceFileFailsVisiblyInsteadOfStartingEmpty()
     {
-        await using var workspace = new TemporaryWorkspace();
+        await using var workspace = new LiteDbSchemaLearningRepositoryTestTemporaryWorkspace();
         var key = Pedidos;
         using (var repository = new LiteDbConnectionProfileRepository(workspace.DatabasePath))
         {
@@ -391,7 +402,7 @@ public sealed class LiteDbSchemaLearningRepositoryTests
     [Test]
     public async Task TheStoredDocumentCarriesOnlyTheWhitelistedFields()
     {
-        await using var workspace = new TemporaryWorkspace();
+        await using var workspace = new LiteDbSchemaLearningRepositoryTestTemporaryWorkspace();
         var key = Pedidos;
         using (var repository = new LiteDbConnectionProfileRepository(workspace.DatabasePath))
         {
@@ -422,7 +433,7 @@ public sealed class LiteDbSchemaLearningRepositoryTests
     [Test]
     public async Task ForbiddenExecutionCoordinatesNeverReachTheBytesOfTheDatabaseFile()
     {
-        await using var workspace = new TemporaryWorkspace();
+        await using var workspace = new LiteDbSchemaLearningRepositoryTestTemporaryWorkspace();
         var key = LearnedSchemaKey.Create(ProfileId, "Vendas", "SentinelaDeColecao");
         // Sentinels deliberately placed in inputs the repository receives but must never persist: the execution id
         // and the result set/page coordinates are not in the whitelist of DEC-L-KEY. If the mapping layer ever
@@ -457,7 +468,7 @@ public sealed class LiteDbSchemaLearningRepositoryTests
     [Test]
     public async Task ListKeysUsesTheProfileIndexAndSeparatesHomonymNamespaces()
     {
-        await using var workspace = new TemporaryWorkspace();
+        await using var workspace = new LiteDbSchemaLearningRepositoryTestTemporaryWorkspace();
         using var repository = new LiteDbConnectionProfileRepository(workspace.DatabasePath);
         var other = Guid.NewGuid();
         LearnedSchemaKey[] mine =
@@ -485,7 +496,7 @@ public sealed class LiteDbSchemaLearningRepositoryTests
     [Test]
     public async Task RemovalIsOrdinalPerNamespaceDatabaseAndProfile()
     {
-        await using var workspace = new TemporaryWorkspace();
+        await using var workspace = new LiteDbSchemaLearningRepositoryTestTemporaryWorkspace();
         using var repository = new LiteDbConnectionProfileRepository(workspace.DatabasePath);
         var upper = LearnedSchemaKey.Create(ProfileId, "Vendas", "Pedidos");
         var lower = LearnedSchemaKey.Create(ProfileId, "vendas", "Pedidos");
@@ -514,7 +525,7 @@ public sealed class LiteDbSchemaLearningRepositoryTests
     [Test]
     public async Task RenameRewritesTheCanonicalIdAndLetsAnExistingDestinationPrevail()
     {
-        await using var workspace = new TemporaryWorkspace();
+        await using var workspace = new LiteDbSchemaLearningRepositoryTestTemporaryWorkspace();
         using var repository = new LiteDbConnectionProfileRepository(workspace.DatabasePath);
         var source = LearnedSchemaKey.Create(ProfileId, "Vendas", "Pedidos");
         var destination = LearnedSchemaKey.Create(ProfileId, "Vendas", "PedidosNovos");
@@ -548,7 +559,7 @@ public sealed class LiteDbSchemaLearningRepositoryTests
     [Test]
     public async Task TheProfileIndexExistsAndIsCreatedIdempotentlyOnEveryStart()
     {
-        await using var workspace = new TemporaryWorkspace();
+        await using var workspace = new LiteDbSchemaLearningRepositoryTestTemporaryWorkspace();
         for (var round = 0; round < 3; round++)
         {
             using var repository = new LiteDbConnectionProfileRepository(workspace.DatabasePath);
@@ -607,10 +618,10 @@ public sealed class LiteDbSchemaLearningRepositoryTests
     private static bool Contains(byte[] haystack, byte[] needle) =>
         haystack.AsSpan().IndexOf(needle.AsSpan()) >= 0;
 
-    private static LiteDatabase OpenRaw(TemporaryWorkspace workspace) =>
+    private static LiteDatabase OpenRaw(LiteDbSchemaLearningRepositoryTestTemporaryWorkspace workspace) =>
         new($"Filename={workspace.DatabasePath};Connection=direct");
 
-    private static void WriteRaw(TemporaryWorkspace workspace, BsonDocument document)
+    private static void WriteRaw(LiteDbSchemaLearningRepositoryTestTemporaryWorkspace workspace, BsonDocument document)
     {
         using var raw = OpenRaw(workspace);
         raw.GetCollection(LiteDbConnectionProfileRepository.LearnedSchemaCollectionName).Upsert(document);
@@ -626,20 +637,5 @@ public sealed class LiteDbSchemaLearningRepositoryTests
 
         Assert.That(directory, Is.Not.Null, "raiz do repositório não encontrada a partir do diretório de teste");
         return directory!.FullName;
-    }
-
-    private sealed class TemporaryWorkspace : IAsyncDisposable
-    {
-        private readonly string _directory = Path.Combine(Path.GetTempPath(), "KapibaraStudio.Tests", Guid.NewGuid().ToString("N"));
-
-        public TemporaryWorkspace() => Directory.CreateDirectory(_directory);
-
-        public string DatabasePath => Path.Combine(_directory, "workspace.db");
-
-        public ValueTask DisposeAsync()
-        {
-            if (Directory.Exists(_directory)) Directory.Delete(_directory, recursive: true);
-            return ValueTask.CompletedTask;
-        }
     }
 }

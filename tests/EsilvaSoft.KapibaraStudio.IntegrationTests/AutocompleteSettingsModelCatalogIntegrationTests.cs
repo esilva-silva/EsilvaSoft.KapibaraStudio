@@ -23,7 +23,7 @@ public sealed class AutocompleteSettingsModelCatalogIntegrationTests
         CreateQwenModel(models.Path, "Coder-0.5B");
         CreateQwenModel(models.Path, "Coder-1.5B", "{\"name\":\"Coder 1.5B\",\"recommendedContextTokens\":1024,\"recommendedCompletionTokens\":64}");
         AutocompleteSettings? saved = null;
-        var preferences = new AutocompleteSettingsViewModel(new CompletionServiceFake(), new LocalModelCatalog(models.Path, fileAccess: new LocalModelFileAccess()), settings => { saved = settings; return Task.CompletedTask; });
+        var preferences = new AutocompleteSettingsViewModel(new AutocompleteSettingsModelCatalogIntegrationTestCompletionServiceFake(), new LocalModelCatalog(models.Path, fileAccess: new LocalModelFileAccess()), settings => { saved = settings; return Task.CompletedTask; });
         preferences.Load(new());
         await preferences.RefreshModelsCommand.ExecuteAsync(null);
         Assert.That(preferences.Models.Select(option => option.Display), Is.EqualTo(TwoModels));
@@ -53,7 +53,7 @@ public sealed class AutocompleteSettingsModelCatalogIntegrationTests
         var path = CreateQwenModel(models.Path, "Boundary", "{\"generation\":{\"autocomplete\":{\"maxTokens\":32}}}");
         File.WriteAllText(Path.Combine(path, "genai_config.json"), "{\"model\":{\"type\":\"qwen2\",\"context_length\":32768,\"decoder\":{\"filename\":\"model.onnx\"}}}");
 
-        var preferences = new AutocompleteSettingsViewModel(new CompletionServiceFake(), new LocalModelCatalog(models.Path, fileAccess: new LocalModelFileAccess()), settings => Task.CompletedTask);
+        var preferences = new AutocompleteSettingsViewModel(new AutocompleteSettingsModelCatalogIntegrationTestCompletionServiceFake(), new LocalModelCatalog(models.Path, fileAccess: new LocalModelFileAccess()), settings => Task.CompletedTask);
         preferences.Load(new());
         await preferences.RefreshModelsCommand.ExecuteAsync(null);
         preferences.SelectedModelOption = preferences.Models.Single();
@@ -68,22 +68,5 @@ public sealed class AutocompleteSettingsModelCatalogIntegrationTests
         Assert.That(preferences.HasTokenBudgetError, Is.True);
         preferences.ContextTokensText = "16384";
         Assert.That(preferences.Snapshot().MaximumCompletionTokens, Is.EqualTo(32));
-    }
-
-    private sealed class CompletionServiceFake : IAutocompleteService
-    {
-        public AutocompleteSettings Settings { get; private set; } = new();
-        public LocalModelStatus Status { get; } = new(LocalModelState.Ready, "Pronto · cpu");
-        public event EventHandler? SettingsChanged;
-
-        public Task ConfigureAsync(AutocompleteSettings settings, CancellationToken cancellationToken = default)
-        {
-            Settings = settings;
-            SettingsChanged?.Invoke(this, EventArgs.Empty);
-            return Task.CompletedTask;
-        }
-
-        public Task<AutocompleteResult?> GetCompletionAsync(AutocompleteRequest request, CancellationToken cancellationToken = default) => Task.FromResult<AutocompleteResult?>(null);
-        public Task<LocalModelStatus> TestModelAsync(CancellationToken cancellationToken = default) => Task.FromResult(Status);
     }
 }

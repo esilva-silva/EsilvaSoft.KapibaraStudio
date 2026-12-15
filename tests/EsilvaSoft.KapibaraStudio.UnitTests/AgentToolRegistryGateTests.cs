@@ -43,6 +43,99 @@ public sealed class AgentToolRegistryGateTests
         ["mongo_find", "mongo_count", "mongo_distinct", "mongo_explain", "mongo_find_one", "get_document",
          "sample_documents", "get_collection_schema", "insert_one", "update_one", "delete_one", "create_index", "drop_index"];
 
+    private static readonly string[] ChannelTools =
+    [
+        .. AllReadTools, "get_cached_schema", "get_workspace_context", "get_query_results",
+        "get_query_diagnostics", "propose_file_edit", "create_workspace_file", "approve"
+    ];
+
+    [TestCase("shared")]
+    [TestCase("local")]
+    [TestCase("copilot")]
+    [TestCase("claude")]
+    [TestCase("closed")]
+    public void ChannelCatalogPublishesOnlyItsOwnSchemasAndPermissions(string channel)
+    {
+        using var rig = new AgentSessionToolsTestRig(withConfirmationPort: false);
+        var creator = new Creator();
+        var ports = new AgentSessionToolPorts(rig.Sessions)
+        {
+            WorkspaceContext = rig.Workspace, MetadataCache = rig.Cache, ProposalSink = rig.Sink,
+            FileCreator = creator, NativeChatTurnScopes = rig.NativeChatScopes
+        };
+        const string local = "local";
+        const string copilot = AgentProviderIds.GitHubCopilotSubscription;
+        const string claude = AgentProviderIds.ClaudeCodeSubscription;
+        string[] inProcessProviders = [local, copilot, "other"];
+        string[] sessionProviders = [claude, "other"];
+        foreach (var stage in Enum.GetValues<AgentToolExposureStage>())
+        {
+            var exposure = AgentToolExposure.Through(stage);
+            AgentToolExposure For(string name) => name == channel ? exposure : AgentToolExposure.None;
+            var registry = new AgentToolRegistry(rig.Profiles, rig.Policies, new AgentPermissionEvaluator(rig.Policies),
+                rig.Audit, metadata: rig.Metadata, indexes: rig.Indexes, principalAuthority: rig.Authority,
+                sessionTools: ports, exposure: For("shared"), inProcessExposure: For("shared"),
+                localExposure: For(local), copilotExposure: For("copilot"), claudeExposure: For("claude"));
+            var opened = stage != AgentToolExposureStage.None;
+            var shared = opened && channel == "shared";
+            Assert.That(registry.GetDescriptors().Select(d => d.Name),
+                Is.EquivalentTo(shared ? AllReadTools : Array.Empty<string>()));
+            CheckProjection(registry.GetChannelDescriptors(), shared, false,
+                registry.GetInputSchemaJson, registry.GetOutputSchemaJson);
+            foreach (var provider in inProcessProviders)
+            {
+                var enabled = opened && (channel == local && provider == local ||
+                    channel == "copilot" && provider == copilot);
+                CheckProjection(registry.GetInProcessDescriptors(provider), enabled, true,
+                    name => registry.GetInProcessInputSchemaJson(provider, name),
+                    name => registry.GetInProcessOutputSchemaJson(provider, name));
+            }
+            foreach (var provider in sessionProviders)
+            {
+                CheckProjection(registry.GetSessionChannelDescriptors(provider),
+                    shared || opened && channel == "claude" && provider == claude, false,
+                    name => registry.GetSessionChannelInputSchemaJson(provider, name),
+                    name => registry.GetSessionChannelOutputSchemaJson(provider, name));
+            }
+        }
+        Assert.That(rig.Metadata.Calls + creator.Calls + rig.Audit.Events.Count, Is.Zero);
+    }
+
+    private static void CheckProjection(IReadOnlyList<AgentToolDescriptor> descriptors, bool enabled,
+        bool inProcess, Func<string, string?> input, Func<string, string?> output)
+    {
+        var expected = ChannelTools.Where(name => enabled && (!inProcess || name != "approve")).ToArray();
+        Assert.That(descriptors.Select(d => d.Name), Is.EquivalentTo(expected));
+        foreach (var name in ChannelTools.Except(expected).Concat(RemovedTools))
+        {
+            Assert.That(input(name), Is.Null, name);
+            Assert.That(output(name), Is.Null, name);
+        }
+        foreach (var item in descriptors)
+        {
+            var version = item.Name == "get_indexes" ? 2 : 1;
+            var risk = item.Name == "create_workspace_file" ? AgentToolRisk.Write : AgentToolRisk.ReadOnly;
+            AgentPermission[] permissions = item.Name switch
+            {
+                "create_workspace_file" => [AgentPermission.CreateWorkspaceFiles],
+                "get_cached_schema" => [AgentPermission.ReadSchema],
+                "get_query_results" => [AgentPermission.ReadDocuments],
+                "get_query_diagnostics" => [AgentPermission.ReadDiagnostics, AgentPermission.ReadDocuments],
+                _ => [AgentPermission.ReadMetadata]
+            };
+            Assert.That(item.Version, Is.EqualTo(version), item.Name);
+            Assert.That(item.Risk, Is.EqualTo(risk), item.Name);
+            Assert.That(item.RequiredPermissions, Is.EqualTo(permissions), item.Name);
+            foreach (var (kind, json) in new[] { ("input", input(item.Name)), ("output", output(item.Name)) })
+            {
+                Assert.That(json, Is.Not.Null, item.Name);
+                using var schema = JsonDocument.Parse(json!);
+                Assert.That(schema.RootElement.GetProperty("$id").GetString(),
+                    Is.EqualTo($"urn:esilvasoft:kapibarastudio:agent-tool:{item.Name}:v{version}:{kind}"));
+            }
+        }
+    }
+
     [TestCase(AgentPrincipalOrigin.Internal)]
     [TestCase(AgentPrincipalOrigin.External)]
     public async Task RemovedToolsCannotBeDiscoveredOrInvokedAtAnyLegacyReleaseStage(AgentPrincipalOrigin origin)
@@ -104,6 +197,134 @@ public sealed class AgentToolRegistryGateTests
         });
     }
 
+    [TestCase(LocalAgentProvider.Id, false)]
+    [TestCase(AgentProviderIds.GitHubCopilotSubscription, false)]
+    [TestCase(LocalAgentProvider.Id, true)]
+    [TestCase(AgentProviderIds.GitHubCopilotSubscription, true)]
+    public async Task NativeTurnUsesItsOwnCatalogEvenWhenSharedMetadataIsOpen(string providerId, bool enabled)
+    {
+        const string tool = AgentToolRegistry.ListConnectionsToolName;
+        var profile = Connection();
+        var profiles = new CountingProfiles(profile);
+        var policies = new MapPolicyProvider();
+        var audit = new MemoryAudit();
+        var turns = new AgentNativeChatTurnScopeRegistry();
+        var local = providerId == LocalAgentProvider.Id;
+        var destination = local ? AgentOutputDestination.Local() : AgentOutputDestination.ProviderExternal(providerId);
+        var permissions = AgentProviderPermissions.Default(providerId) with
+        {
+            ExternalDestinationConsentAt = local ? null : DateTimeOffset.UtcNow,
+            EnabledReadTools = OnlyListConnections
+        };
+        var plan = AgentModePolicy.Plan(AgentOperationMode.Agent, permissions, new AgentPlatformFacts(false, true, false),
+            requireExternalDestinationConsent: !local);
+        Assert.That(plan.ProductTools, Does.Contain(tool));
+        Assert.That(turns.Register(new AgentNativeChatTurnScope(SessionId, TurnId, providerId, plan, permissions, null)), Is.True);
+        policies.Set(InternalPrincipalId, 1,
+            [new AgentPermissionGrant(InternalPrincipalId, AgentInvocationScope.ForTurn(SessionId, TurnId),
+                profile.SourceGenerationId!.Value, AgentPermission.ReadMetadata,
+                AgentNamespaceScope.ForConnection(profile.Id), destination, AgentOutputDataScope.Metadata)]);
+        var shared = AgentToolExposure.Through(AgentToolExposureStage.Metadata);
+        var registry = new AgentToolRegistry(profiles, policies, new AgentPermissionEvaluator(policies), audit,
+            exposure: shared, principalAuthority: new TestAgentPrincipalAuthority(),
+            sessionTools: new AgentSessionToolPorts(new AgentMcpSessionRegistry()) { NativeChatTurnScopes = turns },
+            localExposure: local && !enabled ? AgentToolExposure.None : shared,
+            copilotExposure: !local && !enabled ? AgentToolExposure.None : shared);
+        Assert.That(registry.FindDescriptor(tool), Is.Not.Null);
+        Assert.That(registry.FindInProcessDescriptor(providerId, tool) is not null, Is.EqualTo(enabled));
+
+        var result = await registry.InvokeAsync(Internal(1), new AgentInvocationContext(providerId, null, SessionId, TurnId),
+            destination, AgentOutputDataScope.Metadata, tool, "{}");
+
+        if (enabled)
+        {
+            Assert.That(result.Succeeded, Is.True, result.ErrorCode);
+            Assert.That(result.StructuredContentJson, Does.Contain(profile.Id.ToString("D")));
+            return;
+        }
+        Assert.Multiple(() =>
+        {
+            Assert.That(result.ErrorCode, Is.EqualTo("UnknownTool"));
+            Assert.That(result.StructuredContentJson, Is.Null);
+            Assert.That(profiles.Calls + policies.Calls + audit.Events.Count, Is.Zero);
+        });
+    }
+
+    [TestCase(LocalAgentProvider.Id)]
+    [TestCase(AgentProviderIds.GitHubCopilotSubscription)]
+    public async Task NativeTurnRemovedDuringSuccessAuditCannotReleaseThroughSharedMetadata(string providerId)
+    {
+        var profile = Connection();
+        var turns = new AgentNativeChatTurnScopeRegistry();
+        var local = providerId == LocalAgentProvider.Id;
+        var destination = local ? AgentOutputDestination.Local() : AgentOutputDestination.ProviderExternal(providerId);
+        var permissions = AgentProviderPermissions.Default(providerId) with
+        {
+            ExternalDestinationConsentAt = local ? null : DateTimeOffset.UtcNow,
+            EnabledReadTools = OnlyListConnections
+        };
+        var plan = AgentModePolicy.Plan(AgentOperationMode.Agent, permissions, new AgentPlatformFacts(false, true, false),
+            requireExternalDestinationConsent: !local);
+        Assert.That(turns.Register(new AgentNativeChatTurnScope(SessionId, TurnId, providerId, plan, permissions, null)), Is.True);
+        var removed = false;
+        var audit = new RecordingAuditRepository
+        {
+            AppendHandler = (entry, _) =>
+            {
+                if (entry.Outcome == AgentAuditOutcome.Succeeded)
+                    removed = turns.Remove(SessionId, TurnId);
+                return Task.CompletedTask;
+            }
+        };
+        var policies = MetadataPolicy(profile, destination);
+        var registry = new AgentToolRegistry(new CountingProfiles(profile), policies, new AgentPermissionEvaluator(policies), audit,
+            exposure: AgentToolExposure.Through(AgentToolExposureStage.Metadata),
+            principalAuthority: new TestAgentPrincipalAuthority(),
+            sessionTools: new AgentSessionToolPorts(new AgentMcpSessionRegistry()) { NativeChatTurnScopes = turns });
+
+        var result = await registry.InvokeAsync(Internal(1), new AgentInvocationContext(providerId, null, SessionId, TurnId),
+            destination, AgentOutputDataScope.Metadata, AgentToolRegistry.ListConnectionsToolName, "{}");
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(removed, Is.True);
+            Assert.That(result.ErrorCode, Is.EqualTo("PermissionDenied"));
+            Assert.That(result.StructuredContentJson, Is.Null);
+            Assert.That(audit.Events, Has.Count.EqualTo(3));
+            Assert.That(audit.Events[^1].Outcome, Is.EqualTo(AgentAuditOutcome.Denied));
+            Assert.That(audit.Events[^1].OutputBytes, Is.Zero);
+        });
+    }
+
+    [TestCase(LocalAgentProvider.Id)]
+    [TestCase(AgentProviderIds.GitHubCopilotSubscription)]
+    public async Task SharedMetadataWithoutNativeTurnPortKeepsItsExistingGrant(string providerId)
+    {
+        var profile = Connection();
+        var destination = providerId == LocalAgentProvider.Id
+            ? AgentOutputDestination.Local() : AgentOutputDestination.ProviderExternal(providerId);
+        var policies = MetadataPolicy(profile, destination);
+        var registry = new AgentToolRegistry(new CountingProfiles(profile), policies, new AgentPermissionEvaluator(policies),
+            new MemoryAudit(), exposure: AgentToolExposure.Through(AgentToolExposureStage.Metadata),
+            principalAuthority: new TestAgentPrincipalAuthority());
+
+        var result = await registry.InvokeAsync(Internal(1), new AgentInvocationContext(providerId, null, SessionId, TurnId),
+            destination, AgentOutputDataScope.Metadata, AgentToolRegistry.ListConnectionsToolName, "{}");
+
+        Assert.That(result.Succeeded, Is.True, result.ErrorCode);
+        Assert.That(result.StructuredContentJson, Does.Contain(profile.Id.ToString("D")));
+    }
+
+    private static MapPolicyProvider MetadataPolicy(ConnectionProfile profile, AgentOutputDestination destination)
+    {
+        var policies = new MapPolicyProvider();
+        policies.Set(InternalPrincipalId, 1,
+            [new AgentPermissionGrant(InternalPrincipalId, AgentInvocationScope.ForTurn(SessionId, TurnId),
+                profile.SourceGenerationId!.Value, AgentPermission.ReadMetadata,
+                AgentNamespaceScope.ForConnection(profile.Id), destination, AgentOutputDataScope.Metadata)]);
+        return policies;
+    }
+
     [Test]
     public void ToolsWithoutComposedHandlersAreNotDiscoverableEvenWhenReleased()
     {
@@ -146,7 +367,7 @@ public sealed class AgentToolRegistryGateTests
         }
     }
 
-    private static CopilotReadScenario CopilotReadRig(AgentConfirmationCategories confirmations,
+    private static AgentToolRegistryGateTestCopilotReadScenario CopilotReadRig(AgentConfirmationCategories confirmations,
         IAgentToolConfirmationPrompt? prompt, IAgentAuditRepository? auditOverride = null, TimeSpan? approvalTimeout = null,
         IAgentPrincipalAuthority? principalAuthority = null, string toolName = AgentToolRegistry.MongoFindToolName,
         bool includeDiagnosticsGrant = true, int? maximumCalls = 100)
@@ -191,84 +412,8 @@ public sealed class AgentToolRegistryGateTests
                 ApprovalTimeout = approvalTimeout ?? TimeSpan.FromSeconds(45)
             }, copilotExposure: AgentToolExposure.Through(AgentToolExposureStage.DerivedReads));
         var context = new AgentInvocationContext(AgentProviderIds.GitHubCopilotSubscription, null, SessionId, TurnId);
-        return new CopilotReadScenario(profile, destination, context, registry, find, distinct, explain, audit,
+        return new AgentToolRegistryGateTestCopilotReadScenario(profile, destination, context, registry, find, distinct, explain, audit,
             prompt as RecordingConfirmation);
-    }
-
-    private sealed record CopilotReadScenario(ConnectionProfile Profile, AgentOutputDestination Destination,
-        AgentInvocationContext Context, AgentToolRegistry Registry, CountingFind Find, CountingDistinct Distinct,
-        CountingExplain Explain, MemoryAudit Audit,
-        RecordingConfirmation? Confirmation);
-
-    private sealed class RecordingConfirmation(AgentToolConfirmationDecision decision) : IAgentToolConfirmationPrompt
-    {
-        public List<AgentToolConfirmationRequest> Requests { get; } = [];
-        public Task<AgentToolConfirmationDecision> ConfirmAsync(AgentToolConfirmationRequest request,
-            CancellationToken cancellationToken)
-        {
-            Requests.Add(request);
-            return Task.FromResult(decision);
-        }
-    }
-
-    private sealed class DelayedConfirmation : IAgentToolConfirmationPrompt
-    {
-        public async Task<AgentToolConfirmationDecision> ConfirmAsync(AgentToolConfirmationRequest request,
-            CancellationToken cancellationToken)
-        {
-            await Task.Delay(Timeout.InfiniteTimeSpan, cancellationToken);
-            return AgentToolConfirmationDecision.ApprovedOnce;
-        }
-    }
-
-    private sealed class DelayedConfirmationRevalidation : IAgentPrincipalAuthority
-    {
-        private readonly TestAgentPrincipalAuthority _inner = new();
-        private int _promptReturned;
-
-        public TaskCompletionSource RevalidationEntered { get; } = new(TaskCreationOptions.RunContinuationsAsynchronously);
-        public TaskCompletionSource<bool> ReleaseRevalidation { get; } = new(TaskCreationOptions.RunContinuationsAsynchronously);
-
-        public void MarkPromptReturned() => Volatile.Write(ref _promptReturned, 1);
-
-        public Task<bool> IsCurrentAsync(AgentPrincipal principal, CancellationToken cancellationToken = default)
-        {
-            if (Volatile.Read(ref _promptReturned) != 0)
-            {
-                RevalidationEntered.TrySetResult();
-                return ReleaseRevalidation.Task; // Intentionally ignores cancellation to exercise the caller's bound.
-            }
-
-            return _inner.IsCurrentAsync(principal, cancellationToken);
-        }
-
-        public Task<AgentPrincipalIssueResult> IssueInternalAsync(CancellationToken cancellationToken = default) =>
-            _inner.IssueInternalAsync(cancellationToken);
-
-        public Task<Guid> GetInternalPrincipalIdAsync(CancellationToken cancellationToken = default) =>
-            _inner.GetInternalPrincipalIdAsync(cancellationToken);
-
-        public Task<AgentChannelEnrollmentResult> EnrollExternalChannelAsync(CancellationToken cancellationToken = default) =>
-            _inner.EnrollExternalChannelAsync(cancellationToken);
-
-        public Task<AgentPrincipalIssueResult> AuthenticateExternalAsync(Guid channelId, string proof,
-            CancellationToken cancellationToken = default) => _inner.AuthenticateExternalAsync(channelId, proof, cancellationToken);
-
-        public Task<AgentChannelRevocationStatus> RevokeExternalChannelAsync(Guid channelId,
-            CancellationToken cancellationToken = default) => _inner.RevokeExternalChannelAsync(channelId, cancellationToken);
-
-        public Task<int> RecoverPendingChannelsAsync(CancellationToken cancellationToken = default) =>
-            _inner.RecoverPendingChannelsAsync(cancellationToken);
-    }
-
-    private sealed class ApprovedOnceSignalingPrompt(DelayedConfirmationRevalidation authority) : IAgentToolConfirmationPrompt
-    {
-        public Task<AgentToolConfirmationDecision> ConfirmAsync(AgentToolConfirmationRequest request,
-            CancellationToken cancellationToken)
-        {
-            authority.MarkPromptReturned();
-            return Task.FromResult(AgentToolConfirmationDecision.ApprovedOnce);
-        }
     }
 
     [Test]
@@ -336,189 +481,4 @@ public sealed class AgentToolRegistryGateTests
                 filterEjson = filter, limit = 5 })
             : JsonSerializer.Serialize(new { connectionId = profile.Id, database = "app", collection = "items",
                 filterEjson = filter });
-
-    private sealed class CountingProfiles(params ConnectionProfile[] profiles) : IConnectionProfileRepository
-    {
-        public int Calls { get; private set; }
-
-        public Task<IReadOnlyList<ConnectionProfile>> GetAllAsync(CancellationToken cancellationToken = default)
-        {
-            Calls++;
-            return Task.FromResult<IReadOnlyList<ConnectionProfile>>(profiles);
-        }
-
-        public Task SaveAsync(ConnectionProfile profile, CancellationToken cancellationToken = default) =>
-            throw new NotSupportedException();
-
-        public Task DeleteAsync(Guid profileId, CancellationToken cancellationToken = default) =>
-            throw new NotSupportedException();
-    }
-
-    private sealed class MapPolicyProvider : IAgentAuthorizationPolicyProvider
-    {
-        private readonly Dictionary<Guid, AgentAuthorizationPolicySnapshot> _policies = [];
-        public int Calls { get; private set; }
-
-        public void Set(Guid principalId, long revision, AgentPermissionGrant[] grants) =>
-            _policies[principalId] = AgentAuthorizationPolicySnapshot.Load(principalId,
-                AgentAuthorizationPolicySnapshot.CurrentSchemaVersion, revision, grants);
-
-        public Task<AgentAuthorizationPolicySnapshot?> LoadAsync(Guid principalId, CancellationToken cancellationToken)
-        {
-            Calls++;
-            return Task.FromResult(_policies.GetValueOrDefault(principalId));
-        }
-    }
-
-    private sealed class MemoryAudit : IAgentAuditRepository
-    {
-        public List<AgentAuditEvent> Events { get; } = [];
-
-        public Task AppendAsync(AgentAuditEvent entry, CancellationToken cancellationToken = default)
-        {
-            Events.Add(entry.Validate());
-            return Task.CompletedTask;
-        }
-
-        public Task<IReadOnlyList<AgentAuditEvent>> GetRecentAsync(int maximum = 100,
-            CancellationToken cancellationToken = default) =>
-            Task.FromResult<IReadOnlyList<AgentAuditEvent>>(Events.TakeLast(maximum).ToArray());
-
-        public Task<IReadOnlyList<AgentAuditEvent>> GetPendingAsync(int maximum = 100,
-            CancellationToken cancellationToken = default) => throw new NotSupportedException();
-    }
-
-    private sealed class UnavailableAudit : IAgentAuditRepository
-    {
-        public Task AppendAsync(AgentAuditEvent entry, CancellationToken cancellationToken = default) =>
-            throw new IOException("ledger locked");
-
-        public Task<IReadOnlyList<AgentAuditEvent>> GetRecentAsync(int maximum = 100,
-            CancellationToken cancellationToken = default) => throw new IOException("ledger locked");
-
-        public Task<IReadOnlyList<AgentAuditEvent>> GetPendingAsync(int maximum = 100,
-            CancellationToken cancellationToken = default) => throw new IOException("ledger locked");
-    }
-
-    // Forwards to the real LiteDB ledger but fails every terminal append, simulating a crash after the read.
-    private sealed class TerminalFailingAudit(IAgentAuditRepository inner) : IAgentAuditRepository
-    {
-        public bool FailTerminals { get; set; } = true;
-
-        public Task AppendAsync(AgentAuditEvent entry, CancellationToken cancellationToken = default) =>
-            FailTerminals && entry.Outcome != AgentAuditOutcome.Intent
-                ? throw new IOException("terminal append lost")
-                : inner.AppendAsync(entry, cancellationToken);
-
-        public Task<IReadOnlyList<AgentAuditEvent>> GetRecentAsync(int maximum = 100,
-            CancellationToken cancellationToken = default) => inner.GetRecentAsync(maximum, cancellationToken);
-
-        public Task<IReadOnlyList<AgentAuditEvent>> GetPendingAsync(int maximum = 100,
-            CancellationToken cancellationToken = default) => inner.GetPendingAsync(maximum, cancellationToken);
-    }
-
-    private sealed class CountingFind : IAgentMongoFindSource
-    {
-        public int Calls { get; private set; }
-        public int GeneralFindCalls { get; private set; }
-        public int ByIdCalls { get; private set; }
-        public AgentMongoFindQuery? LastQuery { get; private set; }
-        public AgentMongoFindByIdQuery? LastByIdQuery { get; private set; }
-        public IReadOnlyList<string> Documents { get; init; } = [];
-        public Func<ConnectionProfile, AgentMongoFindByIdQuery, CancellationToken, Task<AgentMongoFindPage>>? ByIdHandler { get; set; }
-
-        public Task<AgentMongoFindPage> FindAsync(ConnectionProfile profile, AgentMongoFindQuery query,
-            CancellationToken cancellationToken)
-        {
-            Calls++;
-            GeneralFindCalls++;
-            LastQuery = query;
-            return Task.FromResult(new AgentMongoFindPage(Documents, false, false, true, false));
-        }
-
-        public Task<AgentMongoFindPage> FindByIdAsync(ConnectionProfile profile, AgentMongoFindByIdQuery query,
-            CancellationToken cancellationToken)
-        {
-            Calls++;
-            ByIdCalls++;
-            LastByIdQuery = query;
-            return ByIdHandler?.Invoke(profile, query, cancellationToken) ??
-                Task.FromResult(new AgentMongoFindPage(Documents, false, false, true, false));
-        }
-    }
-
-    private sealed class CountingCount : IAgentMongoCountSource
-    {
-        public int Calls { get; private set; }
-
-        public Task<AgentMongoCountResult> CountAsync(ConnectionProfile profile, AgentMongoCountQuery query,
-            CancellationToken cancellationToken)
-        {
-            Calls++;
-            return Task.FromResult(new AgentMongoCountResult("{\"$numberLong\":\"0\"}", true));
-        }
-    }
-
-    private sealed class CountingDistinct : IAgentMongoDistinctSource
-    {
-        public int Calls { get; private set; }
-        public AgentMongoDistinctQuery? LastQuery { get; private set; }
-        public AgentMongoDistinctPage Page { get; set; } = new([], false, true, false);
-        public Func<CancellationToken, Task<AgentMongoDistinctPage>>? Handler { get; set; }
-
-        public Task<AgentMongoDistinctPage> DistinctAsync(ConnectionProfile profile, AgentMongoDistinctQuery query,
-            CancellationToken cancellationToken)
-        {
-            Calls++;
-            LastQuery = query;
-            return Handler?.Invoke(cancellationToken) ?? Task.FromResult(Page);
-        }
-    }
-
-    private sealed class NoIndexes : IAgentMongoIndexSource
-    {
-        public Task<AgentMongoIndexPage> GetIndexesAsync(ConnectionProfile profile, string database,
-            string collection, TimeSpan maximumExecutionTime, CancellationToken cancellationToken) =>
-            throw new NotSupportedException();
-    }
-
-    private sealed class NoExplain : IAgentMongoExplainSource
-    {
-        public Task<AgentMongoExplainResult> ExplainAsync(ConnectionProfile profile, AgentMongoFindQuery query,
-            CancellationToken cancellationToken) => throw new NotSupportedException();
-    }
-
-    private sealed class CountingExplain : IAgentMongoExplainSource
-    {
-        public const string Plan = "{\"stage\":\"IXSCAN\",\"indexName\":\"safe-index\"}";
-        public int Calls { get; private set; }
-        public AgentMongoFindQuery? LastQuery { get; private set; }
-        public Action? OnDispatch { get; set; }
-        public Task<AgentMongoExplainResult> ExplainAsync(ConnectionProfile profile, AgentMongoFindQuery query,
-            CancellationToken cancellationToken)
-        {
-            Calls++;
-            LastQuery = query;
-            OnDispatch?.Invoke();
-            return Task.FromResult(new AgentMongoExplainResult(Plan, true, false));
-        }
-    }
-
-    private sealed class DenySchemaConsent : IAgentSchemaSamplingConsentProvider
-    {
-        public Task<bool> HasLocalConsentAsync(AgentSchemaSamplingRequest request,
-            CancellationToken cancellationToken) => Task.FromResult(false);
-    }
-
-    private sealed class NoMetadata : IMongoMetadataSource
-    {
-        public Task<IReadOnlyList<string>> ListDatabaseNamesAsync(ConnectionProfile profile, CancellationToken cancellationToken) => throw new NotSupportedException();
-        public Task<BoundedMetadataResult<string>> ListDatabaseNamesBoundedAsync(ConnectionProfile profile, int maximum, CancellationToken cancellationToken) => throw new NotSupportedException();
-        public Task<IReadOnlyList<CollectionEntry>> ListCollectionNamesAsync(ConnectionProfile profile, string database, CancellationToken cancellationToken) => throw new NotSupportedException();
-        public Task<BoundedMetadataResult<CollectionEntry>> ListCollectionNamesBoundedAsync(ConnectionProfile profile, string database, int maximum, CancellationToken cancellationToken) => throw new NotSupportedException();
-        public Task<CollectionDefinition?> GetCollectionDefinitionAsync(ConnectionProfile profile, string database, string collection, CancellationToken cancellationToken) => throw new NotSupportedException();
-        public Task<IReadOnlyList<IndexInfo>> ListIndexesAsync(ConnectionProfile profile, string database, string collection, CancellationToken cancellationToken) => throw new NotSupportedException();
-        public Task<IReadOnlyList<SampledDocument>> SampleSchemaAsync(ConnectionProfile profile, string database, string collection, SchemaSampleOptions options, CancellationToken cancellationToken) => throw new NotSupportedException();
-        public Task<ConcreteCollectionSchemaSampleResult> SampleConcreteCollectionSchemaBoundedAsync(ConnectionProfile profile, string database, string collection, SchemaSampleOptions options, int maximumProjectedBytes, CancellationToken cancellationToken) => throw new NotSupportedException();
-    }
 }

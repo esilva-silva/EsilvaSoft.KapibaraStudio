@@ -28,12 +28,6 @@ namespace EsilvaSoft.KapibaraStudio.IntegrationTests;
 [TestFixture, NonParallelizable, Category("Ui"), Category("Integration")]
 public sealed class AgentCliAccountUiTests
 {
-    private sealed class CopilotPathConfiguration : ICopilotCliConfiguration
-    {
-        public string? ExecutablePath { get; set; }
-        public string? ResolveExecutablePath() => ExecutablePath ?? @"C:\Users\usuario\AppData\Local\GitHubCopilotCLI\copilot.exe";
-        public string? ValidateExecutablePath(string? path) => path == "invalid" ? throw new ArgumentException("Invalid") : path;
-    }
 
     [Test]
     public async Task CopilotExecutableSettingsRenderAndPreserveConfigurationAfterSaveFailure()

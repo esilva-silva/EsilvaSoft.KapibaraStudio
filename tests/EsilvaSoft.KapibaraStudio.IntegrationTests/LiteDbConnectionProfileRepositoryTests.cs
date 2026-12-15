@@ -10,7 +10,7 @@ public sealed class LiteDbConnectionProfileRepositoryTests
     [Test]
     public async Task SaveAsyncRoundTripsProfileAndOrdersByName()
     {
-        await using var fixture = new TemporaryWorkspace();
+        await using var fixture = new LiteDbConnectionProfileRepositoryTestTemporaryWorkspace();
         using var repository = new LiteDbConnectionProfileRepository(fixture.DatabasePath);
         var zulu = ConnectionProfile.Create("Zulu", "mongodb://zulu:27017", "zulu");
         var alpha = ConnectionProfile.Create("Alpha", "mongodb://alpha:27017", "alpha");
@@ -25,7 +25,7 @@ public sealed class LiteDbConnectionProfileRepositoryTests
     [Test]
     public async Task SaveAsyncPersistsPerConnectionLocalAiContextOptOut()
     {
-        await using var fixture = new TemporaryWorkspace();
+        await using var fixture = new LiteDbConnectionProfileRepositoryTestTemporaryWorkspace();
         using var repository = new LiteDbConnectionProfileRepository(fixture.DatabasePath);
         var profile = ConnectionProfile.Create("Privada", "mongodb://localhost:27017") with { LocalAiContextEnabled = false };
 
@@ -38,7 +38,7 @@ public sealed class LiteDbConnectionProfileRepositoryTests
     [Test]
     public async Task DeleteAsyncRemovesOnlyRequestedProfile()
     {
-        await using var fixture = new TemporaryWorkspace();
+        await using var fixture = new LiteDbConnectionProfileRepositoryTestTemporaryWorkspace();
         using var repository = new LiteDbConnectionProfileRepository(fixture.DatabasePath);
         var first = ConnectionProfile.Create("Primeira", "mongodb://first:27017");
         var second = ConnectionProfile.Create("Segunda", "mongodb://second:27017");
@@ -54,7 +54,7 @@ public sealed class LiteDbConnectionProfileRepositoryTests
     [Test]
     public async Task GetAllAsyncPlacesFavoriteProfilesBeforeAlphabeticalProfiles()
     {
-        await using var fixture = new TemporaryWorkspace();
+        await using var fixture = new LiteDbConnectionProfileRepositoryTestTemporaryWorkspace();
         using var repository = new LiteDbConnectionProfileRepository(fixture.DatabasePath);
         var favorite = ConnectionProfile.Create("Zulu", "mongodb://zulu:27017", isFavorite: true);
         var regular = ConnectionProfile.Create("Alpha", "mongodb://alpha:27017");
@@ -69,7 +69,7 @@ public sealed class LiteDbConnectionProfileRepositoryTests
     [Test]
     public async Task SaveAsyncRoundTripsFoldersAndOrdersThemWithinTheSameFavoriteState()
     {
-        await using var fixture = new TemporaryWorkspace();
+        await using var fixture = new LiteDbConnectionProfileRepositoryTestTemporaryWorkspace();
         using var repository = new LiteDbConnectionProfileRepository(fixture.DatabasePath);
         var production = ConnectionProfile.Create("Zulu", "mongodb://zulu:27017", folder: "Cliente B / Produção");
         var development = ConnectionProfile.Create("Alpha", "mongodb://alpha:27017", folder: "Cliente A / Desenvolvimento");
@@ -88,7 +88,7 @@ public sealed class LiteDbConnectionProfileRepositoryTests
     [Test]
     public async Task SaveAsyncRoundTripsLastConnectedTimestamp()
     {
-        await using var fixture = new TemporaryWorkspace();
+        await using var fixture = new LiteDbConnectionProfileRepositoryTestTemporaryWorkspace();
         using var repository = new LiteDbConnectionProfileRepository(fixture.DatabasePath);
         var occurredAt = new DateTimeOffset(2026, 9, 8, 12, 30, 0, TimeSpan.Zero);
         var profile = ConnectionProfile.Create("Principal", "mongodb://principal:27017").MarkConnected(occurredAt);
@@ -103,7 +103,7 @@ public sealed class LiteDbConnectionProfileRepositoryTests
     [Test]
     public async Task QueryHistoryRoundTripsAndFiltersByProfile()
     {
-        await using var fixture = new TemporaryWorkspace();
+        await using var fixture = new LiteDbConnectionProfileRepositoryTestTemporaryWorkspace();
         using var repository = new LiteDbConnectionProfileRepository(fixture.DatabasePath);
         var profile = ConnectionProfile.Create("Primeira", "mongodb://first:27017");
         var otherProfile = ConnectionProfile.Create("Segunda", "mongodb://second:27017");
@@ -128,7 +128,7 @@ public sealed class LiteDbConnectionProfileRepositoryTests
     [Test]
     public async Task ScriptHistoryKeepsOnlyMostRecentEntryForPath()
     {
-        await using var fixture = new TemporaryWorkspace();
+        await using var fixture = new LiteDbConnectionProfileRepositoryTestTemporaryWorkspace();
         using var repository = new LiteDbConnectionProfileRepository(fixture.DatabasePath);
         var scriptPath = Path.Combine(fixture.DirectoryPath, "consulta.js");
         var first = ScriptHistoryEntry.Create(scriptPath, DateTimeOffset.UtcNow.AddMinutes(-1));
@@ -149,7 +149,7 @@ public sealed class LiteDbConnectionProfileRepositoryTests
     [Test]
     public async Task ScriptHistoryRoundTripsOptInJsonInput()
     {
-        await using var fixture = new TemporaryWorkspace();
+        await using var fixture = new LiteDbConnectionProfileRepositoryTestTemporaryWorkspace();
         using var repository = new LiteDbConnectionProfileRepository(fixture.DatabasePath);
         var scriptPath = Path.Combine(fixture.DirectoryPath, "consulta.js");
         var entry = ScriptHistoryEntry.Create(scriptPath, DateTimeOffset.UtcNow, "{ \"region\": \"br\" }");
@@ -164,7 +164,7 @@ public sealed class LiteDbConnectionProfileRepositoryTests
     [Test]
     public async Task SavedQueriesRoundTripForTheSelectedProfileAndOrderFavoritesFirst()
     {
-        await using var fixture = new TemporaryWorkspace();
+        await using var fixture = new LiteDbConnectionProfileRepositoryTestTemporaryWorkspace();
         using var repository = new LiteDbConnectionProfileRepository(fixture.DatabasePath);
         var profile = ConnectionProfile.Create("Principal", "mongodb://principal:27017");
         var otherProfile = ConnectionProfile.Create("Secundária", "mongodb://secondary:27017");
@@ -188,7 +188,7 @@ public sealed class LiteDbConnectionProfileRepositoryTests
     [Test]
     public async Task AuditEntriesRoundTripInReverseChronologicalOrder()
     {
-        await using var fixture = new TemporaryWorkspace();
+        await using var fixture = new LiteDbConnectionProfileRepositoryTestTemporaryWorkspace();
         using var repository = new LiteDbConnectionProfileRepository(fixture.DatabasePath);
         var first = AuditEntry.Create("collection.create", null, "catalogo", "clientes", "Coleção criada.", DateTimeOffset.UtcNow.AddMinutes(-1));
         var latest = AuditEntry.Create("collection.drop", null, "catalogo", "clientes", "Coleção removida.", DateTimeOffset.UtcNow);
@@ -203,7 +203,7 @@ public sealed class LiteDbConnectionProfileRepositoryTests
     [Test]
     public async Task AuditEntriesRetainOnlyTheFiveHundredMostRecentItems()
     {
-        await using var fixture = new TemporaryWorkspace();
+        await using var fixture = new LiteDbConnectionProfileRepositoryTestTemporaryWorkspace();
         using var repository = new LiteDbConnectionProfileRepository(fixture.DatabasePath);
         var start = DateTimeOffset.UtcNow.AddMinutes(-501);
 
@@ -238,7 +238,7 @@ public sealed class LiteDbConnectionProfileRepositoryTests
     [Test]
     public async Task SaveAsyncAssignsSourceGenerationIdToABrandNewProfile()
     {
-        await using var fixture = new TemporaryWorkspace();
+        await using var fixture = new LiteDbConnectionProfileRepositoryTestTemporaryWorkspace();
         using var repository = new LiteDbConnectionProfileRepository(fixture.DatabasePath);
         var profile = ConnectionProfile.Create("Principal", "mongodb://principal:27017");
         Assert.That(profile.SourceGenerationId, Is.Null);
@@ -252,7 +252,7 @@ public sealed class LiteDbConnectionProfileRepositoryTests
     [Test]
     public async Task SaveAsyncKeepsTheSameSourceGenerationIdAcrossSavesThatDoNotChangeTheOrigin()
     {
-        await using var fixture = new TemporaryWorkspace();
+        await using var fixture = new LiteDbConnectionProfileRepositoryTestTemporaryWorkspace();
         using var repository = new LiteDbConnectionProfileRepository(fixture.DatabasePath);
         var profile = ConnectionProfile.Create("Principal", "mongodb://principal:27017");
 
@@ -267,7 +267,7 @@ public sealed class LiteDbConnectionProfileRepositoryTests
     [Test]
     public async Task SaveAsyncRenewsSourceGenerationIdWhenConnectionStringChanges()
     {
-        await using var fixture = new TemporaryWorkspace();
+        await using var fixture = new LiteDbConnectionProfileRepositoryTestTemporaryWorkspace();
         using var repository = new LiteDbConnectionProfileRepository(fixture.DatabasePath);
         var profile = ConnectionProfile.Create("Principal", "mongodb://principal:27017");
         await repository.SaveAsync(profile);
@@ -282,7 +282,7 @@ public sealed class LiteDbConnectionProfileRepositoryTests
     [Test]
     public async Task SaveAsyncRenewsSourceGenerationIdWhenTargetHostChanges()
     {
-        await using var fixture = new TemporaryWorkspace();
+        await using var fixture = new LiteDbConnectionProfileRepositoryTestTemporaryWorkspace();
         using var repository = new LiteDbConnectionProfileRepository(fixture.DatabasePath);
         var profile = ConnectionProfile.Create("Principal", "mongodb://principal:27017");
         await repository.SaveAsync(profile);
@@ -297,7 +297,7 @@ public sealed class LiteDbConnectionProfileRepositoryTests
     [Test]
     public async Task SaveAsyncRenewsSourceGenerationIdWhenEnvironmentChanges()
     {
-        await using var fixture = new TemporaryWorkspace();
+        await using var fixture = new LiteDbConnectionProfileRepositoryTestTemporaryWorkspace();
         using var repository = new LiteDbConnectionProfileRepository(fixture.DatabasePath);
         var profile = ConnectionProfile.Create("Principal", "mongodb://principal:27017", environment: "staging");
         await repository.SaveAsync(profile);
@@ -312,7 +312,7 @@ public sealed class LiteDbConnectionProfileRepositoryTests
     [Test]
     public async Task SaveAsyncDoesNotRenewSourceGenerationIdWhenRenamingTheProfile()
     {
-        await using var fixture = new TemporaryWorkspace();
+        await using var fixture = new LiteDbConnectionProfileRepositoryTestTemporaryWorkspace();
         using var repository = new LiteDbConnectionProfileRepository(fixture.DatabasePath);
         var profile = ConnectionProfile.Create("Nome antigo", "mongodb://principal:27017");
         await repository.SaveAsync(profile);
@@ -328,7 +328,7 @@ public sealed class LiteDbConnectionProfileRepositoryTests
     [Test]
     public async Task SaveAsyncDoesNotRenewSourceGenerationIdWhenFavoritingTheProfile()
     {
-        await using var fixture = new TemporaryWorkspace();
+        await using var fixture = new LiteDbConnectionProfileRepositoryTestTemporaryWorkspace();
         using var repository = new LiteDbConnectionProfileRepository(fixture.DatabasePath);
         var profile = ConnectionProfile.Create("Principal", "mongodb://principal:27017");
         await repository.SaveAsync(profile);
@@ -343,7 +343,7 @@ public sealed class LiteDbConnectionProfileRepositoryTests
     [Test]
     public async Task LegacyDocumentWithoutSourceGenerationIdIsReadableAndReceivesOneOnFirstSave()
     {
-        await using var fixture = new TemporaryWorkspace();
+        await using var fixture = new LiteDbConnectionProfileRepositoryTestTemporaryWorkspace();
         var profile = ConnectionProfile.Create("Legado", "mongodb://legado:27017");
         using (var writer = new LiteDB.LiteDatabase($"Filename={fixture.DatabasePath};Connection=direct"))
         {
@@ -376,7 +376,7 @@ public sealed class LiteDbConnectionProfileRepositoryTests
     [Test]
     public async Task SaveAsyncRoundTripsTheSameSourceGenerationIdAfterReopeningTheDatabase()
     {
-        await using var fixture = new TemporaryWorkspace();
+        await using var fixture = new LiteDbConnectionProfileRepositoryTestTemporaryWorkspace();
         var profile = ConnectionProfile.Create("Principal", "mongodb://principal:27017");
         Guid? generationId;
         using (var repository = new LiteDbConnectionProfileRepository(fixture.DatabasePath))
@@ -394,7 +394,7 @@ public sealed class LiteDbConnectionProfileRepositoryTests
     [Test]
     public async Task FailedSaveOfAConnectionStringChangeIsVisibleAndPreservesThePreviousDocument()
     {
-        await using var fixture = new TemporaryWorkspace();
+        await using var fixture = new LiteDbConnectionProfileRepositoryTestTemporaryWorkspace();
         using var repository = new LiteDbConnectionProfileRepository(fixture.DatabasePath);
         var profile = ConnectionProfile.Create("Principal", "mongodb://principal:27017");
         await repository.SaveAsync(profile);
@@ -414,29 +414,5 @@ public sealed class LiteDbConnectionProfileRepositoryTests
             Assert.That(untouched.ConnectionString, Is.EqualTo("mongodb://principal:27017"));
             Assert.That(untouched.SourceGenerationId, Is.EqualTo(originalGenerationId));
         });
-    }
-
-    private sealed class TemporaryWorkspace : IAsyncDisposable
-    {
-        private readonly string _directory = Path.Combine(Path.GetTempPath(), "KapibaraStudio.Tests", Guid.NewGuid().ToString("N"));
-
-        public TemporaryWorkspace()
-        {
-            Directory.CreateDirectory(_directory);
-        }
-
-        public string DatabasePath => Path.Combine(_directory, "workspace.db");
-
-        public string DirectoryPath => _directory;
-
-        public ValueTask DisposeAsync()
-        {
-            if (Directory.Exists(_directory))
-            {
-                Directory.Delete(_directory, recursive: true);
-            }
-
-            return ValueTask.CompletedTask;
-        }
     }
 }

@@ -9,7 +9,7 @@ public sealed class AgentSourceArchitectureTests
     {
         // Closes the gap reflection cannot see: a method-body-only call (e.g. calling an extension method inside a
         // type whose own signatures never name the SDK). Comment-only lines are skipped so this stays a check of
-        // real syntax, not of prose that explains the composition root's job (as AgentChatPorts.cs does).
+        // real syntax, not of prose that explains the composition root's job (as AgentChatServicesFactory.cs does).
         string[] forbiddenTokens =
         [
             "Infrastructure.Agents", "OpenAiAgentProvider", "ClaudeAgentProvider",
@@ -19,8 +19,7 @@ public sealed class AgentSourceArchitectureTests
         ];
         string[] appCompositionFiles =
         [
-            "App.axaml.cs", "App.AgentAccountOperations.cs", "App.ClaudeCodeAccountHandler.cs",
-            "App.CopilotAccountHandler.cs", "App.CodexAccountHandler.cs",
+            "App.axaml.cs",
         ];
         var offenders = DesktopProductionSourceFiles()
             .Where(file => !appCompositionFiles.Contains(Path.GetFileName(file), StringComparer.Ordinal))

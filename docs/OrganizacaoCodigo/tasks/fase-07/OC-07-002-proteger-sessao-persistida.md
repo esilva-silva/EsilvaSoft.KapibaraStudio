@@ -2,7 +2,7 @@
 
 [Fase 07](../../09-Fases/fase-07.md) · [Índice](../README.md) · [kapibara-review-persistence](../../skills/kapibara-review-persistence/SKILL.md)
 
-**Estado** Pendente · **Prioridade** P1 · **Risco** Alto
+**Estado** Concluída · **Prioridade** P1 · **Risco** Alto
 
 **Responsável** Astra · **Revisão** Sol
 
@@ -14,7 +14,7 @@
 
 Separar leitura, validação e publicação, interrompendo gravação após leitura ilegível.
 
-Na revisão inicial, [IWorkspaceSessionRepository](../../../../src/EsilvaSoft.KapibaraStudio.Application/IWorkspaceSessionRepository.cs) está em `Application` (10 linhas no arquivo). Outros projetos ou pastas com menções a conferir como consumidores — Desktop, Infrastructure, Infrastructure.System, IntegrationTests, TestSupport, UnitTests. A prova de referência é [TextSessionPersistenceTests](../../../../tests/EsilvaSoft.KapibaraStudio.IntegrationTests/TextSessionPersistenceTests.cs) em `IntegrationTests`. Conferir o alcance da fixture antes de inferir cobertura.
+Na revisão inicial, [IWorkspaceSessionRepository](../../../../src/Abstractions/EsilvaSoft.KapibaraStudio.Workspace.Abstractions/IWorkspaceSessionRepository.cs) está em `Application` (10 linhas no arquivo). Outros projetos ou pastas com menções a conferir como consumidores — Desktop, Infrastructure, Infrastructure.System, IntegrationTests, TestSupport, UnitTests. A prova de referência é [TextSessionPersistenceTests](../../../../tests/EsilvaSoft.KapibaraStudio.IntegrationTests/TextSessionPersistenceTests.cs) em `IntegrationTests`. Conferir o alcance da fixture antes de inferir cobertura.
 
 ## Execução e limites
 
@@ -27,9 +27,9 @@ Consultar [orientação técnica](../../04-Seguranca/persistencia-e-recuperacao.
 
 ## Prova e aceite
 
-- [ ] Falha de persistência aparece e rascunhos respeitam opção geral, perfil e JSON.
-- [ ] Matriz versão, falha, recuperação e risco de retorno.
-- [ ] Compatibilidade conferida e resultado registrado para cada cenário aplicável.
+- [x] Falha de persistência aparece e rascunhos respeitam opção geral, perfil e JSON.
+- [x] Matriz versão, falha, recuperação e risco de retorno.
+- [x] Compatibilidade conferida e resultado registrado para cada cenário aplicável.
 
 Após restore e build do [checklist](../../CHECKLIST.md), executar localmente o filtro de referência. Integração manual fora do CI. A seleção vazia não comprova o critério.
 
@@ -40,4 +40,4 @@ node scripts/check-docs-reader.cjs
 
 **Reversão** — Interromper publicação. Guardar o estado recuperável e testar a versão anterior em cópia compatível antes de reverter adaptadores. Não rebaixar esquema em uso.
 
-**Evidências e pendências** — Sem execução registrada. Preencher o [modelo](../../templates/evidencia.md) com revisão, ambiente, resultado, lacuna e próximo passo. Aplicar o [checklist comum](../../CHECKLIST.md).
+**Evidências e pendências** — A fila foi protegida contra salvamentos obsoletos, e as provas de opt-out e recuperação passaram. [Registro da execução](../../evidencias/oc-07-002-fila-da-sessao.md)

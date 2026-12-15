@@ -2,7 +2,7 @@
 
 [Fase 10](../../09-Fases/fase-10.md) · [Índice](../README.md) · [kapibara-refactor-class](../../skills/kapibara-refactor-class/SKILL.md)
 
-**Estado** Pendente · **Prioridade** P1 · **Risco** Alto
+**Estado** Concluída · **Prioridade** P1 · **Risco** Alto
 
 **Responsável** Sol · **Revisão** Astra
 
@@ -27,9 +27,9 @@ Consultar [orientação técnica](../../03-Padroes/classes-e-metodos.md) e o [ch
 
 ## Prova e aceite
 
-- [ ] Instalação falha sem publicar modelo incompleto e desligamento aguarda devolução do runtime.
-- [ ] Responsabilidade extraída, diferença de métricas e resultado dos cenários.
-- [ ] Compatibilidade conferida e resultado registrado para cada cenário aplicável.
+- [x] Instalação falha sem publicar modelo incompleto e desligamento aguarda devolução do runtime.
+- [x] Responsabilidade extraída, diferença de métricas e resultado dos cenários.
+- [x] Compatibilidade conferida e resultado registrado para cada cenário aplicável.
 
 Após restore e build do [checklist](../../CHECKLIST.md), executar localmente o filtro de referência. A seleção vazia não comprova o critério.
 
@@ -40,4 +40,4 @@ node scripts/check-docs-reader.cjs
 
 **Reversão** — Reverter apenas a unidade alterada e seus chamadores. Repetir a caracterização mantendo fixtures válidas, formatos e proteções existentes.
 
-**Evidências e pendências** — Sem execução registrada. Preencher o [modelo](../../templates/evidencia.md) com revisão, ambiente, resultado, lacuna e próximo passo. Aplicar o [checklist comum](../../CHECKLIST.md).
+**Evidências e pendências** — Os 29 unitários passaram antes e depois da extração. A prova usa armazenamento, download e runtime sintéticos e confirma a devolução antes do descarte. [Registro da execução](../../evidencias/oc-10-003-instalacao-e-runtime.md)

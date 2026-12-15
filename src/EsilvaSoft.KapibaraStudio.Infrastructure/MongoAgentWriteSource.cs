@@ -13,12 +13,11 @@ namespace EsilvaSoft.KapibaraStudio.Infrastructure;
 /// unsent because MongoDB has no compare-and-drop. Any failure after the command may have reached the server is
 /// <see cref="AgentMongoWriteStatus.OutcomeUnknown"/>: no replay and no rollback promise.
 /// </summary>
-public sealed partial class MongoAgentWriteSource(
+public sealed class MongoAgentWriteSource(
     IConnectionSecretStore secrets,
     IEnvironmentVaultRepository? environments,
     IMongoClientPool clients) : IAgentMongoWriteSource
 {
-    internal const int MaximumMaxTimeMs = 30_000;
     private const string WriteComment = "kapibarastudio:agent-write";
     private const string ReadComment = "kapibarastudio:agent-write-preview";
 
@@ -30,15 +29,15 @@ public sealed partial class MongoAgentWriteSource(
     {
         ArgumentNullException.ThrowIfNull(profile);
         ArgumentNullException.ThrowIfNull(target);
-        if (!IsValidMaxTime(target.MaxTimeMs) || !IsValidNamespace(target.Database, target.Collection))
+        if (!MongoAgentWriteValidation.IsValidMaxTime(target.MaxTimeMs) || !MongoAgentWriteValidation.IsValidNamespace(target.Database, target.Collection))
             throw new ArgumentOutOfRangeException(nameof(target));
         BsonValue? id = null;
         switch (target.Kind)
         {
-            case AgentMongoWriteTargetKind.Document when TryParseIdentifier(target.IdEjson, out var parsed):
+            case AgentMongoWriteTargetKind.Document when MongoAgentWriteValidation.TryParseIdentifier(target.IdEjson, out var parsed):
                 id = parsed;
                 break;
-            case AgentMongoWriteTargetKind.Index when IsValidIndexName(target.IndexName):
+            case AgentMongoWriteTargetKind.Index when MongoAgentWriteValidation.IsValidIndexName(target.IndexName):
                 break;
             default:
                 throw new ArgumentOutOfRangeException(nameof(target));
@@ -75,11 +74,11 @@ public sealed partial class MongoAgentWriteSource(
             .ConfigureAwait(false);
         if (after is null || !before.AsSpan().SequenceEqual(after) || !unique) return new(false, null, null, false, false);
         if (state is null) return new(false, null, null, true, false);
-        var canonical = ToCanonicalEjson(state);
-        if (state.ToBson().Length > MaximumStateBytes ||
-            System.Text.Encoding.UTF8.GetByteCount(canonical) > MaximumStateBytes)
+        var canonical = MongoAgentWritePrecondition.ToCanonicalEjson(state);
+        if (state.ToBson().Length > MongoAgentWritePrecondition.MaximumStateBytes ||
+            System.Text.Encoding.UTF8.GetByteCount(canonical) > MongoAgentWritePrecondition.MaximumStateBytes)
             return new(true, null, null, true, true);
-        return new(true, canonical, ComputeStateHash(canonical), true, false);
+        return new(true, canonical, MongoAgentWritePrecondition.ComputeStateHash(canonical), true, false);
     }
 
     public Task<AgentMongoWriteResult> InsertOneAsync(ConnectionProfile profile, AgentMongoInsertRequest request,
@@ -87,8 +86,8 @@ public sealed partial class MongoAgentWriteSource(
     {
         ArgumentNullException.ThrowIfNull(profile);
         ArgumentNullException.ThrowIfNull(request);
-        if (!IsValidEnvelope(request.Approval, request.Database, request.Collection, request.MaxTimeMs) ||
-            !TryParseInsertDocument(request.DocumentEjson, out var document))
+        if (!MongoAgentWriteValidation.IsValidEnvelope(request.Approval, request.Database, request.Collection, request.MaxTimeMs) ||
+            !MongoAgentWriteValidation.TryParseInsertDocument(request.DocumentEjson, out var document))
             return Task.FromResult(Rejected);
         var gate = CheckProfile(profile, request.SourceGenerationId);
         if (gate is not null) return Task.FromResult(gate);
@@ -103,12 +102,12 @@ public sealed partial class MongoAgentWriteSource(
             { "comment", WriteComment }
         };
         return DispatchAsync(profile, request.Database, request.Collection, request.MaxTimeMs, command,
-            WriteKind.Insert, (_, response, _) =>
+            MongoAgentWriteKind.Insert, (_, response, _) =>
             {
                 var n = CountOf(response, "n");
                 return Task.FromResult(n == 1
-                    ? new Outcome(AgentMongoWriteStatus.Applied, 1, ToCanonicalEjson(id))
-                    : new Outcome(AgentMongoWriteStatus.OutcomeUnknown, 0, null));
+                    ? new MongoAgentWriteOutcome(AgentMongoWriteStatus.Applied, 1, MongoAgentWritePrecondition.ToCanonicalEjson(id))
+                    : new MongoAgentWriteOutcome(AgentMongoWriteStatus.OutcomeUnknown, 0, null));
             }, cancellationToken);
     }
 
@@ -117,12 +116,12 @@ public sealed partial class MongoAgentWriteSource(
     {
         ArgumentNullException.ThrowIfNull(profile);
         ArgumentNullException.ThrowIfNull(request);
-        if (!IsValidEnvelope(request.Approval, request.Database, request.Collection, request.MaxTimeMs) ||
-            !TryParseIdentifier(request.IdEjson, out var id) ||
-            !TryParseUpdate(request.UpdateEjson, out var update) ||
-            !TryParsePreimage(request.ExpectedStateEjson, request.ExpectedStateHash, id, out var preimage))
+        if (!MongoAgentWriteValidation.IsValidEnvelope(request.Approval, request.Database, request.Collection, request.MaxTimeMs) ||
+            !MongoAgentWriteValidation.TryParseIdentifier(request.IdEjson, out var id) ||
+            !MongoAgentWriteValidation.TryParseUpdate(request.UpdateEjson, out var update) ||
+            !MongoAgentWriteValidation.TryParsePreimage(request.ExpectedStateEjson, request.ExpectedStateHash, id, out var preimage))
             return Task.FromResult(Rejected);
-        var filter = BuildPreimageFilter(preimage);
+        var filter = MongoAgentWritePrecondition.BuildPreimageFilter(preimage);
         if (filter is null) return Task.FromResult(Unavailable);
         var gate = CheckProfile(profile, request.SourceGenerationId);
         if (gate is not null) return Task.FromResult(gate);
@@ -146,13 +145,13 @@ public sealed partial class MongoAgentWriteSource(
             { "comment", WriteComment }
         };
         return DispatchAsync(profile, request.Database, request.Collection, request.MaxTimeMs, command,
-            WriteKind.Update, async (database, response, token) =>
+            MongoAgentWriteKind.Update, async (database, response, token) =>
             {
                 var matched = CountOf(response, "n");
-                if (matched == 1) return new Outcome(AgentMongoWriteStatus.Applied, CountOf(response, "nModified"), null);
+                if (matched == 1) return new MongoAgentWriteOutcome(AgentMongoWriteStatus.Applied, CountOf(response, "nModified"), null);
                 return matched == 0
                     ? await ClassifyMissAsync(database, request.Collection, id, request.MaxTimeMs, token).ConfigureAwait(false)
-                    : new Outcome(AgentMongoWriteStatus.OutcomeUnknown, 0, null);
+                    : new MongoAgentWriteOutcome(AgentMongoWriteStatus.OutcomeUnknown, 0, null);
             }, cancellationToken);
     }
 
@@ -161,11 +160,11 @@ public sealed partial class MongoAgentWriteSource(
     {
         ArgumentNullException.ThrowIfNull(profile);
         ArgumentNullException.ThrowIfNull(request);
-        if (!IsValidEnvelope(request.Approval, request.Database, request.Collection, request.MaxTimeMs) ||
-            !TryParseIdentifier(request.IdEjson, out var id) ||
-            !TryParsePreimage(request.ExpectedStateEjson, request.ExpectedStateHash, id, out var preimage))
+        if (!MongoAgentWriteValidation.IsValidEnvelope(request.Approval, request.Database, request.Collection, request.MaxTimeMs) ||
+            !MongoAgentWriteValidation.TryParseIdentifier(request.IdEjson, out var id) ||
+            !MongoAgentWriteValidation.TryParsePreimage(request.ExpectedStateEjson, request.ExpectedStateHash, id, out var preimage))
             return Task.FromResult(Rejected);
-        var filter = BuildPreimageFilter(preimage);
+        var filter = MongoAgentWritePrecondition.BuildPreimageFilter(preimage);
         if (filter is null) return Task.FromResult(Unavailable);
         var gate = CheckProfile(profile, request.SourceGenerationId);
         if (gate is not null) return Task.FromResult(gate);
@@ -184,13 +183,13 @@ public sealed partial class MongoAgentWriteSource(
             { "comment", WriteComment }
         };
         return DispatchAsync(profile, request.Database, request.Collection, request.MaxTimeMs, command,
-            WriteKind.Delete, async (database, response, token) =>
+            MongoAgentWriteKind.Delete, async (database, response, token) =>
             {
                 var deleted = CountOf(response, "n");
-                if (deleted == 1) return new Outcome(AgentMongoWriteStatus.Applied, 1, null);
+                if (deleted == 1) return new MongoAgentWriteOutcome(AgentMongoWriteStatus.Applied, 1, null);
                 return deleted == 0
                     ? await ClassifyMissAsync(database, request.Collection, id, request.MaxTimeMs, token).ConfigureAwait(false)
-                    : new Outcome(AgentMongoWriteStatus.OutcomeUnknown, 0, null);
+                    : new MongoAgentWriteOutcome(AgentMongoWriteStatus.OutcomeUnknown, 0, null);
             }, cancellationToken);
     }
 
@@ -199,8 +198,8 @@ public sealed partial class MongoAgentWriteSource(
     {
         ArgumentNullException.ThrowIfNull(profile);
         ArgumentNullException.ThrowIfNull(request);
-        if (!IsValidEnvelope(request.Approval, request.Database, request.Collection, request.MaxTimeMs) ||
-            !TryBuildIndexSpecification(request.KeysEjson, request.Name, request.Unique, request.Sparse,
+        if (!MongoAgentWriteValidation.IsValidEnvelope(request.Approval, request.Database, request.Collection, request.MaxTimeMs) ||
+            !MongoAgentWriteValidation.TryBuildIndexSpecification(request.KeysEjson, request.Name, request.Unique, request.Sparse,
                 out var specification, out var name))
             return Task.FromResult(Rejected);
         var gate = CheckProfile(profile, request.SourceGenerationId);
@@ -214,14 +213,14 @@ public sealed partial class MongoAgentWriteSource(
             { "comment", WriteComment }
         };
         return DispatchAsync(profile, request.Database, request.Collection, request.MaxTimeMs, command,
-            WriteKind.CreateIndex, (_, response, _) =>
+            MongoAgentWriteKind.CreateIndex, (_, response, _) =>
             {
-                var result = ToCanonicalEjson(new BsonString(name));
+                var result = MongoAgentWritePrecondition.ToCanonicalEjson(new BsonString(name));
                 var before = CountOf(response, "numIndexesBefore");
                 var after = CountOf(response, "numIndexesAfter");
                 // The server answers "all indexes already exist" only for an identical specification (same name,
                 // keys and options); a different one fails with IndexOptionsConflict/IndexKeySpecsConflict.
-                Outcome outcome = before >= 0 && after == before + 1
+                MongoAgentWriteOutcome outcome = before >= 0 && after == before + 1
                     ? new(AgentMongoWriteStatus.Applied, 1, result)
                     : before >= 0 && after == before
                         ? new(AgentMongoWriteStatus.Applied, 0, result)
@@ -235,8 +234,8 @@ public sealed partial class MongoAgentWriteSource(
     {
         ArgumentNullException.ThrowIfNull(profile);
         ArgumentNullException.ThrowIfNull(request);
-        if (!IsValidEnvelope(request.Approval, request.Database, request.Collection, request.MaxTimeMs) ||
-            !IsValidIndexName(request.IndexName) || !IsStateHash(request.ExpectedStateHash))
+        if (!MongoAgentWriteValidation.IsValidEnvelope(request.Approval, request.Database, request.Collection, request.MaxTimeMs) ||
+            !MongoAgentWriteValidation.IsValidIndexName(request.IndexName) || !MongoAgentWritePrecondition.IsStateHash(request.ExpectedStateHash))
             return Task.FromResult(Rejected);
         var gate = CheckProfile(profile, request.SourceGenerationId);
         if (gate is not null) return Task.FromResult(gate);
@@ -244,16 +243,6 @@ public sealed partial class MongoAgentWriteSource(
         // simulate the precondition. Nothing is sent (contract revision 2).
         return Task.FromResult(Unavailable);
     }
-
-    private enum WriteKind
-    {
-        Insert,
-        Update,
-        Delete,
-        CreateIndex
-    }
-
-    private readonly record struct Outcome(AgentMongoWriteStatus Status, long Affected, string? ResultEjson);
 
     private static readonly AgentMongoWriteResult Rejected = new(AgentMongoWriteStatus.InvalidRequest, 0, null, false);
     private static readonly AgentMongoWriteResult Unavailable = new(AgentMongoWriteStatus.PreconditionUnavailable, 0, null, false);
@@ -278,8 +267,8 @@ public sealed partial class MongoAgentWriteSource(
         profile.TargetHost?.Contains("ENV.get(", StringComparison.OrdinalIgnoreCase) == true;
 
     private async Task<AgentMongoWriteResult> DispatchAsync(ConnectionProfile profile, string databaseName,
-        string collection, int maxTimeMs, BsonDocument command, WriteKind kind,
-        Func<IMongoDatabase, BsonDocument, CancellationToken, Task<Outcome>> interpret,
+        string collection, int maxTimeMs, BsonDocument command, MongoAgentWriteKind kind,
+        Func<IMongoDatabase, BsonDocument, CancellationToken, Task<MongoAgentWriteOutcome>> interpret,
         CancellationToken cancellationToken)
     {
         using var deadline = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
@@ -297,7 +286,7 @@ public sealed partial class MongoAgentWriteSource(
             before = await MongoMetadataSource.ReadConcreteCollectionUuidAsync(database, collection, token)
                 .ConfigureAwait(false);
         }
-        catch (MongoCommandException exception) when (exception.Code == UnauthorizedCode)
+        catch (MongoCommandException exception) when (exception.Code == MongoAgentWriteValidation.UnauthorizedCode)
         {
             return new(AgentMongoWriteStatus.Forbidden, 0, null, false);
         }
@@ -322,7 +311,7 @@ public sealed partial class MongoAgentWriteSource(
         }
         catch (MongoCommandException exception)
         {
-            return ServerError(MapServerError(exception.Code, kind));
+            return ServerError(MongoAgentWriteValidation.MapServerError(exception.Code, kind));
         }
         catch (MongoAuthenticationException)
         {
@@ -341,10 +330,10 @@ public sealed partial class MongoAgentWriteSource(
             var code = list[0] is BsonDocument error && error.TryGetValue("code", out var value) && value.IsNumeric
                 ? value.ToInt32()
                 : -1;
-            return ServerError(MapServerError(code, kind));
+            return ServerError(MongoAgentWriteValidation.MapServerError(code, kind));
         }
 
-        Outcome outcome;
+        MongoAgentWriteOutcome outcome;
         try
         {
             outcome = await interpret(database, response, token).ConfigureAwait(false);
@@ -373,7 +362,7 @@ public sealed partial class MongoAgentWriteSource(
         return new(AgentMongoWriteStatus.Applied, outcome.Affected, outcome.ResultEjson, verified);
     }
 
-    private static async Task<Outcome> ClassifyMissAsync(IMongoDatabase database, string collection, BsonValue id,
+    private static async Task<MongoAgentWriteOutcome> ClassifyMissAsync(IMongoDatabase database, string collection, BsonValue id,
         int maxTimeMs, CancellationToken cancellationToken)
     {
         // Read-only disambiguation after a definite non-match; never followed by another write attempt.

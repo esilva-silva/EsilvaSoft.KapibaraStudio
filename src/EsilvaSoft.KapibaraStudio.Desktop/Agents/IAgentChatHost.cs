@@ -2,8 +2,6 @@ using EsilvaSoft.KapibaraStudio.Core.Agents;
 
 namespace EsilvaSoft.KapibaraStudio.Desktop.Agents;
 
-/// <summary>A connection the Permissions window can offer for "Conexões acessíveis" (logical ID and display name only).</summary>
-public sealed record AgentConnectionChoice(Guid Id, string Name);
 
 /// <summary>
 /// What the global agent panel needs from the workspace that hosts it (ADR-056). Implemented by the

@@ -2,7 +2,7 @@
 
 [Fase 11](../../09-Fases/fase-11.md) · [Índice](../README.md) · [kapibara-review-security](../../skills/kapibara-review-security/SKILL.md)
 
-**Estado** Pendente · **Prioridade** P1 · **Risco** Alto
+**Estado** Concluída · **Prioridade** P1 · **Risco** Alto
 
 **Responsável** Astra · **Revisão** Sol
 
@@ -27,9 +27,9 @@ Consultar [orientação técnica](../../04-Seguranca/modelo-de-ameacas.md) e o [
 
 ## Prova e aceite
 
-- [ ] Só conteúdo confirmado é criado de forma exclusiva e arquivo preexistente permanece intacto.
-- [ ] Risco, controle observado, lacuna, severidade e teste de regressão.
-- [ ] Compatibilidade conferida e resultado registrado para cada cenário aplicável.
+- [x] Só conteúdo confirmado é criado de forma exclusiva e arquivo preexistente permanece intacto.
+- [x] Risco, controle observado, lacuna, severidade e teste de regressão.
+- [x] Compatibilidade conferida e resultado registrado para cada cenário aplicável.
 
 Após restore e build do [checklist](../../CHECKLIST.md), executar localmente o filtro de referência. Integração manual fora do CI. A seleção vazia não comprova o critério.
 
@@ -40,4 +40,4 @@ node scripts/check-docs-reader.cjs
 
 **Reversão** — Reverter apenas a unidade alterada e seus chamadores. Repetir a caracterização mantendo fixtures válidas, formatos e proteções existentes.
 
-**Evidências e pendências** — Sem execução registrada. Preencher o [modelo](../../templates/evidencia.md) com revisão, ambiente, resultado, lacuna e próximo passo. Aplicar o [checklist comum](../../CHECKLIST.md).
+**Evidências e pendências** — [Conflito na publicação e fronteira de processo](../../evidencias/oc-11-002-arquivos-e-processos.md). O ensaio injeta a ocupação antes da sondagem final. A publicação sem sobrescrita foi conferida também na revisão estática.

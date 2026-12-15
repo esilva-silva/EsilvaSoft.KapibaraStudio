@@ -117,8 +117,8 @@ public sealed class CopilotCliPreferencesTests
             },
         });
         var configuration = new Configuration { ExecutablePath = Cli("stale-process-selection") };
-        var accounts = new Accounts(configuration);
-        var availability = new AgentProviderAvailabilityService(new Catalog(), accounts: accounts);
+        var accounts = new CopilotCliPreferencesTestAccounts(configuration);
+        var availability = new AgentProviderAvailabilityService(new CopilotCliPreferencesTestCatalog(), accounts: accounts);
         var factory = Factory(configuration, availability);
         using var workspace = new WorkspaceViewModel(context.Workspace, context.Repository,
             agentChat: factory, timeProvider: new ManualTimeProvider());
@@ -128,55 +128,5 @@ public sealed class CopilotCliPreferencesTests
         Assert.That(configuration.ExecutablePath, Is.EqualTo(saved));
         Assert.That(configuration.Validations, Is.Zero, "Restore must not require the installed file to exist.");
         Assert.That(factory.IsCreated, Is.False, "A collapsed panel does not compose chat services.");
-    }
-
-    private sealed class Configuration : ICopilotCliConfiguration
-    {
-        public string? ExecutablePath { get; set; }
-        public int Validations { get; private set; }
-        public string? ValidateExecutablePath(string? path) { Validations++; return path?.Trim(); }
-        public string? ResolveExecutablePath() => ExecutablePath;
-    }
-
-    private sealed class SaveStep
-    {
-        public TaskCompletionSource<WorkspaceSession> Entered { get; } = new(TaskCreationOptions.RunContinuationsAsynchronously);
-        public TaskCompletionSource Completion { get; } = new(TaskCreationOptions.RunContinuationsAsynchronously);
-    }
-
-    private sealed class ControlledSessions(IWorkspaceSessionRepository backing) : IWorkspaceSessionRepository
-    {
-        private readonly Queue<SaveStep> _steps = new();
-        public SaveStep Enqueue() { var step = new SaveStep(); _steps.Enqueue(step); return step; }
-        public Task<WorkspaceSession> LoadSessionAsync(CancellationToken cancellationToken = default) => backing.LoadSessionAsync(cancellationToken);
-        public async Task SaveSessionAsync(WorkspaceSession session, CancellationToken cancellationToken = default)
-        {
-            if (_steps.TryDequeue(out var step))
-            {
-                step.Entered.SetResult(session);
-                await step.Completion.Task.WaitAsync(cancellationToken);
-            }
-            await backing.SaveSessionAsync(session, cancellationToken);
-        }
-    }
-
-    private sealed class Catalog : IAgentProviderCatalog
-    {
-        public IReadOnlyList<AgentProviderPresentation> List() =>
-        [new(AgentProviderIds.GitHubCopilotSubscription, "Copilot", AgentDataDestinationKind.External, true,
-            ["auto"], [AgentAuthenticationMethod.OfficialCliDelegated], AgentProviderAuthState.Configured)];
-    }
-
-    private sealed class Accounts(Configuration configuration) : IAgentAccountManager
-    {
-        public TaskCompletionSource<string?> CheckedPath { get; } = new(TaskCreationOptions.RunContinuationsAsynchronously);
-        public AgentAccountCheckPolicy DescribeCheckPolicy(string providerId) => new(true, true);
-        public Task<AgentAccountStatus> CheckAsync(string providerId, CancellationToken cancellationToken)
-        {
-            CheckedPath.TrySetResult(configuration.ExecutablePath);
-            return Task.FromResult(new AgentAccountStatus(AgentAccountInstallState.Installed, "synthetic", AgentAccountAuthState.Subscription));
-        }
-        public Task<AgentAccountCommandResult> SignInAsync(string providerId, CancellationToken cancellationToken) => throw new NotSupportedException();
-        public Task<AgentAccountCommandResult> SignOutAsync(string providerId, bool userConfirmedGlobalSignOut, CancellationToken cancellationToken) => throw new NotSupportedException();
     }
 }

@@ -10,7 +10,7 @@ public sealed class AgentReplayCommandTests
     [Test]
     public async Task ReplayComposesRuntimeAndReportsOnlySyntheticFailClosedResult()
     {
-        using var workspace = new TemporaryWorkspace();
+        using var workspace = new AgentReplayCommandTestsTemporaryWorkspace();
         Directory.CreateDirectory(Path.Combine(workspace.Path, "data", "lab"));
         var input = Path.Combine(workspace.Path, "data", "lab", "cases.json");
         await File.WriteAllTextAsync(input, ValidInput("case-1"));
@@ -39,7 +39,7 @@ public sealed class AgentReplayCommandTests
     [Test]
     public async Task ReplayRunsAllowlistedMetadataToolWithExplicitPerCaseDecisionAndCorrelatedAudit()
     {
-        using var workspace = new TemporaryWorkspace();
+        using var workspace = new AgentReplayCommandTestsTemporaryWorkspace();
         var input = Path.Combine(workspace.Path, "cases.json");
         await File.WriteAllTextAsync(input, ValidDatabaseInput(includeGrant: true, includeDenial: true));
         var originalOut = Console.Out;
@@ -90,7 +90,7 @@ public sealed class AgentReplayCommandTests
     [TestCase("\"errorCode\":\"PermissionDenied\"", "\"errorCode\":\"Other\"", "deny")]
     public async Task ReplayRejectsInvalidMetadataToolDecisionAndExpectedResult(string oldValue, string newValue, string? decision)
     {
-        using var workspace = new TemporaryWorkspace();
+        using var workspace = new AgentReplayCommandTestsTemporaryWorkspace();
         var input = Path.Combine(workspace.Path, "cases.json");
         var valid = ValidDatabaseInput(includeGrant: decision != "deny", includeDenial: decision != "grant");
         var needle = oldValue == "$grant-hash" ? $"\"expectedResultSha256\":\"{AgentReplayCommand.ExpectedDatabasesHash}\"" : oldValue;
@@ -103,7 +103,7 @@ public sealed class AgentReplayCommandTests
     [TestCase("\"grants\":[]")]
     public async Task ReplayRejectsOutOfScopeOrGrantInputsBeforeRuntime(string replacement)
     {
-        using var workspace = new TemporaryWorkspace();
+        using var workspace = new AgentReplayCommandTestsTemporaryWorkspace();
         var input = Path.Combine(workspace.Path, "cases.json");
         var json = ValidInput("case-1");
         if (replacement == "\"grants\":[]") json = json.Replace("\"expectedResultSha256\"", "\"grants\":[],\"expectedResultSha256\"", StringComparison.Ordinal);
@@ -121,7 +121,7 @@ public sealed class AgentReplayCommandTests
     [TestCase("\"truncated\":false", "\"truncated\":\"false\"")]
     public async Task ReplayRejectsWrongJsonValueTypesAsInvalidInput(string oldValue, string newValue)
     {
-        using var workspace = new TemporaryWorkspace();
+        using var workspace = new AgentReplayCommandTestsTemporaryWorkspace();
         var input = Path.Combine(workspace.Path, "cases.json");
         var json = ValidInput("case-1").Replace(oldValue, newValue, StringComparison.Ordinal);
         await File.WriteAllTextAsync(input, json);
@@ -131,7 +131,7 @@ public sealed class AgentReplayCommandTests
     [Test]
     public async Task ReplayRejectsDuplicateIdsAndCannotOverwriteInput()
     {
-        using var workspace = new TemporaryWorkspace();
+        using var workspace = new AgentReplayCommandTestsTemporaryWorkspace();
         var input = Path.Combine(workspace.Path, "cases.json");
         await File.WriteAllTextAsync(input, ValidInput("same", "same"));
         Assert.ThrowsAsync<InvalidDataException>(async () => await AgentReplayCommand.RunAsync("cases.json", null, workspace.Path));
@@ -155,10 +155,5 @@ public sealed class AgentReplayCommandTests
         return $"{{\"schema\":\"kapilab-agent-replay-cases-v2\",\"version\":2,\"cases\":[{string.Join(',', cases)}]}}";
     }
 
-    private sealed class TemporaryWorkspace : IDisposable
-    {
-        public TemporaryWorkspace() { Path = System.IO.Path.Combine(System.IO.Path.GetTempPath(), "kapilab-agent-replay-tests", Guid.NewGuid().ToString("N")); Directory.CreateDirectory(Path); }
-        public string Path { get; }
-        public void Dispose() { if (Directory.Exists(Path)) Directory.Delete(Path, recursive: true); }
-    }
+
 }

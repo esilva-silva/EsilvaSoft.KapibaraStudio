@@ -2,7 +2,7 @@
 
 [Fase 04](../../09-Fases/fase-04.md) · [Índice](../README.md) · [kapibara-extract-abstractions](../../skills/kapibara-extract-abstractions/SKILL.md)
 
-**Estado** Pendente · **Prioridade** P2 · **Risco** Médio
+**Estado** Concluída · **Prioridade** P2 · **Risco** Médio
 
 **Responsável** Sol · **Revisão** Astra
 
@@ -14,7 +14,7 @@
 
 Mover fronteira de criação e sessão para Console.Abstractions com descarte explícito.
 
-Na revisão inicial, [IConsoleDatabaseSessionFactory](../../../../src/EsilvaSoft.KapibaraStudio.Application/IConsoleDatabaseSessionFactory.cs) está em `Application` (12 linhas no arquivo). Outros projetos ou pastas com menções a conferir como consumidores — Infrastructure, IntegrationTests, TestSupport, UnitTests. A prova de referência é [ConsoleWorkspaceTests](../../../../tests/EsilvaSoft.KapibaraStudio.UnitTests/ConsoleWorkspaceTests.cs) em `UnitTests`. Conferir o alcance da fixture antes de inferir cobertura.
+Na revisão inicial, [IConsoleDatabaseSessionFactory](../../../../src/Abstractions/EsilvaSoft.KapibaraStudio.Console.Abstractions/IConsoleDatabaseSessionFactory.cs) está em `Application` (12 linhas no arquivo). Outros projetos ou pastas com menções a conferir como consumidores — Infrastructure, IntegrationTests, TestSupport, UnitTests. A prova de referência é [ConsoleWorkspaceTests](../../../../tests/EsilvaSoft.KapibaraStudio.UnitTests/ConsoleWorkspaceTests.cs) em `UnitTests`. Conferir o alcance da fixture antes de inferir cobertura.
 
 ## Execução e limites
 
@@ -27,9 +27,9 @@ Consultar [orientação técnica](../../02-Arquitetura/abstractions-e-contratos.
 
 ## Prova e aceite
 
-- [ ] Execuções humanas mantêm limites e não dependem do motor concreto.
-- [ ] Diff da API pública, consumidores recompilados e testes de contrato.
-- [ ] Compatibilidade conferida e resultado registrado para cada cenário aplicável.
+- [x] Execuções humanas mantêm limites e não dependem do motor concreto.
+- [x] Diff da API pública, consumidores recompilados e testes de contrato.
+- [x] Compatibilidade conferida e resultado registrado para cada cenário aplicável.
 
 Após restore e build do [checklist](../../CHECKLIST.md), executar localmente o filtro de referência. A seleção vazia não comprova o critério.
 
@@ -40,4 +40,4 @@ node scripts/check-docs-reader.cjs
 
 **Reversão** — Reverter em conjunto referências, arquivos movidos, solução e locks do lote. Recompilar todos os clientes e verificar identidades de tipos.
 
-**Evidências e pendências** — Sem execução registrada. Preencher o [modelo](../../templates/evidencia.md) com revisão, ambiente, resultado, lacuna e próximo passo. Aplicar o [checklist comum](../../CHECKLIST.md).
+**Evidências e pendências** — [Limites da sessão, compatibilidade e revisão](../../evidencias/oc-04-007-2026-12-14-2f00200.md).

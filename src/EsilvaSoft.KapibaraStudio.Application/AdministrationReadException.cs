@@ -1,11 +1,5 @@
 namespace EsilvaSoft.KapibaraStudio.Application;
 
-public enum AdministrationReadFailure
-{
-    PermissionDenied,
-    Unavailable
-}
-
 public sealed class AdministrationReadException(
     AdministrationReadFailure failure,
     string source,

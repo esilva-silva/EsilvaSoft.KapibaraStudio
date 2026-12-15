@@ -1,6 +1,6 @@
 # Organização do código do EsilvaSoft.KapibaraStudio
 
-Programa de engenharia para reorganizar o Studio desktop .NET 10/Avalonia em Windows e Linux, preservando comportamento, segurança e licença MIT. A entrega atual é documental. As **96 tarefas** estão pendentes.
+Programa de engenharia para reorganizar o Studio desktop .NET 10/Avalonia em Windows e Linux, preservando comportamento, segurança e licença MIT. A primeira entrega estabeleceu o plano documental. O [estado da reorganização](STATUS.md) registra o avanço das **96 tarefas** e as evidências de cada lote.
 
 **Comece pelo [plano mestre](PLANO-MESTRE.md)** e pelo [roteiro](ROADMAP.md). Para executar o primeiro levantamento, abra [OC-00-001](tasks/fase-00/OC-00-001-mapear-projetos-e-referencias.md). Para avaliar o primeiro lote de código, consulte o [piloto de atualizações](09-Fases/fase-03.md).
 
@@ -20,6 +20,8 @@ Programa de engenharia para reorganizar o Studio desktop .NET 10/Avalonia em Win
 - [Evidências](evidencias/README.md)
 
 ## Como usar
+
+O fluxo de delegação e revisão do chat principal está no [guia de orquestração](ORQUESTRACAO.md).
 
 1. Confira o [estado](STATUS.md) e as dependências da ficha. Os números OC são independentes das versões do produto.
 2. Leia a skill indicada pelo caminho e o contrato oficial aplicável. Delimite um lote reversível antes de editar.

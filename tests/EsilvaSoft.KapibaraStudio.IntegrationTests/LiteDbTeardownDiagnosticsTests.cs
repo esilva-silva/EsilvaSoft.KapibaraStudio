@@ -31,7 +31,7 @@ public sealed class LiteDbTeardownDiagnosticsTests
             var ready = await child.StandardOutput.ReadLineAsync().WaitAsync(TimeSpan.FromSeconds(20));
             Assert.That(ready, Is.EqualTo("locked"), "O filho precisa confirmar o lock antes da exclusão.");
             var error = Assert.Throws<IOException>(() => Directory.Delete(directory, recursive: true))!;
-            var reports = new List<LiteDbTeardownDiagnostics.Snapshot>();
+            var reports = new List<LiteDbTeardownDiagnosticsSnapshot>();
             var firstFailureObserved = false;
             LiteDbTeardownDiagnostics.ObserveFirstFailure(directory, error, ref firstFailureObserved, true, reports.Add);
             LiteDbTeardownDiagnostics.ObserveFirstFailure(directory, error, ref firstFailureObserved, true, reports.Add);
@@ -133,7 +133,7 @@ public sealed class LiteDbTeardownDiagnosticsTests
         {
             using var held = new FileStream(path, FileMode.CreateNew, FileAccess.ReadWrite, FileShare.Read);
             var failureObserved = false;
-            LiteDbTeardownDiagnostics.Snapshot? first = null;
+            LiteDbTeardownDiagnosticsSnapshot? first = null;
             LiteDbTeardownDiagnostics.DeleteDirectory(directory, ref failureObserved, observe: true, sink: snapshot =>
             {
                 first = snapshot;

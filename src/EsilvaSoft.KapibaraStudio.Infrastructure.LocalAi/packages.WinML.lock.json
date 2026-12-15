@@ -30,15 +30,42 @@
         "resolved": "9.0.0",
         "contentHash": "hyJB4UlpAi19Xr9AXzu2NuagKC4lPfHObNMEAA0HmqFz2rX7wKgzeYzO/jM/eBHDhnUGFFEjk5cOoJaxqg5J4A=="
       },
+      "esilvasoft.kapibarastudio.agents.abstractions": {
+        "type": "Project",
+        "dependencies": {
+          "EsilvaSoft.KapibaraStudio.Core": "[1.0.0, )"
+        }
+      },
       "esilvasoft.kapibarastudio.application": {
         "type": "Project",
         "dependencies": {
+          "EsilvaSoft.KapibaraStudio.Agents.Abstractions": "[1.0.0, )",
           "EsilvaSoft.KapibaraStudio.Autocomplete.Core": "[1.0.0, )",
+          "EsilvaSoft.KapibaraStudio.Connections.Abstractions": "[1.0.0, )",
+          "EsilvaSoft.KapibaraStudio.Console.Abstractions": "[1.0.0, )",
           "EsilvaSoft.KapibaraStudio.Core": "[1.0.0, )",
-          "EsilvaSoft.KapibaraStudio.LocalAi.Core": "[1.0.0, )"
+          "EsilvaSoft.KapibaraStudio.LocalAi.Core": "[1.0.0, )",
+          "EsilvaSoft.KapibaraStudio.MongoDB.Abstractions": "[1.0.0, )",
+          "EsilvaSoft.KapibaraStudio.Operations.Abstractions": "[1.0.0, )",
+          "EsilvaSoft.KapibaraStudio.Persistence.Abstractions": "[1.0.0, )",
+          "EsilvaSoft.KapibaraStudio.Security.Abstractions": "[1.0.0, )",
+          "EsilvaSoft.KapibaraStudio.Updates.Abstractions": "[1.0.0, )",
+          "EsilvaSoft.KapibaraStudio.Workspace.Abstractions": "[1.0.0, )"
         }
       },
       "esilvasoft.kapibarastudio.autocomplete.core": {
+        "type": "Project",
+        "dependencies": {
+          "EsilvaSoft.KapibaraStudio.Core": "[1.0.0, )"
+        }
+      },
+      "esilvasoft.kapibarastudio.connections.abstractions": {
+        "type": "Project",
+        "dependencies": {
+          "EsilvaSoft.KapibaraStudio.Core": "[1.0.0, )"
+        }
+      },
+      "esilvasoft.kapibarastudio.console.abstractions": {
         "type": "Project",
         "dependencies": {
           "EsilvaSoft.KapibaraStudio.Core": "[1.0.0, )"
@@ -89,6 +116,39 @@
         "dependencies": {
           "Microsoft.ML.OnnxRuntimeGenAI.Managed": "0.18.0",
           "Microsoft.Windows.AI.MachineLearning": "2.1.1"
+        }
+      },
+      "esilvasoft.kapibarastudio.mongodb.abstractions": {
+        "type": "Project",
+        "dependencies": {
+          "EsilvaSoft.KapibaraStudio.Core": "[1.0.0, )"
+        }
+      },
+      "esilvasoft.kapibarastudio.operations.abstractions": {
+        "type": "Project"
+      },
+      "esilvasoft.kapibarastudio.persistence.abstractions": {
+        "type": "Project",
+        "dependencies": {
+          "EsilvaSoft.KapibaraStudio.Core": "[1.0.0, )"
+        }
+      },
+      "esilvasoft.kapibarastudio.security.abstractions": {
+        "type": "Project",
+        "dependencies": {
+          "EsilvaSoft.KapibaraStudio.Core": "[1.0.0, )"
+        }
+      },
+      "esilvasoft.kapibarastudio.updates.abstractions": {
+        "type": "Project",
+        "dependencies": {
+          "EsilvaSoft.KapibaraStudio.Core": "[1.0.0, )"
+        }
+      },
+      "esilvasoft.kapibarastudio.workspace.abstractions": {
+        "type": "Project",
+        "dependencies": {
+          "EsilvaSoft.KapibaraStudio.Core": "[1.0.0, )"
         }
       }
     }

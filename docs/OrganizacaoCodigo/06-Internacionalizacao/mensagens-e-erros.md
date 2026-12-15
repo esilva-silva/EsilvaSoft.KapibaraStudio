@@ -6,4 +6,6 @@ Transportar motivo estável, argumentos tipados e detalhe seguro separados. Mape
 
 Exibir código de agente local como complemento a explicação legível nos quatro idiomas. Conteúdo BSON, nome de coleção, scripts e mensagem de serviço não são chaves de tradução. Não incluir credencial em argumento.
 
+Na conclusão de execução da aba, a barra usa `WorkspaceOperationCompletionText` para reapresentar a chave de estado e os argumentos já capturados. Preserve a descrição original do registro. Nas janelas abertas, notifique os bindings de apresentação ao mudar `Language`, mantendo as mesmas seleções e modelos. Quando um texto tem substituição para valor ausente, traduza somente a substituição e preserve o dado técnico recebido. [Prova das três superfícies](../evidencias/oc-09-005-mensagens-de-operacao.md)
+
 **Referências na revisão inicial** — [OperationErrorMessages](../../../src/EsilvaSoft.KapibaraStudio.Application/OperationErrorMessages.cs) · [WorkspaceBehaviorTests](../../../tests/EsilvaSoft.KapibaraStudio.UnitTests/WorkspaceBehaviorTests.cs) · [LocalizationUiTests](../../../tests/EsilvaSoft.KapibaraStudio.IntegrationTests/LocalizationUiTests.cs).

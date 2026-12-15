@@ -2,7 +2,7 @@
 
 [Fase 01](../../09-Fases/fase-01.md) · [Índice](../README.md) · [kapibara-validate-task](../../skills/kapibara-validate-task/SKILL.md)
 
-**Estado** Pendente · **Prioridade** P1 · **Risco** Baixo
+**Estado** Concluída · **Prioridade** P1 · **Risco** Baixo
 
 **Responsável** Astra · **Revisão** Sol
 
@@ -27,9 +27,9 @@ Consultar [orientação técnica](../../07-Qualidade/criterios-de-aceite.md) e o
 
 ## Prova e aceite
 
-- [ ] Checklist cobre nomes qualificados, serialização, DI e reversão.
-- [ ] Registro vinculado à revisão com localização do símbolo e da prova de referência.
-- [ ] Fontes e limitações registradas sem alterar o produto.
+- [x] Checklist cobre nomes qualificados, serialização, DI e reversão.
+- [x] Registro vinculado à revisão com localização do símbolo e da prova de referência.
+- [x] Fontes e limitações registradas sem alterar o produto.
 
 Comando de inspeção. A seleção vazia não comprova o critério.
 
@@ -40,4 +40,4 @@ node scripts/check-docs-reader.cjs
 
 **Reversão** — Retificar o levantamento mantendo a identificação da revisão anterior. Não editar fontes.
 
-**Evidências e pendências** — Sem execução registrada. Preencher o [modelo](../../templates/evidencia.md) com revisão, ambiente, resultado, lacuna e próximo passo. Aplicar o [checklist comum](../../CHECKLIST.md).
+**Evidências e pendências** — Astra documentou o checklist e Sol conferiu identidade, serialização, DI e reversão. Os oito casos focados passaram e a lacuna de downgrade entra na OC-02-001. [Evidência](../../evidencias/oc-01-007-2026-12-14-2f00200.md).

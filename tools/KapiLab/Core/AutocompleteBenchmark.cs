@@ -5,65 +5,6 @@ using EsilvaSoft.KapibaraStudio.LocalAi.Core;
 
 namespace EsilvaSoft.KapibaraStudio.KapiLab.Core;
 
-internal sealed record AutocompleteBenchmarkInput(string Id, string Type, AutocompleteRequest Request);
-
-internal sealed record AutocompleteBenchmarkOutcome(
-    LatencySampleDisposition Disposition,
-    TimeSpan? RuntimeTtft,
-    string? Provider,
-    string? Device,
-    bool UsedFallback,
-    string? Reason = null)
-{
-    public double? RuntimeTokensPerSecond { get; init; }
-    public int PrefixCacheReusedTokens { get; init; }
-
-    internal static (LatencySampleDisposition Disposition, string? Reason) ClassifyResult(
-        bool hasCompletion, bool isComplete, LocalModelState state)
-    {
-        if (hasCompletion && !isComplete) return (LatencySampleDisposition.Truncated, "incomplete");
-        if (hasCompletion) return (LatencySampleDisposition.Valid, null);
-        return (state switch
-        {
-            LocalModelState.Failed or LocalModelState.Unsupported or LocalModelState.Invalid => LatencySampleDisposition.Failed,
-            LocalModelState.NotLoaded or LocalModelState.NotInstalled or LocalModelState.Loading => LatencySampleDisposition.Refused,
-            _ => LatencySampleDisposition.Null,
-        }, null);
-    }
-}
-
-internal sealed record AutocompleteBenchmarkRecord(
-    string Schema,
-    string Id,
-    string Type,
-    int Iteration,
-    string Outcome,
-    double ObservedLatencyMilliseconds,
-    double? RuntimeTtftMilliseconds,
-    double? RuntimeTokensPerSecond,
-    string? Provider,
-    string? Device,
-    bool UsedFallback,
-    string? Reason)
-{
-    public int PrefixCacheReusedTokens { get; init; }
-}
-
-internal sealed record AutocompleteBenchmarkReport(
-    string Schema,
-    int WarmupRequested,
-    int WarmupExecuted,
-    int Iterations,
-    bool Complete,
-    bool Cancelled,
-    int MeasuredSamples,
-    LatencyStatistics Statistics,
-    ThroughputDistribution RuntimeTokensPerSecond,
-    IReadOnlyList<AutocompleteBenchmarkRecord> Records);
-
-/// <summary>Runtime-reported tokens per second; missing measurements are counted, never replaced with zero.</summary>
-internal sealed record ThroughputDistribution(int SampleCount, int MissingCount, double? Minimum, double? Mean,
-    double? P50, double? P95, double? P99, double? Maximum);
 
 internal static class AutocompleteBenchmark
 {

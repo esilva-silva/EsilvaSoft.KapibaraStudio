@@ -16,7 +16,7 @@ internal sealed class AgentToolInvocationQuota
     private readonly Dictionary<(Guid SessionId, Guid TurnId), TurnUsage> _turns = [];
     private int _global;
 
-    public Lease? TryEnter(Guid sessionId, Guid turnId, Guid? connectionId) =>
+    public AgentToolInvocationLease? TryEnter(Guid sessionId, Guid turnId, Guid? connectionId) =>
         TryEnter(sessionId, turnId, connectionId, trackTurn: true, out _);
 
     /// <summary>
@@ -28,7 +28,7 @@ internal sealed class AgentToolInvocationQuota
     /// The first admission captures <paramref name="maximumPerTurn"/> for that turn; null removes its total-call
     /// limit while concurrency, table capacity and late-operation lease tracking remain active.
     /// </summary>
-    public Lease? TryEnter(Guid sessionId, Guid turnId, Guid? connectionId, bool trackTurn, out bool busy,
+    public AgentToolInvocationLease? TryEnter(Guid sessionId, Guid turnId, Guid? connectionId, bool trackTurn, out bool busy,
         int? maximumPerTurn = LegacyMaximumPerTurn)
     {
         busy = false;
@@ -65,11 +65,11 @@ internal sealed class AgentToolInvocationQuota
             _sessions[sessionId] = _sessions.GetValueOrDefault(sessionId) + 1;
             if (connectionId is { } connection)
                 _connections[connection] = _connections.GetValueOrDefault(connection) + 1;
-            return new Lease(this, sessionId, connectionId);
+            return new AgentToolInvocationLease(this, sessionId, connectionId);
         }
     }
 
-    private void Leave(Guid sessionId, Guid? connectionId)
+    internal void Leave(Guid sessionId, Guid? connectionId)
     {
         lock (_gate)
         {
@@ -91,51 +91,5 @@ internal sealed class AgentToolInvocationQuota
         foreach (var key in _turns.Where(item => now - item.Value.LastSeenUtc > TurnIdleLifetime)
                      .Select(item => item.Key).ToArray())
             _turns.Remove(key);
-    }
-
-    private readonly record struct TurnUsage(long Count, DateTimeOffset LastSeenUtc, int? MaximumCalls);
-
-    internal sealed class Lease : IDisposable
-    {
-        private AgentToolInvocationQuota? _owner;
-        private readonly Guid _sessionId;
-        private readonly Guid? _connectionId;
-        private int _references = 1;
-        private int _disposed;
-
-        internal Lease(AgentToolInvocationQuota owner, Guid sessionId, Guid? connectionId)
-        {
-            _owner = owner;
-            _sessionId = sessionId;
-            _connectionId = connectionId;
-        }
-
-        // A source that ignores cancellation still occupies its slot until its task finishes.
-        public void HoldUntil(Task operation)
-        {
-            if (operation.IsCompleted)
-            {
-                _ = operation.Exception;
-                return;
-            }
-            Interlocked.Increment(ref _references);
-            _ = operation.ContinueWith(completed =>
-            {
-                _ = completed.Exception;
-                ReleaseReference();
-            }, CancellationToken.None, TaskContinuationOptions.ExecuteSynchronously,
-                TaskScheduler.Default);
-        }
-
-        public void Dispose()
-        {
-            if (Interlocked.Exchange(ref _disposed, 1) == 0) ReleaseReference();
-        }
-
-        private void ReleaseReference()
-        {
-            if (Interlocked.Decrement(ref _references) == 0)
-                Interlocked.Exchange(ref _owner, null)?.Leave(_sessionId, _connectionId);
-        }
     }
 }

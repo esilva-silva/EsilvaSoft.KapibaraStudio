@@ -11,7 +11,7 @@ public sealed class AgentToolCatalogSnapshotTests
     [Test]
     public void ExportUsesProviderSurfaceDescriptorsAndProviderScopedSchemas()
     {
-        var registry = new RegistryStub();
+        var registry = new AgentToolCatalogSnapshotTestsRegistryStub();
         var snapshot = AgentToolCatalogSnapshot.Export(registry, "local", "in-process");
 
         Assert.Multiple(() =>
@@ -30,7 +30,7 @@ public sealed class AgentToolCatalogSnapshotTests
     [Test]
     public void InProcessOutputSchemaIsFailClosedForUnexposedProviderOrTool()
     {
-        var registry = new RegistryStub();
+        var registry = new AgentToolCatalogSnapshotTestsRegistryStub();
 
         Assert.Multiple(() =>
         {
@@ -43,7 +43,7 @@ public sealed class AgentToolCatalogSnapshotTests
     [Test]
     public void ExportOmitsApproveFromSessionMaximumAndUsesChannelSchemas()
     {
-        var snapshot = AgentToolCatalogSnapshot.Export(new RegistryStub(), "claude-code", "session-channel");
+        var snapshot = AgentToolCatalogSnapshot.Export(new AgentToolCatalogSnapshotTestsRegistryStub(), "claude-code", "session-channel");
 
         Assert.Multiple(() =>
         {
@@ -56,7 +56,7 @@ public sealed class AgentToolCatalogSnapshotTests
     [Test]
     public void CheckDetectsContractDriftAndMissingSchemas()
     {
-        var registry = new RegistryStub();
+        var registry = new AgentToolCatalogSnapshotTestsRegistryStub();
         var expected = AgentToolCatalogSnapshot.Export(registry, "local", "in-process");
         registry.InputSchema = null;
         var actual = AgentToolCatalogSnapshot.Export(registry, "local", "in-process");
@@ -70,7 +70,7 @@ public sealed class AgentToolCatalogSnapshotTests
     [Test]
     public void CheckDetectsInProcessOutputSchemaDrift()
     {
-        var registry = new RegistryStub();
+        var registry = new AgentToolCatalogSnapshotTestsRegistryStub();
         var expected = AgentToolCatalogSnapshot.Export(registry, "local", "in-process");
         registry.OutputSchema = "{\"type\":\"integer\"}";
         var actual = AgentToolCatalogSnapshot.Export(registry, "local", "in-process");
@@ -84,7 +84,7 @@ public sealed class AgentToolCatalogSnapshotTests
     [Test]
     public void SnapshotRoundTripValidatesVersionIdentityAndChecksStableContracts()
     {
-        var registry = new RegistryStub();
+        var registry = new AgentToolCatalogSnapshotTestsRegistryStub();
         var snapshot = AgentToolCatalogSnapshot.Export(registry, "claude-code", "session-channel");
         var roundTrip = AgentToolCatalogSnapshot.Parse(AgentToolCatalogSnapshot.Serialize(snapshot));
 
@@ -95,7 +95,7 @@ public sealed class AgentToolCatalogSnapshotTests
     [Test]
     public void SnapshotParserRejectsCaseVariantDuplicateProperties()
     {
-        var snapshot = AgentToolCatalogSnapshot.Export(new RegistryStub(), "local", "in-process");
+        var snapshot = AgentToolCatalogSnapshot.Export(new AgentToolCatalogSnapshotTestsRegistryStub(), "local", "in-process");
         var serialized = AgentToolCatalogSnapshot.Serialize(snapshot);
         var json = "{\"Schema\":\"tampered\"," + serialized[1..];
 
@@ -105,7 +105,7 @@ public sealed class AgentToolCatalogSnapshotTests
     [Test]
     public void CatalogDescriptionMatchesPromptAndDescriptionDriftIsDetected()
     {
-        var snapshot = AgentToolCatalogSnapshot.Export(new RegistryStub(), "local", "in-process");
+        var snapshot = AgentToolCatalogSnapshot.Export(new AgentToolCatalogSnapshotTestsRegistryStub(), "local", "in-process");
         var tool = snapshot.Tools[0];
         using var prompt = System.Text.Json.JsonDocument.Parse(LocalAgentPromptBuilder.BuildToolsJson(
             [new(tool.Name, AgentToolDescriptions.Get(tool.Name), tool.InputSchemaJson!)])!);
@@ -120,30 +120,5 @@ public sealed class AgentToolCatalogSnapshotTests
         }
     }
 
-    private sealed class RegistryStub : IAgentToolRegistry
-    {
-        public string? InputSchema { get; set; } = "{\"type\":\"object\"}";
-        public string OutputSchema { get; set; } = "{\"type\":\"string\"}";
-        public IReadOnlyList<AgentToolDescriptor> GetDescriptors() => [];
-        public IReadOnlyList<AgentToolDescriptor> GetInProcessDescriptors(string providerId) =>
-            providerId == "local" ? [Tool("local_tool")] : [];
-        public IReadOnlyList<AgentToolDescriptor> GetSessionChannelDescriptors(string providerId) =>
-            providerId == "claude-code" ? [Tool("approve"), Tool("channel_tool")] : [];
-        public string? GetSessionChannelInputSchemaJson(string providerId, string? name) =>
-            providerId == "claude-code" && name == "channel_tool" ? InputSchema : null;
-        public string? GetSessionChannelOutputSchemaJson(string providerId, string? name) =>
-            providerId == "claude-code" && name == "channel_tool" ? "{\"type\":\"null\"}" : null;
-        public AgentToolDescriptor? FindDescriptor(string? name) => null;
-        public string? GetInputSchemaJson(string? name) => null;
-        public string? GetInProcessInputSchemaJson(string providerId, string? name) =>
-            providerId == "local" && name == "local_tool" ? InputSchema : null;
-        public string? GetInProcessOutputSchemaJson(string providerId, string? name) =>
-            providerId == "local" && name == "local_tool" ? OutputSchema : null;
-        public string? GetOutputSchemaJson(string? name) => null;
-        public Task<AgentToolInvocationResult> InvokeAsync(AgentPrincipal? principal,
-            AgentInvocationContext? invocationContext, AgentOutputDestination? destination,
-            AgentOutputDataScope? outputDataScope, string? name, string? argumentsJson,
-            CancellationToken cancellationToken = default) => throw new NotSupportedException();
-        private static AgentToolDescriptor Tool(string name) => new(name, 1, AgentToolRisk.ReadOnly, [AgentPermission.ReadMetadata]);
-    }
+
 }

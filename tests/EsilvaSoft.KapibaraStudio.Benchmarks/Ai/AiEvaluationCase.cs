@@ -4,27 +4,6 @@ using EsilvaSoft.KapibaraStudio.Autocomplete.Core.Facts;
 
 namespace EsilvaSoft.KapibaraStudio.Benchmarks.Ai;
 
-/// <summary>Família de statement MongoDB de um caso sintético. Define a forma do texto do editor e do pipeline.</summary>
-public enum AiEvaluationShape
-{
-    /// <summary><c>db.col.find({...})</c> — filtro simples, sem pipeline.</summary>
-    Filter,
-    /// <summary><c>db.col.aggregate([...])</c> — pipeline com estágios decodificados.</summary>
-    Aggregation,
-    /// <summary><c>db.col.updateMany({...}, {$set: {...}})</c> — filtro mais operadores de atualização.</summary>
-    Update
-}
-
-/// <summary>Faixa de tamanho do schema da coleção alvo, em número de campos publicados pelo catálogo.</summary>
-public enum AiEvaluationSchemaSize
-{
-    /// <summary>12 campos.</summary>
-    Small,
-    /// <summary>80 campos.</summary>
-    Medium,
-    /// <summary>400 campos.</summary>
-    Large
-}
 
 /// <summary>
 /// Um caso do dataset sintético de avaliação de contexto. Puramente de dados: não conhece contrato, tokenizer nem

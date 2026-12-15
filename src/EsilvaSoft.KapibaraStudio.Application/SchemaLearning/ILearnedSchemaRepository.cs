@@ -1,27 +1,5 @@
 namespace EsilvaSoft.KapibaraStudio.Application.SchemaLearning;
 
-/// <summary>Outcome of reading one learned namespace with an explicit availability (L15 catalog consumer).</summary>
-public enum LearnedSchemaHydrationState
-{
-    /// <summary>Nothing was ever learned for the namespace; absence is not an error.</summary>
-    NotLearned = 0,
-
-    /// <summary>The namespace was read and hydrated.</summary>
-    Available,
-
-    /// <summary>The stored document is corrupt or written by a newer format: isolated, preserved, never overwritten.</summary>
-    Unavailable
-}
-
-/// <summary>
-/// Application-layer read result carrying the same three-way availability the LiteDB-backed repository (L14)
-/// already computes internally, without leaking any Infrastructure type across the layer boundary.
-/// </summary>
-/// <param name="Availability">Outcome of the read.</param>
-/// <param name="Snapshot">Hydrated snapshot when <see cref="Availability"/> is <see cref="LearnedSchemaHydrationState.Available"/>.</param>
-/// <param name="Detail">Structural reason for the isolation; never carries values, URIs or credentials.</param>
-public readonly record struct LearnedSchemaHydrationResult(LearnedSchemaHydrationState Availability, LearnedSchemaSnapshot? Snapshot, string? Detail);
-
 /// <summary>
 /// Durable store of learned schema. The implementation (L14) is a partial of the single owner of the local
 /// LiteDB file: no second <c>LiteDatabase</c>, no second session file. Every call honours its

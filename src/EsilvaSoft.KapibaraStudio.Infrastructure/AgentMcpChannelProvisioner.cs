@@ -416,6 +416,4 @@ public sealed class AgentMcpChannelProvisioner : IAgentMcpChannelProvisioner, IA
             return false;
         }
     }
-
-    private sealed record OpenSession(AgentMcpChannelHandle Handle, Guid PrincipalId, long PolicyRevision);
 }

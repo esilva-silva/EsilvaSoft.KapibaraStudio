@@ -8,16 +8,3 @@ public interface IAgentMcpConsole
     Stream OpenStandardOutput();
     void SuppressStandardTextOutput();
 }
-
-/// <summary>Opens protocol streams only after ordinary text output has been suppressed.</summary>
-public sealed record AgentMcpConsoleSession(Stream Input, Stream Output)
-{
-    /// <summary>The caller owns the returned streams and their protocol lifetime.</summary>
-    public static AgentMcpConsoleSession Open(IAgentMcpConsole console)
-    {
-        ArgumentNullException.ThrowIfNull(console);
-        var output = console.OpenStandardOutput();
-        console.SuppressStandardTextOutput();
-        return new AgentMcpConsoleSession(console.OpenStandardInput(), output);
-    }
-}

@@ -5,8 +5,6 @@ using JsonSerializer = System.Text.Json.JsonSerializer;
 
 namespace EsilvaSoft.KapibaraStudio.Infrastructure;
 
-/// <summary>Result of reading one stored permission document.</summary>
-internal sealed record AgentProviderPermissionsDecoded(AgentStoredDocumentState State, AgentProviderPermissions? Permissions);
 
 /// <summary>
 /// Document format of the <c>agentProviderPermissions</c> facet (<c>_id = providerId</c>): top-level identity,

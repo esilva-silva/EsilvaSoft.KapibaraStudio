@@ -8,23 +8,6 @@ namespace EsilvaSoft.KapibaraStudio.UnitTests;
 [TestFixture]
 public sealed class AgentEditProposalHunkReviewTests
 {
-    private sealed class Buffer(string text) : IAgentBufferEditor
-    {
-        public string Text { get; private set; } = text;
-
-        public bool TryApply(IReadOnlyList<LineDiffTextEdit> edits)
-        {
-            var simulated = Text;
-            foreach (var edit in edits)
-            {
-                if (edit.Offset < 0 || edit.Length < 0 || edit.Offset + edit.Length > simulated.Length) return false;
-                simulated = simulated.Remove(edit.Offset, edit.Length).Insert(edit.Offset, edit.Replacement);
-            }
-
-            Text = simulated;
-            return true;
-        }
-    }
 
     private static AgentEditProposalEntry Create(string original, string proposed)
     {

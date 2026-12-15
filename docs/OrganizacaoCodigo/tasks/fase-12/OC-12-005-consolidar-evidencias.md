@@ -14,7 +14,7 @@
 
 Comparar resultados por tarefa com decisões e registrar desvios e documentação oficial afetada.
 
-Na revisão inicial, [App](../../../../src/EsilvaSoft.KapibaraStudio.Desktop/App.AgentAccountOperations.cs) está em `Desktop` (155 linhas no arquivo). Outros projetos ou pastas com menções a conferir como consumidores — Core, Infrastructure, Infrastructure.Agents, Infrastructure.Agents.Tests, Infrastructure.System, IntegrationTests, UnitTests. A prova de referência é [UnitSystemBoundaryIntegrationTests](../../../../tests/EsilvaSoft.KapibaraStudio.IntegrationTests/UnitSystemBoundaryIntegrationTests.cs) em `IntegrationTests`. Conferir o alcance da fixture antes de inferir cobertura.
+Na revisão inicial, [App](../../../../src/EsilvaSoft.KapibaraStudio.Desktop/App.axaml.cs) está em `Desktop` (155 linhas no arquivo). Outros projetos ou pastas com menções a conferir como consumidores — Core, Infrastructure, Infrastructure.Agents, Infrastructure.Agents.Tests, Infrastructure.System, IntegrationTests, UnitTests. A prova de referência é [UnitSystemBoundaryIntegrationTests](../../../../tests/EsilvaSoft.KapibaraStudio.IntegrationTests/UnitSystemBoundaryIntegrationTests.cs) em `IntegrationTests`. Conferir o alcance da fixture antes de inferir cobertura.
 
 ## Execução e limites
 

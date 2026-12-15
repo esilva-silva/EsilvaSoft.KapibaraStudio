@@ -1,5 +1,6 @@
 using System.Reflection;
 using EsilvaSoft.KapibaraStudio.Application;
+using EsilvaSoft.KapibaraStudio.Application.SchemaLearning;
 using EsilvaSoft.KapibaraStudio.Infrastructure;
 
 namespace EsilvaSoft.KapibaraStudio.UnitTests;
@@ -10,7 +11,7 @@ internal sealed class WorkspaceTestContext : IDisposable
     public WorkspaceService Workspace { get; }
     public MongoTestProxy Mongo { get; }
     public WorkspaceTestContext(IConsoleHistoryRepository? historyOverride = null, ITextFileService? textFiles = null,
-        ITextExportFileService? textExports = null)
+        ITextExportFileService? textExports = null, SchemaLearningService? schemaLearning = null)
     {
         Repository = new MemoryWorkspaceRepository();
         var mongo = DispatchProxy.Create<IMongoWorkspaceService, MongoTestProxy>();
@@ -23,7 +24,7 @@ internal sealed class WorkspaceTestContext : IDisposable
         };
         var secrets = new SessionConnectionSecretStore();
         var console = new ConsoleRuntime(Repository, Repository, secrets, new WorkspaceConsoleSession(mongo), historyOverride ?? Repository, Repository);
-        Workspace = new WorkspaceService(Repository, Repository, Repository, Repository, Repository, mongo, new MemoryTextFiles(), secrets, Repository, new ExplorerMetadataService(mongo), console, historyOverride ?? Repository, formatter: new MongoCodeFormatter(), validator: new MongoCodeValidator(), textFiles: textFiles, textExports: textExports);
+        Workspace = new WorkspaceService(Repository, Repository, Repository, Repository, Repository, mongo, new MemoryTextFiles(), secrets, Repository, new ExplorerMetadataService(mongo), console, historyOverride ?? Repository, formatter: new MongoCodeFormatter(), validator: new MongoCodeValidator(), textFiles: textFiles, textExports: textExports, schemaLearning: schemaLearning);
     }
     public void Dispose() => Repository.Dispose();
 }

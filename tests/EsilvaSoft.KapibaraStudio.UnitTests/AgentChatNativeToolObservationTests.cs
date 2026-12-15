@@ -31,7 +31,7 @@ public sealed class AgentChatNativeToolObservationTests
     {
         await RunOnUiAsync(async () =>
         {
-            var provider = new NativeReadProvider(NativeReadScript);
+            var provider = new AgentChatNativeToolObservationTestNativeReadProvider(NativeReadScript);
             await using var runtime = new AgentRuntime([provider], new AllowingInteractionAuthority());
             await using var chat = new AgentChatViewModel(
                 new AgentChatServices(runtime, new FakeAgentCatalog(FakeAgentCatalog.External("native", "Nativo")),
@@ -69,7 +69,7 @@ public sealed class AgentChatNativeToolObservationTests
     {
         await RunOnUiAsync(async () =>
         {
-            var provider = new NativeReadProvider(static _ => HangAsync(), AgentTurnCancellationReport.MayHaveTakenEffect);
+            var provider = new AgentChatNativeToolObservationTestNativeReadProvider(static _ => HangAsync(), AgentTurnCancellationReport.MayHaveTakenEffect);
             await using var runtime = new AgentRuntime([provider], new AllowingInteractionAuthority());
             await using var chat = new AgentChatViewModel(
                 new AgentChatServices(runtime, new FakeAgentCatalog(FakeAgentCatalog.External("native", "Nativo")),
@@ -114,57 +114,5 @@ public sealed class AgentChatNativeToolObservationTests
     {
         await Task.Delay(Timeout.Infinite, cancellationToken);
         yield break;
-    }
-
-    private sealed class NativeReadProvider(
-        Func<AgentTurnRequest, IAsyncEnumerable<AgentProviderEvent>> script,
-        AgentTurnCancellationReport report = AgentTurnCancellationReport.NotReported) : IAgentProvider
-    {
-        private volatile bool _started;
-
-        public string ProviderId => "native";
-
-        public bool Started => _started;
-
-        private AgentTurnCancellationReport Report => report;
-
-        private Func<AgentTurnRequest, IAsyncEnumerable<AgentProviderEvent>> Script => script;
-
-        private void MarkStarted() => _started = true;
-
-        public Task<IAgentSession> CreateSessionAsync(AgentSessionOptions options, CancellationToken cancellationToken) =>
-            Task.FromResult<IAgentSession>(new Session(this));
-
-        private sealed class Session(NativeReadProvider owner) : IAgentSession
-        {
-            public IReadOnlyCollection<string> ObservableNativeTools { get; } = ["Read", "Glob", "Grep"];
-
-            public AgentTurnCancellationReport GetCancellationReport(AgentTurnId turnId) => owner.Report;
-
-            public IAsyncEnumerable<AgentProviderEvent> RunTurnAsync(AgentTurnRequest request, CancellationToken cancellationToken)
-            {
-                owner.MarkStarted();
-                return Forward(owner.Script(request), cancellationToken);
-            }
-
-            private static async IAsyncEnumerable<AgentProviderEvent> Forward(
-                IAsyncEnumerable<AgentProviderEvent> source, [EnumeratorCancellation] CancellationToken cancellationToken)
-            {
-                await foreach (var item in source.WithCancellation(cancellationToken))
-                {
-                    yield return item;
-                }
-            }
-
-            public Task SubmitToolResultAsync(AgentToolResult result, CancellationToken cancellationToken) =>
-                Task.FromException(new InvalidOperationException("Sem tools do registry."));
-
-            public Task SubmitApprovalAsync(AgentApprovalDecision decision, CancellationToken cancellationToken) =>
-                Task.FromException(new NotSupportedException());
-
-            public Task CancelTurnAsync(AgentTurnId turnId, CancellationToken cancellationToken) => Task.CompletedTask;
-
-            public ValueTask DisposeAsync() => ValueTask.CompletedTask;
-        }
     }
 }

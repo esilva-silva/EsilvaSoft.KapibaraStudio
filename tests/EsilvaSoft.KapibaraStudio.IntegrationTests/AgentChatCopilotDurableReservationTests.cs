@@ -18,7 +18,7 @@ namespace EsilvaSoft.KapibaraStudio.IntegrationTests;
 [TestFixture, NonParallelizable, Category("Integration")]
 public sealed class AgentChatCopilotDurableReservationTests
 {
-    private const string ProviderId = AgentProviderIds.GitHubCopilotSubscription;
+    internal const string ProviderId = AgentProviderIds.GitHubCopilotSubscription;
     private static readonly string[] QuotaRetryMessage = ["novo envio após liberar espaço"];
     private static readonly string[] FirstExplicitMessage = ["primeiro envio explícito"];
     private static readonly string[] SecondExplicitMessage = ["segundo envio explícito"];
@@ -54,7 +54,7 @@ public sealed class AgentChatCopilotDurableReservationTests
                     existingIds.Add(id);
                 }
 
-                var provider = new ObservingProvider(conversations);
+                var provider = new AgentChatCopilotDurableReservationTestObservingProvider(conversations);
                 await using var runtime = new AgentRuntime([provider], new AllowingInteractionAuthority());
                 await using var chat = CreateChat(runtime, conversations, permissions,
                     new AgentPanelPreferences { SelectedProviderId = ProviderId });
@@ -133,7 +133,7 @@ public sealed class AgentChatCopilotDurableReservationTests
                         ExternalDestinationConsentAt = DateTimeOffset.UtcNow,
                     }, 0, CancellationToken.None)).Succeeded, Is.True);
 
-                    var provider = new ObservingProvider(conversations);
+                    var provider = new AgentChatCopilotDurableReservationTestObservingProvider(conversations);
                     await using var runtime = new AgentRuntime([provider], new AllowingInteractionAuthority());
                     await using var chat = CreateChat(runtime, conversations, permissions,
                         new AgentPanelPreferences { SelectedProviderId = ProviderId });
@@ -179,7 +179,7 @@ public sealed class AgentChatCopilotDurableReservationTests
                     var permissions = services.GetRequiredService<IAgentProviderPermissionsRepository>();
                     var restoredPanel = (await owner.LoadSessionAsync()).Preferences.AgentPanel;
                     Assert.That(restoredPanel?.ActiveConversationId, Is.EqualTo(conversationId));
-                    var provider = new ObservingProvider(conversations);
+                    var provider = new AgentChatCopilotDurableReservationTestObservingProvider(conversations);
                     await using var runtime = new AgentRuntime([provider], new AllowingInteractionAuthority());
                     await using var chat = CreateChat(runtime, conversations, permissions, restoredPanel!);
                     await chat.Initialization;
@@ -241,37 +241,4 @@ public sealed class AgentChatCopilotDurableReservationTests
             Conversations = conversations,
             Permissions = permissions,
         }, new AgentChatTabFixture(), preferences);
-
-    private sealed class ObservingProvider(IAgentConversationRepository conversations) : IAgentProvider
-    {
-        public string ProviderId => AgentChatCopilotDurableReservationTests.ProviderId;
-        public List<AgentSessionOptions> Options { get; } = [];
-        public List<AgentPersistenceResult<AgentConversation>> CreateReads { get; } = [];
-        public List<AgentPersistenceResult<AgentConversation>> SendReads { get; } = [];
-        public List<AgentTurnRequest> Requests { get; } = [];
-
-        public async Task<IAgentSession> CreateSessionAsync(AgentSessionOptions options, CancellationToken cancellationToken)
-        {
-            Options.Add(options);
-            CreateReads.Add(await conversations.GetAsync(options.ConversationId!.Value, cancellationToken));
-            return new ObservingSession(this, conversations);
-        }
-    }
-
-    private sealed class ObservingSession(ObservingProvider provider, IAgentConversationRepository conversations) : IAgentSession
-    {
-        public async IAsyncEnumerable<AgentProviderEvent> RunTurnAsync(AgentTurnRequest request,
-            [EnumeratorCancellation] CancellationToken cancellationToken)
-        {
-            provider.Requests.Add(request);
-            provider.SendReads.Add(await conversations.GetAsync(request.ConversationId!.Value, cancellationToken));
-            await foreach (var item in ScriptedAgentProvider.Reply(request, "resposta sintética").WithCancellation(cancellationToken))
-                yield return item;
-        }
-
-        public Task SubmitToolResultAsync(AgentToolResult result, CancellationToken cancellationToken) => Task.CompletedTask;
-        public Task SubmitApprovalAsync(AgentApprovalDecision decision, CancellationToken cancellationToken) => Task.CompletedTask;
-        public Task CancelTurnAsync(AgentTurnId turnId, CancellationToken cancellationToken) => Task.CompletedTask;
-        public ValueTask DisposeAsync() => ValueTask.CompletedTask;
-    }
 }

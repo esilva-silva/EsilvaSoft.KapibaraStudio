@@ -15,7 +15,7 @@ public sealed class PublishedMatrixProcessCancellationTests
     {
         if (!OperatingSystem.IsWindows()) Assert.Ignore("Este teste usa CTRL_C_EVENT e apphost win-x64; Linux manual fica fora desta meta.");
         var apphost = ResolveLockedCpuApphost();
-        using var workspace = new TemporaryWorkspace();
+        using var workspace = new PublishedMatrixProcessCancellationTestsTemporaryWorkspace();
         var inputPath = Path.Combine(workspace.Path, "matrix.json");
         var reportPath = Path.Combine(workspace.Path, "reports", "lab", "matrix-result.json");
         var apphostReady = Path.Combine(workspace.Path, "apphost-ready");
@@ -179,19 +179,5 @@ public sealed class PublishedMatrixProcessCancellationTests
         return Process.Start(start) ?? throw new InvalidOperationException("Não foi possível iniciar a fixture de cancelamento da matriz publicada.");
     }
 
-    private sealed class TemporaryWorkspace : IDisposable
-    {
-        public TemporaryWorkspace()
-        {
-            Path = System.IO.Path.Combine(System.IO.Path.GetTempPath(), "kapilab-published-matrix-cancel", Guid.NewGuid().ToString("N"));
-            Directory.CreateDirectory(Path);
-            var childDirectory = Directory.CreateDirectory(System.IO.Path.Combine(Path, "child"));
-            var source = System.IO.Path.GetDirectoryName(typeof(GpuLockChildAssemblyMarker).Assembly.Location)!;
-            foreach (var file in Directory.EnumerateFiles(source))
-                File.Copy(file, System.IO.Path.Combine(childDirectory.FullName, System.IO.Path.GetFileName(file)));
-        }
 
-        public string Path { get; }
-        public void Dispose() => Directory.Delete(Path, recursive: true);
-    }
 }

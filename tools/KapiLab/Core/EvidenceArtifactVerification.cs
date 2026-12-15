@@ -142,6 +142,4 @@ internal sealed class EvidenceArtifactVerification(string workspace, string? out
         }
         return current;
     }
-
-    internal sealed record PointerVerification(string? ArtifactSha256, string Status);
 }

@@ -342,17 +342,8 @@ public sealed class McpStdioProxyTests
         });
     }
 
-    private static Task<McpBrokerFixture.Channel> EnrollAsync(McpBrokerFixture fixture, bool grant = true) =>
+    private static Task<McpBrokerFixtureChannel> EnrollAsync(McpBrokerFixture fixture, bool grant = true) =>
         fixture.EnrollAsync(grant: grant);
-
-    private sealed class EndpointCleanup(IAgentBrokerLocalTransport transport, AgentBrokerEndpoint endpoint) : IAsyncDisposable
-    {
-        public ValueTask DisposeAsync()
-        {
-            transport.RemoveServerEndpoint(endpoint);
-            return ValueTask.CompletedTask;
-        }
-    }
 
     private static async Task<McpBrokerFixture> StartAsync()
     {

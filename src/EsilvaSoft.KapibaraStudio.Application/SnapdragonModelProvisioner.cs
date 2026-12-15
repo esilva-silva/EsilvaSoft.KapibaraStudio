@@ -51,7 +51,7 @@ public sealed class SnapdragonModelProvisioner(ISnapdragonRuntimeAvailability av
                 try
                 {
                     if (variant is null) throw new InvalidDataException(L("snapdragonPublicationMissing", "Publicação Snapdragon fixada indisponível: {0}.", publication.Repository));
-                    var progress = new InlineProgress(update => operation.Report(update.CompletedBytes, update.TotalBytes));
+                    var progress = new SnapdragonModelProvisionerInlineProgress(update => operation.Report(update.CompletedBytes, update.TotalBytes));
                     var path = await source.EnsureDownloadedAsync(variant, directory, progress, operation.Token).ConfigureAwait(false);
                     results.Add(new(publication.Repository, path, true, false, null));
                     operation.Complete(ApplicationOperationStatus.Success, L("modelDownloadedOperation", "Modelo baixado: {0}.", variant.Title));
@@ -85,10 +85,5 @@ public sealed class SnapdragonModelProvisioner(ISnapdragonRuntimeAvailability av
         if (Interlocked.Exchange(ref _disposed, 1) != 0) return;
         _shutdown.Cancel();
         _shutdown.Dispose();
-    }
-
-    private sealed class InlineProgress(Action<RemoteModelProgress> report) : IProgress<RemoteModelProgress>
-    {
-        public void Report(RemoteModelProgress value) => report(value);
     }
 }

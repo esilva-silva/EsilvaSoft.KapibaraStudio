@@ -23,7 +23,7 @@ public partial class AgentChatPanel : UserControl
     private ScrollViewer? _historyScroll;
     private bool _stickToBottom = true;
     private AgentChatConversation? _observedConversation;
-    private readonly Dictionary<Guid, HistoryScrollState> _conversationScrollStates = [];
+    private readonly Dictionary<Guid, AgentChatHistoryScrollState> _conversationScrollStates = [];
     private int _scrollRequestVersion;
     private bool _isAttached;
     private int _unreadMessageCount;
@@ -356,7 +356,7 @@ public partial class AgentChatPanel : UserControl
     private void SaveCurrentScrollState()
     {
         if (_observedConversation is not { } conversation || _historyScroll is not { } scroll) return;
-        _conversationScrollStates[conversation.Id] = new HistoryScrollState(scroll.Offset.Y, _stickToBottom, _unreadMessageCount);
+        _conversationScrollStates[conversation.Id] = new AgentChatHistoryScrollState(scroll.Offset.Y, _stickToBottom, _unreadMessageCount);
     }
 
     private void OnLatestMessageClick(object? sender, RoutedEventArgs e)
@@ -431,8 +431,6 @@ public partial class AgentChatPanel : UserControl
         LatestMessageButton.IsVisible = !_stickToBottom;
         Avalonia.Automation.AutomationProperties.SetName(LatestMessageButton, text);
     }
-
-    private sealed record HistoryScrollState(double OffsetY, bool StickToBottom, int UnreadMessageCount);
 
     private void OnApprovalRequested(object? sender, AgentApprovalViewModel approval) => _ = ShowApprovalAsync(approval);
 

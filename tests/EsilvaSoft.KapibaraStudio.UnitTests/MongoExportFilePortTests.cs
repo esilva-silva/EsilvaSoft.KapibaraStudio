@@ -27,7 +27,7 @@ public sealed class MongoExportFilePortTests
     {
         var normalized = SyntheticPaths.Combine("exports", "catalogo");
         var files = new InMemoryExportFiles { NormalizedPath = normalized };
-        var service = new MongoWorkspaceService(files, clients: new RefusingMongoClientPool());
+        var service = new MongoWorkspaceService(files, clients: new MongoExportFilePortTestRefusingMongoClientPool());
         var profile = ConnectionProfile.Create("Local", "mongodb://localhost:27017");
 
         var failure = Assert.ThrowsAsync<DirectoryNotFoundException>(() =>
@@ -42,43 +42,12 @@ public sealed class MongoExportFilePortTests
     public void ImportRejectsNonAbsoluteAdapterPathBeforeRequestingFilesOrMongo()
     {
         var files = new InMemoryExportFiles { NormalizedPath = "still-relative" };
-        var service = new MongoWorkspaceService(files, clients: new RefusingMongoClientPool());
+        var service = new MongoWorkspaceService(files, clients: new MongoExportFilePortTestRefusingMongoClientPool());
         var profile = ConnectionProfile.Create("Local", "mongodb://localhost:27017");
 
         Assert.ThrowsAsync<InvalidOperationException>(() =>
             service.ImportDatabaseAsync(profile, new DatabaseImportRequest("relative-export", "catalogo")));
 
         Assert.That(files.DirectoryToCheck, Is.Null);
-    }
-
-    private sealed class RefusingMongoClientPool : IMongoClientPool
-    {
-        public IMongoClient GetClient(MongoClientSettings settings) =>
-            throw new AssertionException("Import path validation must not request a MongoDB client.");
-    }
-
-    private sealed class InMemoryExportFiles : IMongoDatabaseExportFileAccess
-    {
-        public Dictionary<string, string> Text { get; } = new(StringComparer.Ordinal);
-        public string NormalizedPath { get; init; } = SyntheticPaths.Combine("exports");
-        public string? PathToNormalize { get; private set; }
-        public string? DirectoryToCheck { get; private set; }
-
-        public string NormalizePath(string path)
-        {
-            PathToNormalize = path;
-            return NormalizedPath;
-        }
-        public string CreateExportDirectory(string directoryName) => throw new NotSupportedException();
-        public bool DirectoryExists(string path)
-        {
-            DirectoryToCheck = path;
-            return false;
-        }
-        public bool FileExists(string path) => Text.ContainsKey(path);
-        public Stream CreateNewFile(string path) => throw new NotSupportedException();
-        public Task WriteAllTextAsync(string path, string content, CancellationToken cancellationToken = default) => throw new NotSupportedException();
-        public Task<string> ReadAllTextAsync(string path, CancellationToken cancellationToken = default) =>
-            Text.TryGetValue(path, out var text) ? Task.FromResult(text) : Task.FromException<string>(new FileNotFoundException(path));
     }
 }

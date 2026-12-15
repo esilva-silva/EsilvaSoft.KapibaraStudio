@@ -2,7 +2,7 @@
 
 [Fase 10](../../09-Fases/fase-10.md) · [Índice](../README.md) · [kapibara-test-architecture](../../skills/kapibara-test-architecture/SKILL.md)
 
-**Estado** Pendente · **Prioridade** P1 · **Risco** Alto
+**Estado** Concluída · **Prioridade** P1 · **Risco** Alto
 
 **Responsável** Astra · **Revisão** Sol
 
@@ -14,7 +14,7 @@
 
 Resolver providers no contêiner com doubles, validar desligamento e executar guarda de Hub localmente.
 
-Na revisão inicial, [IAgentProvider](../../../../src/EsilvaSoft.KapibaraStudio.Application/Agents/IAgentProvider.cs) está em `Application` (70 linhas no arquivo, 2 declarações de tipo). Outros projetos ou pastas com menções a conferir como consumidores — Desktop, Infrastructure, Infrastructure.Agents, Infrastructure.Agents.Tests, IntegrationTests, KapiLab, KapiLab.Tests, TestSupport, UnitTests. A prova de referência é [DesktopAgentCompositionTests](../../../../tests/EsilvaSoft.KapibaraStudio.IntegrationTests/DesktopAgentCompositionTests.cs) em `IntegrationTests`. Conferir o alcance da fixture antes de inferir cobertura.
+Na revisão inicial, [IAgentProvider](../../../../src/Abstractions/EsilvaSoft.KapibaraStudio.Agents.Abstractions/IAgentProvider.cs) está em `Application` (70 linhas no arquivo, 2 declarações de tipo). Outros projetos ou pastas com menções a conferir como consumidores — Desktop, Infrastructure, Infrastructure.Agents, Infrastructure.Agents.Tests, IntegrationTests, KapiLab, KapiLab.Tests, TestSupport, UnitTests. A prova de referência é [DesktopAgentCompositionTests](../../../../tests/EsilvaSoft.KapibaraStudio.IntegrationTests/DesktopAgentCompositionTests.cs) em `IntegrationTests`. Conferir o alcance da fixture antes de inferir cobertura.
 
 ## Execução e limites
 
@@ -27,17 +27,17 @@ Consultar [orientação técnica](../../05-Testes/testes-de-arquitetura.md) e o 
 
 ## Prova e aceite
 
-- [ ] Composição preservada e acesso real a pesos restrito a testes explícitos autorizados.
-- [ ] Regra, exceções delimitadas e prova de detecção.
-- [ ] Compatibilidade conferida e resultado registrado para cada cenário aplicável.
+- [x] Composição preservada e acesso real a pesos restrito a testes explícitos autorizados no recorte da guarda.
+- [x] Regra, exceções delimitadas e prova de detecção.
+- [x] Compatibilidade conferida e resultado registrado para cada cenário aplicável.
 
 Após restore e build do [checklist](../../CHECKLIST.md), executar localmente o filtro de referência. Integração manual fora do CI. A seleção vazia não comprova o critério.
 
 ```powershell
-dotnet test tests/EsilvaSoft.KapibaraStudio.IntegrationTests/EsilvaSoft.KapibaraStudio.IntegrationTests.csproj --no-build --no-restore --filter "FullyQualifiedName~DesktopAgentCompositionTests&TestCategory!=LocalModelIntegration"
+dotnet test tests/EsilvaSoft.KapibaraStudio.IntegrationTests/EsilvaSoft.KapibaraStudio.IntegrationTests.csproj --no-build --no-restore --filter "(FullyQualifiedName~DesktopAgentCompositionTests|FullyQualifiedName~UnitSystemBoundaryIntegrationTests)&TestCategory!=LocalModelIntegration"
 node scripts/check-docs-reader.cjs
 ```
 
 **Reversão** — Reverter apenas a unidade alterada e seus chamadores. Repetir a caracterização mantendo fixtures válidas, formatos e proteções existentes.
 
-**Evidências e pendências** — Sem execução registrada. Preencher o [modelo](../../templates/evidencia.md) com revisão, ambiente, resultado, lacuna e próximo passo. Aplicar o [checklist comum](../../CHECKLIST.md).
+**Evidências e pendências** — [Composição e guarda do Hub](../../evidencias/oc-10-007-composicao-e-guarda-do-hub.md). A guarda documenta seu recorte sintático e a validação mantém autenticação e modelos reais fora da execução.

@@ -72,7 +72,6 @@ public sealed class HuggingFaceModelSource : IRemoteModelSource, IDisposable
     private static readonly Uri DefaultBaseAddress = new("https://huggingface.co/");
     private static readonly TimeSpan ListTimeout = TimeSpan.FromSeconds(20);
     private static readonly TimeSpan StallTimeout = TimeSpan.FromSeconds(60);
-    private const long ProgressIntervalMilliseconds = 100;
     private readonly IReadOnlyList<RemoteModelRepository> _repositories;
     private readonly IRemoteModelStorage _storage;
     private readonly Uri _baseAddress;
@@ -213,7 +212,7 @@ public sealed class HuggingFaceModelSource : IRemoteModelSource, IDisposable
         var staging = _storage.Combine(root, "." + variant.FolderName + ".download");
         _storage.CreateDirectory(staging);
         EnsureFreeSpace(root, staging, variant.SizeBytes);
-        var reporter = new ThrottledProgress(progress, variant.SizeBytes);
+        var reporter = new ModelDownloadProgress(progress, variant.SizeBytes);
         long completed = 0;
         foreach (var file in variant.Files)
         {
@@ -377,7 +376,7 @@ public sealed class HuggingFaceModelSource : IRemoteModelSource, IDisposable
     }
 
     private async Task<long> DownloadFileAsync(RemoteModelVariant variant, RemoteModelFile file, string destination, long completed, string relative,
-        ThrottledProgress reporter, CancellationToken token)
+        ModelDownloadProgress reporter, CancellationToken token)
     {
         var part = destination + ".part";
         try
@@ -461,18 +460,4 @@ public sealed class HuggingFaceModelSource : IRemoteModelSource, IDisposable
 
     private static string? TryString(JsonElement element, string name) =>
         element.ValueKind == JsonValueKind.Object && element.TryGetProperty(name, out var value) && value.ValueKind == JsonValueKind.String ? value.GetString() : null;
-
-    private sealed class ThrottledProgress(IProgress<RemoteModelProgress>? progress, long total)
-    {
-        private long _lastReport = -1;
-
-        public void Report(long completed, string file, bool force = false)
-        {
-            if (progress is null) return;
-            var now = Environment.TickCount64;
-            if (!force && _lastReport >= 0 && now - _lastReport < ProgressIntervalMilliseconds) return;
-            _lastReport = now;
-            progress.Report(new RemoteModelProgress(completed, total, file));
-        }
-    }
 }

@@ -26,23 +26,6 @@ public sealed class LocalAiOfflinePreemptionTests
     private static ModelGenerationRequest Request(LocalModelDefinition model) => new("db.", "", 512, 8);
 
     /// <summary>
-    /// Provider externo falso que nunca funciona: simula OpenAI/Claude ausentes, sem credencial válida e sem rede.
-    /// Implementa só o obrigatório de <see cref="IAgentProvider"/> — os membros default (<c>IsLocal</c>,
-    /// <c>Describe</c>, <c>GetStatusAsync</c>) já bastam para descrever "indisponível" sem nenhum efeito colateral.
-    /// </summary>
-    private sealed class OfflineExternalProviderFake(string providerId, string reason, AgentProviderAuthState authState) : IAgentProvider
-    {
-        public string ProviderId => providerId;
-
-        public Task<AgentProviderStatus> GetStatusAsync(CancellationToken cancellationToken) =>
-            Task.FromResult(new AgentProviderStatus(false, authState, AgentProviderCapabilities.None, unavailableCode: reason));
-
-        public Task<IAgentSession> CreateSessionAsync(AgentSessionOptions options, CancellationToken cancellationToken) =>
-            Task.FromException<IAgentSession>(new InvalidOperationException(
-                $"Provider externo '{providerId}' indisponível neste teste: {reason} (sem rede/credencial)."));
-    }
-
-    /// <summary>
     /// AC-16: o chat local completa um turno inteiro quando os dois providers externos previstos na Fase 7 estão
     /// registrados no mesmo catálogo/runtime, mas totalmente indisponíveis (um sem rede, outro com credencial
     /// inválida). O provider local não tem construtor, campo ou caminho que dependa deles — só <see

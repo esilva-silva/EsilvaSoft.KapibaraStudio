@@ -6,9 +6,7 @@ namespace EsilvaSoft.KapibaraStudio.SystemAdapters.Copilot;
 
 internal sealed class LocalCopilotRuntimeResources : ICopilotRuntimeResources
 {
-    internal sealed record SessionParts(ICopilotRuntimeClient Client, ICopilotSessionFsStore SessionFsStore);
-
-    internal static SessionParts CreateStandaloneSession(AgentSessionOptions options)
+    internal static CopilotRuntimeSessionParts CreateStandaloneSession(AgentSessionOptions options)
     {
         ArgumentNullException.ThrowIfNull(options);
         ICopilotSessionFsStore store = options.PersistProviderSession
@@ -17,7 +15,7 @@ internal sealed class LocalCopilotRuntimeResources : ICopilotRuntimeResources
         var working = CopilotRuntimeSettings.ResolveWorkingDirectory(options.WorkingDirectory);
         var config = options.PersistProviderSession ? CopilotPersistentSessionFsStore.CreateConfiguration(working)
             : CopilotVolatileSessionFsStore.CreateConfiguration(working);
-        return new SessionParts(new SdkCopilotRuntimeClient(new CopilotClient(
+        return new CopilotRuntimeSessionParts(new SdkCopilotRuntimeClient(new CopilotClient(
             CopilotRuntimeSettings.SessionClientOptions(options.WorkingDirectory, config))), store);
     }
 

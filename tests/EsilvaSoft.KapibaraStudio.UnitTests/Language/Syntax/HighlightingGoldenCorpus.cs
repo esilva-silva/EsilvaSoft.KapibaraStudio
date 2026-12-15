@@ -19,14 +19,11 @@ internal static class HighlightingGoldenCorpus
         new("Production", "Connect", "Projects", "AccountId_CreatedOn"),
         new("Other", "Logs", "Events")], "Production", "Connect", "Projects");
 
-    public sealed record Step(string Text, SyntaxLanguage Language, SyntaxContext Context, bool UsePrevious = true);
-    public sealed record Case(string Id, IReadOnlyList<Step> Steps);
-
-    private static readonly Lazy<IReadOnlyList<Case>> LazyCases = new(Build);
-    public static IReadOnlyList<Case> Cases => LazyCases.Value;
+    private static readonly Lazy<IReadOnlyList<HighlightingGoldenCorpusCase>> LazyCases = new(Build);
+    public static IReadOnlyList<HighlightingGoldenCorpusCase> Cases => LazyCases.Value;
 
     /// <summary>Canonical rendering of a case. Small results list every token; large ones keep counts and a SHA-256 of the full dump.</summary>
-    public static string Render(ISyntaxHighlightingService service, Case @case)
+    public static string Render(ISyntaxHighlightingService service, HighlightingGoldenCorpusCase @case)
     {
         var builder = new StringBuilder();
         builder.Append("== ").Append(@case.Id).Append('\n');
@@ -62,9 +59,9 @@ internal static class HighlightingGoldenCorpus
 
     private static string Lines(params string[] lines) => string.Join('\n', lines);
 
-    private static List<Case> Build()
+    private static List<HighlightingGoldenCorpusCase> Build()
     {
-        var cases = new List<Case>();
+        var cases = new List<HighlightingGoldenCorpusCase>();
         void Single(string id, string text, SyntaxLanguage language, SyntaxContext? context = null) =>
             cases.Add(new(id, [new(text, language, context ?? SyntaxContext.Empty)]));
         // Small scripts are rendered in every language, with and without namespace metadata.
@@ -179,7 +176,7 @@ internal static class HighlightingGoldenCorpus
 
     private static string RandomScript(int characters, int seed)
     {
-        var random = new SplitMix64((ulong)seed);
+        var random = new HighlightingGoldenCorpusSplitMix64((ulong)seed);
         var builder = new StringBuilder(characters + 256);
         while (builder.Length < characters)
             builder.Append(Fragments[random.Next(Fragments.Length)]).Append(Separators[random.Next(Separators.Length)]);
@@ -189,13 +186,13 @@ internal static class HighlightingGoldenCorpus
     private static string Noise(int characters, int seed)
     {
         const string alphabet = "{}[]()\"'`/\\*:,;.$-+=!<>0123456789eExab_ \n\r\t\u00E7\u540D";
-        var random = new SplitMix64((ulong)seed);
+        var random = new HighlightingGoldenCorpusSplitMix64((ulong)seed);
         var buffer = new char[characters];
         for (var index = 0; index < buffer.Length; index++) buffer[index] = alphabet[random.Next(alphabet.Length)];
         return new string(buffer);
     }
 
-    private static Case JsonSession()
+    private static HighlightingGoldenCorpusCase JsonSession()
     {
         var text = string.Join('\n', Enumerable.Repeat("{\"Name\":\"Project\"},", 5000));
         var changed = "{\"Name\":\"Updated\"},\n" + text[(text.IndexOf('\n', StringComparison.Ordinal) + 1)..];
@@ -212,11 +209,11 @@ internal static class HighlightingGoldenCorpus
             new(deleted, SyntaxLanguage.Json, SyntaxContext.Empty)]);
     }
 
-    private static Case ScriptSession()
+    private static HighlightingGoldenCorpusCase ScriptSession()
     {
         var lines = RandomScript(24 * 1024, 101).Replace("\r\n", "\n", StringComparison.Ordinal).Split('\n').ToList();
         string Join() => string.Join('\n', lines);
-        var steps = new List<Step> { new(Join(), SyntaxLanguage.MongoScript, Names) };
+        var steps = new List<HighlightingGoldenCorpusStep> { new(Join(), SyntaxLanguage.MongoScript, Names) };
         void Edit(Action change) { change(); steps.Add(new(Join(), SyntaxLanguage.MongoScript, Names)); }
         Edit(() => lines[10] = "/* abre comentario " + lines[10]);
         Edit(() => lines[50] += " */ db.Projects.find({})");
@@ -232,7 +229,7 @@ internal static class HighlightingGoldenCorpus
         return new("session/script", steps);
     }
 
-    private static Case LanguageAndContextSession()
+    private static HighlightingGoldenCorpusCase LanguageAndContextSession()
     {
         const string text = "db.Projects.aggregate([{ $set: { Name: 'x' } }]);\n{$set:{Name:'x'}}\n{equals:{path:'a'}}\ngetConnection('Production').getDatabase('Connect').getCollection('Projects')";
         var copy = new SyntaxContext(Names.Names.ToList(), Names.Connection, Names.Database, Names.Collection);
@@ -246,24 +243,11 @@ internal static class HighlightingGoldenCorpus
             new(text + "\n", SyntaxLanguage.AtlasSearch, copy, UsePrevious: false)]);
     }
 
-    private static Case UncachedLinesSession()
+    private static HighlightingGoldenCorpusCase UncachedLinesSession()
     {
         var text = string.Concat(Enumerable.Repeat("x\n", SyntaxHighlightingOptions.MaximumCachedLines + 1));
         return new("session/uncached-lines", [
             new(text, SyntaxLanguage.MongoScript, SyntaxContext.Empty),
             new("y" + text[1..], SyntaxLanguage.MongoScript, SyntaxContext.Empty)]);
-    }
-
-    /// <summary>Stable across runtimes, unlike System.Random.</summary>
-    internal sealed class SplitMix64(ulong seed)
-    {
-        private ulong _state = seed;
-        public int Next(int maximum)
-        {
-            var z = _state += 0x9E3779B97F4A7C15UL;
-            z = (z ^ (z >> 30)) * 0xBF58476D1CE4E5B9UL;
-            z = (z ^ (z >> 27)) * 0x94D049BB133111EBUL;
-            return (int)((z ^ (z >> 31)) % (ulong)maximum);
-        }
     }
 }

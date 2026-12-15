@@ -2,7 +2,7 @@
 
 [Fase 06](../../09-Fases/fase-06.md) · [Índice](../README.md) · [kapibara-review-async](../../skills/kapibara-review-async/SKILL.md)
 
-**Estado** Pendente · **Prioridade** P1 · **Risco** Alto
+**Estado** Concluída · **Prioridade** P1 · **Risco** Alto
 
 **Responsável** Astra · **Revisão** Sol
 
@@ -27,17 +27,17 @@ Consultar [orientação técnica](../../03-Padroes/assincronismo-e-cancelamento.
 
 ## Prova e aceite
 
-- [ ] Há um estado terminal por operação sem progresso tardio após descarte.
-- [ ] Linha temporal de eventos com estados terminais e recursos liberados.
-- [ ] Compatibilidade conferida e resultado registrado para cada cenário aplicável.
+- [x] Há um estado terminal por operação sem progresso tardio após descarte.
+- [x] Linha temporal de eventos com estados terminais e recursos liberados.
+- [x] Compatibilidade conferida e resultado registrado para cada cenário aplicável.
 
 Após restore e build do [checklist](../../CHECKLIST.md), executar localmente o filtro de referência. A seleção vazia não comprova o critério.
 
 ```powershell
-dotnet test tests/EsilvaSoft.KapibaraStudio.UnitTests/EsilvaSoft.KapibaraStudio.UnitTests.csproj --no-build --no-restore --filter "FullyQualifiedName~WorkspaceBehaviorTests&TestCategory!=LocalModelIntegration"
+dotnet test tests/EsilvaSoft.KapibaraStudio.UnitTests/EsilvaSoft.KapibaraStudio.UnitTests.csproj --no-build --no-restore --filter "(FullyQualifiedName~OperationProgressTests|FullyQualifiedName~AppUpdateStorageContractTests|FullyQualifiedName~WorkspaceBehaviorTests|FullyQualifiedName~MvpPolishTests)&TestCategory!=LocalModelIntegration"
 node scripts/check-docs-reader.cjs
 ```
 
 **Reversão** — Reverter apenas a unidade alterada e seus chamadores. Repetir a caracterização mantendo fixtures válidas, formatos e proteções existentes.
 
-**Evidências e pendências** — Sem execução registrada. Preencher o [modelo](../../templates/evidencia.md) com revisão, ambiente, resultado, lacuna e próximo passo. Aplicar o [checklist comum](../../CHECKLIST.md).
+**Evidências e pendências** — A caracterização reproduziu duas falhas de ciclo de vida sob exceção de assinante. Ambas as regressões e as provas adjacentes passaram após a correção. [Registro da execução](../../evidencias/oc-06-003-ciclo-de-operacoes.md)

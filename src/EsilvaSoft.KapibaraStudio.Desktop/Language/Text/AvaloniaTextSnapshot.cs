@@ -11,11 +11,11 @@ namespace EsilvaSoft.KapibaraStudio.Desktop.Language.Text;
 /// </summary>
 public sealed class AvaloniaTextSnapshot : ITextSnapshot
 {
-    private static readonly ConditionalWeakTable<TextDocument, DocumentState> DocumentStates = new();
+    private static readonly ConditionalWeakTable<TextDocument, AvaloniaDocumentVersionState> DocumentStates = new();
 
     private readonly ITextSource _source;
     private readonly ITextSourceVersion _sourceVersion;
-    private readonly DocumentState _documentState;
+    private readonly AvaloniaDocumentVersionState _documentState;
 
     /// <summary>Captures the document's current immutable AvaloniaEdit snapshot.</summary>
     public AvaloniaTextSnapshot(TextDocument document)
@@ -24,7 +24,7 @@ public sealed class AvaloniaTextSnapshot : ITextSnapshot
 
         _source = document.CreateSnapshot();
         _sourceVersion = _source.Version;
-        _documentState = DocumentStates.GetValue(document, static _ => new DocumentState());
+        _documentState = DocumentStates.GetValue(document, static _ => new AvaloniaDocumentVersionState());
         Version = new TextSnapshotVersion(_documentState.DocumentId, _documentState.GetSequence(_sourceVersion));
     }
 
@@ -64,37 +64,6 @@ public sealed class AvaloniaTextSnapshot : ITextSnapshot
         {
             // AvaloniaEdit reports unavailable/unrelated lineage as an argument error. The interface represents it as null.
             return null;
-        }
-    }
-
-    private sealed class DocumentState
-    {
-        private readonly object _gate = new();
-        private readonly Dictionary<ITextSourceVersion, long> _sequences = new(ReferenceEqualityComparer.Instance);
-        private long _lastSequence = -1;
-
-        public long DocumentId { get; } = TextSnapshotVersion.NewDocumentId();
-
-        public long GetSequence(ITextSourceVersion version)
-        {
-            lock (_gate)
-            {
-                if (_sequences.TryGetValue(version, out var sequence)) return sequence;
-
-                foreach (var (knownVersion, knownSequence) in _sequences)
-                {
-                    if (knownVersion.CompareAge(version) == 0)
-                    {
-                        _sequences.Add(version, knownSequence);
-                        return knownSequence;
-                    }
-                }
-
-                sequence = checked(_lastSequence + 1);
-                _lastSequence = sequence;
-                _sequences.Add(version, sequence);
-                return sequence;
-            }
         }
     }
 }

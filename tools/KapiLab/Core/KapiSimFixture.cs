@@ -40,9 +40,9 @@ internal static partial class KapiSimFixture
         JsonContractValidation.RequireUniqueProperties(bytes);
         return JsonSerializer.Deserialize<T>(bytes, JsonOptions) ?? throw new InvalidDataException("Fixture vazia.");
     }
-    internal static Domain[] ReadDomains(string root, IEnumerable<string> paths) => paths.Select(path =>
+    internal static KapiSimDomain[] ReadDomains(string root, IEnumerable<string> paths) => paths.Select(path =>
     {
-        var domain = Read<Domain>(Cli.KapiLabCommandLine.ReadArtifactPath(path, root));
+        var domain = Read<KapiSimDomain>(Cli.KapiLabCommandLine.ReadArtifactPath(path, root));
         RequireDatabase(domain.Database);
         if (domain.Schema != "kapilab-kapi-sim-domain-v1" || domain.Collections is not { Length: > 0 and <= 10 } ||
             domain.Collections.Select(collection => collection.Name).Distinct(StringComparer.Ordinal).Count() != domain.Collections.Length)
@@ -63,7 +63,7 @@ internal static partial class KapiSimFixture
         return domain;
     }).ToArray();
 
-    internal static async Task<string> SeedAsync(string uri, Domain[] domains, CancellationToken cancellationToken)
+    internal static async Task<string> SeedAsync(string uri, KapiSimDomain[] domains, CancellationToken cancellationToken)
     {
         uri = RequireUri(uri);
         // Validate the whole batch before the first drop. Namespace names are never supplied to a shell.
@@ -89,7 +89,4 @@ internal static partial class KapiSimFixture
         return Hash(JsonSerializer.Serialize(domains, JsonOptions));
     }
     internal static string Hash(string text) => Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(text))).ToLowerInvariant();
-    internal sealed record Domain(string Schema, string Database, Collection[] Collections);
-    internal sealed record Collection(string Name, JsonElement[] Documents, Index[] Indexes);
-    internal sealed record Index(string Name, JsonElement Keys, bool Unique = false);
 }

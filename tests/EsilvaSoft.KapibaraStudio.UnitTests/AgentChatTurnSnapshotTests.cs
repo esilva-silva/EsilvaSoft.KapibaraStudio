@@ -252,32 +252,4 @@ public sealed class AgentChatTurnSnapshotTests
             return true;
         }, CancellationToken.None);
     }
-
-    private sealed class GatedFileReader(MemoryAgentFiles files) : IAgentBoundedFileReader
-    {
-        public TaskCompletionSource Entered { get; } = new(TaskCreationOptions.RunContinuationsAsynchronously);
-        public TaskCompletionSource Release { get; } = new(TaskCreationOptions.RunContinuationsAsynchronously);
-        public AgentFileReadResult Read(string fullPath, int maximumBytes) => files.Read(fullPath, maximumBytes);
-        public async Task<AgentFileReadResult> ReadAsync(string fullPath, int maximumBytes, CancellationToken token)
-        {
-            Entered.TrySetResult();
-            await Release.Task.WaitAsync(token);
-            return await files.ReadAsync(fullPath, maximumBytes, token);
-        }
-    }
-
-    private sealed class RemovedAfterGateFileReader(MemoryAgentFiles files) : IAgentBoundedFileReader
-    {
-        public TaskCompletionSource Entered { get; } = new(TaskCreationOptions.RunContinuationsAsynchronously);
-        public TaskCompletionSource Release { get; } = new(TaskCreationOptions.RunContinuationsAsynchronously);
-
-        public AgentFileReadResult Read(string fullPath, int maximumBytes) => files.Read(fullPath, maximumBytes);
-
-        public async Task<AgentFileReadResult> ReadAsync(string fullPath, int maximumBytes, CancellationToken token)
-        {
-            Entered.TrySetResult();
-            await Release.Task.WaitAsync(token);
-            return await files.ReadAsync(fullPath, maximumBytes, token);
-        }
-    }
 }

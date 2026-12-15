@@ -17,9 +17,3 @@ public interface IAgentToolBindingProvider
         string toolName,
         CancellationToken cancellationToken);
 }
-
-/// <summary>Registry inputs owned by the trusted side of the runtime.</summary>
-public sealed record AgentToolBinding(
-    AgentPrincipal Principal,
-    AgentOutputDestination Destination,
-    AgentOutputDataScope OutputDataScope);

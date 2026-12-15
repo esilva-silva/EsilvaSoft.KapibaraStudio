@@ -19,8 +19,8 @@ public sealed class MongoDatabaseExportDefinitionsTests
     [Test]
     public async Task ExportCapturesCollectionOptionsValidationIndexesAndViewsSeparatelyFromDocuments()
     {
-        var state = DatabaseState.Create();
-        var files = new MemoryExportFiles();
+        var state = MongoDatabaseExportDefinitionsDatabaseState.Create(ExpectedServerVersion);
+        var files = new MongoDatabaseExportDefinitionsMemoryExportFiles();
         var service = CreateService(state, files);
         var profile = ConnectionProfile.Create("Local", "mongodb://localhost:27017");
 
@@ -63,11 +63,11 @@ public sealed class MongoDatabaseExportDefinitionsTests
     [Test]
     public async Task ExportRecordsExplicitUnavailableServerVersionWithoutLeakingCommandError()
     {
-        var state = DatabaseState.Create();
+        var state = MongoDatabaseExportDefinitionsDatabaseState.Create(ExpectedServerVersion);
         state.FailBuildInfo = true;
         state.FailHello = true;
         state.FailFcv = true;
-        var files = new MemoryExportFiles();
+        var files = new MongoDatabaseExportDefinitionsMemoryExportFiles();
         var service = CreateService(state, files);
         var profile = ConnectionProfile.Create("Local", "mongodb://private-user:private-secret@private-host.example:27017/source");
 
@@ -92,13 +92,13 @@ public sealed class MongoDatabaseExportDefinitionsTests
     [Test]
     public async Task ExportClassifiesMongosWithoutPersistingServerAddresses()
     {
-        var state = DatabaseState.Create();
+        var state = MongoDatabaseExportDefinitionsDatabaseState.Create(ExpectedServerVersion);
         state.HelloResponse = new BsonDocument
         {
             { "msg", "isdbgrid" },
             { "hosts", new BsonArray { "private-mongo-a:27017", "private-mongo-b:27017" } }
         };
-        var files = new MemoryExportFiles();
+        var files = new MongoDatabaseExportDefinitionsMemoryExportFiles();
         var service = CreateService(state, files);
         var profile = ConnectionProfile.Create("Local", "mongodb://private-user:private-secret@private-host.example:27017");
 
@@ -121,9 +121,9 @@ public sealed class MongoDatabaseExportDefinitionsTests
     [Test]
     public void ExportFailsClosedWhenIndexMetadataCannotBeRead()
     {
-        var state = DatabaseState.Create();
+        var state = MongoDatabaseExportDefinitionsDatabaseState.Create(ExpectedServerVersion);
         state.FailIndexRead = true;
-        var files = new MemoryExportFiles();
+        var files = new MongoDatabaseExportDefinitionsMemoryExportFiles();
         var service = CreateService(state, files);
         var profile = ConnectionProfile.Create("Local", "mongodb://localhost:27017");
 
@@ -160,216 +160,16 @@ public sealed class MongoDatabaseExportDefinitionsTests
         });
     }
 
-    private static MongoWorkspaceService CreateService(DatabaseState state, MemoryExportFiles files) =>
-        new(files, clients: new FakeClientPool(new FakeMongoDriver(state)));
+    private static MongoWorkspaceService CreateService(MongoDatabaseExportDefinitionsDatabaseState state, MongoDatabaseExportDefinitionsMemoryExportFiles files) =>
+        new(files, clients: new MongoDatabaseExportDefinitionsFakeClientPool(new MongoDatabaseExportDefinitionsFakeMongoDriver(state)));
 
-    private sealed class MemoryExportFiles : IMongoDatabaseExportFileAccess
-    {
-        private readonly Dictionary<string, byte[]> _files = new(StringComparer.Ordinal);
-        public Dictionary<string, string> Text { get; } = new(StringComparer.Ordinal);
-        public int DirectoryCreateCount { get; private set; }
 
-        public string NormalizePath(string path) => path;
 
-        public string CreateExportDirectory(string directoryName)
-        {
-            DirectoryCreateCount++;
-            return Path.Combine("C:\\export", directoryName);
-        }
 
-        public bool DirectoryExists(string path) => true;
-        public bool FileExists(string path) => _files.ContainsKey(path) || Text.ContainsKey(path);
 
-        public Stream CreateNewFile(string path) => new CommitStream(bytes => _files[path] = bytes);
 
-        public Task WriteAllTextAsync(string path, string content, CancellationToken cancellationToken = default)
-        {
-            Text[path] = content;
-            return Task.CompletedTask;
-        }
 
-        public Task<string> ReadAllTextAsync(string path, CancellationToken cancellationToken = default) =>
-            Task.FromResult(Text[path]);
 
-        private sealed class CommitStream(Action<byte[]> commit) : MemoryStream
-        {
-            protected override void Dispose(bool disposing)
-            {
-                if (disposing)
-                {
-                    commit(ToArray());
-                }
 
-                base.Dispose(disposing);
-            }
-        }
-    }
 
-    private sealed class FakeClientPool(FakeMongoDriver driver) : IMongoClientPool
-    {
-        public IMongoClient GetClient(MongoClientSettings settings) => driver.Client;
-    }
-
-    private sealed class FakeMongoDriver(DatabaseState state)
-    {
-        public IMongoClient Client { get; } = CreateProxy<IMongoClient>((method, args) => method.Name switch
-        {
-            "GetDatabase" => CreateDatabase(state),
-            _ => throw new NotSupportedException(method.Name)
-        });
-
-        private static IMongoDatabase CreateDatabase(DatabaseState state) => CreateProxy<IMongoDatabase>((method, args) => method.Name switch
-        {
-            "ListCollectionNamesAsync" => Task.FromResult(CreateCursor(state.CollectionNames)),
-            "ListCollectionsAsync" => Task.FromResult(CreateCursor(state.Definitions)),
-            "RunCommandAsync" => ReadCommand(state, GetCommandDocument(args![0]!)),
-            "GetCollection" => CreateCollection(state, (string)args![0]!),
-            _ => throw new NotSupportedException(method.Name)
-        });
-
-        private static BsonDocument GetCommandDocument(object command) => command switch
-        {
-            BsonDocument document => document,
-            Command<BsonDocument> typedCommand => typedCommand.Render(BsonSerializer.SerializerRegistry).Document,
-            _ => throw new NotSupportedException($"Unexpected command wrapper: {command.GetType().Name}.")
-        };
-
-        private static Task<BsonDocument> ReadCommand(DatabaseState state, BsonDocument command)
-        {
-            if (command.Contains("buildInfo"))
-            {
-                if (state.FailBuildInfo)
-                    throw new UnauthorizedAccessException("Synthetic buildInfo error containing private-secret.");
-                return Task.FromResult(new BsonDocument("version", state.ServerVersion));
-            }
-            if (command.Contains("hello"))
-            {
-                if (state.FailHello)
-                    throw new UnauthorizedAccessException("Synthetic hello error containing private-host.example.");
-                return Task.FromResult(state.HelloResponse);
-            }
-            if (command.Contains("getParameter"))
-            {
-                if (state.FailFcv)
-                    throw new UnauthorizedAccessException("Synthetic getParameter error containing private-secret.");
-                return Task.FromResult(new BsonDocument("featureCompatibilityVersion", new BsonDocument("version", state.FeatureCompatibilityVersion)));
-            }
-            throw new NotSupportedException("Synthetic command is outside this test surface.");
-        }
-
-        private static IMongoCollection<BsonDocument> CreateCollection(DatabaseState state, string name) =>
-            CreateProxy<IMongoCollection<BsonDocument>>((method, args) =>
-            {
-                if (method.Name == "get_Indexes")
-                {
-                    return CreateIndexManager(state);
-                }
-
-                if (method.Name == "FindAsync")
-                {
-                    state.FindCalls.Add(name);
-                    return Task.FromResult(CreateCursor(Array.Empty<BsonDocument>()));
-                }
-
-                throw new NotSupportedException(method.Name);
-            });
-
-        private static IMongoIndexManager<BsonDocument> CreateIndexManager(DatabaseState state) =>
-            CreateProxy<IMongoIndexManager<BsonDocument>>((method, _) =>
-            {
-                if (method.Name != "ListAsync")
-                {
-                    throw new NotSupportedException(method.Name);
-                }
-
-                if (state.FailIndexRead)
-                {
-                    throw new UnauthorizedAccessException("Synthetic permission failure.");
-                }
-
-                return Task.FromResult(CreateCursor(state.Indexes));
-            });
-
-        private static IAsyncCursor<T> CreateCursor<T>(IReadOnlyList<T> items)
-        {
-            var moved = false;
-            return CreateProxy<IAsyncCursor<T>>((method, _) => method.Name switch
-            {
-                "MoveNext" or "MoveNextAsync" => MoveNext(method.Name == "MoveNextAsync"),
-                "get_Current" => moved ? items : Array.Empty<T>(),
-                "Dispose" => null,
-                _ => throw new NotSupportedException(method.Name)
-            });
-
-            object MoveNext(bool async) {
-                if (moved || items.Count == 0)
-                {
-                    return async ? Task.FromResult(false) : false;
-                }
-
-                moved = true;
-                return async ? Task.FromResult(true) : true;
-            }
-        }
-
-        private static T CreateProxy<T>(Func<MethodInfo, object?[], object?> handler) where T : class
-        {
-            var proxy = DispatchProxy.Create<T, TestDispatchProxy<T>>();
-            ((TestDispatchProxy<T>)(object)proxy).Handler = handler;
-            return proxy;
-        }
-    }
-
-    private sealed class DatabaseState
-    {
-        public static DatabaseState Create() => new();
-
-        public List<string> CollectionNames { get; } = ["items", "active_items"];
-        public List<BsonDocument> Definitions { get; } =
-        [
-            new BsonDocument
-            {
-                { "name", "items" }, { "type", "collection" },
-                { "options", new BsonDocument
-                    {
-                        { "capped", true }, { "size", 8192 },
-                        { "validator", new BsonDocument("$jsonSchema", new BsonDocument("bsonType", "object")) },
-                        { "validationLevel", "strict" }, { "validationAction", "warn" }
-                    }
-                }
-            },
-            new BsonDocument
-            {
-                { "name", "active_items" }, { "type", "view" },
-                { "options", new BsonDocument
-                    {
-                        { "viewOn", "items" },
-                        { "pipeline", new BsonArray { new BsonDocument("$match", new BsonDocument("active", true)) } },
-                        { "collation", new BsonDocument("locale", "en") }
-                    }
-                }
-            }
-        ];
-        public List<BsonDocument> Indexes { get; } =
-        [
-            new BsonDocument { { "v", 2 }, { "key", new BsonDocument("_id", 1) }, { "name", "_id_" }, { "ns", "source.items" } },
-            new BsonDocument { { "v", 2 }, { "key", new BsonDocument("title", 1) }, { "name", "title_1" }, { "unique", true }, { "ns", "source.items" } }
-        ];
-        public List<string> FindCalls { get; } = [];
-        public bool FailIndexRead { get; set; }
-        public bool FailBuildInfo { get; set; }
-        public bool FailHello { get; set; }
-        public bool FailFcv { get; set; }
-        public BsonDocument HelloResponse { get; set; } = new("isWritablePrimary", true);
-        public string ServerVersion { get; set; } = ExpectedServerVersion;
-        public string FeatureCompatibilityVersion { get; set; } = "8.0";
-    }
-
-    public class TestDispatchProxy<T> : DispatchProxy where T : class
-    {
-        public Func<MethodInfo, object?[], object?> Handler { get; set; } = (_, _) => null;
-
-        protected override object? Invoke(MethodInfo? targetMethod, object?[]? args) =>
-            Handler(targetMethod ?? throw new InvalidOperationException("Missing proxy method."), args ?? []);
-    }
 }

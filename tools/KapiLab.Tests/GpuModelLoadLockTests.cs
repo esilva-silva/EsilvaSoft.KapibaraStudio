@@ -13,9 +13,9 @@ public sealed class GpuModelLoadLockTests
     {
         if (!OperatingSystem.IsWindows()) Assert.Ignore("Este teste valida o lock de arquivo entre processos no Windows.");
 
-        using var workspaceA = new TemporaryWorkspace();
-        using var workspaceB = new TemporaryWorkspace();
-        using var profileDirectory = new TemporaryWorkspace();
+        using var workspaceA = new GpuModelLoadLockTestsTemporaryWorkspace();
+        using var workspaceB = new GpuModelLoadLockTestsTemporaryWorkspace();
+        using var profileDirectory = new GpuModelLoadLockTestsTemporaryWorkspace();
         Assert.That(workspaceA.Path, Is.Not.EqualTo(workspaceB.Path));
         var sharedLockDirectory = Path.Combine(profileDirectory.Path, "locks");
         Assert.That(IsOutside(sharedLockDirectory, workspaceA.Path), Is.True);
@@ -55,7 +55,7 @@ public sealed class GpuModelLoadLockTests
     [Test]
     public void SecondAcquisitionFailsImmediatelyWithDistinctBusyException()
     {
-        using var workspace = new TemporaryWorkspace();
+        using var workspace = new GpuModelLoadLockTestsTemporaryWorkspace();
         using var first = GpuModelLoadLock.Acquire(Path.Combine(workspace.Path, "tmp"), "test-owner", "run-1");
 
         var exception = Assert.Throws<GpuModelLoadLockUnavailableException>(() =>
@@ -69,7 +69,7 @@ public sealed class GpuModelLoadLockTests
     [Test]
     public void DisposingLeaseReleasesOnlyItsHandleAndAllowsNextOwner()
     {
-        using var workspace = new TemporaryWorkspace();
+        using var workspace = new GpuModelLoadLockTestsTemporaryWorkspace();
         var path = Path.Combine(workspace.Path, "tmp", "kapilab-model-load.lock");
         var first = GpuModelLoadLock.Acquire(Path.Combine(workspace.Path, "tmp"), "first", "run-1");
         first.Dispose();
@@ -83,7 +83,7 @@ public sealed class GpuModelLoadLockTests
     [Test]
     public void ExistingOrphanFileCanBeReusedWithoutTimeoutOrDeletion()
     {
-        using var workspace = new TemporaryWorkspace();
+        using var workspace = new GpuModelLoadLockTestsTemporaryWorkspace();
         var directory = System.IO.Directory.CreateDirectory(Path.Combine(workspace.Path, "tmp"));
         var path = Path.Combine(directory.FullName, "kapilab-model-load.lock");
         File.WriteAllText(path, "{\"owner\":\"crashed-process\",\"runId\":\"orphaned\"}");
@@ -93,18 +93,7 @@ public sealed class GpuModelLoadLockTests
         Assert.That(lease.Owner.RunId, Is.EqualTo("run-after-crash"));
     }
 
-    private sealed class TemporaryWorkspace : IDisposable
-    {
-        public TemporaryWorkspace()
-        {
-            Path = System.IO.Path.Combine(System.IO.Path.GetTempPath(), "kapilab-lock-tests", Guid.NewGuid().ToString("N"));
-            System.IO.Directory.CreateDirectory(Path);
-        }
 
-        public string Path { get; }
-
-        public void Dispose() => System.IO.Directory.Delete(Path, recursive: true);
-    }
 
     private static Process StartChild(string childAssembly, params string[] arguments)
     {

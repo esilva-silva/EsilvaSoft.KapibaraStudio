@@ -22,9 +22,9 @@ internal static class ModelRunChatCommand
         DefaultIgnoreCondition = JsonIgnoreCondition.WhenWritingNull,
     };
 
-    internal sealed record ChatInput(string Id, string Message);
 
-    internal static ChatInput ParseLine(string line)
+
+    internal static ModelRunChatInput ParseLine(string line)
     {
         if (line.Length is < 1 or > 16_384) throw new InvalidDataException("Linha de chat fora do limite.");
         using var document = JsonDocument.Parse(line, new JsonDocumentOptions { MaxDepth = 4 });
@@ -50,9 +50,9 @@ internal static class ModelRunChatCommand
         return new(id, message);
     }
 
-    internal static async Task<IReadOnlyList<ChatInput>> ReadInputAsync(string path, int? limit)
+    internal static async Task<IReadOnlyList<ModelRunChatInput>> ReadInputAsync(string path, int? limit)
     {
-        var records = new List<ChatInput>();
+        var records = new List<ModelRunChatInput>();
         var ids = new HashSet<string>(StringComparer.Ordinal);
         await using var stream = new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.Read,
             64 * 1024, FileOptions.Asynchronous | FileOptions.SequentialScan);
@@ -128,7 +128,7 @@ internal static class ModelRunChatCommand
         requestedContextTokens is null or (>= 64 and <= AutocompleteSettings.AbsoluteContextMaximum);
 
     internal static async Task<int> RunRecordsAsync(ILocalAiModelService models, LocalModelDefinition model,
-        AutocompleteSettings settings, IReadOnlyList<ChatInput> records, TextWriter output, CancellationToken cancellationToken = default)
+        AutocompleteSettings settings, IReadOnlyList<ModelRunChatInput> records, TextWriter output, CancellationToken cancellationToken = default)
     {
         foreach (var record in records)
         {
@@ -217,8 +217,4 @@ internal static class ModelRunChatCommand
 
     private static Task WriteEventAsync(TextWriter output, ChatEvent value) =>
         output.WriteLineAsync(JsonSerializer.Serialize(value, JsonOptions));
-
-    private sealed record ChatEvent(string Schema, string Id, string Kind, int? Sequence, string? Text, int? TokenId,
-        int? GeneratedTokens, bool? IsComplete, double? ElapsedMilliseconds, double? TimeToFirstTokenMilliseconds,
-        string? Provider, bool? UsedCpuFallback, int? ContextWindowTokens, int? MaximumCompletionTokens, string? Error);
 }

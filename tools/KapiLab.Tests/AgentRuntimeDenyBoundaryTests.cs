@@ -18,8 +18,8 @@ public sealed class AgentRuntimeDenyBoundaryTests
     [Test]
     public async Task ComposedRuntimeReturnsEmptyListConnectionsToProviderWithoutGrant()
     {
-        using var workspace = new TemporaryWorkspace();
-        var fixture = new ListConnectionsFixtureProvider();
+        using var workspace = new AgentRuntimeDenyBoundaryTestsTemporaryWorkspace();
+        var fixture = new AgentRuntimeDenyBoundaryTestsListConnectionsFixtureProvider();
         var services = new ServiceCollection();
         services.AddKapibaraStudioInfrastructure(Path.Combine(workspace.Path, "workspace.db"),
             new AgentPlatformOptions { InProcessToolExposureStage = AgentToolExposureStage.Metadata });
@@ -61,10 +61,10 @@ public sealed class AgentRuntimeDenyBoundaryTests
     [Test]
     public async Task ComposedRuntimeDeniesMetadataToolWithoutGrantBeforeAnyMongoRead()
     {
-        using var workspace = new TemporaryWorkspace();
+        using var workspace = new AgentRuntimeDenyBoundaryTestsTemporaryWorkspace();
         var profile = ConnectionProfile.Create("Fixture privada", "mongodb://fixture.invalid:27017");
         var arguments = $"{{\"connectionId\":\"{profile.Id}\"}}";
-        var fixture = new ListConnectionsFixtureProvider("list_databases", arguments);
+        var fixture = new AgentRuntimeDenyBoundaryTestsListConnectionsFixtureProvider("list_databases", arguments);
         var services = new ServiceCollection();
         services.AddKapibaraStudioInfrastructure(Path.Combine(workspace.Path, "workspace.db"),
             new AgentPlatformOptions { InProcessToolExposureStage = AgentToolExposureStage.Metadata });
@@ -106,10 +106,10 @@ public sealed class AgentRuntimeDenyBoundaryTests
     [Test]
     public async Task ComposedRuntimeRevokesTurnScopedMetadataGrantWhenPersistedConnectionSelectionIsRemoved()
     {
-        using var workspace = new TemporaryWorkspace();
+        using var workspace = new AgentRuntimeDenyBoundaryTestsTemporaryWorkspace();
         var profile = ConnectionProfile.Create("Fixture privada", "mongodb://fixture.invalid:27017");
         var arguments = $"{{\"connectionId\":\"{profile.Id}\"}}";
-        var fixture = new ListConnectionsFixtureProvider("list_databases", arguments);
+        var fixture = new AgentRuntimeDenyBoundaryTestsListConnectionsFixtureProvider("list_databases", arguments);
         var metadata = new MetadataAccessSpy();
         var services = new ServiceCollection();
         services.AddKapibaraStudioInfrastructure(Path.Combine(workspace.Path, "workspace.db"),
@@ -242,10 +242,10 @@ public sealed class AgentRuntimeDenyBoundaryTests
     [Test]
     public async Task ComposedRuntimeDeniesMetadataToolWhenGrantBelongsToAnotherInvocationScope()
     {
-        using var workspace = new TemporaryWorkspace();
+        using var workspace = new AgentRuntimeDenyBoundaryTestsTemporaryWorkspace();
         var profile = ConnectionProfile.Create("Fixture privada", "mongodb://fixture.invalid:27017");
         var arguments = $"{{\"connectionId\":\"{profile.Id}\"}}";
-        var fixture = new ListConnectionsFixtureProvider("list_databases", arguments);
+        var fixture = new AgentRuntimeDenyBoundaryTestsListConnectionsFixtureProvider("list_databases", arguments);
         var metadata = new MetadataAccessSpy();
         var services = new ServiceCollection();
         services.AddKapibaraStudioInfrastructure(Path.Combine(workspace.Path, "workspace.db"),
@@ -316,113 +316,5 @@ public sealed class AgentRuntimeDenyBoundaryTests
     }
 
 
-    private sealed class ListConnectionsFixtureProvider(string toolName = "list_connections", string arguments = "{}") : IAgentProvider
-    {
-        public string Arguments { get; set; } = arguments;
-        public string ProviderId => LocalAgentProvider.Id;
-        public bool IsLocal => true;
-        public List<(string Name, string Arguments)> Requests { get; } = [];
-        public List<AgentToolResult> Results { get; } = [];
-        private string ToolName { get; } = toolName;
 
-        public Task<IAgentSession> CreateSessionAsync(AgentSessionOptions options, CancellationToken cancellationToken) =>
-            Task.FromResult<IAgentSession>(new ListConnectionsFixtureSession(this));
-
-        private sealed class ListConnectionsFixtureSession(ListConnectionsFixtureProvider owner) : IAgentSession
-        {
-            private readonly TaskCompletionSource<AgentToolResult> _result =
-                new(TaskCreationOptions.RunContinuationsAsynchronously);
-
-            public async IAsyncEnumerable<AgentProviderEvent> RunTurnAsync(AgentTurnRequest request,
-                [EnumeratorCancellation] CancellationToken cancellationToken)
-            {
-                var callId = AgentToolCallId.New();
-                owner.Requests.Add((owner.ToolName, owner.Arguments));
-                yield return new(AgentEventKind.ToolRequested, ToolCallId: callId,
-                    ToolName: owner.ToolName, ArgumentsJson: owner.Arguments);
-                var result = await _result.Task.WaitAsync(cancellationToken).ConfigureAwait(false);
-                owner.Results.Add(result);
-            }
-
-            public Task SubmitToolResultAsync(AgentToolResult result, CancellationToken cancellationToken)
-            {
-                _result.TrySetResult(result);
-                return Task.CompletedTask;
-            }
-
-            public Task SubmitApprovalAsync(AgentApprovalDecision decision, CancellationToken cancellationToken) =>
-                Task.CompletedTask;
-
-            public Task CancelTurnAsync(AgentTurnId turnId, CancellationToken cancellationToken) => Task.CompletedTask;
-
-            public ValueTask DisposeAsync() => ValueTask.CompletedTask;
-        }
-    }
-
-    private sealed class UnavailableFixtureSecretStore : ISecretStore
-    {
-        public Task<SecretStoreResult<SecretStoreAvailability>> GetAvailabilityAsync(CancellationToken cancellationToken = default) =>
-            Task.FromResult(SecretStoreResults.Success(SecretStoreAvailability.UnsupportedPlatform));
-
-        public Task<SecretStoreResult<string>> GetAsync(SecretReference reference, CancellationToken cancellationToken = default) =>
-            Task.FromResult(SecretStoreResults.Failed<string>(SecretStoreFailureCode.Unavailable));
-
-        public Task<SecretStoreOperationResult> SetAsync(SecretReference reference, string secret,
-            CancellationToken cancellationToken = default) =>
-            Task.FromResult(SecretStoreOperationResult.Failed(SecretStoreFailureCode.Unavailable));
-
-        public Task<SecretStoreOperationResult> DeleteAsync(SecretReference reference,
-            CancellationToken cancellationToken = default) =>
-            Task.FromResult(SecretStoreOperationResult.Failed(SecretStoreFailureCode.Unavailable));
-    }
-
-    private sealed class MetadataAccessSpy : IMongoMetadataSource
-    {
-        public int ListDatabaseNamesCalls { get; private set; }
-
-        public Task<BoundedMetadataResult<string>> ListDatabaseNamesBoundedAsync(ConnectionProfile profile,
-            int maximum, CancellationToken cancellationToken)
-        {
-            ListDatabaseNamesCalls++;
-            return Task.FromResult(new BoundedMetadataResult<string>([], false));
-        }
-
-        public Task<IReadOnlyList<string>> ListDatabaseNamesAsync(ConnectionProfile profile, CancellationToken cancellationToken) =>
-            throw new NotSupportedException();
-
-        public Task<IReadOnlyList<CollectionEntry>> ListCollectionNamesAsync(ConnectionProfile profile, string database,
-            CancellationToken cancellationToken) => throw new NotSupportedException();
-
-        public Task<BoundedMetadataResult<CollectionEntry>> ListCollectionNamesBoundedAsync(ConnectionProfile profile,
-            string database, int maximum, CancellationToken cancellationToken) => throw new NotSupportedException();
-
-        public Task<CollectionDefinition?> GetCollectionDefinitionAsync(ConnectionProfile profile, string database,
-            string collection, CancellationToken cancellationToken) => throw new NotSupportedException();
-
-        public Task<IReadOnlyList<IndexInfo>> ListIndexesAsync(ConnectionProfile profile, string database,
-            string collection, CancellationToken cancellationToken) => throw new NotSupportedException();
-
-        public Task<IReadOnlyList<SampledDocument>> SampleSchemaAsync(ConnectionProfile profile, string database,
-            string collection, SchemaSampleOptions options, CancellationToken cancellationToken) => throw new NotSupportedException();
-
-        public Task<ConcreteCollectionSchemaSampleResult> SampleConcreteCollectionSchemaBoundedAsync(ConnectionProfile profile,
-            string database, string collection, SchemaSampleOptions options, int maximumProjectedBytes,
-            CancellationToken cancellationToken) => throw new NotSupportedException();
-    }
-
-    private sealed class TemporaryWorkspace : IDisposable
-    {
-        public TemporaryWorkspace()
-        {
-            Path = System.IO.Path.Combine(System.IO.Path.GetTempPath(), "kapilab-agent-boundary-tests", Guid.NewGuid().ToString("N"));
-            Directory.CreateDirectory(Path);
-        }
-
-        public string Path { get; }
-
-        public void Dispose()
-        {
-            if (Directory.Exists(Path)) Directory.Delete(Path, recursive: true);
-        }
-    }
 }

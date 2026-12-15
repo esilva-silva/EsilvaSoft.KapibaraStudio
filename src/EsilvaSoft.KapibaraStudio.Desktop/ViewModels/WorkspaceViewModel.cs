@@ -1,23 +1,39 @@
 ﻿using EsilvaSoft.KapibaraStudio.LocalAi.Core;
+using System.Collections.ObjectModel;
 using CommunityToolkit.Mvvm.ComponentModel;
+using CommunityToolkit.Mvvm.Input;
 using EsilvaSoft.KapibaraStudio.Application;
 using EsilvaSoft.KapibaraStudio.Application.Agents;
 using EsilvaSoft.KapibaraStudio.Application.SchemaLearning;
 using EsilvaSoft.KapibaraStudio.Autocomplete.Core;
 using EsilvaSoft.KapibaraStudio.Autocomplete.Core.Completion;
 using EsilvaSoft.KapibaraStudio.Core;
+using EsilvaSoft.KapibaraStudio.Core.Agents;
+using EsilvaSoft.KapibaraStudio.Desktop.Agents;
 
 namespace EsilvaSoft.KapibaraStudio.Desktop.ViewModels;
 
-public sealed partial class WorkspaceViewModel : ObservableObject, IDisposable
+public sealed partial class WorkspaceViewModel : ObservableObject, IDisposable, IAgentChatHost
 {
-    partial void DisposeWorkspaceFiles();
+    private readonly WorkspaceAgentPanel _agentPanel;
+    private readonly WorkspaceAgentEditors _agentEditors;
+    private readonly AgentChatServicesFactory? _agentChatServices;
+    private readonly IDisposable? _agentWorkspaceContextAttachment;
+    private readonly IDisposable? _agentProposalTextAttachment;
+    private string? _copilotCliExecutablePath;
+    private readonly SemaphoreSlim _copilotCliSaveGate = new(1, 1);
+    private readonly WorkspaceFileOperations _files;
+    private readonly WorkspaceTabOperations _tabOperations;
+    private readonly WorkspaceExplorerConnections _explorer;
+    private readonly WorkspaceExplorerIndexDrop _indexDrop;
     private readonly WorkspaceService _workspace;
+    private readonly WorkspaceStartupOperations _startup;
     private readonly IWorkspaceSessionRepository _sessions;
     private readonly TimeProvider _timeProvider;
     private readonly SemaphoreSlim _saveGate = new(1, 1);
     private CancellationTokenSource? _debounce;
-    private bool _initialized;
+    // Null suspends writes. Each successful load authorizes only the saves requested in that session.
+    private volatile object? _sessionIdentity;
     private bool _disposed;
     private bool _updatingRecovery;
     private AutocompleteSettings _autocompleteSettings = new();
@@ -30,7 +46,8 @@ public sealed partial class WorkspaceViewModel : ObservableObject, IDisposable
     /// exactly the null-conditional convention already used for the other optional collaborators below.
     /// </summary>
     private readonly ILearnedSchemaOptOut? _learnedSchemaOptOut;
-    private readonly Dictionary<Guid, UuidRepresentation> _profileUuidRepresentations = [];
+    private readonly WorkspaceUuidOverrides _uuidOverrides = new();
+    private readonly WorkspaceLayoutState _layout = new();
     private readonly SynchronizationContext? _context = SynchronizationContext.Current;
     private readonly bool _ownsMetadata;
     private readonly LocalizationViewModel _localization = LocalizationViewModel.Current;
@@ -39,9 +56,17 @@ public sealed partial class WorkspaceViewModel : ObservableObject, IDisposable
     /// <summary>Autocomplete metadata; explorer loads write into it and connected roots allow refreshes.</summary>
     public IMetadataCache Metadata { get; }
     public ApplicationStatusViewModel Operations { get; }
+    /// <summary>Last count read at startup, null while unknown or unavailable.</summary>
+    public int? PendingCredentialRecoveryCount { get; private set; }
+    public Task CredentialRecoveryCheck { get; private set; } = Task.CompletedTask;
+    /// <summary>Startup preparation, detached from windows/editor requests and cancelled with the workspace.</summary>
+    public Task ModelProvisioning { get; private set; } = Task.CompletedTask;
+    public SnapdragonProvisioningReport? ModelProvisioningReport { get; private set; }
     public AppUpdateViewModel Updates { get; }
     public UuidPreferenceViewModel UuidPreferences { get; }
     public IdentifierPreferenceViewModel IdentifierPreferences { get; }
+    [ObservableProperty] private UuidRepresentation _uuidRepresentation = UuidRepresentation.Standard;
+    [ObservableProperty] private IdentifierRepresentationMode _identifierMode = IdentifierRepresentationMode.Standard;
     public IAutocompleteService AutocompleteService { get; }
     /// <summary>Deterministic catalog completion shared by all editor tabs.</summary>
     public ICompletionProvider? TraditionalCompletion { get; }
@@ -78,11 +103,30 @@ public sealed partial class WorkspaceViewModel : ObservableObject, IDisposable
     [ObservableProperty] private double _editorRatio = .6;
     [ObservableProperty] private bool _recoverDrafts = true;
     [ObservableProperty] private bool _recoverActiveProfile = true;
+    private bool _schemaLearningEnabled;
+    public bool CanChangeSchemaLearning => _sessionIdentity is not null;
+    public bool SchemaLearningEnabled
+    {
+        get => _schemaLearningEnabled;
+        set
+        {
+            if (!CanChangeSchemaLearning || value == _schemaLearningEnabled) return;
+            ApplySchemaLearning(value);
+            ScheduleSave();
+        }
+    }
     [ObservableProperty] private string _sessionStatus = "";
     private (string Key, string? Detail)? _localizedSessionStatus;
     public event EventHandler? ThemeChanged;
     public event EventHandler? LanguageChanged;
     public event EventHandler? LayoutChanged;
+    /// <summary>Raised after <see cref="InitializeAsync"/> restored <see cref="WindowLayout"/>, before the panels.</summary>
+    public event EventHandler? WindowLayoutRestored;
+    public WindowPreferences? WindowLayout => _layout.Window;
+    /// <summary>Open tabs keep their own choice. Restored and new tabs start with the last one.</summary>
+    public ResultViewMode ResultView => _layout.ResultView;
+    public double? AgentPanelWidth => _agentPanel.Preferences?.PanelWidth;
+    public bool IsRestoringAgentPanel => _agentPanel.IsRestoring;
 
     public WorkspaceViewModel(WorkspaceService workspace, IWorkspaceSessionRepository sessions, IAutocompleteService? autocomplete = null, ILocalModelCatalog? modelCatalog = null,
         IKnowledgeCatalog? knowledgeCatalog = null,
@@ -95,15 +139,19 @@ public sealed partial class WorkspaceViewModel : ObservableObject, IDisposable
         ILocalDirectoryLauncher? directoryLauncher = null, TimeProvider? timeProvider = null, ISnapdragonModelProvisioner? modelProvisioner = null)
     {
         _workspace = workspace;
-        _modelProvisioner = modelProvisioner;
+        // Until a readable session is restored, the user's opt-out is unknown.
+        _workspace.SchemaLearning?.SetCollectionEnabled(false);
+        _explorer = new(this);
+        _indexDrop = new(workspace, Roots, status => ExplorerStatus = status);
+        _startup = new(workspace.Operations, credentialStatus, modelProvisioner);
         _timeProvider = timeProvider ?? TimeProvider.System;
         // P7-L06-HOST: both optional. The chat factory is only invoked when the agent panel is opened; the credential
         // status is read once in the background after startup, through the operation coordinator.
         _agentChatServices = agentChat;
-        _agentPaths = agentPaths;
+        _agentPanel = new(this, agentChat, ScheduleSave);
+        _agentEditors = new(Tabs, agentPaths, OpenTextFileAsync, tab => ActiveTab = tab);
         _agentWorkspaceContextAttachment = agentWorkspaceContext?.Attach(CaptureWorkspace);
-        _agentProposalTextAttachment = agentEditProposals?.AttachTextResolver(ResolveAgentProposalText);
-        _credentialStatus = credentialStatus;
+        _agentProposalTextAttachment = agentEditProposals?.AttachTextResolver(_agentEditors.ResolveAgentProposalText);
         WorkspaceFileService = workspaceFiles;
         _workspace.OperationLocalizer = LocalizationViewModel.Current.ResolveOperationText;
         _workspace.SetLocalization(LocalizationViewModel.Current.Resolve);
@@ -117,6 +165,8 @@ public sealed partial class WorkspaceViewModel : ObservableObject, IDisposable
         // Without a registered driver source, explorer write-through still feeds highlighting and names; remote loads stay unavailable.
         _ownsMetadata = metadata is null;
         Metadata = metadata ?? new MetadataCache(UnavailableMetadataSource.Instance);
+        _tabOperations = new(this, _explorer, ScheduleSave, OnTabResultViewChosen);
+        _files = new(this, _tabOperations.CreateTab, _tabOperations.Register, SetWorkspaceStatus, ScheduleSave, () => _disposed);
         Metadata.SetLocalization(LocalizationViewModel.Current.Resolve);
         Metadata.Changed += OnMetadataChanged;
         Updates = new(updates, workspace.Operations);
@@ -161,6 +211,7 @@ public sealed partial class WorkspaceViewModel : ObservableObject, IDisposable
 
     public async Task InitializeAsync()
     {
+        if (_sessionIdentity is not null) SuspendSession();
         try
         {
             WorkspaceSession session;
@@ -178,9 +229,9 @@ public sealed partial class WorkspaceViewModel : ObservableObject, IDisposable
             Language = ApplicationLanguages.Normalize(session.Preferences.Language);
             await ReloadProfilesAsync();
             // Not awaited: the count is reported in the status bar whenever it arrives; startup never waits for it.
-            CredentialRecoveryCheck = ReportCredentialRecoveryAsync();
+            CredentialRecoveryCheck = _startup.ReportCredentialRecoveryAsync(count => PendingCredentialRecoveryCount = count);
             _autocompleteSettings = session.Preferences.Autocomplete.Validate();
-            // Invalid shortcuts fail here too, before _initialized, so no save path can replace the snapshot.
+            // Invalid shortcuts fail here too, before writes are enabled, so no save path can replace the snapshot.
             KeyBindings = EditorKeyBindings.Resolve(session.Preferences.EditorKeyBindings);
             Commands = new EditorCommandDispatcher(KeyBindings);
             _keyBindings = session.Preferences.EditorKeyBindings;
@@ -195,10 +246,11 @@ public sealed partial class WorkspaceViewModel : ObservableObject, IDisposable
             _excludedProfiles.UnionWith(session.Preferences.ExcludedProfileIds);
             foreach (var profileId in session.Preferences.SchemaSamplingProfileIds) Metadata.SetSchemaSamplingAllowed(profileId, true);
             _learnedSchemaOptOut?.ApplyPreferences(session.Preferences);
-            foreach (var entry in session.Preferences.ProfileUuidRepresentations) _profileUuidRepresentations[entry.Key] = entry.Value;
+            _uuidOverrides.Restore(session.Preferences);
             UuidRepresentation = session.Preferences.UuidRepresentation;
             IdentifierMode = session.Preferences.IdentifierMode;
-            RestoreLayoutPreferences(session.Preferences);
+            _layout.Restore(session.Preferences);
+            WindowLayoutRestored?.Invoke(this, EventArgs.Empty);
             WorkspaceRootPath = session.WorkspaceRootPath;
             if (!string.IsNullOrWhiteSpace(WorkspaceRootPath) && WorkspaceFileService is not null)
             {
@@ -212,25 +264,348 @@ public sealed partial class WorkspaceViewModel : ObservableObject, IDisposable
             if (RecoverDrafts)
                 foreach (var draft in session.Tabs.Where(d => !d.ContainsResultData && (d.ProfileId is null || !_excludedProfiles.Contains(d.ProfileId.Value))))
                 {
-                    var tab = CreateTab();
+                    var tab = _tabOperations.CreateTab();
                     tab.Restore(draft, Profiles.FirstOrDefault(p => p.Id == draft.ProfileId));
-                    Register(tab);
+                    _tabOperations.Register(tab);
                 }
             ActiveTab = Tabs.FirstOrDefault(t => t.Id == session.ActiveTabId) ?? Tabs.FirstOrDefault();
             InitializeAgentPanel(session.Preferences);
-            _initialized = true;
+            ApplySchemaLearning(!session.Preferences.SchemaLearningDisabled);
+            _sessionIdentity = new object();
+            OnPropertyChanged(nameof(CanChangeSchemaLearning));
             if (Tabs.Count == 0) NewTab();
             if (session.Tabs.Length > 0) SetSessionStatus("draftsRecovered");
             else SessionStatus = string.Empty;
             LayoutChanged?.Invoke(this, EventArgs.Empty);
-            StartModelProvisioning();
+            if (_startup.StartModelProvisioning(() => AutocompletePreferences.EffectiveModelDirectory,
+                    report => ModelProvisioningReport = report) is { } provisioning)
+                ModelProvisioning = provisioning;
         }
         catch (Exception ex)
         {
             // Keep the unreadable snapshot intact; never silently overwrite it with an empty session.
+            SuspendSession();
             SetSessionStatus("sessionRestoreFailed", ex.Message);
             if (Tabs.Count == 0) NewTab();
         }
+    }
+
+    private static string T(string key) => LocalizationViewModel.Current.Resolve(key);
+    private static string F(string key, params object?[] args) => LocalizationViewModel.Current.Format(key, args);
+    public ObservableCollection<ExplorerNodeViewModel> Roots { get; } = [];
+    public ObservableCollection<ConnectionProfile> Profiles { get; } = [];
+    [ObservableProperty] private ExplorerNodeViewModel? _selectedNode;
+    [ObservableProperty] private string _search = "";
+    [ObservableProperty] private string _explorerStatus = T("explorerOpenConnection");
+    public bool HasNoConnections => Roots.Count == 0;
+    public bool SnapshotAllowsRecovery(Guid profileId) => !_excludedProfiles.Contains(profileId);
+
+    public void InvalidateEnvironment() => _explorer.InvalidateEnvironment();
+    public Task ReloadProfilesAsync() => _explorer.ReloadProfilesAsync();
+    public bool IsProfileConnected(ConnectionProfile profile) => _explorer.IsProfileConnected(profile);
+    public Task OpenConnectionAsync(ConnectionProfile profile) => _explorer.OpenConnectionAsync(profile);
+    public void Disconnect(ExplorerNodeViewModel node) => _explorer.Disconnect(node);
+    public Task SelectInstanceAsync(ExplorerNodeViewModel node, string? host) => _explorer.SelectInstanceAsync(node, host);
+    public Task DropExplorerIndexAsync(ExplorerNodeViewModel node) => _indexDrop.DropAsync(node);
+
+    private void OnMetadataChanged(object? sender, MetadataChangedEventArgs e)
+    {
+        if (_disposed) return;
+        void Refresh()
+        {
+            RefreshSyntaxContexts();
+            foreach (var tab in Tabs) tab.NotifyMetadataChanged(e);
+        }
+        if (_context is null || SynchronizationContext.Current == _context) Refresh();
+        else _context.Post(_ => Refresh(), null);
+    }
+
+    private void RefreshSyntaxContexts()
+    {
+        if (_disposed) return;
+        foreach (var tab in Tabs) tab.RefreshSyntaxContext();
+    }
+
+    /// <summary>Per-connection opt-in for automatic schema sampling (names and types only), persisted additively.</summary>
+    public async Task SetSchemaSamplingAllowedAsync(Guid profileId, bool allowed)
+    {
+        Metadata.SetSchemaSamplingAllowed(profileId, allowed);
+        await SaveSessionAsync();
+    }
+
+    private void ApplySchemaLearning(bool enabled)
+    {
+        _workspace.SchemaLearning?.SetCollectionEnabled(enabled);
+        SetProperty(ref _schemaLearningEnabled, enabled, nameof(SchemaLearningEnabled));
+    }
+
+    private void SuspendSession()
+    {
+        _sessionIdentity = null;
+        ApplySchemaLearning(false);
+        OnPropertyChanged(nameof(CanChangeSchemaLearning));
+    }
+
+    /// <summary>
+    /// Per-connection opt-out of <em>serving</em> already-learned schema to the autocomplete catalog (L15), mirroring
+    /// <see cref="SetSchemaSamplingAllowedAsync"/> exactly: update the in-memory decision first, then persist. A
+    /// null <see cref="_learnedSchemaOptOut"/> (no host wired it) makes this a no-op besides the save, matching
+    /// <see cref="SaveSessionAsync"/> writing an empty list in that case. There is no dedicated per-connection UI for
+    /// this toggle yet — only the general <see cref="AutocompleteSettings.LearnedSchemaEnabled"/> switch has a
+    /// screen — so today this is reachable only from tests and future callers, not from a menu.
+    /// </summary>
+    public async Task SetLearnedSchemaExcludedAsync(Guid profileId, bool excluded)
+    {
+        _learnedSchemaOptOut?.SetServingExcluded(profileId, excluded);
+        await SaveSessionAsync();
+    }
+
+    partial void OnSelectedNodeChanged(ExplorerNodeViewModel? value) => _ = Details.SelectAsync(value);
+
+    [RelayCommand]
+    private async Task RefreshExplorerAsync()
+    {
+        try
+        {
+            if (SelectedNode is { } node)
+            {
+                await (node.CanExpand ? node : node.Parent ?? node).LoadAsync();
+                await Details.SelectAsync(node);
+            }
+            else await ReloadProfilesAsync();
+            _explorer.ApplySearch();
+        }
+        catch (Exception ex) { ExplorerStatus = DesktopOperationErrorMessages.Describe(ex); }
+    }
+
+    partial void OnSearchChanged(string value) => _explorer.ApplySearch();
+
+    public ObservableCollection<WorkspaceTabViewModel> Tabs { get; } = [];
+    [ObservableProperty] private WorkspaceTabViewModel? _activeTab;
+    public bool HasActiveTab => ActiveTab is not null;
+    public bool CanSetProfileRecovery => ActiveTab?.Profile is not null;
+
+    public WorkspaceTabViewModel OpenScript(ExplorerNodeViewModel node, ExplorerScriptOperation operation) =>
+        _tabOperations.OpenScript(node, operation);
+
+    public Task OpenScriptHistoryAsync(ScriptHistoryEntry entry) => _tabOperations.OpenScriptHistoryAsync(entry);
+    public void OpenConsoleHistory(ConsoleHistoryEntry entry) => _tabOperations.OpenConsoleHistory(entry);
+    public void OpenDocumentInEditor(WorkspaceTabViewModel source, string json) => _tabOperations.OpenDocumentInEditor(source, json);
+    public void OpenCollection(ExplorerNodeViewModel node) => _tabOperations.OpenCollection(node);
+    public void RemoveTab(WorkspaceTabViewModel tab) => _tabOperations.RemoveTab(tab);
+
+    [RelayCommand]
+    private void NewTab() => _tabOperations.NewTab();
+
+    public void BindActiveTab(ConnectionProfile profile, string database, string collection)
+    {
+        if (ActiveTab is null || ActiveTab.IsRunning) return;
+        ActiveTab.Profile = profile; ActiveTab.Database = database; ActiveTab.Collection = collection;
+        ActiveTab.IsConnected = IsProfileConnected(profile);
+        UpdateProfileRecovery();
+    }
+
+    partial void OnActiveTabChanged(WorkspaceTabViewModel? value)
+    {
+        OnPropertyChanged(nameof(HasActiveTab)); OnPropertyChanged(nameof(CanSetProfileRecovery));
+        UpdateProfileRecovery(); ScheduleSave();
+        OnActiveTabChangedForAgent(value);
+    }
+    private void UpdateProfileRecovery()
+    {
+        var enabled = ActiveTab?.Profile is not { } profile || !_excludedProfiles.Contains(profile.Id);
+        _updatingRecovery = true;
+        RecoverActiveProfile = enabled;
+        _updatingRecovery = false;
+        OnPropertyChanged(nameof(CanSetProfileRecovery));
+    }
+    partial void OnRecoverActiveProfileChanged(bool value)
+    {
+        if (_updatingRecovery || ActiveTab?.Profile is not { } profile) return;
+        if (value) _excludedProfiles.Remove(profile.Id); else _excludedProfiles.Add(profile.Id);
+        ScheduleSave();
+    }
+
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(ActiveAgentChat))]
+    private bool _isAgentPanelOpen;
+
+    public AgentChatViewModel? ActiveAgentChat => IsAgentPanelOpen ? _agentPanel.EnsureAgentChat() : null;
+
+    public bool IsAgentPlatformComposed => _agentChatServices is not null;
+
+    [RelayCommand]
+    private void ToggleAgentPanel() => IsAgentPanelOpen = !IsAgentPanelOpen;
+
+    public void InitializeAgentPanel(WorkspacePreferences preferences)
+    {
+        _copilotCliExecutablePath = preferences.CopilotCliExecutablePath;
+        if (_agentChatServices?.CopilotCliConfiguration is { } cliConfiguration)
+            cliConfiguration.ExecutablePath = _copilotCliExecutablePath;
+        _agentPanel.Restore(preferences);
+        OnPropertyChanged(nameof(ActiveAgentChat));
+    }
+
+    public async Task SaveCopilotCliExecutablePathAsync(string? executablePath)
+    {
+        await _copilotCliSaveGate.WaitAsync();
+        try
+        {
+            var configuration = _agentChatServices?.CopilotCliConfiguration
+                ?? throw new InvalidOperationException("Configuração da CLI Copilot indisponível.");
+            var normalized = configuration.ValidateExecutablePath(executablePath);
+            var previous = _copilotCliExecutablePath;
+            _copilotCliExecutablePath = normalized;
+            try { await SaveSessionAsync(); }
+            catch
+            {
+                _copilotCliExecutablePath = previous;
+                throw;
+            }
+            configuration.ExecutablePath = normalized;
+        }
+        finally { _copilotCliSaveGate.Release(); }
+    }
+
+    partial void OnIsAgentPanelOpenChanged(bool value)
+    {
+        if (value) _agentPanel.EnsureAgentChat();
+        OnPropertyChanged(nameof(ActiveAgentChat));
+        OnPanelPreferencesChanged();
+    }
+
+    internal AgentSettingsViewModel CreateProviderSettings() => _agentPanel.CreateProviderSettings();
+    internal AgentPermissionsViewModel CreateProviderPermissions(AgentProviderOption provider) =>
+        _agentPanel.CreateProviderPermissions(provider);
+    internal void RefreshProviderSettings() => _agentPanel.RefreshProviderSettings();
+
+    private void OnActiveTabChangedForAgent(WorkspaceTabViewModel? tab)
+    {
+        _agentPanel.OnWorkspaceContextChanged();
+        OnPropertyChanged(nameof(ActiveAgentChat));
+    }
+
+    public AgentWorkspaceContext CaptureWorkspace() => WorkspaceAgentEditors.Capture(ActiveTab, WorkspaceRootPath);
+
+    public string? WorkspaceFolder => WorkspaceRootPath;
+
+    public IReadOnlyList<AgentConnectionChoice> ListConnections() =>
+        Profiles.Select(static profile => new AgentConnectionChoice(profile.Id, profile.Name)).ToArray();
+
+    public Task<IAgentBufferEditor?> OpenEditorAsync(string? targetPath, string? tabId) =>
+        _agentEditors.OpenEditorAsync(targetPath, tabId);
+
+    public void OnPanelPreferencesChanged() => _agentPanel.OnPanelPreferencesChanged();
+
+    public ObservableCollection<WorkspaceFileNodeViewModel> WorkspaceFiles { get; } = [];
+    [ObservableProperty] private string? _workspaceRootPath;
+    [ObservableProperty] private WorkspaceFileNodeViewModel? _selectedWorkspaceFile;
+    [ObservableProperty] private string _selectedSidebar = "Connections";
+    private (string? Key, string? Detail) _workspaceStatus = ("workspaceChooseFolder", null);
+    public bool HasWorkspace => !string.IsNullOrWhiteSpace(WorkspaceRootPath);
+    public bool IsFilesSidebar => SelectedSidebar == "Files";
+    public bool IsConnectionsSidebar => !IsFilesSidebar;
+    public string OpenWorkspaceLabel => T(HasWorkspace ? "changeWorkspaceFolder" : "openFolder");
+    public string WorkspaceStatus => _workspaceStatus.Key is { } key ? F(key, _workspaceStatus.Detail) : _workspaceStatus.Detail ?? string.Empty;
+
+    private void SetWorkspaceStatus(string? key, string? detail = null)
+    {
+        _workspaceStatus = (key, detail);
+        OnPropertyChanged(nameof(WorkspaceStatus));
+    }
+    partial void OnWorkspaceRootPathChanged(string? value)
+    {
+        OnPropertyChanged(nameof(HasWorkspace)); OnPropertyChanged(nameof(OpenWorkspaceLabel));
+        _agentPanel.RefreshReadScope();
+    }
+    partial void OnSelectedSidebarChanged(string value)
+    {
+        OnPropertyChanged(nameof(IsFilesSidebar)); OnPropertyChanged(nameof(IsConnectionsSidebar)); ScheduleSave();
+    }
+
+    public Task SetWorkspaceFolderAsync(string path) =>
+        _files.SetWorkspaceFolderAsync(path);
+
+    public Task RefreshWorkspaceFolderAsync() =>
+        _files.RefreshWorkspaceFolderAsync();
+
+    public Task ExpandWorkspaceNodeAsync(WorkspaceFileNodeViewModel node) =>
+        _files.ExpandWorkspaceNodeAsync(node);
+
+    public void CloseWorkspaceFolder() =>
+        _files.CloseWorkspaceFolder();
+
+    public Task<WorkspaceTabViewModel> OpenTextFileAsync(string path) =>
+        _files.OpenTextFileAsync(path);
+
+    public void CreateUntitledTextFile() =>
+        _files.CreateUntitledTextFile();
+
+    public bool IsInsideWorkspace(string path) =>
+        _files.IsInsideWorkspace(path);
+
+    public Task CreateWorkspaceEntryAsync(string name, bool directory, WorkspaceFileNodeViewModel? selected) =>
+        _files.CreateWorkspaceEntryAsync(name, directory, selected);
+
+    public Task RenameWorkspaceNodeAsync(WorkspaceFileNodeViewModel node, string name) =>
+        _files.RenameWorkspaceNodeAsync(node, name);
+
+    public Task DeleteWorkspaceNodeAsync(WorkspaceFileNodeViewModel node) =>
+        _files.DeleteWorkspaceNodeAsync(node);
+
+    public void RecordWindowLayout(double width, double height, bool isMaximized)
+    {
+        if (_layout.UpdateWindow(width, height, isMaximized)) ScheduleSave();
+    }
+
+    public void RecordAgentPanelWidth(double width) => _agentPanel.Resize(width);
+
+    private void OnTabResultViewChosen(object? sender, ResultViewMode mode)
+    {
+        if (_layout.UpdateResultView(mode)) ScheduleSave();
+    }
+
+    public UuidDisplayPolicy CaptureUuidPolicy() => _uuidOverrides.Capture(UuidRepresentation, IdentifierMode);
+
+    public UuidRepresentation? GetProfileUuidRepresentation(Guid? profileId) => _uuidOverrides.Get(profileId);
+
+    public async Task SetProfileUuidRepresentationAsync(Guid profileId, UuidRepresentation? value)
+    {
+        if (!_uuidOverrides.Update(profileId, value)) return;
+        PublishUuidPolicy();
+        await SaveSessionAsync();
+    }
+
+    public async Task SetIdentifierModeAsync(IdentifierRepresentationMode value)
+    {
+        if (!Enum.IsDefined(value)) throw new ArgumentOutOfRangeException(nameof(value), "Modo de identificador desconhecido.");
+        IdentifierMode = value;
+        await SaveSessionAsync();
+    }
+
+    partial void OnIdentifierModeChanged(IdentifierRepresentationMode value)
+    {
+        UuidPreferences.IsPreviewVisible = value != IdentifierRepresentationMode.ObjectId;
+        PublishUuidPolicy();
+    }
+
+    public async Task SetUuidRepresentationAsync(UuidRepresentation value)
+    {
+        if (!Enum.IsDefined(value)) throw new ArgumentOutOfRangeException(nameof(value), "Representação UUID desconhecida.");
+        UuidRepresentation = value;
+        await SaveSessionAsync();
+    }
+
+    partial void OnUuidRepresentationChanged(UuidRepresentation value)
+    {
+        PublishUuidPolicy();
+        IdentifierPreferences?.RefreshPreview();
+    }
+
+    private void PublishUuidPolicy()
+    {
+        var policy = CaptureUuidPolicy();
+        foreach (var tab in Tabs) tab.UuidPolicy = policy;
     }
 
     partial void OnThemeChanged(string value) { ThemeChanged?.Invoke(this, EventArgs.Empty); ScheduleSave(); }
@@ -276,42 +651,58 @@ public sealed partial class WorkspaceViewModel : ObservableObject, IDisposable
 
     private void ScheduleSave()
     {
-        if (!_initialized || _disposed) return;
+        if (_sessionIdentity is not { } identity || _disposed) return;
         _debounce?.Cancel();
         _debounce?.Dispose();
         _debounce = new CancellationTokenSource();
-        _ = SaveAfterDelayAsync(_debounce.Token);
+        _ = SaveAfterDelayAsync(identity, _debounce.Token);
     }
-    private async Task SaveAfterDelayAsync(CancellationToken cancellationToken)
+    private async Task SaveAfterDelayAsync(object identity, CancellationToken cancellationToken)
     {
-        try { await Task.Delay(TimeSpan.FromMilliseconds(750), _timeProvider, cancellationToken); await SaveSessionAsync(); }
+        try
+        {
+            await Task.Delay(TimeSpan.FromMilliseconds(750), _timeProvider, cancellationToken);
+            if (ReferenceEquals(identity, _sessionIdentity)) await SaveSessionCoreAsync(identity);
+        }
         catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested) { }
-        catch (Exception ex) { SetSessionStatus("draftNotSaved", ex.Message); }
+        catch (Exception ex)
+        {
+            if (ReferenceEquals(identity, _sessionIdentity)) SetSessionStatus("draftNotSaved", ex.Message);
+        }
     }
 
-    public async Task SaveSessionAsync()
+    public Task SaveSessionAsync() => SaveSessionCoreAsync(_sessionIdentity);
+
+    private async Task SaveSessionCoreAsync(object? identity)
     {
-        if (!_initialized) throw new InvalidOperationException(LocalizationViewModel.Current.Resolve("sessionNotLoaded"));
+        if (identity is null) throw new InvalidOperationException(T("sessionNotLoaded"));
         await _saveGate.WaitAsync();
         try
         {
+            if (!ReferenceEquals(identity, _sessionIdentity)) throw new InvalidOperationException(T("sessionNotLoaded"));
             var session = new WorkspaceSession
             {
                 ActiveTabId = ActiveTab?.Id,
                 WorkspaceRootPath = WorkspaceRootPath,
                 ActiveSidebar = SelectedSidebar,
                 Preferences = new WorkspacePreferences { Autocomplete = _autocompleteSettings, Theme = Theme, Language = ApplicationLanguages.Normalize(Language), CodeFontSize = CodeFontSize, ExplorerWidth = ExplorerWidth, EditorRatio = EditorRatio, RecoverDrafts = RecoverDrafts, ExcludedProfileIds = _excludedProfiles.ToArray(),
-                    UuidRepresentation = UuidRepresentation, ProfileUuidRepresentations = new(_profileUuidRepresentations), IdentifierMode = IdentifierMode,
+                    UuidRepresentation = UuidRepresentation, ProfileUuidRepresentations = _uuidOverrides.Snapshot(), IdentifierMode = IdentifierMode,
                     SchemaSamplingProfileIds = Metadata.SchemaSamplingProfiles.ToArray(),
+                    SchemaLearningDisabled = !SchemaLearningEnabled,
                     LearnedSchemaExcludedProfileIds = _learnedSchemaOptOut?.ExcludedProfiles.ToArray() ?? [], EditorKeyBindings = _keyBindings,
-                    AgentPanel = _agentPanelPreferences, CopilotCliExecutablePath = _copilotCliExecutablePath,
-                    Window = _windowLayout, ResultView = SerializeResultView(_resultView) },
+                    AgentPanel = _agentPanel.Preferences, CopilotCliExecutablePath = _copilotCliExecutablePath,
+                    Window = _layout.Window, ResultView = _layout.PersistedResultView },
                 Tabs = Tabs.Select(t => t.Snapshot()).ToArray()
             };
             await _sessions.SaveSessionAsync(WorkspaceSessionPersistencePolicy.Prepare(session));
-            SetSessionStatus(RecoverDrafts ? "draftsUpdated" : "draftRecoveryDisabled");
+            if (ReferenceEquals(identity, _sessionIdentity))
+                SetSessionStatus(session.Preferences.RecoverDrafts ? "draftsUpdated" : "draftRecoveryDisabled");
         }
-        catch (Exception ex) { SetSessionStatus("draftNotSaved", ex.Message); throw; }
+        catch (Exception ex)
+        {
+            if (ReferenceEquals(identity, _sessionIdentity)) SetSessionStatus("draftNotSaved", ex.Message);
+            throw;
+        }
         finally { _saveGate.Release(); }
     }
 
@@ -319,21 +710,19 @@ public sealed partial class WorkspaceViewModel : ObservableObject, IDisposable
     {
         if (_disposed) return;
         _disposed = true;
-        _modelProvisioningLifetime.Cancel();
-        _modelProvisioningLifetime.Dispose();
-        CancelCredentialRecoveryCheck();
+        _startup.Dispose();
         Operations.Dispose();
         Updates.Dispose();
         _debounce?.Cancel(); _debounce?.Dispose();
         foreach (var root in Roots) root.Invalidate();
         Details.Clear();
-        foreach (var tab in Tabs) { tab.DraftChanged -= OnDraftChanged; tab.ResultViewChosen -= OnTabResultViewChosen; tab.CancelCommand.Execute(null); ReleaseAgentChat(tab); tab.Dispose(); }
-        _ = DisposeAgentChatAsync();
+        _tabOperations.DisposeTabs();
+        _ = _agentPanel.DisposeAsync().AsTask();
         _agentWorkspaceContextAttachment?.Dispose();
         _agentProposalTextAttachment?.Dispose();
         Metadata.Changed -= OnMetadataChanged;
         if (_ownsMetadata && Metadata is IDisposable metadata) metadata.Dispose();
         _saveGate.Dispose();
-        DisposeWorkspaceFiles();
+        _files.Dispose();
     }
 }

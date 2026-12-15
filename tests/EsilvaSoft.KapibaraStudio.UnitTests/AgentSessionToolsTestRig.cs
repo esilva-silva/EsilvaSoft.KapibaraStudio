@@ -16,7 +16,7 @@ namespace EsilvaSoft.KapibaraStudio.UnitTests;
 /// policy/audit, a session scope bound to a plan produced by <see cref="AgentModePolicy"/> and fakes for the Desktop
 /// ports. The MongoDB metadata source fails and counts on every call, so a test proves a tool never reached MongoDB.
 /// </summary>
-internal sealed class AgentSessionToolsTestRig : AgentSessionToolDoubles, IDisposable
+internal sealed class AgentSessionToolsTestRig : IDisposable
 {
     public const string UriCanary = "CANARY-SESSION-URI-9a1f";
     public static readonly AgentOutputDestination Destination = AgentOutputDestination.McpExternal(AgentBrokerProtocol.McpProviderId);
@@ -49,7 +49,7 @@ internal sealed class AgentSessionToolsTestRig : AgentSessionToolDoubles, IDispo
         Workspace.Context = new AgentWorkspaceContext(DateTimeOffset.UtcNow, WorkspaceFolder: _workspace);
         BindPlan(AgentModePolicy.Plan(mode, Permissions, new AgentPlatformFacts(true, true)));
         Policies.Set(PrincipalId, 1, GrantsFor(Profile, Other));
-        Confirmation = withConfirmationPort ? new FakeConfirmation() : null;
+        Confirmation = withConfirmationPort ? new AgentSessionConfirmationFake() : null;
         ProposalSink = proposalSink ?? Sink;
         Registry = new AgentToolRegistry(Profiles, Policies, new AgentPermissionEvaluator(Policies), Audit,
             executionTimeout: executionTimeout,
@@ -79,19 +79,19 @@ internal sealed class AgentSessionToolsTestRig : AgentSessionToolDoubles, IDispo
     public ConnectionProfile Profile { get; }
     public ConnectionProfile Other { get; }
     public Mcp.McpFixedProfiles Profiles { get; }
-    public MapPolicies Policies { get; } = new();
-    public MemoryAudit Audit { get; } = new();
+    public AgentSessionPolicyMap Policies { get; } = new();
+    public AgentSessionMemoryAudit Audit { get; } = new();
     public TestAgentPrincipalAuthority Authority { get; } = new();
     public AgentMcpSessionRegistry Sessions { get; } = new();
     public AgentNativeChatTurnScopeRegistry NativeChatScopes { get; } = new();
-    public ThrowingMetadataSource Metadata { get; } = new();
-    public FakeIndexes Indexes { get; } = new();
-    public FakeMetadataCache Cache { get; } = new();
-    public FakeLearned Learned { get; } = new();
-    public FakeWorkspace Workspace { get; } = new();
-    public FakeSink Sink { get; } = new();
+    public AgentSessionMetadataProbeFake Metadata { get; } = new();
+    public AgentSessionIndexesFake Indexes { get; } = new();
+    public AgentSessionMetadataCacheFake Cache { get; } = new();
+    public AgentSessionLearnedSchemaFake Learned { get; } = new();
+    public AgentSessionWorkspaceFake Workspace { get; } = new();
+    public AgentSessionProposalSinkFake Sink { get; } = new();
     public IAgentEditProposalSink ProposalSink { get; }
-    public FakeConfirmation? Confirmation { get; }
+    public AgentSessionConfirmationFake? Confirmation { get; }
     public AgentToolRegistry Registry { get; }
     public MemoryAgentFiles Files { get; }
     public string WorkspaceFolder => _workspace;

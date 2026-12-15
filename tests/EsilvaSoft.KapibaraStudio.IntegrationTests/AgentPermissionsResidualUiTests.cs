@@ -9,6 +9,7 @@ using Avalonia.Controls;
 using Avalonia.Headless;
 using Avalonia.Styling;
 using Avalonia.Threading;
+using Avalonia.VisualTree;
 
 namespace EsilvaSoft.KapibaraStudio.IntegrationTests;
 
@@ -379,20 +380,76 @@ public sealed class AgentPermissionsResidualUiTests
     private static AgentPermissionsViewModel Create(PermissionsRepository repository) =>
         new(repository, null, "claude", "Claude", null, [], productToolsAvailable: false, clock: TimeProvider.System);
 
-    private sealed class PermissionsRepository : IAgentProviderPermissionsRepository
+    [Test]
+    [NonParallelizable]
+    public async Task OpenPermissionsWindowRelocalizesToolAndConsentTextWithoutChangingPermissions()
     {
-        public AgentPersistenceResult<AgentProviderPermissions> LoadResult { get; set; } =
-            AgentPersistenceResult.Failure<AgentProviderPermissions>(AgentPersistenceStatus.NotFound);
-        public AgentProviderPermissions? Saved { get; private set; }
-
-        public Task<AgentPersistenceResult<AgentProviderPermissions>> LoadAsync(string providerId,
-            CancellationToken cancellationToken) => Task.FromResult(LoadResult);
-
-        public Task<AgentPersistenceResult<AgentProviderPermissions>> SaveAsync(AgentProviderPermissions permissions,
-            long expectedRevision, CancellationToken cancellationToken)
+        var session = HeadlessUnitTestSession.GetOrStartForAssembly(typeof(IntegrationUiTestApp).Assembly);
+        await session.Dispatch(async () =>
         {
-            Saved = permissions with { Revision = expectedRevision + 1 };
-            return Task.FromResult(AgentPersistenceResult.Success(Saved));
-        }
+            var localization = LocalizationViewModel.Current;
+            var previous = localization.Language;
+            localization.Language = "pt-BR";
+            var providerId = AgentProviderIds.GitHubCopilotSubscription;
+            var repository = new PermissionsRepository
+            {
+                LoadResult = AgentPersistenceResult.Success(AgentProviderPermissions.Default(providerId))
+            };
+            var vm = new AgentPermissionsViewModel(repository, null, providerId, "Synthetic", null,
+                [], productToolsAvailable: true, clock: TimeProvider.System);
+            var window = new AgentPermissionsWindow { DataContext = vm, Width = 960, Height = 760 };
+            window.Show();
+            try
+            {
+                await vm.LoadTask.WaitAsync(TimeSpan.FromSeconds(5));
+                var tool = vm.ReadTools[0];
+                var toolName = tool.Name;
+                var enabled = tool.IsEnabled;
+                var technicalList = string.Join(", ", vm.ReadTools.Select(item => item.Name));
+                var directory = UiEvidenceDirectory.Current();
+                Directory.CreateDirectory(directory);
+                foreach (var (culture, available, label, consent, noWorkspace) in new[]
+                {
+                    ("pt-BR", "Tools do produto somente leitura disponíveis: ", "Permitir a ferramenta somente leitura ",
+                        "Sem consentimento salvo. O envio continua bloqueado.", "Nenhuma pasta de workspace está aberta."),
+                    ("en", "Read-only product tools available: ", "Allow the ",
+                        "No saved consent. Sending remains blocked.", "No workspace folder is open."),
+                    ("es", "Herramientas del producto de solo lectura disponibles: ", "Permitir la herramienta de solo lectura ",
+                        "No hay consentimiento guardado. El envío sigue bloqueado.", "No hay una carpeta de workspace abierta."),
+                    ("zh-CN", "可用的只读产品工具：", "允许 ", "尚未保存同意，发送仍被阻止。", "未打开工作区文件夹。")
+                })
+                {
+                    localization.Language = culture;
+                    window.UpdateLayout();
+                    Dispatcher.UIThread.RunJobs();
+                    var toolLabel = label + toolName + (culture == "en" ? " read-only tool" : culture == "zh-CN" ? " 只读工具" : "");
+                    Assert.Multiple(() =>
+                    {
+                        Assert.That(vm.ProductToolsStatus, Is.EqualTo(available + technicalList));
+                        Assert.That(tool.DisplayName, Is.EqualTo(toolLabel));
+                        Assert.That(vm.ConsentStatusText, Is.EqualTo(consent));
+                        Assert.That(vm.WorkspacePath, Is.EqualTo(noWorkspace), culture);
+                        Assert.That(window.FindControl<TextBlock>("PermissionsStatus")!.Text, Is.EqualTo(consent));
+                        Assert.That(window.GetVisualDescendants().OfType<TextBlock>().Any(text => text.Text == available + technicalList), Is.True);
+                        Assert.That(window.GetVisualDescendants().OfType<TextBlock>()
+                            .Any(text => text.IsEffectivelyVisible && text.Text == noWorkspace), Is.True, culture);
+                        Assert.That(window.GetVisualDescendants().OfType<CheckBox>().Any(box => Equals(box.Content, toolLabel)), Is.True);
+                        Assert.That(vm.ReadTools[0], Is.SameAs(tool));
+                        Assert.That((tool.Name, tool.IsEnabled, vm.HasConsent), Is.EqualTo((toolName, enabled, false)));
+                        Assert.That(repository.LoadCalls, Is.EqualTo(1));
+                        Assert.That(repository.Saved, Is.Null);
+                    });
+                    using var image = window.CaptureRenderedFrame();
+                    Assert.That(image, Is.Not.Null);
+                    image!.Save(Path.Combine(directory, $"oc-09-005-permissions-{culture}.png"),
+                        new Avalonia.Media.Imaging.PngBitmapEncoderOptions());
+                }
+            }
+            finally
+            {
+                window.Close();
+                localization.Language = previous;
+            }
+        }, CancellationToken.None);
     }
 }

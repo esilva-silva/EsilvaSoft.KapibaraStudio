@@ -24,7 +24,7 @@ internal sealed class McpBrokerFixture : IAsyncDisposable
         "{\"_id\":{\"$binary\":{\"base64\":\"ABEiM0RVZneImaq7zN3u/w==\",\"subType\":\"04\"}},\"big\":{\"$numberLong\":\"9007199254740993\"}}";
 
     private readonly McpTemporaryWorkspace _workspace = new();
-    private readonly List<Channel> _channels = [];
+    private readonly List<McpBrokerFixtureChannel> _channels = [];
 
     public McpBrokerFixture(ISecretStore secrets, AgentBrokerOptions? options = null, ConnectionProfile? profile = null,
         IMongoMetadataSource? metadata = null, IAgentMongoIndexSource? indexes = null)
@@ -35,7 +35,7 @@ internal sealed class McpBrokerFixture : IAsyncDisposable
         {
             SourceGenerationId = Guid.NewGuid()
         };
-        Profiles = new FixedProfiles(Profile);
+        Profiles = new McpBrokerFixtureFixedProfiles(Profile);
         // Explicit test composition: the product default stage is None (see AgentBrokerOptions).
         Options = options ?? new AgentBrokerOptions
         {
@@ -51,21 +51,21 @@ internal sealed class McpBrokerFixture : IAsyncDisposable
     public ISecretStore Secrets { get; }
     public string WorkspaceDatabasePath => _workspace.DatabasePath;
     public LiteDbConnectionProfileRepository Owner { get; }
-    public CountingAuthority Authority => _authority ??= new CountingAuthority(Owner);
-    private CountingAuthority? _authority;
+    public McpBrokerFixtureCountingAuthority Authority => _authority ??= new McpBrokerFixtureCountingAuthority(Owner);
+    private McpBrokerFixtureCountingAuthority? _authority;
     public ConnectionProfile Profile { get; }
-    public FixedProfiles Profiles { get; }
-    public BlockingIndexes Indexes { get; } = new();
+    public McpBrokerFixtureFixedProfiles Profiles { get; }
+    public McpBrokerFixtureBlockingIndexes Indexes { get; } = new();
     public AgentBrokerOptions Options { get; }
     public AgentToolRegistry Registry { get; }
     public AgentBrokerHost Host { get; }
     public Guid WorkspaceId => Options.WorkspaceId;
 
-    public async Task<Channel> EnrollAsync(bool withPolicy = true, bool grant = true)
+    public async Task<McpBrokerFixtureChannel> EnrollAsync(bool withPolicy = true, bool grant = true)
     {
         var enrolled = await ((IAgentPrincipalAuthority)Owner).EnrollExternalChannelAsync();
         Assert.That(enrolled.Status, Is.EqualTo(AgentChannelEnrollmentStatus.Enrolled), "Cadastro do canal falhou.");
-        var channel = new Channel(enrolled.ChannelId!.Value, enrolled.PrincipalId!.Value, enrolled.ProofReference!);
+        var channel = new McpBrokerFixtureChannel(enrolled.ChannelId!.Value, enrolled.PrincipalId!.Value, enrolled.ProofReference!);
         _channels.Add(channel);
         if (withPolicy)
             await ((IAgentAuthorizationPolicyRepository)Owner).SaveAsync(channel.PrincipalId,
@@ -73,14 +73,14 @@ internal sealed class McpBrokerFixture : IAsyncDisposable
         return channel;
     }
 
-    public async Task<string> ProofAsync(Channel channel)
+    public async Task<string> ProofAsync(McpBrokerFixtureChannel channel)
     {
         var proof = await Secrets.GetAsync(channel.ProofReference);
         Assert.That(proof.IsSuccess, Is.True, "Prova ausente no cofre.");
         return proof.Value!;
     }
 
-    public AgentPermissionGrant[] Grants(Channel channel)
+    public AgentPermissionGrant[] Grants(McpBrokerFixtureChannel channel)
     {
         var destination = AgentOutputDestination.McpExternal(AgentBrokerProtocol.McpProviderId);
         var session = AgentInvocationScope.ForSession(channel.ChannelId);
@@ -143,93 +143,5 @@ internal sealed class McpBrokerFixture : IAsyncDisposable
         throw new AggregateException(
             $"Falha na limpeza da fixture MCP; o workspace foi preservado em {_workspace.DatabasePath}.",
             cleanupErrors);
-    }
-
-    internal sealed record Channel(Guid ChannelId, Guid PrincipalId, SecretReference ProofReference);
-
-    internal sealed class FixedProfiles(params ConnectionProfile[] profiles) : IConnectionProfileRepository
-    {
-        public Task<IReadOnlyList<ConnectionProfile>> GetAllAsync(CancellationToken cancellationToken = default) =>
-            Task.FromResult<IReadOnlyList<ConnectionProfile>>(profiles);
-
-        public Task SaveAsync(ConnectionProfile profile, CancellationToken cancellationToken = default) =>
-            throw new NotSupportedException();
-
-        public Task DeleteAsync(Guid profileId, CancellationToken cancellationToken = default) =>
-            throw new NotSupportedException();
-    }
-
-    /// <summary>Counts every dispatch; optionally blocks until cancelled to observe isolation and no replay.</summary>
-    internal sealed class BlockingIndexes : IAgentMongoIndexSource
-    {
-        private int _calls;
-        private int _cancelled;
-        public int Calls => Volatile.Read(ref _calls);
-        public int Cancelled => Volatile.Read(ref _cancelled);
-        public volatile bool Block;
-        public TaskCompletionSource Started { get; private set; } = new(TaskCreationOptions.RunContinuationsAsynchronously);
-
-        public async Task<AgentMongoIndexPage> GetIndexesAsync(ConnectionProfile profile, string database, string collection,
-            TimeSpan maximumExecutionTime, CancellationToken cancellationToken)
-        {
-            Interlocked.Increment(ref _calls);
-            Started.TrySetResult();
-            if (Block)
-            {
-                try { await Task.Delay(Timeout.Infinite, cancellationToken); }
-                catch (OperationCanceledException)
-                {
-                    Interlocked.Increment(ref _cancelled);
-                    throw;
-                }
-            }
-            return new AgentMongoIndexPage([new("ttl_big", ["createdAt"], false, false, false) { TtlSeconds = 9007199254740993L }], false, true);
-        }
-
-        public void ResetStarted() => Started = new(TaskCreationOptions.RunContinuationsAsynchronously);
-    }
-
-    /// <summary>Delegates to the real authority and counts authentication attempts reaching it.</summary>
-    internal sealed class CountingAuthority(IAgentPrincipalAuthority inner) : IAgentPrincipalAuthority
-    {
-        private int _authentications;
-        public int Authentications => Volatile.Read(ref _authentications);
-
-        public Task<AgentPrincipalIssueResult> AuthenticateExternalAsync(Guid channelId, string proof,
-            CancellationToken cancellationToken = default)
-        {
-            Interlocked.Increment(ref _authentications);
-            return inner.AuthenticateExternalAsync(channelId, proof, cancellationToken);
-        }
-
-        public Task<bool> IsCurrentAsync(AgentPrincipal principal, CancellationToken cancellationToken = default) =>
-            inner.IsCurrentAsync(principal, cancellationToken);
-
-        public Task<AgentPrincipalIssueResult> IssueInternalAsync(CancellationToken cancellationToken = default) =>
-            inner.IssueInternalAsync(cancellationToken);
-
-        public Task<Guid> GetInternalPrincipalIdAsync(CancellationToken cancellationToken = default) =>
-            inner.GetInternalPrincipalIdAsync(cancellationToken);
-
-        public Task<AgentChannelEnrollmentResult> EnrollExternalChannelAsync(CancellationToken cancellationToken = default) =>
-            inner.EnrollExternalChannelAsync(cancellationToken);
-
-        public Task<AgentChannelRevocationStatus> RevokeExternalChannelAsync(Guid channelId,
-            CancellationToken cancellationToken = default) => inner.RevokeExternalChannelAsync(channelId, cancellationToken);
-
-        public Task<int> RecoverPendingChannelsAsync(CancellationToken cancellationToken = default) =>
-            inner.RecoverPendingChannelsAsync(cancellationToken);
-    }
-
-    private sealed class UnusedMetadata : IMongoMetadataSource
-    {
-        public Task<IReadOnlyList<string>> ListDatabaseNamesAsync(ConnectionProfile profile, CancellationToken cancellationToken) => throw new NotSupportedException();
-        public Task<BoundedMetadataResult<string>> ListDatabaseNamesBoundedAsync(ConnectionProfile profile, int maximum, CancellationToken cancellationToken) => throw new NotSupportedException();
-        public Task<IReadOnlyList<CollectionEntry>> ListCollectionNamesAsync(ConnectionProfile profile, string database, CancellationToken cancellationToken) => throw new NotSupportedException();
-        public Task<BoundedMetadataResult<CollectionEntry>> ListCollectionNamesBoundedAsync(ConnectionProfile profile, string database, int maximum, CancellationToken cancellationToken) => throw new NotSupportedException();
-        public Task<CollectionDefinition?> GetCollectionDefinitionAsync(ConnectionProfile profile, string database, string collection, CancellationToken cancellationToken) => throw new NotSupportedException();
-        public Task<IReadOnlyList<IndexInfo>> ListIndexesAsync(ConnectionProfile profile, string database, string collection, CancellationToken cancellationToken) => throw new NotSupportedException();
-        public Task<IReadOnlyList<SampledDocument>> SampleSchemaAsync(ConnectionProfile profile, string database, string collection, SchemaSampleOptions options, CancellationToken cancellationToken) => throw new NotSupportedException();
-        public Task<ConcreteCollectionSchemaSampleResult> SampleConcreteCollectionSchemaBoundedAsync(ConnectionProfile profile, string database, string collection, SchemaSampleOptions options, int maximumProjectedBytes, CancellationToken cancellationToken) => throw new NotSupportedException();
     }
 }

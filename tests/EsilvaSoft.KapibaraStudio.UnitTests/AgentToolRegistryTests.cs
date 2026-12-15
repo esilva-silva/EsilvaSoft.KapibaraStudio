@@ -601,7 +601,7 @@ public sealed class AgentToolRegistryTests
     public async Task RevocationDuringSuccessAuditSuppressesAlreadyReadOutput()
     {
         var profile = Connection("nome privado canary");
-        var provider = new MutablePolicyProvider(Policy(32, Grant(profile)));
+        var provider = new AgentToolRegistryTestMutablePolicyProvider(Policy(32, Grant(profile)));
         var entered = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
         var release = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
         var audit = new RecordingAuditRepository
@@ -639,7 +639,7 @@ public sealed class AgentToolRegistryTests
     public async Task CancellationDuringSuccessAuditSuppressesAlreadyReadOutput()
     {
         var profile = Connection("permitida");
-        var provider = new MutablePolicyProvider(Policy(32, Grant(profile)));
+        var provider = new AgentToolRegistryTestMutablePolicyProvider(Policy(32, Grant(profile)));
         var entered = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
         var release = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
         var audit = new RecordingAuditRepository
@@ -968,7 +968,7 @@ public sealed class AgentToolRegistryTests
     public async Task MetadataRevocationDuringProfileReadDeniesBeforeSource(string toolName)
     {
         var profile = Connection("profile");
-        var provider = new MutablePolicyProvider(Policy(62, Grant(profile)));
+        var provider = new AgentToolRegistryTestMutablePolicyProvider(Policy(62, Grant(profile)));
         var entered = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
         var release = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
         var profiles = new SequenceProfileRepository([profile], [profile])
@@ -1316,7 +1316,7 @@ public sealed class AgentToolRegistryTests
     public async Task DatabasesSuppressCatalogWhenProfileOrPolicyChangesDuringEnumeration(string change, bool emptyCatalog)
     {
         var profile = Connection("profile");
-        var policies = new MutablePolicyProvider(Policy(162, Grant(profile)));
+        var policies = new AgentToolRegistryTestMutablePolicyProvider(Policy(162, Grant(profile)));
         IReadOnlyList<ConnectionProfile> currentProfiles = [profile];
         var repository = new StubProfileRepository { GetAllHandler = _ => Task.FromResult(currentProfiles) };
         var entered = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
@@ -1433,7 +1433,7 @@ public sealed class AgentToolRegistryTests
     public async Task CollectionsSuppressNamesWhenProfileOrPolicyChangesDuringEnumeration(string change)
     {
         var profile = Connection("profile");
-        var policies = new MutablePolicyProvider(Policy(159, Grant(profile)));
+        var policies = new AgentToolRegistryTestMutablePolicyProvider(Policy(159, Grant(profile)));
         IReadOnlyList<ConnectionProfile> currentProfiles = [profile];
         var repository = new StubProfileRepository { GetAllHandler = _ => Task.FromResult(currentProfiles) };
         var entered = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
@@ -1700,38 +1700,6 @@ public sealed class AgentToolRegistryTests
         Assert.That(json.RootElement.GetProperty("truncationReason").GetString(), Is.EqualTo("OutputLimit"));
     }
 
-    private sealed class RejectEvaluation : IAgentPermissionEvaluator
-    {
-        public int Calls { get; private set; }
-        public Task<AgentPermissionDecision> EvaluateAsync(AgentPermissionRequest request,
-            CancellationToken cancellationToken)
-        {
-            Calls++;
-            throw new AssertionException("Dynamic target reached permission evaluation.");
-        }
-    }
-
-    private sealed class AllowSchemaConsent : IAgentSchemaSamplingConsentProvider
-    {
-        public Task<bool> HasLocalConsentAsync(AgentSchemaSamplingRequest request,
-            CancellationToken cancellationToken) => Task.FromResult(true);
-    }
-
-    private sealed class StubIndexSource : IAgentMongoIndexSource
-    {
-        public AgentMongoIndexPage Page { get; init; } = new([], false, true);
-        public Func<CancellationToken, Task<AgentMongoIndexPage>>? Handler { get; init; }
-        public int Calls { get; private set; }
-        public TimeSpan? MaximumExecutionTime { get; private set; }
-        public Task<AgentMongoIndexPage> GetIndexesAsync(ConnectionProfile profile, string database,
-            string collection, TimeSpan maximumExecutionTime, CancellationToken cancellationToken)
-        {
-            Calls++;
-            MaximumExecutionTime = maximumExecutionTime;
-            return Handler is null ? Task.FromResult(Page) : Handler(cancellationToken);
-        }
-    }
-
     [TestCase(false)]
     [TestCase(true)]
     public async Task GetIndexesPreservesSourceProjectionTruncation(bool projectionTruncated)
@@ -1768,157 +1736,6 @@ public sealed class AgentToolRegistryTests
         });
     }
 
-    private sealed class StubExplainSource : IAgentMongoExplainSource
-    {
-        public AgentMongoExplainResult Result { get; init; } = new("{\"stage\":\"IXSCAN\"}", true, false);
-        public Exception? Failure { get; init; }
-        public Func<CancellationToken, Task<AgentMongoExplainResult>>? Handler { get; init; }
-        public AgentMongoFindQuery? LastQuery { get; private set; }
-        public int Calls { get; private set; }
-        public Task<AgentMongoExplainResult> ExplainAsync(ConnectionProfile profile,
-            AgentMongoFindQuery query, CancellationToken cancellationToken)
-        {
-            Calls++;
-            LastQuery = query;
-            if (Handler is { } handler) return handler(cancellationToken);
-            if (Failure is { } failure) throw failure;
-            return Task.FromResult(Result);
-        }
-    }
-
-    private sealed class StubMetadataSource : IMongoMetadataSource
-    {
-        public IReadOnlyList<string> Databases { get; init; } = [];
-        public IReadOnlyList<CollectionEntry> Collections { get; init; } = [];
-        public bool Fail { get; init; }
-        public bool Overflow { get; init; }
-        public Func<CancellationToken, Task<IReadOnlyList<string>>>? DatabaseHandler { get; init; }
-        public Func<CancellationToken, Task<IReadOnlyList<CollectionEntry>>>? CollectionHandler { get; init; }
-        public int DatabaseCalls { get; private set; }
-        public int CollectionCalls { get; private set; }
-        public int BoundedDatabaseCalls { get; private set; }
-        public int BoundedCollectionCalls { get; private set; }
-        public Task<IReadOnlyList<string>> ListDatabaseNamesAsync(ConnectionProfile profile, CancellationToken cancellationToken)
-        {
-            DatabaseCalls++;
-            if (DatabaseHandler is { } handler) return handler(cancellationToken);
-            if (Fail) throw new IOException("source secret");
-            return Task.FromResult(Databases);
-        }
-        public async Task<BoundedMetadataResult<string>> ListDatabaseNamesBoundedAsync(ConnectionProfile profile, int maximum, CancellationToken cancellationToken)
-        {
-            BoundedDatabaseCalls++;
-            var items = await ListDatabaseNamesAsync(profile, cancellationToken);
-            return new(items.Take(maximum).ToArray(), Overflow || items.Count > maximum);
-        }
-        public Task<IReadOnlyList<CollectionEntry>> ListCollectionNamesAsync(ConnectionProfile profile, string database, CancellationToken cancellationToken)
-        {
-            CollectionCalls++;
-            if (CollectionHandler is { } handler) return handler(cancellationToken);
-            if (Fail) throw new IOException("source secret");
-            return Task.FromResult(Collections);
-        }
-        public async Task<BoundedMetadataResult<CollectionEntry>> ListCollectionNamesBoundedAsync(ConnectionProfile profile, string database, int maximum, CancellationToken cancellationToken)
-        {
-            BoundedCollectionCalls++;
-            var items = await ListCollectionNamesAsync(profile, database, cancellationToken);
-            return new(items.Take(maximum).ToArray(), Overflow || items.Count > maximum);
-        }
-        public Task<CollectionDefinition?> GetCollectionDefinitionAsync(ConnectionProfile profile, string database, string collection, CancellationToken cancellationToken) => throw new NotSupportedException();
-        public Task<IReadOnlyList<IndexInfo>> ListIndexesAsync(ConnectionProfile profile, string database, string collection, CancellationToken cancellationToken) => throw new NotSupportedException();
-        public Task<IReadOnlyList<SampledDocument>> SampleSchemaAsync(ConnectionProfile profile, string database, string collection, SchemaSampleOptions options, CancellationToken cancellationToken) => throw new NotSupportedException();
-        public Task<ConcreteCollectionSchemaSampleResult> SampleConcreteCollectionSchemaBoundedAsync(ConnectionProfile profile, string database, string collection, SchemaSampleOptions options, int maximumProjectedBytes, CancellationToken cancellationToken) => throw new NotSupportedException();
-    }
-
-    private sealed class StubFindSource : IAgentMongoFindSource
-    {
-        public int Calls { get; private set; }
-        public AgentMongoFindQuery? LastQuery { get; private set; }
-        public AgentMongoFindByIdQuery? LastByIdQuery { get; private set; }
-        public AgentMongoFindPage Page { get; init; } = new([], false, false, true, false);
-        public Func<CancellationToken, Task<AgentMongoFindPage>>? FindHandler { get; init; }
-        public CancellationToken LastCancellationToken { get; private set; }
-
-        public Task<AgentMongoFindPage> FindAsync(ConnectionProfile profile, AgentMongoFindQuery query,
-            CancellationToken cancellationToken)
-        {
-            Calls++;
-            LastQuery = query;
-            LastCancellationToken = cancellationToken;
-            return FindHandler is null ? Task.FromResult(Page) : FindHandler(cancellationToken);
-        }
-
-        public Task<AgentMongoFindPage> FindByIdAsync(ConnectionProfile profile, AgentMongoFindByIdQuery query,
-            CancellationToken cancellationToken)
-        {
-            Calls++;
-            LastByIdQuery = query;
-            return Task.FromResult(Page);
-        }
-    }
-
-    private sealed class StubCountSource : IAgentMongoCountSource
-    {
-        public int Calls { get; private set; }
-        public AgentMongoCountQuery? LastQuery { get; private set; }
-        public CancellationToken LastCancellationToken { get; private set; }
-        public AgentMongoCountResult Result { get; init; } = new("{\"$numberLong\":\"0\"}", true);
-        public Func<CancellationToken, Task<AgentMongoCountResult>>? Handler { get; init; }
-
-        public Task<AgentMongoCountResult> CountAsync(ConnectionProfile profile, AgentMongoCountQuery query,
-            CancellationToken cancellationToken)
-        {
-            Calls++;
-            LastQuery = query;
-            LastCancellationToken = cancellationToken;
-            if (Handler is not null) return Handler(cancellationToken);
-            return Task.FromResult(Result);
-        }
-    }
-
-    private sealed class StubDistinctSource : IAgentMongoDistinctSource
-    {
-        public int Calls { get; private set; }
-        public AgentMongoDistinctQuery? LastQuery { get; private set; }
-        public AgentMongoDistinctPage Page { get; init; } = new([], false, true, false);
-        public Func<CancellationToken, Task<AgentMongoDistinctPage>>? Handler { get; init; }
-
-        public async Task<AgentMongoDistinctPage> DistinctAsync(ConnectionProfile profile,
-            AgentMongoDistinctQuery query, CancellationToken cancellationToken)
-        {
-            Calls++;
-            LastQuery = query;
-            return Handler is null ? Page : await Handler(cancellationToken);
-        }
-    }
-
-    private sealed class RecordingAuditRepository : IAgentAuditRepository
-    {
-        public List<AgentAuditEvent> Events { get; } = [];
-        public Func<AgentAuditEvent, CancellationToken, Task>? AppendHandler { get; init; }
-
-        public async Task AppendAsync(AgentAuditEvent entry, CancellationToken cancellationToken = default)
-        {
-            entry.Validate();
-            if (AppendHandler is { } handler) await handler(entry, cancellationToken);
-            Events.Add(entry);
-        }
-
-        public Task<IReadOnlyList<AgentAuditEvent>> GetRecentAsync(int maximum = 100,
-            CancellationToken cancellationToken = default) =>
-            Task.FromResult<IReadOnlyList<AgentAuditEvent>>(Events.TakeLast(maximum).ToArray());
-
-        public Task<IReadOnlyList<AgentAuditEvent>> GetPendingAsync(int maximum = 100,
-            CancellationToken cancellationToken = default)
-        {
-            var closed = Events.Where(item => item.Outcome != AgentAuditOutcome.Intent)
-                .Select(item => item.InvocationId).ToHashSet();
-            return Task.FromResult<IReadOnlyList<AgentAuditEvent>>(Events
-                .Where(item => item.Outcome == AgentAuditOutcome.Intent && !closed.Contains(item.InvocationId))
-                .Take(maximum).ToArray());
-        }
-    }
-
     private static ConnectionProfile Connection(string name) =>
         ConnectionProfile.Create(name, "mongodb://localhost:27017") with { SourceGenerationId = Guid.NewGuid() };
 
@@ -1932,112 +1749,4 @@ public sealed class AgentToolRegistryTests
 
     private static AgentAuthorizationPolicySnapshot Policy(long revision, params AgentPermissionGrant[] grants) =>
         AgentAuthorizationPolicySnapshot.Load(PrincipalId, AgentAuthorizationPolicySnapshot.CurrentSchemaVersion, revision, grants);
-
-    private sealed class StubProfileRepository(IReadOnlyList<ConnectionProfile>? profiles = null, bool returnNull = false) : IConnectionProfileRepository
-    {
-        public int GetAllCalls { get; private set; }
-        public IReadOnlyList<ConnectionProfile> Profiles { get; } = profiles ?? [];
-        public Func<CancellationToken, Task<IReadOnlyList<ConnectionProfile>>>? GetAllHandler { get; init; }
-
-        public Task<IReadOnlyList<ConnectionProfile>> GetAllAsync(CancellationToken cancellationToken = default)
-        {
-            cancellationToken.ThrowIfCancellationRequested();
-            GetAllCalls++;
-            if (GetAllHandler is { } handler) return handler(cancellationToken);
-            if (returnNull) return Task.FromResult<IReadOnlyList<ConnectionProfile>>(null!);
-            return Task.FromResult(Profiles);
-        }
-
-        public Task SaveAsync(ConnectionProfile profile, CancellationToken cancellationToken = default) =>
-            throw new NotSupportedException();
-
-        public Task DeleteAsync(Guid profileId, CancellationToken cancellationToken = default) =>
-            throw new NotSupportedException();
-    }
-
-    private sealed class SequencePolicyProvider : IAgentAuthorizationPolicyProvider
-    {
-        private readonly AgentAuthorizationPolicySnapshot?[] _snapshots;
-        private readonly bool _throws;
-        private int _index;
-
-        public SequencePolicyProvider(params AgentAuthorizationPolicySnapshot?[] snapshots) => _snapshots = snapshots;
-
-        public SequencePolicyProvider(bool throws)
-        {
-            _snapshots = [];
-            _throws = throws;
-        }
-
-        public Task<AgentAuthorizationPolicySnapshot?> LoadAsync(Guid principalId, CancellationToken cancellationToken)
-        {
-            cancellationToken.ThrowIfCancellationRequested();
-            if (_throws) throw new InvalidOperationException("private policy store detail");
-            var index = Interlocked.Increment(ref _index) - 1;
-            return Task.FromResult(_snapshots[Math.Min(index, _snapshots.Length - 1)]);
-        }
-    }
-
-    private sealed class CountingPolicyProvider(AgentAuthorizationPolicySnapshot policy) : IAgentAuthorizationPolicyProvider
-    {
-        public int LoadCalls { get; private set; }
-        public Task<AgentAuthorizationPolicySnapshot?> LoadAsync(Guid principalId, CancellationToken cancellationToken)
-        {
-            LoadCalls++;
-            return Task.FromResult<AgentAuthorizationPolicySnapshot?>(policy);
-        }
-    }
-
-    private sealed class MutablePolicyProvider(AgentAuthorizationPolicySnapshot current) : IAgentAuthorizationPolicyProvider
-    {
-        public AgentAuthorizationPolicySnapshot Current { get; set; } = current;
-
-        public Task<AgentAuthorizationPolicySnapshot?> LoadAsync(Guid principalId, CancellationToken cancellationToken)
-        {
-            cancellationToken.ThrowIfCancellationRequested();
-            return Task.FromResult<AgentAuthorizationPolicySnapshot?>(Current);
-        }
-    }
-
-    private sealed class GatePolicyProvider(TaskCompletionSource entered) : IAgentAuthorizationPolicyProvider
-    {
-        public async Task<AgentAuthorizationPolicySnapshot?> LoadAsync(Guid principalId, CancellationToken cancellationToken)
-        {
-            entered.TrySetResult();
-            await Task.Delay(Timeout.InfiniteTimeSpan, cancellationToken);
-            return null;
-        }
-    }
-
-    private sealed class SequenceProfileRepository(
-        IReadOnlyList<ConnectionProfile> initial,
-        IReadOnlyList<ConnectionProfile> final) : IConnectionProfileRepository
-    {
-        public int GetAllCalls { get; private set; }
-        public Func<CancellationToken, Task<IReadOnlyList<ConnectionProfile>>>? InitialReadHandler { get; init; }
-        public Func<CancellationToken, Task<IReadOnlyList<ConnectionProfile>>>? FinalReadHandler { get; init; }
-
-        public Task<IReadOnlyList<ConnectionProfile>> GetAllAsync(CancellationToken cancellationToken = default)
-        {
-            cancellationToken.ThrowIfCancellationRequested();
-            GetAllCalls++;
-            if (GetAllCalls == 1) return InitialReadHandler?.Invoke(cancellationToken) ?? Task.FromResult(initial);
-            return FinalReadHandler?.Invoke(cancellationToken) ?? Task.FromResult(final);
-        }
-
-        public Task SaveAsync(ConnectionProfile profile, CancellationToken cancellationToken = default) =>
-            throw new NotSupportedException();
-
-        public Task DeleteAsync(Guid profileId, CancellationToken cancellationToken = default) =>
-            throw new NotSupportedException();
-    }
-
-    private sealed class BlockingPolicyProvider : IAgentAuthorizationPolicyProvider
-    {
-        public async Task<AgentAuthorizationPolicySnapshot?> LoadAsync(Guid principalId, CancellationToken cancellationToken)
-        {
-            await Task.Delay(Timeout.InfiniteTimeSpan, cancellationToken);
-            return null;
-        }
-    }
 }

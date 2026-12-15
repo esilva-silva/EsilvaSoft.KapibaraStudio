@@ -121,22 +121,4 @@ public sealed class CopilotReadCredentialCompositionTests
             "app", "items", TimeSpan.FromSeconds(1), CancellationToken.None)
         : container.GetRequiredService<MongoAgentIndexSource>().GetIndexesAsync(profile,
             "app", "items", TimeSpan.FromSeconds(1), CancellationToken.None);
-
-    private sealed class DeniedCredentialStore : ISecretStore
-    {
-        public List<SecretReference> Reads { get; } = [];
-        public bool DenyReads { get; set; } = true;
-        public Task<SecretStoreResult<SecretStoreAvailability>> GetAvailabilityAsync(CancellationToken cancellationToken = default) =>
-            Task.FromResult(SecretStoreResults.Success(SecretStoreAvailability.Available));
-        public Task<SecretStoreResult<string>> GetAsync(SecretReference reference, CancellationToken cancellationToken = default)
-        {
-            Reads.Add(reference);
-            return Task.FromResult(DenyReads ? SecretStoreResults.Failed<string>(SecretStoreFailureCode.Denied)
-                : SecretStoreResults.Success("mongodb://reader:synthetic-password-canary@synthetic.invalid/app"));
-        }
-        public Task<SecretStoreOperationResult> SetAsync(SecretReference reference, string secret,
-            CancellationToken cancellationToken = default) => throw new AssertionException("Não pode gravar credencial.");
-        public Task<SecretStoreOperationResult> DeleteAsync(SecretReference reference,
-            CancellationToken cancellationToken = default) => throw new AssertionException("Não pode apagar credencial.");
-    }
 }

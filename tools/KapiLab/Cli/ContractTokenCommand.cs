@@ -90,7 +90,7 @@ internal static class ContractTokenCommand
                     break;
                 }
                 using var sourceJson = JsonDocument.Parse(line);
-                LocalAgentRenderCommand.InputRecord? sourceAgent = null;
+                LocalAgentRenderInputRecord? sourceAgent = null;
                 RenderedContract rendered;
                 if (sourceJson.RootElement.ValueKind == JsonValueKind.Object &&
                     sourceJson.RootElement.TryGetProperty("schema", out var sourceSchema) && sourceSchema.ValueKind == JsonValueKind.String &&
@@ -262,7 +262,4 @@ internal static class ContractTokenCommand
     private static bool HashMatches(string value, string expected) =>
         Convert.ToHexStringLower(System.Security.Cryptography.SHA256.HashData(Encoding.UTF8.GetBytes(value)))
             .Equals(expected, StringComparison.OrdinalIgnoreCase);
-
-    private sealed record RenderedContract(string Schema, string Id, string Contract, string ModelPrefix, string Suffix,
-        string ModelPrefixSha256, string SuffixSha256);
 }

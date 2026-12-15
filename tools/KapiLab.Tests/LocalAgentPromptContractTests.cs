@@ -17,7 +17,7 @@ public sealed class LocalAgentPromptContractTests
 {
     private static string Root => Path.Combine(TestContext.CurrentContext.TestDirectory, "Fixtures", LocalAgentPromptBuilder.ContractId);
     public static IEnumerable<int> Cases => Enumerable.Range(0, 200);
-    private static LocalAgentRenderCommand.InputRecord Read(int index) =>
+    private static LocalAgentRenderInputRecord Read(int index) =>
         LocalAgentRenderCommand.ParseLine(File.ReadAllText(Path.Combine(Root, $"golden-{index:000}", "input.json")));
 
     [TestCaseSource(nameof(Cases))]

@@ -35,113 +35,16 @@ namespace EsilvaSoft.KapibaraStudio.IntegrationTests;
 [Category("Integration")]
 public sealed class LocalAgentComposedRuntimeTests
 {
-    private const string ListDatabases = "list_databases";
+    internal const string ListDatabases = "list_databases";
     private const string Canary = "RACIOCINIO-CANARIO-7f3a91c2";
-    private static readonly AutocompleteSettings Selected = new() { ModelPath = "models" };
-    private static readonly AgentPlatformFacts Platform = new(HasWorkspaceFolder: false, ProductToolsAvailable: true, NativeToolsAvailable: false);
-
-    private sealed class Composition : IAsyncDisposable
-    {
-        private readonly ConnectionCredentialRecoveryTests.Workspace? _ownedWorkspace;
-        private readonly ServiceProvider _provider;
-
-        public Composition(ScriptedAgentRuntime script, IAutocompleteDiagnostics? diagnostics = null, string? workspacePath = null)
-        {
-            Script = script;
-            if (workspacePath is null)
-            {
-                _ownedWorkspace = new();
-                workspacePath = _ownedWorkspace.Path;
-            }
-            Directory = Path.GetDirectoryName(workspacePath)!;
-            var catalog = new CompletionCatalogFake { Validation = new(AgentModel(maxToolCalls: 4, maxResultBytes: 2048), new(LocalModelState.Available, "available")) };
-            var services = new ServiceCollection();
-            services.AddKapibaraStudioInfrastructure(workspacePath,
-                new AgentPlatformOptions { InProcessToolExposureStage = AgentToolExposureStage.Metadata });
-            services.RemoveAll<ILocalAiModelService>();
-            services.AddSingleton<ILocalAiModelService>(_ => new LocalAiModelService(catalog, () => script, diagnostics: diagnostics));
-            services.AddSingleton<WorkspaceService>();
-            services.RemoveAll<IAgentProvider>();
-            services.AddSingleton<ObservingLocalProvider>();
-            services.AddSingleton<IAgentProvider>(provider => provider.GetRequiredService<ObservingLocalProvider>());
-            services.RemoveAll<ISecretStore>();
-            services.AddSingleton<ISecretStore, InMemoryProfileSecretStore>();
-            services.RemoveAll<IMongoMetadataSource>();
-            services.AddSingleton<IMongoMetadataSource>(Metadata);
-            _provider = services.BuildServiceProvider();
-        }
-
-        public ScriptedAgentRuntime Script { get; }
-        public MetadataSpy Metadata { get; } = new();
-        public string Directory { get; }
-        public T Get<T>() where T : notnull => _provider.GetRequiredService<T>();
-
-        /// <summary>Salva o perfil e as permissões do provider local e devolve o plano efetivo do turno.</summary>
-        public async Task<(ConnectionProfile Profile, AgentProviderPermissions Permissions, AgentTurnPlan Plan)> ConfigureAsync(
-            bool selectConnection, CancellationToken cancellationToken)
-        {
-            await Get<IAutocompleteService>().ConfigureAsync(Selected, cancellationToken);
-            var profile = ConnectionProfile.Create("Fixture privada", "mongodb://fixture.invalid:27017");
-            await Get<IConnectionProfileRepository>().SaveAsync(profile, cancellationToken);
-            var saved = await Get<IAgentProviderPermissionsRepository>().SaveAsync(AgentProviderPermissions.Default(LocalAgentProvider.Id) with
-            {
-                ConnectionScope = AgentConnectionScope.Selected,
-                SelectedConnectionIds = selectConnection ? [profile.Id] : [],
-                EnabledReadTools = [ListDatabases],
-            }, expectedRevision: 0, cancellationToken);
-            Assert.That(saved.Succeeded, Is.True, saved.ErrorCode);
-            var plan = AgentModePolicy.Plan(AgentOperationMode.Agent, saved.Value!, Platform, requireExternalDestinationConsent: false);
-            Assert.That(plan.ProductTools, Does.Contain(ListDatabases));
-            return (profile, saved.Value!, plan);
-        }
-
-        public async Task<List<AgentEvent>> RunTurnAsync(string message, AgentProviderPermissions permissions, AgentTurnPlan plan,
-            CancellationToken cancellationToken, string? authorizedContext = null)
-        {
-            var runtime = Get<IAgentRuntime>();
-            var session = await runtime.StartSessionAsync(new AgentSessionOptions(LocalAgentProvider.Id), cancellationToken);
-            var events = new List<AgentEvent>();
-            try
-            {
-                var request = new AgentTurnRequest(AgentTurnId.New(), message, "fixture-tab", 0, authorizedContext)
-                {
-                    Plan = plan, Permissions = permissions, ConversationId = Guid.NewGuid(),
-                };
-                await foreach (var item in runtime.RunTurnAsync(session, request, cancellationToken)) events.Add(item);
-            }
-            finally
-            {
-                await runtime.CloseSessionAsync(session, CancellationToken.None);
-            }
-            return events;
-        }
-
-        public async ValueTask DisposeAsync()
-        {
-            await _provider.DisposeAsync();
-            _ownedWorkspace?.Dispose();
-        }
-    }
-
-    private sealed class ObservingLocalProvider(LocalAgentProvider inner) : IAgentProvider
-    {
-        public string ProviderId => inner.ProviderId;
-        public bool IsLocal => true;
-        public int SessionsStarted { get; private set; }
-        public AgentProviderDescriptor Describe() => inner.Describe();
-        public Task<AgentProviderStatus> GetStatusAsync(CancellationToken cancellationToken) => inner.GetStatusAsync(cancellationToken);
-        public Task<IAgentSession> CreateSessionAsync(AgentSessionOptions options, CancellationToken cancellationToken)
-        {
-            SessionsStarted++;
-            return inner.CreateSessionAsync(options, cancellationToken);
-        }
-    }
+    internal static readonly AutocompleteSettings Selected = new() { ModelPath = "models" };
+    internal static readonly AgentPlatformFacts Platform = new(HasWorkspaceFolder: false, ProductToolsAvailable: true, NativeToolsAvailable: false);
 
     [Test]
     public async Task APermittedMetadataCallRunsThroughTheRealRegistryAndTheAnswerUsesItsResult()
     {
         using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(20));
-        await using var composition = new Composition(new ScriptedAgentRuntime());
+        await using var composition = new LocalAgentComposedRuntimeTestComposition(new ScriptedAgentRuntime());
         var (profile, permissions, plan) = await composition.ConfigureAsync(selectConnection: true, timeout.Token);
         composition.Metadata.Databases = ["vendas", "logs"];
         composition.Script
@@ -168,7 +71,7 @@ public sealed class LocalAgentComposedRuntimeTests
     public async Task ACallWithoutAGrantIsDeniedBeforeAnyMetadataReadAndTheModelSeesTheDenial()
     {
         using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(20));
-        await using var composition = new Composition(new ScriptedAgentRuntime());
+        await using var composition = new LocalAgentComposedRuntimeTestComposition(new ScriptedAgentRuntime());
         var (profile, permissions, plan) = await composition.ConfigureAsync(selectConnection: false, timeout.Token);
         composition.Script
             .Then(Text(Call(ListDatabases, $"{{\"connectionId\":\"{profile.Id}\"}}")))
@@ -209,7 +112,7 @@ public sealed class LocalAgentComposedRuntimeTests
     public async Task APermanentlyRefusedToolNameNeverReachesTheRegistryPolicyAuditOrMongo(string refused)
     {
         using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(20));
-        await using var composition = new Composition(new ScriptedAgentRuntime());
+        await using var composition = new LocalAgentComposedRuntimeTestComposition(new ScriptedAgentRuntime());
         var (profile, permissions, plan) = await composition.ConfigureAsync(selectConnection: true, timeout.Token);
         composition.Script.Then(Text(Call(refused, $"{{\"connectionId\":\"{profile.Id}\",\"database\":\"vendas\",\"collection\":\"pedidos\"}}")));
 
@@ -234,7 +137,7 @@ public sealed class LocalAgentComposedRuntimeTests
     {
         using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(20));
         string directory;
-        await using (var composition = new Composition(new ScriptedAgentRuntime()))
+        await using (var composition = new LocalAgentComposedRuntimeTestComposition(new ScriptedAgentRuntime()))
         {
             directory = composition.Directory;
             var (profile, permissions, plan) = await composition.ConfigureAsync(selectConnection: true, timeout.Token);
@@ -284,7 +187,7 @@ public sealed class LocalAgentComposedRuntimeTests
             Trace.Listeners.Add(listener);
             try
             {
-                await using var composition = new Composition(new ScriptedAgentRuntime(), new AutocompleteDiagnostics());
+                await using var composition = new LocalAgentComposedRuntimeTestComposition(new ScriptedAgentRuntime(), new AutocompleteDiagnostics());
                 var sessions = composition.Get<IWorkspaceSessionRepository>();
                 using var workspace = new WorkspaceViewModel(composition.Get<WorkspaceService>(), sessions);
                 await workspace.InitializeAsync();
@@ -337,12 +240,12 @@ public sealed class LocalAgentComposedRuntimeTests
         const string answer = "O banco disponível é vendas.";
         const string second = "Agora explique a resposta.";
         using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(20));
-        using var files = new ConnectionCredentialRecoveryTests.Workspace();
+        using var files = new ConnectionCredentialRecoveryTestWorkspace();
         var headless = HeadlessUnitTestSession.GetOrStartForAssembly(typeof(IntegrationUiTestApp).Assembly);
         await headless.Dispatch(async () =>
         {
             AgentConversation stored;
-            await using (var writer = new Composition(new ScriptedAgentRuntime(), workspacePath: files.Path))
+            await using (var writer = new LocalAgentComposedRuntimeTestComposition(new ScriptedAgentRuntime(), workspacePath: files.Path))
             {
                 var (profile, _, _) = await writer.ConfigureAsync(selectConnection: true, timeout.Token);
                 writer.Metadata.Databases = ["vendas"];
@@ -387,7 +290,7 @@ public sealed class LocalAgentComposedRuntimeTests
             }
 
             // The previous DI owner has been disposed before the same workspace is opened again.
-            await using var reader = new Composition(new ScriptedAgentRuntime(), workspacePath: files.Path);
+            await using var reader = new LocalAgentComposedRuntimeTestComposition(new ScriptedAgentRuntime(), workspacePath: files.Path);
             var preferences = (await reader.Get<IWorkspaceSessionRepository>().LoadSessionAsync()).Preferences.AgentPanel!;
             await using var restored = CreateLocalChat(reader, preferences);
             await restored.Initialization.WaitAsync(timeout.Token);
@@ -414,7 +317,7 @@ public sealed class LocalAgentComposedRuntimeTests
         }, timeout.Token);
     }
 
-    private static AgentChatViewModel CreateLocalChat(Composition composition, AgentPanelPreferences preferences) =>
+    private static AgentChatViewModel CreateLocalChat(LocalAgentComposedRuntimeTestComposition composition, AgentPanelPreferences preferences) =>
         new(new AgentChatServices(composition.Get<IAgentRuntime>(),
                 new FakeAgentCatalog(FakeAgentCatalog.Local(LocalAgentProvider.Id, "IA local") with { SupportsToolCalling = true }), null)
             {
@@ -463,38 +366,5 @@ public sealed class LocalAgentComposedRuntimeTests
             if (patterns.Any(pattern => bytes.AsSpan().IndexOf(pattern) >= 0)) return true;
         }
         return false;
-    }
-
-    private sealed class MetadataSpy : IMongoMetadataSource
-    {
-        public IReadOnlyList<string> Databases { get; set; } = [];
-        public int ListDatabaseNamesCalls { get; private set; }
-        public int TotalCalls { get; private set; }
-
-        public Task<BoundedMetadataResult<string>> ListDatabaseNamesBoundedAsync(ConnectionProfile profile, int maximum,
-            CancellationToken cancellationToken)
-        {
-            ListDatabaseNamesCalls++;
-            TotalCalls++;
-            return Task.FromResult(new BoundedMetadataResult<string>(Databases, false));
-        }
-
-        private T Unexpected<T>() { TotalCalls++; throw new NotSupportedException("Leitura não prevista neste cenário."); }
-
-        public Task<IReadOnlyList<string>> ListDatabaseNamesAsync(ConnectionProfile profile, CancellationToken cancellationToken) =>
-            Unexpected<Task<IReadOnlyList<string>>>();
-        public Task<IReadOnlyList<CollectionEntry>> ListCollectionNamesAsync(ConnectionProfile profile, string database,
-            CancellationToken cancellationToken) => Unexpected<Task<IReadOnlyList<CollectionEntry>>>();
-        public Task<BoundedMetadataResult<CollectionEntry>> ListCollectionNamesBoundedAsync(ConnectionProfile profile, string database,
-            int maximum, CancellationToken cancellationToken) => Unexpected<Task<BoundedMetadataResult<CollectionEntry>>>();
-        public Task<CollectionDefinition?> GetCollectionDefinitionAsync(ConnectionProfile profile, string database, string collection,
-            CancellationToken cancellationToken) => Unexpected<Task<CollectionDefinition?>>();
-        public Task<IReadOnlyList<IndexInfo>> ListIndexesAsync(ConnectionProfile profile, string database, string collection,
-            CancellationToken cancellationToken) => Unexpected<Task<IReadOnlyList<IndexInfo>>>();
-        public Task<IReadOnlyList<SampledDocument>> SampleSchemaAsync(ConnectionProfile profile, string database, string collection,
-            SchemaSampleOptions options, CancellationToken cancellationToken) => Unexpected<Task<IReadOnlyList<SampledDocument>>>();
-        public Task<ConcreteCollectionSchemaSampleResult> SampleConcreteCollectionSchemaBoundedAsync(ConnectionProfile profile,
-            string database, string collection, SchemaSampleOptions options, int maximumProjectedBytes,
-            CancellationToken cancellationToken) => Unexpected<Task<ConcreteCollectionSchemaSampleResult>>();
     }
 }

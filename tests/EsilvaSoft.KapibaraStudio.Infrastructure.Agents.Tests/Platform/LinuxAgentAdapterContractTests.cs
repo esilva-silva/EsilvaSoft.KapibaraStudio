@@ -44,7 +44,7 @@ internal sealed class LinuxAgentAdapterContractTests
         var rejectedLink = Path.Combine(firstDirectory, "claude");
         var accepted = Path.Combine(secondDirectory, "claude");
         var finalTarget = Path.Combine(Root, "claude-without-execute");
-        var metadata = new Dictionary<string, ClaudeCodeExecutableLocator.CandidateMetadata>
+        var metadata = new Dictionary<string, ClaudeCodeCandidateMetadata>
         {
             [rejectedLink] = new(finalTarget, false, UnixFileMode.UserRead,
                 () => throw new AssertionException("A non-executable target must be rejected before reading its bytes.")),
@@ -72,7 +72,7 @@ internal sealed class LinuxAgentAdapterContractTests
     public void ClaudeCandidatePolicyRejectsDirectoryBrokenLinkShortHeaderAndProbeFailures()
     {
         var path = Path.Combine(Root, "claude");
-        string? Validate(ClaudeCodeExecutableLocator.CandidateMetadata? metadata) =>
+        string? Validate(ClaudeCodeCandidateMetadata? metadata) =>
             ClaudeCodeExecutableLocator.Validate(path, false, true, _ => metadata);
         Assert.That(Validate(null), Is.Null, "A broken/missing target is not an executable.");
         Assert.That(Validate(new(path, true, UnixFileMode.UserExecute, () => ElfHeader)), Is.Null);

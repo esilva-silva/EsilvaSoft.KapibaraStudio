@@ -3,7 +3,8 @@
     <IsPackable>false</IsPackable>
   </PropertyGroup>
   <ItemGroup>
-    <Compile Include="../EsilvaSoft.KapibaraStudio.TestSupport/Desktop/AgentCliAccountTestDoubles.cs" Link="TestDoubles/AgentCliAccountTestDoubles.cs" />
+    <Compile Include="../EsilvaSoft.KapibaraStudio.TestSupport/Desktop/FakeCliAccountManager.cs" Link="TestDoubles/FakeCliAccountManager.cs" />
+    <Compile Include="../EsilvaSoft.KapibaraStudio.TestSupport/Desktop/MutableAgentCatalog.cs" Link="TestDoubles/MutableAgentCatalog.cs" />
     <ProjectReference Include="../EsilvaSoft.KapibaraStudio.TestSupport/EsilvaSoft.KapibaraStudio.TestSupport.csproj" />
     <ProjectReference Include="../../src/EsilvaSoft.KapibaraStudio.Desktop/EsilvaSoft.KapibaraStudio.Desktop.csproj" />
     <ProjectReference Include="../../src/EsilvaSoft.KapibaraStudio.Core/EsilvaSoft.KapibaraStudio.Core.csproj" />
@@ -25,6 +26,14 @@
     <PackageReference Include="Microsoft.Extensions.Logging.Abstractions" VersionOverride="10.0.10" />
   </ItemGroup>
   <ItemGroup>
+    <EmbeddedResource Include="../../src/**/*.csproj" Exclude="../../src/**/obj/**;../../src/**/bin/**"
+                      LogicalName="architecture/src/%(RecursiveDir)%(Filename)%(Extension)" />
+    <EmbeddedResource Include="../../tools/**/*.csproj" Exclude="../../tools/**/obj/**;../../tools/**/bin/**"
+                      LogicalName="architecture/tools/%(RecursiveDir)%(Filename)%(Extension)" />
+    <EmbeddedResource Include="$(MSBuildProjectFullPath)"
+                      LogicalName="architecture/tests/$(MSBuildProjectName)/$(MSBuildProjectFile)" />
+    <EmbeddedResource Include="../EsilvaSoft.KapibaraStudio.TestSupport/EsilvaSoft.KapibaraStudio.TestSupport.csproj"
+                      LogicalName="architecture/tests/EsilvaSoft.KapibaraStudio.TestSupport/EsilvaSoft.KapibaraStudio.TestSupport.csproj" />
     <EmbeddedResource Include="Ai\Golden\*.golden;AiContext\Experimental\Golden\*.golden;Language\Syntax\Golden\*.golden;Language\Cases\**\*.case;Language\Cases\**\*.json">
       <LogicalName>test-data/%(Identity)</LogicalName>
     </EmbeddedResource>

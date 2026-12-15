@@ -2,7 +2,7 @@
 
 [Fase 01](../../09-Fases/fase-01.md) · [Índice](../README.md) · [kapibara-design-context](../../skills/kapibara-design-context/SKILL.md)
 
-**Estado** Pendente · **Prioridade** P1 · **Risco** Baixo
+**Estado** Concluída · **Prioridade** P1 · **Risco** Baixo
 
 **Responsável** Astra · **Revisão** Sol
 
@@ -27,9 +27,9 @@ Consultar [orientação técnica](../../02-Arquitetura/contextos-e-responsabilid
 
 ## Prova e aceite
 
-- [ ] Doze contextos têm dono, entradas, saídas e consumidores.
-- [ ] Registro vinculado à revisão com localização do símbolo e da prova de referência.
-- [ ] Fontes e limitações registradas sem alterar o produto.
+- [x] Doze contextos têm dono, entradas, saídas e consumidores.
+- [x] Registro vinculado à revisão com localização do símbolo e da prova de referência.
+- [x] Fontes e limitações registradas sem alterar o produto.
 
 Comando de inspeção. A seleção vazia não comprova o critério.
 
@@ -40,4 +40,4 @@ node scripts/check-docs-reader.cjs
 
 **Reversão** — Retificar o levantamento mantendo a identificação da revisão anterior. Não editar fontes.
 
-**Evidências e pendências** — Sem execução registrada. Preencher o [modelo](../../templates/evidencia.md) com revisão, ambiente, resultado, lacuna e próximo passo. Aplicar o [checklist comum](../../CHECKLIST.md).
+**Evidências e pendências** — Astra mapeou os 12 contextos e o percurso da consulta humana. Sol revisou a delimitação e o chat principal corrigiu as referências de sessão e cofre de produção. [Evidência](../../evidencias/oc-01-001-2026-12-14-2f00200.md).

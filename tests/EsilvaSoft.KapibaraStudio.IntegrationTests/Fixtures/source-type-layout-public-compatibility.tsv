@@ -1,0 +1,9 @@
+# ADR-OC-003. Projeto e nome CLR de cada identidade pública preservada.
+src/EsilvaSoft.KapibaraStudio.Application/EsilvaSoft.KapibaraStudio.Application.csproj	EsilvaSoft.KapibaraStudio.Application.Agents.Broker.AgentBrokerProtocol+ErrorCodes
+src/EsilvaSoft.KapibaraStudio.Application/EsilvaSoft.KapibaraStudio.Application.csproj	EsilvaSoft.KapibaraStudio.Application.Agents.Broker.AgentBrokerProtocol+MessageTypes
+src/EsilvaSoft.KapibaraStudio.Autocomplete.Core/EsilvaSoft.KapibaraStudio.Autocomplete.Core.csproj	EsilvaSoft.KapibaraStudio.Autocomplete.Core.Completion.EditorRequestScope+RequestLease
+src/EsilvaSoft.KapibaraStudio.Desktop/EsilvaSoft.KapibaraStudio.Desktop.csproj	EsilvaSoft.KapibaraStudio.Desktop.App+ClaudeCodeAccountHandler
+src/EsilvaSoft.KapibaraStudio.Desktop/EsilvaSoft.KapibaraStudio.Desktop.csproj	EsilvaSoft.KapibaraStudio.Desktop.App+CodexAccountHandler
+src/EsilvaSoft.KapibaraStudio.Desktop/EsilvaSoft.KapibaraStudio.Desktop.csproj	EsilvaSoft.KapibaraStudio.Desktop.App+CopilotAccountHandler
+src/EsilvaSoft.KapibaraStudio.Desktop/EsilvaSoft.KapibaraStudio.Desktop.csproj	EsilvaSoft.KapibaraStudio.Desktop.ViewModels.MainWindowViewModel+ImportCheckpointChoice
+src/EsilvaSoft.KapibaraStudio.Desktop/EsilvaSoft.KapibaraStudio.Desktop.csproj	EsilvaSoft.KapibaraStudio.Desktop.ViewModels.MainWindowViewModel+ProfilerCaptureChoice

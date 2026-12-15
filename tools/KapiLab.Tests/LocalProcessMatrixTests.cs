@@ -28,7 +28,7 @@ public sealed class LocalProcessMatrixTests
     public async Task RunsChildrenSequentiallyClassifiesCrashSeparatelyAndPublishesPartialTimeoutReport()
     {
         if (!OperatingSystem.IsWindows()) Assert.Ignore("A classificação NTSTATUS nativa deste recorte é específica do Windows.");
-        using var workspace = new TemporaryWorkspace();
+        using var workspace = new LocalProcessMatrixTestsTemporaryWorkspace();
         var cases = new List<string>
         {
             Case("ok", "matrix-success"),
@@ -71,7 +71,7 @@ public sealed class LocalProcessMatrixTests
     [Test]
     public async Task CancellationStopsTheCurrentChildAndKeepsEarlierResults()
     {
-        using var workspace = new TemporaryWorkspace();
+        using var workspace = new LocalProcessMatrixTestsTemporaryWorkspace();
         using var cancellation = new CancellationTokenSource(TimeSpan.FromMilliseconds(300));
         var definition = LocalProcessMatrix.Parse(MatrixJson([
             Case("completed", "matrix-success"), Case("cancelled", "matrix-wait", timeoutSeconds: 30),
@@ -91,7 +91,7 @@ public sealed class LocalProcessMatrixTests
         if (string.IsNullOrWhiteSpace(package) || !Directory.Exists(package))
             Assert.Ignore("Defina KAPILAB_REAL_CPU_MODEL para habilitar a prova opt-in com pesos reais.");
 
-        using var workspace = new TemporaryWorkspace();
+        using var workspace = new LocalProcessMatrixTestsTemporaryWorkspace();
         var inputPath = Path.Combine(workspace.Path, "records.jsonl");
         var readyPath = Path.Combine(workspace.Path, "native-token-ready");
         await File.WriteAllTextAsync(inputPath, "{\"id\":\"synthetic-matrix-cancel\",\"type\":\"fim\",\"prefix\":\"db.\",\"suffix\":\"\"}\n");
@@ -173,7 +173,7 @@ public sealed class LocalProcessMatrixTests
     [Test]
     public async Task PassesOnlyExplicitlyAllowlistedEnvironmentValues()
     {
-        using var workspace = new TemporaryWorkspace();
+        using var workspace = new LocalProcessMatrixTestsTemporaryWorkspace();
         var previous = Environment.GetEnvironmentVariable("KAPILAB_MATRIX_UNRELATED");
         Environment.SetEnvironmentVariable("KAPILAB_MATRIX_UNRELATED", "must-not-leak");
         try
@@ -221,18 +221,5 @@ public sealed class LocalProcessMatrixTests
         }
     }
 
-    private sealed class TemporaryWorkspace : IDisposable
-    {
-        public TemporaryWorkspace()
-        {
-            Path = System.IO.Path.Combine(TestContext.CurrentContext.WorkDirectory, "matrix-" + Guid.NewGuid().ToString("N"));
-            Directory.CreateDirectory(Path);
-            var childDirectory = Directory.CreateDirectory(System.IO.Path.Combine(Path, "child"));
-            var source = System.IO.Path.GetDirectoryName(typeof(GpuLockChildAssemblyMarker).Assembly.Location)!;
-            foreach (var file in Directory.EnumerateFiles(source))
-                File.Copy(file, System.IO.Path.Combine(childDirectory.FullName, System.IO.Path.GetFileName(file)));
-        }
-        public string Path { get; }
-        public void Dispose() => Directory.Delete(Path, recursive: true);
-    }
+
 }

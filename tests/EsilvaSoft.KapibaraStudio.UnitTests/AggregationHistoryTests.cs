@@ -91,10 +91,4 @@ public sealed class AggregationHistoryTests
 
     private static WorkspaceTabViewModel NewTab(WorkspaceTestContext context) => new(context.Workspace)
     { Profile = ConnectionProfile.Create("Dev", "mongodb://host"), Database = "shop", Collection = "orders", IsConnected = true, Mode = "Console", Text = "db.orders.aggregate([])" };
-
-    private sealed class UnavailableHistory : IConsoleHistoryRepository
-    {
-        public Task SaveConsoleHistoryAsync(ConsoleHistoryEntry entry, CancellationToken cancellationToken = default) => Task.FromException(new IOException("Disco indisponível"));
-        public Task<IReadOnlyList<ConsoleHistoryEntry>> GetConsoleHistoryAsync(int maximum = 100, CancellationToken cancellationToken = default) => Task.FromResult<IReadOnlyList<ConsoleHistoryEntry>>([]);
-    }
 }

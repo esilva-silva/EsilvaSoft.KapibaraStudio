@@ -13,12 +13,12 @@ internal sealed class CodexAppServerProcess : IAgentStdioProcess
 {
     private static readonly UTF8Encoding Utf8 = new(false);
     private readonly Process _process;
-    private readonly ProcessTreeNativeMethods.SafeJobHandle? _job;
+    private readonly SafeJobHandle? _job;
     private readonly bool _ownProcessGroup;
     private readonly Task _stderrPump;
     private int _disposed;
 
-    private CodexAppServerProcess(Process process, ProcessTreeNativeMethods.SafeJobHandle? job,
+    private CodexAppServerProcess(Process process, SafeJobHandle? job,
         bool ownProcessGroup, int maxStderrBytes)
     {
         _process = process;
@@ -75,7 +75,7 @@ internal sealed class CodexAppServerProcess : IAgentStdioProcess
         }
 
         ConfigureEnvironment(info, codexHome);
-        ProcessTreeNativeMethods.SafeJobHandle? job = null;
+        SafeJobHandle? job = null;
         Process? process = null;
         try
         {

@@ -9,6 +9,10 @@ namespace EsilvaSoft.KapibaraStudio.Application;
 public static partial class OperationErrorMessages
 {
     public static string Describe(Exception exception, bool export = false, Func<string, string>? localize = null)
+        => DescribeAndCapture(exception, out _, export, localize);
+
+    public static string DescribeAndCapture(Exception exception, out OperationErrorDescription description,
+        bool export = false, Func<string, string>? localize = null)
     {
         ArgumentNullException.ThrowIfNull(exception);
         var types = new HashSet<string>(StringComparer.Ordinal);
@@ -32,12 +36,26 @@ public static partial class OperationErrorMessages
         // Network/driver failures can echo connection settings and server data. Keep those details out of the UI as well.
         if (types.Any(name => name.StartsWith("Mongo", StringComparison.Ordinal)))
         {
-            var suffix = localize?.Invoke("errorMongoDetailsSuffix") ?? ". Verifique o destino, as permissões e os parâmetros informados.";
-            return category + suffix;
+            description = new(categoryKey, sanitizedDetail: null);
         }
-        var message = exception.Message.Length > 2000 ? exception.Message[..2000] + "…" : exception.Message;
-        return category + ": " + MongoUri().Replace(message, "[URI MongoDB protegida]");
+        else
+        {
+            var message = exception.Message.Length > 2000 ? exception.Message[..2000] + "…" : exception.Message;
+            description = new(categoryKey, MongoUri().Replace(message, "[URI MongoDB protegida]"));
+        }
+        return Format(description, category, localize);
     }
+
+    public static string Render(OperationErrorDescription description, Func<string, string>? localize = null)
+    {
+        ArgumentNullException.ThrowIfNull(description);
+        var category = localize?.Invoke(description.CategoryKey) ?? DefaultText(description.CategoryKey);
+        return Format(description, category, localize);
+    }
+
+    private static string Format(OperationErrorDescription description, string category, Func<string, string>? localize) =>
+        description.SanitizedDetail is { } detail ? category + ": " + detail
+            : category + (localize?.Invoke("errorMongoDetailsSuffix") ?? ". Verifique o destino, as permissões e os parâmetros informados.");
 
     private static string DefaultText(string key) => key switch
     {

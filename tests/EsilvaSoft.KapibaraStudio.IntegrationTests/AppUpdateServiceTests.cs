@@ -16,8 +16,6 @@ namespace EsilvaSoft.KapibaraStudio.IntegrationTests;
 [TestFixture, Category("Integration")]
 public sealed class AppUpdateServiceTests
 {
-    private const string WindowsExecutable = "EsilvaSoft.SlopStudio.Desktop.exe";
-    private const string LinuxExecutable = "EsilvaSoft.SlopStudio.Desktop";
     private const int FixturePeSize = 64 + 24 + 240;
     private const int FixtureElfSize = 64;
 
@@ -27,13 +25,13 @@ public sealed class AppUpdateServiceTests
     [TestCase("linux-arm64")]
     public async Task Release098SelectsPortableRuntimeAssetAndPreservesPublishedUrlAndDigest(string rid)
     {
-        using var fixture = new UpdateFixture();
+        using var fixture = new AppUpdateServiceTestUpdateFixture();
         using var resource = typeof(AppUpdateServiceTests).Assembly.GetManifestResourceStream(
             "EsilvaSoft.KapibaraStudio.IntegrationTests.Fixtures.app-update-v0.9.8.json")!;
         using var reader = new StreamReader(resource);
         var json = await reader.ReadToEndAsync();
-        fixture.Routes[UpdateFixture.PrimaryApi.AbsoluteUri] = () => new HttpResponseMessage(HttpStatusCode.OK) { Content = new StringContent(json) };
-        using var service = fixture.Service(fixture.Options(rid) with { ReleasesApi = UpdateFixture.PrimaryApi, CurrentVersion = AppVersion.Parse("0.9.7") });
+        fixture.Routes[AppUpdateServiceTestUpdateFixture.PrimaryApi.AbsoluteUri] = () => new HttpResponseMessage(HttpStatusCode.OK) { Content = new StringContent(json) };
+        using var service = fixture.Service(fixture.Options(rid) with { ReleasesApi = AppUpdateServiceTestUpdateFixture.PrimaryApi, CurrentVersion = AppVersion.Parse("0.9.7") });
         var release = (await service.CheckAsync(CancellationToken.None))!;
         var name = $"EsilvaSoft.KapibaraStudio-0.9.8-{rid}" + (rid.StartsWith("win-", StringComparison.Ordinal) ? ".zip" : ".tar.gz");
         Assert.That(release.AssetName, Is.EqualTo(name));
@@ -46,7 +44,7 @@ public sealed class AppUpdateServiceTests
     [Test, Explicit("Baixa o ZIP público win-x64 (~81 MiB) e prepara a atualização somente em diretório temporário."), Category("AppUpdateLive")]
     public async Task Published098WindowsPackageDownloadsVerifiesAndStagesWithoutReplacingInstallation()
     {
-        using var fixture = new UpdateFixture();
+        using var fixture = new AppUpdateServiceTestUpdateFixture();
         using var http = new HttpClient();
         http.DefaultRequestHeaders.UserAgent.ParseAdd("KapibaraStudio-update-validation");
         var json = await http.GetStringAsync("https://api.github.com/repos/esilva-silva/EsilvaSoft.KapibaraStudio/releases/tags/v0.9.8");
@@ -81,8 +79,8 @@ public sealed class AppUpdateServiceTests
     [Test]
     public void CleanupRemovesTemporaryExecutablesOfBothBrandsButPreservesInstalledFiles()
     {
-        using var fixture = new UpdateFixture();
-        var names = new[] { WindowsExecutable, WindowsExecutable.Replace("SlopStudio", "KapibaraStudio", StringComparison.Ordinal) };
+        using var fixture = new AppUpdateServiceTestUpdateFixture();
+        var names = new[] { AppUpdateServiceTestUpdateFixture.WindowsExecutable, AppUpdateServiceTestUpdateFixture.WindowsExecutable.Replace("SlopStudio", "KapibaraStudio", StringComparison.Ordinal) };
         foreach (var name in names)
         {
             File.WriteAllText(Path.Combine(fixture.Target, name), "installed");
@@ -102,47 +100,47 @@ public sealed class AppUpdateServiceTests
     [TestCase("incompatible")]
     public async Task UnusableFeedNeverRequestsAnotherRepository(string failure)
     {
-        using var fixture = new UpdateFixture();
-        fixture.PublishRelease("v0.6.0", "win-x64", Zip((WindowsExecutable, "new")));
+        using var fixture = new AppUpdateServiceTestUpdateFixture();
+        fixture.PublishRelease("v0.6.0", "win-x64", Zip((AppUpdateServiceTestUpdateFixture.WindowsExecutable, "new")));
         if (failure is "current" or "incompatible")
-            fixture.PublishRelease(failure == "current" ? "v0.5.0" : "v0.7.0", failure == "incompatible" ? "linux-x64" : "win-x64", [], api: UpdateFixture.PrimaryApi);
+            fixture.PublishRelease(failure == "current" ? "v0.5.0" : "v0.7.0", failure == "incompatible" ? "linux-x64" : "win-x64", [], api: AppUpdateServiceTestUpdateFixture.PrimaryApi);
         else if (failure != "missing")
-            fixture.Routes[UpdateFixture.PrimaryApi.AbsoluteUri] = failure switch
+            fixture.Routes[AppUpdateServiceTestUpdateFixture.PrimaryApi.AbsoluteUri] = failure switch
             {
                 "rate-limit" => () => new HttpResponseMessage(HttpStatusCode.Forbidden),
                 "invalid-json" => () => new HttpResponseMessage(HttpStatusCode.OK) { Content = new StringContent("{invalid") },
                 "timeout" => () => throw new TaskCanceledException("Simulated HTTP timeout"),
                 _ => () => throw new HttpRequestException("Simulated network failure")
             };
-        using var service = fixture.Service(fixture.Options() with { ReleasesApi = UpdateFixture.PrimaryApi });
+        using var service = fixture.Service(fixture.Options() with { ReleasesApi = AppUpdateServiceTestUpdateFixture.PrimaryApi });
         Assert.That(await service.CheckAsync(CancellationToken.None), Is.Null);
-        Assert.That(fixture.Requests, Is.EqualTo(new[] { UpdateFixture.PrimaryApi.AbsoluteUri }));
+        Assert.That(fixture.Requests, Is.EqualTo(new[] { AppUpdateServiceTestUpdateFixture.PrimaryApi.AbsoluteUri }));
     }
 
     [Test]
     public async Task EligibleReleaseComesOnlyFromConfiguredRepository()
     {
-        using var fixture = new UpdateFixture();
-        fixture.PublishRelease("v0.8.0", "win-x64", Zip((WindowsExecutable, "legacy")));
-        fixture.PublishRelease("v0.6.0", "win-x64", Zip((WindowsExecutable, "primary")), api: UpdateFixture.PrimaryApi, kapibara: true);
-        using var service = fixture.Service(fixture.Options() with { ReleasesApi = UpdateFixture.PrimaryApi });
+        using var fixture = new AppUpdateServiceTestUpdateFixture();
+        fixture.PublishRelease("v0.8.0", "win-x64", Zip((AppUpdateServiceTestUpdateFixture.WindowsExecutable, "legacy")));
+        fixture.PublishRelease("v0.6.0", "win-x64", Zip((AppUpdateServiceTestUpdateFixture.WindowsExecutable, "primary")), api: AppUpdateServiceTestUpdateFixture.PrimaryApi, kapibara: true);
+        using var service = fixture.Service(fixture.Options() with { ReleasesApi = AppUpdateServiceTestUpdateFixture.PrimaryApi });
         Assert.That((await service.CheckAsync(CancellationToken.None))?.AssetName, Is.EqualTo("EsilvaSoft.KapibaraStudio-0.6.0-win-x64.zip"));
-        Assert.That(fixture.Requests, Is.EqualTo(new[] { UpdateFixture.PrimaryApi.AbsoluteUri }));
+        Assert.That(fixture.Requests, Is.EqualTo(new[] { AppUpdateServiceTestUpdateFixture.PrimaryApi.AbsoluteUri }));
     }
 
     [Test]
     public void CallerCancellationStopsFeedRequest()
     {
-        using var fixture = new UpdateFixture();
+        using var fixture = new AppUpdateServiceTestUpdateFixture();
         using var cancellation = new CancellationTokenSource();
-        fixture.Routes[UpdateFixture.PrimaryApi.AbsoluteUri] = () =>
+        fixture.Routes[AppUpdateServiceTestUpdateFixture.PrimaryApi.AbsoluteUri] = () =>
         {
             cancellation.Cancel();
             throw new OperationCanceledException(cancellation.Token);
         };
-        using var service = fixture.Service(fixture.Options() with { ReleasesApi = UpdateFixture.PrimaryApi });
+        using var service = fixture.Service(fixture.Options() with { ReleasesApi = AppUpdateServiceTestUpdateFixture.PrimaryApi });
         Assert.CatchAsync<OperationCanceledException>(() => service.CheckAsync(cancellation.Token));
-        Assert.That(fixture.Requests, Is.EqualTo(new[] { UpdateFixture.PrimaryApi.AbsoluteUri }));
+        Assert.That(fixture.Requests, Is.EqualTo(new[] { AppUpdateServiceTestUpdateFixture.PrimaryApi.AbsoluteUri }));
     }
 
     [TestCase("win-x64", false)]
@@ -152,8 +150,8 @@ public sealed class AppUpdateServiceTests
     [TestCase("linux-arm64", false)]
     public async Task CrossBrandPackagePreservesInstalledLaunchNameAndIncomingExecutable(string rid, bool installedKapibara)
     {
-        using var fixture = new UpdateFixture();
-        var legacy = rid.StartsWith("win-", StringComparison.Ordinal) ? WindowsExecutable : LinuxExecutable;
+        using var fixture = new AppUpdateServiceTestUpdateFixture();
+        var legacy = rid.StartsWith("win-", StringComparison.Ordinal) ? AppUpdateServiceTestUpdateFixture.WindowsExecutable : AppUpdateServiceTestUpdateFixture.LinuxExecutable;
         var modern = legacy.Replace("SlopStudio", "KapibaraStudio", StringComparison.Ordinal);
         var installed = installedKapibara ? modern : legacy;
         var incoming = installedKapibara ? legacy : modern;
@@ -178,7 +176,7 @@ public sealed class AppUpdateServiceTests
     [Test]
     public async Task UnrecognizedExecutableIsRejectedWithoutStaging()
     {
-        using var fixture = new UpdateFixture();
+        using var fixture = new AppUpdateServiceTestUpdateFixture();
         fixture.PublishRelease("v0.6.0", "win-x64", Zip(("other.exe", "new")), kapibara: true);
         using var service = fixture.Service(fixture.Options());
         var release = (await service.CheckAsync(CancellationToken.None))!;
@@ -192,10 +190,10 @@ public sealed class AppUpdateServiceTests
     [TestCase("win-x64", Machine.Unknown)]
     public async Task MatchingChecksumCannotStageAnInvalidWindowsImage(string rid, Machine machine)
     {
-        using var fixture = new UpdateFixture();
-        var executable = Path.Combine(fixture.Target, WindowsExecutable);
+        using var fixture = new AppUpdateServiceTestUpdateFixture();
+        var executable = Path.Combine(fixture.Target, AppUpdateServiceTestUpdateFixture.WindowsExecutable);
         File.WriteAllText(executable, "installed");
-        fixture.PublishRelease("v0.6.0", rid, ZipWithMachine(machine, (WindowsExecutable, "wrong")));
+        fixture.PublishRelease("v0.6.0", rid, ZipWithMachine(machine, (AppUpdateServiceTestUpdateFixture.WindowsExecutable, "wrong")));
         using var service = fixture.Service(fixture.Options(rid));
         var release = (await service.CheckAsync(CancellationToken.None))!;
         using var operation = new ApplicationOperationService().Begin("Baixando");
@@ -211,10 +209,10 @@ public sealed class AppUpdateServiceTests
     [TestCase("linux-x64", 0)]
     public async Task MatchingChecksumCannotStageAnInvalidLinuxImage(string rid, int machine)
     {
-        using var fixture = new UpdateFixture();
-        var executable = Path.Combine(fixture.Target, LinuxExecutable);
+        using var fixture = new AppUpdateServiceTestUpdateFixture();
+        var executable = Path.Combine(fixture.Target, AppUpdateServiceTestUpdateFixture.LinuxExecutable);
         File.WriteAllText(executable, "installed");
-        fixture.PublishRelease("v0.6.0", rid, TarGz(LinuxExecutable, "wrong", checked((ushort)machine)));
+        fixture.PublishRelease("v0.6.0", rid, TarGz(AppUpdateServiceTestUpdateFixture.LinuxExecutable, "wrong", checked((ushort)machine)));
         using var service = fixture.Service(fixture.Options(rid));
         var release = (await service.CheckAsync(CancellationToken.None))!;
         using var operation = new ApplicationOperationService().Begin("Baixando");
@@ -229,7 +227,7 @@ public sealed class AppUpdateServiceTests
     [TestCase("linux-x64")]
     public void PreviouslyStagedWrongArchitectureIsRefusedBeforeApplying(string rid)
     {
-        using var fixture = new UpdateFixture();
+        using var fixture = new AppUpdateServiceTestUpdateFixture();
         var options = fixture.Options(rid);
         var executable = Path.Combine(fixture.Target, options.ExecutableName);
         File.WriteAllText(executable, "installed");
@@ -250,23 +248,23 @@ public sealed class AppUpdateServiceTests
     [Test]
     public async Task CheckSelectsPackageForRuntimeAndTreatsRateLimitAsNoUpdate()
     {
-        using var fixture = new UpdateFixture();
-        fixture.PublishRelease("v0.6.0", "win-x64", Zip((WindowsExecutable, "new")));
+        using var fixture = new AppUpdateServiceTestUpdateFixture();
+        fixture.PublishRelease("v0.6.0", "win-x64", Zip((AppUpdateServiceTestUpdateFixture.WindowsExecutable, "new")));
         using var service = fixture.Service(fixture.Options());
         var release = await service.CheckAsync(CancellationToken.None);
         Assert.That(release?.Version, Is.EqualTo(AppVersion.Parse("0.6.0")));
         Assert.That(release!.Sha256, Has.Length.EqualTo(64));
-        fixture.Routes[UpdateFixture.Api.AbsoluteUri] = () => new HttpResponseMessage(HttpStatusCode.Forbidden);
+        fixture.Routes[AppUpdateServiceTestUpdateFixture.Api.AbsoluteUri] = () => new HttpResponseMessage(HttpStatusCode.Forbidden);
         Assert.That(await service.CheckAsync(CancellationToken.None), Is.Null, "A rate limit is not an error for the user.");
     }
 
     [Test]
     public async Task VerifiedZipIsStagedAndAppliedByRenameWhileTheExecutableIsOpen()
     {
-        using var fixture = new UpdateFixture();
-        var executable = Path.Combine(fixture.Target, WindowsExecutable);
+        using var fixture = new AppUpdateServiceTestUpdateFixture();
+        var executable = Path.Combine(fixture.Target, AppUpdateServiceTestUpdateFixture.WindowsExecutable);
         File.WriteAllText(executable, "old");
-        fixture.PublishRelease("v0.6.0", "win-x64", Zip((WindowsExecutable, "new")));
+        fixture.PublishRelease("v0.6.0", "win-x64", Zip((AppUpdateServiceTestUpdateFixture.WindowsExecutable, "new")));
         var options = fixture.Options();
         using var service = fixture.Service(options);
         var release = (await service.CheckAsync(CancellationToken.None))!;
@@ -289,10 +287,10 @@ public sealed class AppUpdateServiceTests
     [Test]
     public async Task TarGzPackageIsStagedAndKeepsTheExecutableRunnable()
     {
-        using var fixture = new UpdateFixture();
-        var executable = Path.Combine(fixture.Target, LinuxExecutable);
+        using var fixture = new AppUpdateServiceTestUpdateFixture();
+        var executable = Path.Combine(fixture.Target, AppUpdateServiceTestUpdateFixture.LinuxExecutable);
         File.WriteAllText(executable, "old");
-        fixture.PublishRelease("v0.6.0", "linux-x64", TarGz(LinuxExecutable, "new"));
+        fixture.PublishRelease("v0.6.0", "linux-x64", TarGz(AppUpdateServiceTestUpdateFixture.LinuxExecutable, "new"));
         var options = fixture.Options("linux-x64");
         using var service = fixture.Service(options);
         var release = (await service.CheckAsync(CancellationToken.None))!;
@@ -308,8 +306,8 @@ public sealed class AppUpdateServiceTests
     [Test]
     public async Task HashMismatchOrCancellationStagesNothing()
     {
-        using var fixture = new UpdateFixture();
-        fixture.PublishRelease("v0.6.0", "win-x64", Zip((WindowsExecutable, "new")), digest: "sha256:" + new string('0', 64));
+        using var fixture = new AppUpdateServiceTestUpdateFixture();
+        fixture.PublishRelease("v0.6.0", "win-x64", Zip((AppUpdateServiceTestUpdateFixture.WindowsExecutable, "new")), digest: "sha256:" + new string('0', 64));
         using var service = fixture.Service(fixture.Options());
         var release = (await service.CheckAsync(CancellationToken.None))!;
         using (var operation = new ApplicationOperationService().Begin("Baixando"))
@@ -326,12 +324,12 @@ public sealed class AppUpdateServiceTests
     [TestCase(true)]
     public async Task FailedReplacementRestoresOriginalsAndKeepsTheUpdateWithItsError(bool crossBrand)
     {
-        using var fixture = new UpdateFixture();
-        var executable = Path.Combine(fixture.Target, WindowsExecutable);
+        using var fixture = new AppUpdateServiceTestUpdateFixture();
+        var executable = Path.Combine(fixture.Target, AppUpdateServiceTestUpdateFixture.WindowsExecutable);
         var data = Path.Combine(fixture.Target, "a.dat");
         File.WriteAllText(executable, "old");
         File.WriteAllText(data, "old-data");
-        var incoming = crossBrand ? WindowsExecutable.Replace("SlopStudio", "KapibaraStudio", StringComparison.Ordinal) : WindowsExecutable;
+        var incoming = crossBrand ? AppUpdateServiceTestUpdateFixture.WindowsExecutable.Replace("SlopStudio", "KapibaraStudio", StringComparison.Ordinal) : AppUpdateServiceTestUpdateFixture.WindowsExecutable;
         fixture.PublishRelease("v0.6.0", "win-x64", Zip((incoming, "new"), ("a.dat", "new-data")));
         var options = fixture.Options();
         using var service = fixture.Service(options);
@@ -355,17 +353,17 @@ public sealed class AppUpdateServiceTests
     [Test]
     public void StalePendingUpdateIsDiscardedAndOnlyThePublishedExecutableUpdatesItself()
     {
-        using var fixture = new UpdateFixture();
+        using var fixture = new AppUpdateServiceTestUpdateFixture();
         var options = fixture.Options();
         var payload = Path.Combine(fixture.Updates, "0.5.0", "payload");
         Directory.CreateDirectory(payload);
-        File.WriteAllText(Path.Combine(payload, WindowsExecutable), "same");
-        AppUpdateInstaller.WritePending(fixture.Updates, new PendingAppUpdate("0.5.0", payload, fixture.Target, WindowsExecutable));
+        File.WriteAllText(Path.Combine(payload, AppUpdateServiceTestUpdateFixture.WindowsExecutable), "same");
+        AppUpdateInstaller.WritePending(fixture.Updates, new PendingAppUpdate("0.5.0", payload, fixture.Target, AppUpdateServiceTestUpdateFixture.WindowsExecutable));
         Assert.That(AppUpdateInstaller.ApplyPending(options), Is.False);
         Assert.That(File.Exists(Path.Combine(fixture.Updates, "pending.json")), Is.False);
         Assert.That(Directory.Exists(Path.Combine(fixture.Updates, "0.5.0")), Is.False);
 
-        var host = Path.Combine(fixture.Target, WindowsExecutable);
+        var host = Path.Combine(fixture.Target, AppUpdateServiceTestUpdateFixture.WindowsExecutable);
         var version = AppVersion.Parse("0.5.0");
         Assert.That(AppUpdateInstaller.DetectAvailability(host, version, "win-x64"), Is.EqualTo(AppUpdateAvailability.Supported));
         Assert.That(AppUpdateInstaller.DetectAvailability(host, AppVersion.Parse("0.0.0-local"), "win-x64"), Is.EqualTo(AppUpdateAvailability.Disabled));
@@ -381,7 +379,7 @@ public sealed class AppUpdateServiceTests
     [TestCase("linux-arm64", "EsilvaSoft.KapibaraStudio.Desktop")]
     public void PublishedExecutablesOfBothBrandsAreSupported(string rid, string name)
     {
-        using var fixture = new UpdateFixture();
+        using var fixture = new AppUpdateServiceTestUpdateFixture();
         var host = Path.Combine(fixture.Target, name);
         var version = AppVersion.Parse("0.5.0");
         Assert.That(AppUpdateInstaller.DetectAvailability(host, version, rid), Is.EqualTo(AppUpdateAvailability.Supported));
@@ -394,7 +392,7 @@ public sealed class AppUpdateServiceTests
     [TestCase("pacman  \r\n", LinuxPackageManager.Pacman, "linux-x64")]
     public void PackageMarkerMakesLinuxInstallationPackageManagedEvenWhenTheFolderIsWritable(string marker, LinuxPackageManager expected, string rid)
     {
-        using var fixture = new UpdateFixture();
+        using var fixture = new AppUpdateServiceTestUpdateFixture();
         var host = Path.Combine(fixture.Target, "EsilvaSoft.KapibaraStudio.Desktop");
         var version = AppVersion.Parse("0.5.0");
         Assert.That(AppUpdateInstaller.DetectMode(host, version, rid), Is.EqualTo((AppUpdateAvailability.Supported, (LinuxPackageManager?)null)),
@@ -412,7 +410,7 @@ public sealed class AppUpdateServiceTests
     [TestCase("apt\ndnf\n")]
     public void InvalidPackageMarkerNeverAllowsSelfReplacement(string marker)
     {
-        using var fixture = new UpdateFixture();
+        using var fixture = new AppUpdateServiceTestUpdateFixture();
         var host = Path.Combine(fixture.Target, "EsilvaSoft.KapibaraStudio.Desktop");
         File.WriteAllText(Path.Combine(fixture.Target, LinuxPackageUpdateGuidance.MarkerFileName), marker);
         Assert.That(AppUpdateInstaller.DetectMode(host, AppVersion.Parse("0.5.0"), "linux-x64"),
@@ -422,7 +420,7 @@ public sealed class AppUpdateServiceTests
     [Test]
     public void OversizedOrDirectoryMarkerIsTreatedAsInvalid()
     {
-        using var fixture = new UpdateFixture();
+        using var fixture = new AppUpdateServiceTestUpdateFixture();
         var host = Path.Combine(fixture.Target, "EsilvaSoft.KapibaraStudio.Desktop");
         var marker = Path.Combine(fixture.Target, LinuxPackageUpdateGuidance.MarkerFileName);
         File.WriteAllText(marker, "apt" + new string(' ', 4096));
@@ -436,7 +434,7 @@ public sealed class AppUpdateServiceTests
     [TestCase("win-arm64")]
     public void WindowsIgnoresThePackageMarker(string rid)
     {
-        using var fixture = new UpdateFixture();
+        using var fixture = new AppUpdateServiceTestUpdateFixture();
         var host = Path.Combine(fixture.Target, "EsilvaSoft.KapibaraStudio.Desktop.exe");
         File.WriteAllText(Path.Combine(fixture.Target, LinuxPackageUpdateGuidance.MarkerFileName), "apt\n");
         Assert.That(AppUpdateInstaller.DetectMode(host, AppVersion.Parse("0.5.0"), rid), Is.EqualTo((AppUpdateAvailability.Supported, (LinuxPackageManager?)null)));
@@ -445,7 +443,7 @@ public sealed class AppUpdateServiceTests
     [Test]
     public async Task PackageManagedInstallationFindsNewReleasesButNeverDownloads()
     {
-        using var fixture = new UpdateFixture();
+        using var fixture = new AppUpdateServiceTestUpdateFixture();
         fixture.PublishRelease("v0.6.0", "linux-x64", TarGz("EsilvaSoft.KapibaraStudio.Desktop", "new"), kapibara: true);
         var options = fixture.Options("linux-x64") with { Availability = AppUpdateAvailability.PackageManaged, PackageManager = LinuxPackageManager.Apt };
         using var service = fixture.Service(options);
@@ -461,14 +459,14 @@ public sealed class AppUpdateServiceTests
     [Test]
     public void PendingUpdateIsNeverAppliedNorCleanedOnAPackageManagedInstallation()
     {
-        using var fixture = new UpdateFixture();
-        var executable = Path.Combine(fixture.Target, LinuxExecutable);
+        using var fixture = new AppUpdateServiceTestUpdateFixture();
+        var executable = Path.Combine(fixture.Target, AppUpdateServiceTestUpdateFixture.LinuxExecutable);
         File.WriteAllText(executable, "packaged");
         File.WriteAllText(executable + ".old", "leftover");
         var payload = Path.Combine(fixture.Updates, "0.6.0", "payload");
         Directory.CreateDirectory(payload);
-        File.WriteAllText(Path.Combine(payload, LinuxExecutable), "portable");
-        AppUpdateInstaller.WritePending(fixture.Updates, new PendingAppUpdate("0.6.0", payload, fixture.Target, LinuxExecutable));
+        File.WriteAllText(Path.Combine(payload, AppUpdateServiceTestUpdateFixture.LinuxExecutable), "portable");
+        AppUpdateInstaller.WritePending(fixture.Updates, new PendingAppUpdate("0.6.0", payload, fixture.Target, AppUpdateServiceTestUpdateFixture.LinuxExecutable));
         var options = fixture.Options("linux-x64") with { Availability = AppUpdateAvailability.PackageManaged, PackageManager = LinuxPackageManager.Pacman };
         Assert.That(AppUpdateInstaller.ReadValidPending(options), Is.Not.Null, "Precondition: the pending update would be valid for a self-updating install.");
 
@@ -484,24 +482,24 @@ public sealed class AppUpdateServiceTests
     [Test]
     public async Task BothPackagedExecutablesUseKapibaraContentAndRefreshExistingLegacyAlias()
     {
-        using var fixture = new UpdateFixture();
-        var modern = WindowsExecutable.Replace("SlopStudio", "KapibaraStudio", StringComparison.Ordinal);
-        File.WriteAllText(Path.Combine(fixture.Target, WindowsExecutable), "old-legacy");
+        using var fixture = new AppUpdateServiceTestUpdateFixture();
+        var modern = AppUpdateServiceTestUpdateFixture.WindowsExecutable.Replace("SlopStudio", "KapibaraStudio", StringComparison.Ordinal);
+        File.WriteAllText(Path.Combine(fixture.Target, AppUpdateServiceTestUpdateFixture.WindowsExecutable), "old-legacy");
         File.WriteAllText(Path.Combine(fixture.Target, modern), "old-modern");
-        fixture.PublishRelease("v0.6.0", "win-x64", Zip((WindowsExecutable, "legacy-content"), (modern, "modern-content")), kapibara: true);
+        fixture.PublishRelease("v0.6.0", "win-x64", Zip((AppUpdateServiceTestUpdateFixture.WindowsExecutable, "legacy-content"), (modern, "modern-content")), kapibara: true);
         using var service = fixture.Service(fixture.Options());
         var release = (await service.CheckAsync(CancellationToken.None))!;
         using (var operation = new ApplicationOperationService().Begin("Baixando"))
             await service.DownloadAsync(release, operation);
         Assert.That(AppUpdateInstaller.ApplyPending(fixture.Options()), Is.True);
-        Assert.That(ReadUpdatedFixture(Path.Combine(fixture.Target, WindowsExecutable), "win-x64"), Is.EqualTo("modern-content"));
+        Assert.That(ReadUpdatedFixture(Path.Combine(fixture.Target, AppUpdateServiceTestUpdateFixture.WindowsExecutable), "win-x64"), Is.EqualTo("modern-content"));
         Assert.That(ReadUpdatedFixture(Path.Combine(fixture.Target, modern), "win-x64"), Is.EqualTo("modern-content"));
     }
 
     [Test]
     public void ConcurrentStagingCannotDeleteAnotherDownloadsPartialPackage()
     {
-        using var fixture = new UpdateFixture();
+        using var fixture = new AppUpdateServiceTestUpdateFixture();
         var adapter = new LocalAppUpdateStorage();
         var release = StorageRelease();
         using (var staging = adapter.BeginStaging(fixture.Options(), release, CancellationToken.None))
@@ -520,33 +518,33 @@ public sealed class AppUpdateServiceTests
     [Test]
     public void CancellationBeforeCommitDiscardsPackageAndPreservesPreviousPendingUpdate()
     {
-        using var fixture = new UpdateFixture();
+        using var fixture = new AppUpdateServiceTestUpdateFixture();
         var previous = Path.Combine(fixture.Updates, "0.5.1", "payload");
         Directory.CreateDirectory(previous);
-        File.WriteAllText(Path.Combine(previous, WindowsExecutable), "previous");
-        AppUpdateInstaller.WritePending(fixture.Updates, new PendingAppUpdate("0.5.1", previous, fixture.Target, WindowsExecutable));
+        File.WriteAllText(Path.Combine(previous, AppUpdateServiceTestUpdateFixture.WindowsExecutable), "previous");
+        AppUpdateInstaller.WritePending(fixture.Updates, new PendingAppUpdate("0.5.1", previous, fixture.Target, AppUpdateServiceTestUpdateFixture.WindowsExecutable));
         var adapter = new LocalAppUpdateStorage();
         using (var staging = adapter.BeginStaging(fixture.Options(), StorageRelease(), CancellationToken.None))
         {
-            using (var target = staging.CreatePackageStream()) target.Write(Zip((WindowsExecutable, "new")));
+            using (var target = staging.CreatePackageStream()) target.Write(Zip((AppUpdateServiceTestUpdateFixture.WindowsExecutable, "new")));
             Assert.Catch<OperationCanceledException>(() => staging.Commit(new CancellationToken(true)));
         }
         Assert.That(adapter.GetStagedUpdate(fixture.Options())?.Version, Is.EqualTo(AppVersion.Parse("0.5.1")));
         Assert.That(Directory.Exists(Path.Combine(fixture.Updates, "0.6.0")), Is.False);
-        Assert.That(File.ReadAllText(Path.Combine(previous, WindowsExecutable)), Is.EqualTo("previous"));
+        Assert.That(File.ReadAllText(Path.Combine(previous, AppUpdateServiceTestUpdateFixture.WindowsExecutable)), Is.EqualTo("previous"));
     }
 
     [Test]
     public void ZipTraversalCannotEscapePayloadAndFailedExtractionIsDiscarded()
     {
-        using var fixture = new UpdateFixture();
+        using var fixture = new AppUpdateServiceTestUpdateFixture();
         var adapter = new LocalAppUpdateStorage();
         var sentinel = Path.Combine(fixture.Updates, "protected.txt");
         Directory.CreateDirectory(fixture.Updates);
         File.WriteAllText(sentinel, "keep");
         using (var staging = adapter.BeginStaging(fixture.Options(), StorageRelease(), CancellationToken.None))
         {
-            using (var target = staging.CreatePackageStream()) target.Write(Zip(("../../protected.txt", "overwrite"), (WindowsExecutable, "new")));
+            using (var target = staging.CreatePackageStream()) target.Write(Zip(("../../protected.txt", "overwrite"), (AppUpdateServiceTestUpdateFixture.WindowsExecutable, "new")));
             Assert.Throws<IOException>(() => staging.Commit(CancellationToken.None));
         }
         Assert.That(File.ReadAllText(sentinel), Is.EqualTo("keep"));
@@ -557,8 +555,8 @@ public sealed class AppUpdateServiceTests
     [Test, Platform("Win")]
     public async Task LockedLegacyPendingTemporaryDoesNotBlockStagingANewUpdate()
     {
-        using var fixture = new UpdateFixture();
-        fixture.PublishRelease("v0.6.0", "win-x64", Zip((WindowsExecutable, "new executable")), kapibara: true);
+        using var fixture = new AppUpdateServiceTestUpdateFixture();
+        fixture.PublishRelease("v0.6.0", "win-x64", Zip((AppUpdateServiceTestUpdateFixture.WindowsExecutable, "new executable")), kapibara: true);
         using var service = fixture.Service(fixture.Options());
         var release = (await service.CheckAsync(CancellationToken.None))!;
         Directory.CreateDirectory(fixture.Updates);
@@ -581,8 +579,8 @@ public sealed class AppUpdateServiceTests
     [Test, Platform("Win")]
     public void FailedPendingPublicationPreservesThePreviousManifestAndAllowsRetry()
     {
-        using var fixture = new UpdateFixture();
-        var previous = new PendingAppUpdate("0.5.1", Path.Combine(fixture.Updates, "previous"), fixture.Target, WindowsExecutable);
+        using var fixture = new AppUpdateServiceTestUpdateFixture();
+        var previous = new PendingAppUpdate("0.5.1", Path.Combine(fixture.Updates, "previous"), fixture.Target, AppUpdateServiceTestUpdateFixture.WindowsExecutable);
         var next = previous with { Version = "0.6.0" };
         AppUpdateInstaller.WritePending(fixture.Updates, previous);
         var path = Path.Combine(fixture.Updates, "pending.json");
@@ -606,14 +604,14 @@ public sealed class AppUpdateServiceTests
     [Test]
     public async Task VerifiedPackageUpdatesApplicationWithoutRedistributingCopilotCli()
     {
-        using var fixture = new UpdateFixture();
-        fixture.PublishRelease("v0.6.0", "win-x64", Zip((WindowsExecutable, "app")), kapibara: true);
+        using var fixture = new AppUpdateServiceTestUpdateFixture();
+        fixture.PublishRelease("v0.6.0", "win-x64", Zip((AppUpdateServiceTestUpdateFixture.WindowsExecutable, "app")), kapibara: true);
         using var service = fixture.Service(fixture.Options());
         var release = (await service.CheckAsync(CancellationToken.None))!;
         using (var operation = new ApplicationOperationService().Begin("Baixando"))
             await service.DownloadAsync(release, operation);
         Assert.That(AppUpdateInstaller.ApplyPending(fixture.Options()), Is.True);
-        Assert.That(ReadUpdatedFixture(Path.Combine(fixture.Target, WindowsExecutable), "win-x64"), Is.EqualTo("app"));
+        Assert.That(ReadUpdatedFixture(Path.Combine(fixture.Target, AppUpdateServiceTestUpdateFixture.WindowsExecutable), "win-x64"), Is.EqualTo("app"));
     }
 
     [Test]
@@ -624,15 +622,15 @@ public sealed class AppUpdateServiceTests
             Assert.Ignore("Permissões Unix exigem execução Linux no CI.");
             return;
         }
-        using var fixture = new UpdateFixture();
+        using var fixture = new AppUpdateServiceTestUpdateFixture();
         var payload = Path.Combine(fixture.Updates, "payload");
         var child = Path.Combine("runtimes", "linux-x64", "native", "user-helper");
         Directory.CreateDirectory(Path.Combine(payload, Path.GetDirectoryName(child)!));
-        File.WriteAllText(Path.Combine(payload, LinuxExecutable), "app");
+        File.WriteAllText(Path.Combine(payload, AppUpdateServiceTestUpdateFixture.LinuxExecutable), "app");
         File.WriteAllText(Path.Combine(payload, child), "cli");
         var mode = UnixFileMode.UserRead | UnixFileMode.UserWrite | UnixFileMode.UserExecute | UnixFileMode.GroupRead | UnixFileMode.GroupExecute;
         File.SetUnixFileMode(Path.Combine(payload, child), mode);
-        AppUpdateInstaller.ReplaceFiles(payload, fixture.Target, LinuxExecutable);
+        AppUpdateInstaller.ReplaceFiles(payload, fixture.Target, AppUpdateServiceTestUpdateFixture.LinuxExecutable);
         Assert.That(File.GetUnixFileMode(Path.Combine(fixture.Target, child)), Is.EqualTo(mode));
     }
 
@@ -706,50 +704,7 @@ public sealed class AppUpdateServiceTests
         return memory.ToArray();
     }
 
-    private sealed class UpdateFixture : IDisposable
-    {
-        public static readonly Uri Api = new("https://api.test/repos/slop/releases");
-        public static readonly Uri PrimaryApi = new("https://api.test/repos/kapibara/releases");
-        private readonly SyntheticDirectory _root = new();
-        public UpdateFixture() => Directory.CreateDirectory(Target);
-        public string Target => Path.Combine(_root.Path, "app");
-        public string Updates => Path.Combine(_root.Path, "updates");
-        public Dictionary<string, Func<HttpResponseMessage>> Routes { get; } = [];
-        public List<string> Requests { get; } = [];
 
-        public AppUpdateOptions Options(string rid = "win-x64") => new(AppUpdateAvailability.Supported, AppVersion.Parse("0.5.0"), rid, Target,
-            rid.StartsWith("win-", StringComparison.Ordinal) ? WindowsExecutable : LinuxExecutable, Updates, Api);
 
-        public GitHubAppUpdateService Service(AppUpdateOptions options) => new(options, new LocalAppUpdateStorage(), new RouteHandler(this));
 
-        public void PublishRelease(string tag, string rid, byte[] package, string? digest = null, Uri? api = null, bool kapibara = false)
-        {
-            var version = AppVersion.Parse(tag);
-            var names = AppUpdateSelector.GetAssetNames(version, rid);
-            var name = kapibara ? names[0] : names[1];
-            var url = $"https://downloads.test/{tag}/{name}";
-            Routes[url] = () => new HttpResponseMessage(HttpStatusCode.OK) { Content = new ByteArrayContent(package) };
-            var json = JsonSerializer.Serialize(new[]
-            {
-                new
-                {
-                    tag_name = tag, draft = false, prerelease = version.IsPrerelease, html_url = $"https://github.test/releases/{tag}",
-                    assets = new[] { new { name, size = package.LongLength, browser_download_url = url, digest = digest ?? "sha256:" + Convert.ToHexStringLower(SHA256.HashData(package)) } }
-                }
-            });
-            Routes[(api ?? Api).AbsoluteUri] = () => new HttpResponseMessage(HttpStatusCode.OK) { Content = new StringContent(json, Encoding.UTF8, "application/json") };
-        }
-
-        public void Dispose() => _root.Dispose();
-    }
-
-    private sealed class RouteHandler(UpdateFixture fixture) : HttpMessageHandler
-    {
-        protected override Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken)
-        {
-            cancellationToken.ThrowIfCancellationRequested();
-            fixture.Requests.Add(request.RequestUri!.AbsoluteUri);
-            return Task.FromResult(fixture.Routes.TryGetValue(request.RequestUri!.AbsoluteUri, out var route) ? route() : new HttpResponseMessage(HttpStatusCode.NotFound));
-        }
-    }
 }

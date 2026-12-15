@@ -2,7 +2,7 @@
 
 [Fase 03](../../09-Fases/fase-03.md) · [Índice](../README.md) · [kapibara-write-nunit](../../skills/kapibara-write-nunit/SKILL.md)
 
-**Estado** Pendente · **Prioridade** P1 · **Risco** Alto
+**Estado** Concluída · **Prioridade** P1 · **Risco** Alto
 
 **Responsável** Sol · **Revisão** Astra
 
@@ -27,9 +27,9 @@ Consultar [orientação técnica](../../05-Testes/estrategia-nunit.md) e o [chec
 
 ## Prova e aceite
 
-- [ ] Só pacote verificado e fechado chega ao commit e descarte preserva outra transação.
-- [ ] Cenários, filtro, quantidade executada e regressão capturada.
-- [ ] Compatibilidade conferida e resultado registrado para cada cenário aplicável.
+- [x] Só pacote verificado e fechado chega ao commit e descarte preserva outra transação.
+- [x] Cenários, filtro, quantidade executada e regressão capturada.
+- [x] Compatibilidade conferida e resultado registrado para cada cenário aplicável.
 
 Após restore e build do [checklist](../../CHECKLIST.md), executar localmente o filtro de referência. A seleção vazia não comprova o critério.
 
@@ -40,4 +40,4 @@ node scripts/check-docs-reader.cjs
 
 **Reversão** — Reverter em conjunto referências, arquivos movidos, solução e locks do lote. Recompilar todos os clientes e verificar identidades de tipos.
 
-**Evidências e pendências** — Sem execução registrada. Preencher o [modelo](../../templates/evidencia.md) com revisão, ambiente, resultado, lacuna e próximo passo. Aplicar o [checklist comum](../../CHECKLIST.md).
+**Evidências e pendências** — Sol acrescentou a caracterização, Astra revisou e o chat principal confirmou 15 aprovações, duas falhas esperadas no controle e a guarda de tipos. [Evidência](../../evidencias/oc-03-002-2026-12-14-2f00200.md).

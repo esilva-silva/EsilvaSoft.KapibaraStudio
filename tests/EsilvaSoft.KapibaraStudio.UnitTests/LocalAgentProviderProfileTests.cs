@@ -22,86 +22,10 @@ public sealed class LocalAgentProviderProfileTests
 {
     private static readonly int[] DewRetryWindows = [512, 512, 4096];
     private static readonly string[] ExpectedRoles = ["system", "user", "assistant", "user"];
-    private const long GiB = 1024L * 1024 * 1024;
-    private const string ListDatabases = "list_databases";
-
-    private sealed class FolderCatalog(params AgentModelProfile[] installed) : ILocalModelCatalog
-    {
-        public string DefaultDirectory => "models";
-        public List<string> Validated { get; } = [];
-        /// <summary>Packages in other folders that declare a profile in their metadata <c>profile</c> block.</summary>
-        public Dictionary<string, LocalModelAgentProfileMetadata> Declared { get; } = new(StringComparer.OrdinalIgnoreCase);
-
-        private LocalModelDefinition? Package(string folder)
-        {
-            var profile = installed.FirstOrDefault(item => string.Equals(item.InstallFolderName, folder, StringComparison.OrdinalIgnoreCase));
-            var declared = Declared.GetValueOrDefault(folder);
-            if (profile is null && declared is null && folder != "custom-agent") return null;
-            var model = AgentModel(maxToolCalls: 10, maxResultBytes: 8192) with { Id = folder, Name = folder, Path = Path.Combine("models", folder) };
-            if (declared?.Variant == "dml-int4-kq")
-                return model with { Metadata = model.Metadata! with { AgentProfile = declared, ModelId = "kapi.dew.mongo", Version = "1.2.0", Architecture = "qwen3" } };
-            return model with { Metadata = model.Metadata! with { AgentProfile = declared } };
-        }
-
-        public Task<IReadOnlyList<LocalModelValidation>> DiscoverAsync(CancellationToken cancellationToken = default) =>
-            Task.FromResult<IReadOnlyList<LocalModelValidation>>(installed.Select(profile => profile.InstallFolderName).Concat(Declared.Keys)
-                .Select(folder => new LocalModelValidation(Package(folder), new(LocalModelState.Available, "available"))).ToArray());
-
-        public Task<LocalModelValidation> ValidateAsync(string path, CancellationToken cancellationToken = default)
-        {
-            var folder = Path.GetFileName(path);
-            lock (Validated) Validated.Add(folder);
-            return Task.FromResult(Package(folder) is { } model
-                ? new LocalModelValidation(model, new(LocalModelState.Available, "available"))
-                : new LocalModelValidation(null, new(LocalModelState.MissingFiles, "missing")));
-        }
-    }
-
-    private sealed class FixedBudget(GpuBudgetResult result) : IGpuMemoryBudgetProbe
-    {
-        public Task<IReadOnlyList<GpuMemoryBudget>> QueryAllAsync(CancellationToken cancellationToken = default) =>
-            Task.FromResult<IReadOnlyList<GpuMemoryBudget>>(result.Budget is { } gpu ? [gpu] : []);
-        public Task<GpuBudgetResult> QueryAsync(CancellationToken cancellationToken = default) => Task.FromResult(result);
-    }
-
-    private sealed class FixedRam(long? bytes) : ISystemMemoryProbe
-    {
-        public long? GetAvailablePhysicalBytes() => bytes;
-    }
+    internal const long GiB = 1024L * 1024 * 1024;
+    internal const string ListDatabases = "list_databases";
 
     private static GpuBudgetResult Free(double gib) => GpuBudgetResult.Of(new("GPU", (long)(gib * GiB), 0, 16 * GiB));
-
-    private sealed class Harness : IAsyncDisposable
-    {
-        public Harness(ScriptedRuntime runtime, GpuBudgetResult budget, AutocompleteSettings settings, params AgentModelProfile[] installed)
-        {
-            Runtime = runtime;
-            Catalog = new FolderCatalog(installed);
-            Clock = new ManualTimeProvider();
-            Models = new LocalAiModelService(Catalog, () => Runtime, timeProvider: Clock);
-            Autocomplete = new AutocompleteService(Models);
-            Profiles = new LocalAgentProfileCoordinator(Models, new FixedBudget(budget), new FixedRam(32 * GiB));
-            Provider = new LocalAgentProvider(Models, Autocomplete, new AnnouncedToolsRegistry(ListDatabases), Profiles);
-            Settings = settings;
-        }
-
-        public ScriptedRuntime Runtime { get; }
-        public FolderCatalog Catalog { get; }
-        public ManualTimeProvider Clock { get; }
-        public LocalAiModelService Models { get; }
-        public AutocompleteService Autocomplete { get; }
-        public LocalAgentProfileCoordinator Profiles { get; }
-        public LocalAgentProvider Provider { get; }
-        public AutocompleteSettings Settings { get; }
-
-        public async Task<IAgentSession> StartAsync()
-        {
-            await Autocomplete.ConfigureAsync(Settings);
-            return await Provider.CreateSessionAsync(new(LocalAgentProvider.Id), CancellationToken.None);
-        }
-
-        public ValueTask DisposeAsync() => Models.DisposeAsync();
-    }
 
     private static AutocompleteSettings Agent(AgentModelProfile profile, string agentProfile = "") =>
         new() { ChatModel = profile.InstallFolderName, AgentProfile = agentProfile };
@@ -138,7 +62,7 @@ public sealed class LocalAgentProviderProfileTests
             .Then(new Step { Failure = new LocalModelContextException("overflow") }).Then(Text("Pronto."));
         var budget = GpuBudgetResult.Of(new("MX550", 2 * GiB, 0, 2 * GiB) { DeviceKey = "mx" });
         var nano = AgentModelProfiles.Nano;
-        await using var harness = new Harness(runtime, budget, Agent(nano, "nano"), nano);
+        await using var harness = new LocalAgentProviderProfileTestHarness(runtime, budget, Agent(nano, "nano"), nano);
         harness.Catalog.Declared[nano.InstallFolderName] = new()
         {
             Id = "nano", MaxLength = 4096, Variant = "dml-int4-kq", ExecutionProvider = "dml"
@@ -156,7 +80,7 @@ public sealed class LocalAgentProviderProfileTests
     public async Task TheLiteProfileCapsTheWindowNewTokensAndToolResultsOfThePackage()
     {
         var runtime = new ScriptedRuntime().Then(Text(Call(ListDatabases))).Then(Text("Pronto."));
-        await using var harness = new Harness(runtime, Free(16), Agent(AgentModelProfiles.Lite), AgentModelProfiles.Lite);
+        await using var harness = new LocalAgentProviderProfileTestHarness(runtime, Free(16), Agent(AgentModelProfiles.Lite), AgentModelProfiles.Lite);
         await using var session = await harness.StartAsync();
         var data = JsonSerializer.Serialize(Enumerable.Range(0, 400).Select(index => new { name = "banco_" + index }).ToArray());
 
@@ -183,7 +107,7 @@ public sealed class LocalAgentProviderProfileTests
     {
         const string folder = "KapiCoder-Mongo-Agent-Lite-local-ONNX-dml-int4-b32";
         var runtime = new ScriptedRuntime().Then(Text(Call(ListDatabases))).Then(Text("Pronto."));
-        await using var harness = new Harness(runtime, Free(16), new AutocompleteSettings { ChatModel = folder });
+        await using var harness = new LocalAgentProviderProfileTestHarness(runtime, Free(16), new AutocompleteSettings { ChatModel = folder });
         harness.Catalog.Declared[folder] = new LocalModelAgentProfileMetadata
         {
             Id = "lite", Variant = "dml-int4-b32", MaxLength = 2048, ExperimentalMaxLength = 8192, MaxNewTokensPerGeneration = 300,
@@ -212,7 +136,7 @@ public sealed class LocalAgentProviderProfileTests
     {
         const string folder = "custom-lite";
         var runtime = new ScriptedRuntime().Then(Text("Pronto."));
-        await using var harness = new Harness(runtime, Free(16),
+        await using var harness = new LocalAgentProviderProfileTestHarness(runtime, Free(16),
             new AutocompleteSettings { ChatModel = folder, AgentProfile = "lite" }, AgentModelProfiles.Lite);
         harness.Catalog.Declared[folder] = new LocalModelAgentProfileMetadata
         {
@@ -239,7 +163,7 @@ public sealed class LocalAgentProviderProfileTests
         var runtime = new ScriptedRuntime()
             .Then(Text(Call(ListDatabases))).Then(Text(Call(ListDatabases))).Then(Text(Call(ListDatabases)))
             .Then(Text(Call(ListDatabases)));
-        await using var harness = new Harness(runtime, Free(2), Agent(AgentModelProfiles.Nano), AgentModelProfiles.Nano);
+        await using var harness = new LocalAgentProviderProfileTestHarness(runtime, Free(2), Agent(AgentModelProfiles.Nano), AgentModelProfiles.Nano);
         await using var session = await harness.StartAsync();
 
         var events = await RunAsync(session, Turn(), "[]");
@@ -261,7 +185,7 @@ public sealed class LocalAgentProviderProfileTests
     {
         // Nano v0.2.0-preview: raciocínio curto ligável, como no Lite. O pacote de teste declara orçamento máximo 64.
         var runtime = new ScriptedRuntime().Then(Text("Pronto.")).Then(Text("Pronto."));
-        await using var harness = new Harness(runtime, Free(2), Agent(AgentModelProfiles.Nano), AgentModelProfiles.Nano);
+        await using var harness = new LocalAgentProviderProfileTestHarness(runtime, Free(2), Agent(AgentModelProfiles.Nano), AgentModelProfiles.Nano);
         await using var session = await harness.StartAsync();
 
         var on = await RunAsync(session, Turn(new AgentReasoningOptions(true)));
@@ -284,7 +208,7 @@ public sealed class LocalAgentProviderProfileTests
         var runtime = new ScriptedRuntime().Then(Text("Pronto."));
         // The preferences point at Standard, but 13 GiB free only hold Lite (Standard FP16 needs 19143 MiB + 2 GiB at 4096;
         // Lite needs 11279 MiB + 1 GiB).
-        await using var harness = new Harness(runtime, Free(13), Agent(AgentModelProfiles.StandardFp16),
+        await using var harness = new LocalAgentProviderProfileTestHarness(runtime, Free(13), Agent(AgentModelProfiles.StandardFp16),
             AgentModelProfiles.StandardFp16, AgentModelProfiles.Lite);
         await using var session = await harness.StartAsync();
         var availability = await harness.Provider.GetAvailabilityAsync();
@@ -308,7 +232,7 @@ public sealed class LocalAgentProviderProfileTests
     public async Task WithoutDirectMlTheProfiledAgentIsUnavailableAndNothingLoads()
     {
         var runtime = new ScriptedRuntime();
-        await using var harness = new Harness(runtime, GpuBudgetResult.Unavailable(GpuBudgetUnavailableReason.NotWindows),
+        await using var harness = new LocalAgentProviderProfileTestHarness(runtime, GpuBudgetResult.Unavailable(GpuBudgetUnavailableReason.NotWindows),
             Agent(AgentModelProfiles.Lite), AgentModelProfiles.Lite);
         await harness.Autocomplete.ConfigureAsync(harness.Settings);
 
@@ -327,7 +251,7 @@ public sealed class LocalAgentProviderProfileTests
     public async Task AManualProfileThatIsNotInstalledIsReportedInsteadOfAnotherPackage()
     {
         var runtime = new ScriptedRuntime();
-        await using var harness = new Harness(runtime, Free(16), Agent(AgentModelProfiles.Lite, agentProfile: "standard-fp16"), AgentModelProfiles.Lite);
+        await using var harness = new LocalAgentProviderProfileTestHarness(runtime, Free(16), Agent(AgentModelProfiles.Lite, agentProfile: "standard-fp16"), AgentModelProfiles.Lite);
         await harness.Autocomplete.ConfigureAsync(harness.Settings);
 
         var availability = await harness.Provider.GetAvailabilityAsync();
@@ -346,7 +270,7 @@ public sealed class LocalAgentProviderProfileTests
             .Then(new Step { Failure = oom })
             .Then(new Step { Failure = oom })
             .Then(new Step { Failure = oom });
-        await using var harness = new Harness(runtime, Free(16), Agent(AgentModelProfiles.Lite), AgentModelProfiles.Lite, AgentModelProfiles.Nano);
+        await using var harness = new LocalAgentProviderProfileTestHarness(runtime, Free(16), Agent(AgentModelProfiles.Lite), AgentModelProfiles.Lite, AgentModelProfiles.Nano);
         await using var session = await harness.StartAsync();
         var observed = new List<(string? Error, int? Window)>();
 
@@ -376,7 +300,7 @@ public sealed class LocalAgentProviderProfileTests
     public async Task ACustomPackageKeepsItsOwnLimitsUnderTheCoordinator()
     {
         var runtime = new ScriptedRuntime().Then(Text("Pronto."));
-        await using var harness = new Harness(runtime, GpuBudgetResult.Unavailable(GpuBudgetUnavailableReason.NotWindows),
+        await using var harness = new LocalAgentProviderProfileTestHarness(runtime, GpuBudgetResult.Unavailable(GpuBudgetUnavailableReason.NotWindows),
             new AutocompleteSettings { ChatModel = "custom-agent" });
         await using var session = await harness.StartAsync();
 

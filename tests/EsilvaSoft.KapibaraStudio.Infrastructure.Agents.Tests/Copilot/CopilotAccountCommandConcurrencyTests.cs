@@ -17,9 +17,9 @@ internal sealed class CopilotAccountCommandConcurrencyTests
     [TestCase("logout")]
     public async Task AuthenticationProbeInvalidatedByAccountActionCannotStartCatalog(string action)
     {
-        var resources = new Resources();
-        var commands = new Commands();
-        using var provider = new CopilotSubscriptionAgentProvider(new NoTools(), resources, commands);
+        var resources = new CopilotConcurrencyRuntimeResources();
+        var commands = new CopilotConcurrencyAccountCommands();
+        using var provider = new CopilotSubscriptionAgentProvider(new CopilotConcurrencyEmptyToolRegistry(), resources, commands);
         resources.Account.AuthenticationWait = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
         var oldCheck = provider.CheckAccountAndModelsAsync();
         await resources.Account.AuthenticationEntered.Task.WaitAsync(Deadline);
@@ -57,9 +57,9 @@ internal sealed class CopilotAccountCommandConcurrencyTests
     [TestCase(true, "token")]
     public async Task CancelledLogoutRecheckCannotPublishLateAuthentication(bool authenticated, string authType)
     {
-        var resources = new Resources();
-        var commands = new Commands();
-        using var provider = new CopilotSubscriptionAgentProvider(new NoTools(), resources, commands);
+        var resources = new CopilotConcurrencyRuntimeResources();
+        var commands = new CopilotConcurrencyAccountCommands();
+        using var provider = new CopilotSubscriptionAgentProvider(new CopilotConcurrencyEmptyToolRegistry(), resources, commands);
         await provider.CheckAccountAndModelsAsync();
         resources.Account.Authentication = new(authenticated, authType);
         resources.Account.AuthenticationWait = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
@@ -99,9 +99,9 @@ internal sealed class CopilotAccountCommandConcurrencyTests
     [TestCase(true)]
     public async Task AccountProbeStartedBeforeLogoutCannotRestoreOldAvailability(bool catalogFails)
     {
-        var resources = new Resources();
-        var commands = new Commands();
-        using var provider = new CopilotSubscriptionAgentProvider(new NoTools(), resources, commands);
+        var resources = new CopilotConcurrencyRuntimeResources();
+        var commands = new CopilotConcurrencyAccountCommands();
+        using var provider = new CopilotSubscriptionAgentProvider(new CopilotConcurrencyEmptyToolRegistry(), resources, commands);
         resources.Account.CatalogWait = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
         resources.Account.FailCatalog = catalogFails;
         var oldCheck = provider.CheckAccountAndModelsAsync();
@@ -139,9 +139,9 @@ internal sealed class CopilotAccountCommandConcurrencyTests
     [TestCase(CopilotAccountCommandState.StartFailed)]
     public async Task UnconfirmedLogoutResultRequiresFreshCheckBeforeCreatingSession(CopilotAccountCommandState state)
     {
-        var resources = new Resources();
-        var commands = new Commands();
-        using var provider = new CopilotSubscriptionAgentProvider(new NoTools(), resources, commands);
+        var resources = new CopilotConcurrencyRuntimeResources();
+        var commands = new CopilotConcurrencyAccountCommands();
+        using var provider = new CopilotSubscriptionAgentProvider(new CopilotConcurrencyEmptyToolRegistry(), resources, commands);
         await provider.CheckAccountAndModelsAsync();
         Assert.That((await provider.GetStatusAsync(CancellationToken.None)).IsAvailable, Is.True);
         var logout = provider.LogoutAsync(true);
@@ -178,9 +178,9 @@ internal sealed class CopilotAccountCommandConcurrencyTests
     [TestCase(CopilotAccountCommandState.StartFailed)]
     public async Task UnconfirmedLoginResultRequiresFreshCheckBeforeCreatingSession(CopilotAccountCommandState state)
     {
-        var resources = new Resources();
-        var commands = new Commands();
-        using var provider = new CopilotSubscriptionAgentProvider(new NoTools(), resources, commands);
+        var resources = new CopilotConcurrencyRuntimeResources();
+        var commands = new CopilotConcurrencyAccountCommands();
+        using var provider = new CopilotSubscriptionAgentProvider(new CopilotConcurrencyEmptyToolRegistry(), resources, commands);
         await provider.CheckAccountAndModelsAsync();
         Assert.That((await provider.GetStatusAsync(CancellationToken.None)).IsAvailable, Is.True);
 
@@ -214,9 +214,9 @@ internal sealed class CopilotAccountCommandConcurrencyTests
     [Test]
     public async Task CancellingVisibleLoginWaitDoesNotRestorePreviousAccount()
     {
-        var resources = new Resources();
-        var commands = new Commands();
-        using var provider = new CopilotSubscriptionAgentProvider(new NoTools(), resources, commands);
+        var resources = new CopilotConcurrencyRuntimeResources();
+        var commands = new CopilotConcurrencyAccountCommands();
+        using var provider = new CopilotSubscriptionAgentProvider(new CopilotConcurrencyEmptyToolRegistry(), resources, commands);
         await provider.CheckAccountAndModelsAsync();
         using var cancellation = new CancellationTokenSource();
         var login = provider.LoginAsync(cancellation.Token);
@@ -230,9 +230,9 @@ internal sealed class CopilotAccountCommandConcurrencyTests
     [Test]
     public async Task CancellingVisibleLogoutWaitRequiresFreshAccountCheckBeforeCreatingSession()
     {
-        var resources = new Resources();
-        var commands = new Commands();
-        using var provider = new CopilotSubscriptionAgentProvider(new NoTools(), resources, commands);
+        var resources = new CopilotConcurrencyRuntimeResources();
+        var commands = new CopilotConcurrencyAccountCommands();
+        using var provider = new CopilotSubscriptionAgentProvider(new CopilotConcurrencyEmptyToolRegistry(), resources, commands);
         await provider.CheckAccountAndModelsAsync();
         using var cancellation = new CancellationTokenSource();
         var logout = provider.LogoutAsync(true, cancellation.Token);
@@ -266,9 +266,9 @@ internal sealed class CopilotAccountCommandConcurrencyTests
     [Test]
     public async Task CompletedLogoutChecksNewAccountAndRejectsOverlappingLogin()
     {
-        var resources = new Resources();
-        var commands = new Commands();
-        using var provider = new CopilotSubscriptionAgentProvider(new NoTools(), resources, commands);
+        var resources = new CopilotConcurrencyRuntimeResources();
+        var commands = new CopilotConcurrencyAccountCommands();
+        using var provider = new CopilotSubscriptionAgentProvider(new CopilotConcurrencyEmptyToolRegistry(), resources, commands);
         await provider.CheckAccountAndModelsAsync();
         var logout = provider.LogoutAsync(true);
         try
@@ -292,9 +292,9 @@ internal sealed class CopilotAccountCommandConcurrencyTests
     [Test]
     public async Task RejectedConfirmationAndPreCancelledActionKeepVerifiedSnapshot()
     {
-        var resources = new Resources();
-        var commands = new Commands();
-        using var provider = new CopilotSubscriptionAgentProvider(new NoTools(), resources, commands);
+        var resources = new CopilotConcurrencyRuntimeResources();
+        var commands = new CopilotConcurrencyAccountCommands();
+        using var provider = new CopilotSubscriptionAgentProvider(new CopilotConcurrencyEmptyToolRegistry(), resources, commands);
         await provider.CheckAccountAndModelsAsync();
         Assert.ThrowsAsync<InvalidOperationException>(async () => await provider.LogoutAsync(false));
         using var cancellation = new CancellationTokenSource();
@@ -308,9 +308,9 @@ internal sealed class CopilotAccountCommandConcurrencyTests
     [Test]
     public async Task SynchronousLauncherFailureReleasesActionAndKeepsAccountUnavailable()
     {
-        var resources = new Resources();
-        var commands = new Commands { FailLaunch = true };
-        using var provider = new CopilotSubscriptionAgentProvider(new NoTools(), resources, commands);
+        var resources = new CopilotConcurrencyRuntimeResources();
+        var commands = new CopilotConcurrencyAccountCommands { FailLaunch = true };
+        using var provider = new CopilotSubscriptionAgentProvider(new CopilotConcurrencyEmptyToolRegistry(), resources, commands);
         await provider.CheckAccountAndModelsAsync();
         Assert.ThrowsAsync<IOException>(async () => await provider.LoginAsync());
         Assert.That((await provider.GetStatusAsync(CancellationToken.None)).IsAvailable, Is.False);
@@ -319,79 +319,5 @@ internal sealed class CopilotAccountCommandConcurrencyTests
         var retry = await provider.LoginAsync();
         Assert.That(retry.Account?.State, Is.EqualTo(CopilotAccountState.Subscription));
         Assert.That(commands.Actions, Is.EqualTo(2));
-    }
-
-    private sealed class Resources : ICopilotRuntimeResources
-    {
-        public AccountClient Account { get; } = new();
-        public int AccountCreations;
-        public int SessionCreations;
-        public ICopilotSessionFsStore VolatileStore { get; } = new MemoryCopilotSessionStorage(false);
-        public ICopilotSessionFsStore PersistentStore { get; } = new MemoryCopilotSessionStorage(true);
-        public ICopilotRuntimeClient CreateAccountClient() { AccountCreations++; return Account; }
-        public ICopilotRuntimeClient CreateSessionClient(string? workingDirectory, bool persistent)
-        { SessionCreations++; return new MemoryCopilotRuntime(); }
-        public ICopilotRuntimeClient CreateCleanupClient(bool volatileSession) => throw new NotSupportedException();
-        public void Dispose() { }
-    }
-
-    private sealed class AccountClient : ICopilotRuntimeClient
-    {
-        public CopilotRuntimeAuthentication Authentication = new(true, "user");
-        public TaskCompletionSource AuthenticationEntered { get; } = new(TaskCreationOptions.RunContinuationsAsynchronously);
-        public TaskCompletionSource? AuthenticationWait;
-        public int CatalogCalls;
-        public TaskCompletionSource CatalogEntered { get; } = new(TaskCreationOptions.RunContinuationsAsynchronously);
-        public TaskCompletionSource? CatalogWait;
-        public bool FailCatalog;
-        public int Disposals;
-        public Task StartAsync(CancellationToken token) => Task.CompletedTask;
-        public async Task<CopilotRuntimeAuthentication> GetAuthStatusAsync(CancellationToken token)
-        {
-            if (AuthenticationWait is { } wait)
-            {
-                AuthenticationEntered.TrySetResult();
-                await wait.Task;
-            }
-            return Authentication;
-        }
-        public async Task<IReadOnlyList<string>> ListModelIdsAsync(CancellationToken token)
-        {
-            CatalogCalls++;
-            CatalogEntered.TrySetResult();
-            if (CatalogWait is { } wait) await wait.Task;
-            if (FailCatalog) throw new IOException("synthetic catalog failure");
-            return ["synthetic-model"];
-        }
-        public Task<bool> HasSessionAsync(string id, CancellationToken token) => throw new NotSupportedException();
-        public Task DeleteSessionAsync(string id, CancellationToken token) => throw new NotSupportedException();
-        public Task<ICopilotRuntimeSession> CreateSessionAsync(SessionConfig config, CancellationToken token) => throw new NotSupportedException();
-        public Task<ICopilotRuntimeSession> ResumeSessionAsync(string id, ResumeSessionConfig config, CancellationToken token) => throw new NotSupportedException();
-        public ValueTask DisposeAsync() { Disposals++; return ValueTask.CompletedTask; }
-    }
-
-    private sealed class Commands : ICopilotAccountCommands
-    {
-        public TaskCompletionSource<CopilotAccountCommandState> Completion { get; } = new(TaskCreationOptions.RunContinuationsAsynchronously);
-        public int Actions;
-        public bool FailLaunch;
-        public bool IsCliInstalled() => true;
-        public Task<CopilotAccountCommandState> RunVisibleAsync(string action, CancellationToken token)
-        {
-            Actions++;
-            if (FailLaunch) throw new IOException("synthetic launcher failure");
-            return Completion.Task.WaitAsync(token);
-        }
-    }
-
-    private sealed class NoTools : IAgentToolRegistry
-    {
-        public IReadOnlyList<AgentToolDescriptor> GetDescriptors() => [];
-        public AgentToolDescriptor? FindDescriptor(string? name) => null;
-        public string? GetInputSchemaJson(string? name) => null;
-        public string? GetOutputSchemaJson(string? name) => null;
-        public Task<AgentToolInvocationResult> InvokeAsync(AgentPrincipal? principal, AgentInvocationContext? invocationContext,
-            AgentOutputDestination? destination, AgentOutputDataScope? outputDataScope, string? name, string? argumentsJson,
-            CancellationToken cancellationToken = default) => throw new NotSupportedException();
     }
 }

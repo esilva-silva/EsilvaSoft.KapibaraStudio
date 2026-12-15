@@ -5,45 +5,6 @@ using EsilvaSoft.KapibaraStudio.Core.Agents;
 
 namespace EsilvaSoft.KapibaraStudio.Infrastructure.Agents.ClaudeCode;
 
-/// <summary>
-/// Estado final de um turno do Claude Code visto pelo adapter. <see cref="AgentTurnOutcome.OutcomeUnknown"/> quando a
-/// árvore de processos foi encerrada (cancelamento): o que a CLI já fez não é desfeito nem confirmado.
-/// </summary>
-internal sealed record ClaudeCodeTurnSummary(
-    AgentTurnOutcome Outcome,
-    string? ErrorCode,
-    bool Resumed,
-    double? TotalCostUsd = null,
-    long? InputTokens = null,
-    long? OutputTokens = null,
-    int? NumTurns = null,
-    int PermissionDenials = 0,
-    string? TerminalReason = null,
-    int ApiRetries = 0,
-    string? LastApiRetryCategory = null,
-    int NativeToolCalls = 0,
-    int DiscardedLines = 0,
-    string? ObservedModel = null)
-{
-    /// <summary>Chamadas de tools do produto (MCP) observadas; o broker as executou e auditou.</summary>
-    public int ProductToolCalls { get; init; }
-
-    /// <summary>Estado do canal MCP da sessão neste turno (nulo quando o plano não usou o canal).</summary>
-    public AgentMcpChannelStatus? McpStatus { get; init; }
-
-    /// <summary>A sessão persistida não existia mais e o turno continuou numa sessão nova (aviso visível publicado).</summary>
-    public bool ResumeFallback { get; init; }
-}
-
-/// <summary>Dependências e pedidos fixados na criação da sessão (P7-CLP-4).</summary>
-internal sealed record ClaudeCodeSessionContext(
-    IAgentMcpChannelProvisioner? McpChannel,
-    Guid? ConversationId,
-    string? ResumeProviderSessionId,
-    Action<AgentProviderSessionUpdate>? Observer)
-{
-    public static ClaudeCodeSessionContext None { get; } = new(null, null, null, null);
-}
 
 /// <summary>
 /// Sessão do modo Claude (assinatura): um processo <c>claude -p</c> por turno, continuidade por <c>--resume</c>, um turno
@@ -55,11 +16,11 @@ internal sealed record ClaudeCodeSessionContext(
 /// informado ao chamador pelo observador de <see cref="AgentSessionOptions"/>. O produtor escreve numa fila limitada;
 /// tipos e textos nativos não saem do adapter.
 /// </summary>
-internal sealed partial class ClaudeCodeAgentSession : IAgentSession
+internal sealed class ClaudeCodeAgentSession : IAgentSession
 {
     private const int EventQueueCapacity = 64;
 
-    private readonly ClaudeCodeAgentProvider _provider;
+    private readonly ClaudeCodeTurnRunner _runner;
     private readonly ClaudeCodeAgentProviderOptions _options;
     private readonly ClaudeCodeLaunchProfile _profile;
     private readonly IAgentMcpChannelProvisioner? _mcp;
@@ -73,7 +34,7 @@ internal sealed partial class ClaudeCodeAgentSession : IAgentSession
     private Guid? _conversationId;
     private AgentMcpChannelHandle? _channel;
     private McpServerLaunchSpec? _launch;
-    private TurnContext? _active;
+    private ClaudeCodeTurnContext? _active;
     private ClaudeCodeTurnSummary? _lastTurn;
     private (AgentTurnId TurnId, bool PromptSent)? _lastDelivery;
     private int _disposed;
@@ -88,7 +49,8 @@ internal sealed partial class ClaudeCodeAgentSession : IAgentSession
         ClaudeCodeSessionContext context)
     {
         ArgumentNullException.ThrowIfNull(context);
-        _provider = provider;
+        _runner = new ClaudeCodeTurnRunner(provider, options, profile, PrepareMcpChannelAsync,
+            PublishPendingNotice, StartFallbackSession, CompleteTurn);
         _options = options;
         _profile = profile;
         _mcp = context.McpChannel;
@@ -159,7 +121,7 @@ internal sealed partial class ClaudeCodeAgentSession : IAgentSession
         }
 
         // Snapshot antes de qualquer await: texto, plano, prompt, anexos, permissões e sessão da CLI ficam fixos para o turno.
-        var input = new TurnInput(
+        var input = new ClaudeCodeTurnInput(
             request.UserMessage ?? string.Empty,
             request.AuthorizedContext,
             request.Plan,
@@ -168,7 +130,7 @@ internal sealed partial class ClaudeCodeAgentSession : IAgentSession
             request.Permissions,
             request.ConversationId,
             request.WorkspaceContext);
-        var turn = new TurnContext(request.TurnId, _options.MaxTurnDuration);
+        var turn = new ClaudeCodeTurnContext(request.TurnId, _options.MaxTurnDuration);
         lock (_gate)
         {
             if (Volatile.Read(ref _disposed) != 0)
@@ -195,8 +157,8 @@ internal sealed partial class ClaudeCodeAgentSession : IAgentSession
             SingleWriter = true,
             FullMode = BoundedChannelFullMode.Wait,
         });
-        var registration = cancellationToken.Register(static state => ((TurnContext)state!).Cancel(), turn);
-        var producer = Task.Run(() => ProduceTurnAsync(turn, input, channel.Writer), CancellationToken.None);
+        var registration = cancellationToken.Register(static state => ((ClaudeCodeTurnContext)state!).Cancel(), turn);
+        var producer = Task.Run(() => _runner.ProduceTurnAsync(turn, input, channel.Writer), CancellationToken.None);
         try
         {
             await foreach (var item in channel.Reader.ReadAllAsync(CancellationToken.None).ConfigureAwait(false))
@@ -242,7 +204,7 @@ internal sealed partial class ClaudeCodeAgentSession : IAgentSession
 
     public Task CancelTurnAsync(AgentTurnId turnId, CancellationToken cancellationToken)
     {
-        TurnContext? turn;
+        ClaudeCodeTurnContext? turn;
         lock (_gate)
         {
             turn = _active;
@@ -290,7 +252,7 @@ internal sealed partial class ClaudeCodeAgentSession : IAgentSession
             return;
         }
 
-        TurnContext? turn;
+        ClaudeCodeTurnContext? turn;
         AgentMcpChannelHandle? channel;
         lock (_gate)
         {
@@ -325,7 +287,7 @@ internal sealed partial class ClaudeCodeAgentSession : IAgentSession
         }
     }
 
-    private void CompleteTurn(TurnContext turn, ClaudeCodeTurnSummary summary, bool? established, bool resetSession)
+    private void CompleteTurn(ClaudeCodeTurnContext turn, ClaudeCodeTurnSummary summary, bool? established, bool resetSession)
     {
         AgentProviderSessionUpdate? update = null;
         lock (_gate)
@@ -383,95 +345,190 @@ internal sealed partial class ClaudeCodeAgentSession : IAgentSession
         }
     }
 
-    /// <summary>Entrada do turno capturada antes do primeiro await.</summary>
-    private sealed record TurnInput(
-        string UserMessage,
-        string? AuthorizedContext,
-        AgentTurnPlan? Plan,
-        string? SystemPrompt,
-        IReadOnlyList<AgentContextAttachment> Attachments,
-        AgentProviderPermissions? Permissions,
-        Guid? ConversationId,
-        AgentWorkspaceContext? WorkspaceContext);
-
-    /// <summary>Estado privado do turno: tokens separados distinguem cancelamento de prazo; o processo é encerrado no Cancel.</summary>
-    private sealed class TurnContext : IDisposable
+    /// <summary>
+    /// Canal MCP da sessão: aberto sob demanda no primeiro turno que expõe tools do produto e revinculado ao plano antes
+    /// de cada processo (grants e tools = exatamente o plano). Sem canal pronto, o turno falha visível
+    /// (<see cref="ClaudeCodeErrorCodes.ProductToolsUnavailable"/>) e nenhum processo é iniciado; nunca roda sem as tools
+    /// pedidas. Um turno sem tools do produto estreita (ou revoga) o canal já aberto.
+    /// </summary>
+    private async Task<(string? Error, ClaudeCodeTurnSetup Setup, AgentMcpChannelStatus? Status)> PrepareMcpChannelAsync(
+        ClaudeCodeTurnSetup setup, ClaudeCodeTurnInput input, CancellationToken cancellationToken)
     {
-        private readonly CancellationTokenSource _user = new();
-        private readonly CancellationTokenSource _work;
-        private readonly Lock _processGate = new();
-        private IClaudeCodeProcess? _process;
-
-        public TurnContext(AgentTurnId turnId, TimeSpan maxDuration)
+        AgentMcpChannelHandle? open;
+        McpServerLaunchSpec? launch;
+        lock (_gate)
         {
-            TurnId = turnId;
-            _work = CancellationTokenSource.CreateLinkedTokenSource(_user.Token);
-            _work.CancelAfter(maxDuration);
+            open = _channel;
+            launch = _launch;
         }
 
-        public AgentTurnId TurnId { get; }
-
-        public string CliSessionId { get; set; } = string.Empty;
-
-        public bool Resume { get; set; }
-
-        /// <summary>Primeiro turno retomando um ID persistido: elegível ao fallback para uma sessão nova.</summary>
-        public bool PersistedResume { get; set; }
-
-        public bool ResumeFallback { get; set; }
-
-        /// <summary>
-        /// Verdadeiro a partir do instante em que o prompt começa a ser escrito no stdin: antes disso, cancelar não
-        /// enviou nada (Cancelled); depois, o efeito na CLI é desconhecido (OutcomeUnknown).
-        /// </summary>
-        public bool PromptSent { get; set; }
-
-        public CancellationToken UserToken => _user.Token;
-
-        public CancellationToken WorkToken => _work.Token;
-
-        /// <summary>Associa o processo; se o turno já foi cancelado, a árvore é encerrada imediatamente.</summary>
-        public void Attach(IClaudeCodeProcess process)
+        if (!setup.RequiresMcpChannel)
         {
-            lock (_processGate)
+            if (open is not null)
             {
-                _process = process;
+                await NarrowOrCloseAsync(open, input, cancellationToken).ConfigureAwait(false);
             }
 
-            if (_work.IsCancellationRequested)
-            {
-                process.KillTree();
-            }
+            return (null, setup, null);
         }
 
-        public void KillProcessTree()
+        if (_mcp is null || !_mcp.ProductToolsAvailable)
         {
-            IClaudeCodeProcess? process;
-            lock (_processGate)
-            {
-                process = _process;
-            }
-
-            process?.KillTree();
+            return (ClaudeCodeErrorCodes.ProductToolsUnavailable, setup, AgentMcpChannelStatus.UnavailableOnPlatform);
         }
 
-        public void Cancel()
+        try
+        {
+            if (open is null)
+            {
+                var conversation = _conversationId ?? (input.ConversationId is { } requested && requested != Guid.Empty ? requested : null);
+                if (conversation is null)
+                {
+                    return (ClaudeCodeErrorCodes.ProductToolsUnavailable, setup, AgentMcpChannelStatus.UnknownSession);
+                }
+
+                var provisioning = await _mcp.OpenSessionAsync(ClaudeCodeAgentProvider.Id, conversation.Value, cancellationToken)
+                    .ConfigureAwait(false);
+                if (!provisioning.IsReady)
+                {
+                    return (ClaudeCodeErrorCodes.ProductToolsUnavailable, setup, provisioning.Status);
+                }
+
+                var disposed = false;
+                lock (_gate)
+                {
+                    if (Volatile.Read(ref _disposed) != 0)
+                    {
+                        disposed = true;
+                    }
+                    else
+                    {
+                        _channel = provisioning.Handle;
+                        _launch = provisioning.LaunchSpec;
+                        _conversationId = conversation;
+                    }
+                }
+
+                if (disposed)
+                {
+                    await CloseChannelAsync(provisioning.Handle).ConfigureAwait(false);
+                    throw new OperationCanceledException(cancellationToken);
+                }
+
+                open = provisioning.Handle!;
+                launch = provisioning.LaunchSpec!;
+            }
+
+            if (input.ConversationId is { } turnConversation && turnConversation != Guid.Empty && turnConversation != open.ConversationId)
+            {
+                // O canal pertence a uma conversa; um turno de outra conversa nunca usa o escopo dela.
+                return (ClaudeCodeErrorCodes.ProductToolsUnavailable, setup, AgentMcpChannelStatus.UnknownSession);
+            }
+
+            if (!IsValidLaunch(launch))
+            {
+                return (ClaudeCodeErrorCodes.ProductToolsUnavailable, setup, AgentMcpChannelStatus.ServerExecutableMissing);
+            }
+
+            var status = await _mcp.UpdateTurnAsync(open, input.Plan!, input.Permissions!, input.WorkspaceContext,
+                cancellationToken).ConfigureAwait(false);
+            return status == AgentMcpChannelStatus.Ready
+                ? (null, setup.WithMcpServer(launch!), status)
+                : (ClaudeCodeErrorCodes.ProductToolsUnavailable, setup, status);
+        }
+        catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
+        {
+            throw;
+        }
+        catch (Exception exception) when (exception is not OutOfMemoryException and not OperationCanceledException)
+        {
+            return (ClaudeCodeErrorCodes.ProductToolsUnavailable, setup, null);
+        }
+    }
+
+    /// <summary>Turno sem canal: o plano sem tools do produto é vinculado (expõe nada); na falha, o canal é revogado.</summary>
+    private async Task NarrowOrCloseAsync(AgentMcpChannelHandle open, ClaudeCodeTurnInput input, CancellationToken cancellationToken)
+    {
+        var narrowed = false;
+        if (input.Permissions is not null && _mcp is not null)
         {
             try
             {
-                _user.Cancel();
+                narrowed = await _mcp.UpdateTurnAsync(open, input.Plan!, input.Permissions, input.WorkspaceContext,
+                    cancellationToken).ConfigureAwait(false) ==
+                    AgentMcpChannelStatus.Ready;
             }
-            catch (ObjectDisposedException)
+            catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
             {
+                throw;
             }
-
-            KillProcessTree();
+            catch (Exception exception) when (exception is not OutOfMemoryException and not OperationCanceledException)
+            {
+                narrowed = false;
+            }
         }
 
-        public void Dispose()
+        if (!narrowed)
         {
-            _work.Dispose();
-            _user.Dispose();
+            lock (_gate)
+            {
+                if (ReferenceEquals(_channel, open))
+                {
+                    _channel = null;
+                    _launch = null;
+                }
+            }
+
+            await CloseChannelAsync(open).ConfigureAwait(false);
         }
     }
+
+    /// <summary>Lançamento do proxy aceito no argv: servidor do produto, caminho absoluto e argumentos curtos sem controle.</summary>
+    private static bool IsValidLaunch(McpServerLaunchSpec? launch) =>
+        launch is not null &&
+        string.Equals(launch.ServerName, McpServerLaunchSpec.DefaultServerName, StringComparison.Ordinal) &&
+        launch.Command is { Length: > 0 and <= 1024 } command && Path.IsPathFullyQualified(command) && !command.Any(char.IsControl) &&
+        launch.Args is { Count: <= 32 } args && args.All(static argument => argument is { Length: <= 512 } && !argument.Any(char.IsControl));
+
+    private void PublishPendingNotice()
+    {
+        string? notice;
+        lock (_gate)
+        {
+            notice = _pendingNotice;
+            _pendingNotice = null;
+        }
+
+        if (notice is not null)
+        {
+            Notify(new AgentProviderSessionUpdate(_conversationId, AgentProviderSessionChange.ResumeFallback, null, notice));
+        }
+    }
+
+    private void StartFallbackSession(ClaudeCodeTurnContext turn)
+    {
+        Guid? conversation;
+        lock (_gate)
+        {
+            var fresh = Guid.NewGuid().ToString("D");
+            _cliSessionId = fresh;
+            _established = false;
+            _persistedResumePending = false;
+            turn.CliSessionId = fresh;
+            turn.Resume = false;
+            turn.PersistedResume = false;
+            turn.ResumeFallback = true;
+            conversation = _conversationId;
+        }
+
+        Notify(new AgentProviderSessionUpdate(conversation, AgentProviderSessionChange.ResumeFallback, null,
+            ClaudeCodeErrorCodes.ResumeSessionNotFoundNotice));
+    }
+
+    /// <summary>Mensagem stream-json de entrada sem anexos (compatibilidade dos testes de protocolo).</summary>
+    internal static string BuildUserMessageLine(string userMessage, string? authorizedContext) =>
+        BuildUserMessageLine(userMessage, authorizedContext, []);
+
+    internal static string BuildUserMessageLine(string userMessage, string? authorizedContext, IReadOnlyList<AgentContextAttachment> attachments) =>
+        ClaudeCodeUserMessage.BuildUserMessageLine(userMessage, authorizedContext, attachments);
 }

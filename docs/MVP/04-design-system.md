@@ -26,6 +26,8 @@ Use ícones vetoriais, seleção com fundo e peso de texto, títulos de 16, rót
 
 O menu abre Geral. A engrenagem do chat abre Provedores de IA. Ctrl+F foca a busca, Enter abre o primeiro resultado e Esc limpa a busca antes de solicitar o fechamento. A saída com edições pendentes de autocomplete ou IA local oferece Salvar, Descartar e Cancelar. Consulte o [guia](05-guia-de-uso.md#preferências).
 
+Em Geral, o interruptor de aprendizado de schema usa o rótulo localizado como nome acessível e termo de busca. A descrição informa o que se grava, o alcance em todas as conexões e a retenção. O ajuste é imediato e fica desativado enquanto não houver sessão legível.
+
 ## Hierarquia, tema e localização
 
 Usar recursos semânticos dinâmicos, temas claro/escuro e estados distinguíveis por texto/ícone, além de cor. Tipografia do painel: Inter 13, metadados 12, título 16 e código 14, respeitando fallback CJK. Código, ghost text, seleção e diagnóstico preservam contraste e a geometria do texto; referência mínima de contraste textual 4,5:1.

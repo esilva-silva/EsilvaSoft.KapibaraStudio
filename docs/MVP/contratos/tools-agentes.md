@@ -12,11 +12,13 @@ Este documento define o catálogo seguro e suas autorizações para todos os pro
 | `get_cached_schema` | Cache já aprendido; `ReadSchema` e consentimento de schema inferido. | Leitura Peek; sem refresh, aprendizado ou amostragem. |
 | `get_workspace_context` | Snapshot da aba/arquivo capturado para o turno. | Exige consentimentos correspondentes; não inclui resultados. |
 | `get_query_results` | Última execução humana concluída, capturada antes do primeiro await do envio. | Opt-in individual, `MongoDocuments` e `ReadDocuments`; não concede `ExecuteReadQueries`. Entrada somente `resultIndex` 0..9.999, `skip` 0..100.000 e `limit` 1..100, padrão 20. Paginar apenas memória. Teto 256 KiB, sem dividir Extended JSON de documento excessivo. |
-| `get_query_diagnostics` | Status, erro e mensagens da mesma execução humana capturada. | Opt-in individual, `MongoDocuments`, `ReadDocuments` e `ReadDiagnostics`. Entrada `{}`; até 16.000 bytes UTF-8 por texto, redação de segredos e truncamento explícito. Não lê logs globais, arquivos ou outras abas. |
+| `get_query_diagnostics` | Status, erro e mensagens da mesma execução humana capturada. | Opt-in individual, `MongoDocuments`, `ReadDocuments` e `ReadDiagnostics`. Entrada `{}`. Sanitizar o texto capturado antes de aplicar o teto de 16.000 bytes UTF-8 por campo e sinalizar truncamento. Não lê logs globais, arquivos ou outras abas. |
 | `propose_file_edit` | Proposta revisável para buffer. | Revisão humana, conflito e Undo; não salva arquivo nem executa MongoDB. |
 | `create_workspace_file` | Arquivo novo na pasta aberta. | Opt-in e confirmação por chamada; [contrato de criação](arquivos-agentes.md). |
 
 São nove leituras selecionáveis, uma proposta e uma criação com opt-in. `approve` integra o canal de confirmação do registry, não uma ferramenta adicional liberável do Copilot. Resultados/diagnósticos começam desmarcados e sem consentimento. Disponibilidade do descriptor não concede autorização. O agente local recebe essas leituras pelo estágio próprio `LocalToolExposureStage` (padrão `Metadata`); os demais providers in-process seguem fechados.
+
+Quando a composição fornece a porta de turnos nativos, chamadas internas do agente local ou do Copilot exigem um descritor habilitado no catálogo do próprio provedor e um turno válido. A mesma verificação ocorre na liberação da resposta. Um estágio fechado ou o fim do turno impede a entrega, mesmo quando o catálogo compartilhado oferece o descritor.
 
 `get_query_results` retorna identidade de execução/aba, índice e quantidade de conjuntos, `results`, `hasMore`, `truncated` e `sourceTruncated`. Conserva BSON por Extended JSON. Diagnósticos preservam código MongoDB quando fornecido; cancelamento/timeout têm códigos próprios, outras falhas têm categoria tipada.
 

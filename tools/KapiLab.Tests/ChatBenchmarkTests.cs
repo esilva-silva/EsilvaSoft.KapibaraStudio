@@ -20,8 +20,8 @@ public sealed class ChatBenchmarkTests
         var calls = 0;
         var inputs = new[]
         {
-            new ModelRunChatCommand.ChatInput("a", "Pergunta A"),
-            new ModelRunChatCommand.ChatInput("b", "Pergunta B"),
+            new ModelRunChatInput("a", "Pergunta A"),
+            new ModelRunChatInput("b", "Pergunta B"),
         };
         var report = await ChatBenchmark.RunAsync(inputs, 2, 2, (_, _) =>
         {
@@ -46,17 +46,17 @@ public sealed class ChatBenchmarkTests
     [Test]
     public async Task FakeChatServiceClassifiesTruncationRefusalAndSplitSecretWithoutEmittingText()
     {
-        var truncatedService = new ModelRunChatCommandTests.ChatServiceFake
+        var truncatedService = new ModelRunChatCommandTestsChatServiceFake
         {
             Chunks = ["resposta"], Complete = false, FirstToken = TimeSpan.FromMilliseconds(2),
         };
         var truncated = await BenchChatCommand.InferAsync(truncatedService, Settings, new("a", "Pergunta"));
-        var refusedService = new ModelRunChatCommandTests.ChatServiceFake
+        var refusedService = new ModelRunChatCommandTestsChatServiceFake
         {
             UnavailableReason = LocalModelUnavailableReason.CapabilityMissing,
         };
         var refused = await BenchChatCommand.InferAsync(refusedService, Settings, new("b", "Pergunta"));
-        var sensitiveService = new ModelRunChatCommandTests.ChatServiceFake { Chunks = ["pass", "word=abc"] };
+        var sensitiveService = new ModelRunChatCommandTestsChatServiceFake { Chunks = ["pass", "word=abc"] };
         var sensitive = await BenchChatCommand.InferAsync(sensitiveService, Settings, new("c", "Pergunta"));
         Assert.Multiple(() =>
         {

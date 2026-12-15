@@ -4,21 +4,7 @@ using System.Security.Cryptography;
 
 namespace KapibaraStudio.Spikes.WindowsCredentials
 {
-    public sealed class ProbeResult
-    {
-        public string Scenario { get; set; }
-        public string SyntheticTarget { get; set; }
-        public string Status { get; set; } = "NotStarted";
-        public int NativeError { get; set; }
-        public bool Written { get; set; }
-        public bool ReadBackMatches { get; set; }
-        public bool MetadataMatches { get; set; }
-        public bool Deleted { get; set; }
-        public bool ConfirmedAbsent { get; set; }
-        public int AbsenceNativeError { get; set; }
-        public string CleanupStatus { get; set; } = "NotRequired";
-        public int CleanupNativeError { get; set; }
-    }
+
 
     public static class CredentialManagerProbe
     {
@@ -26,22 +12,8 @@ namespace KapibaraStudio.Spikes.WindowsCredentials
         private const uint LocalMachinePersistence = 2; // Mesmo usuário nesta máquina, não todos os usuários.
         private const int NotFound = 1168;
 
-        [StructLayout(LayoutKind.Sequential, CharSet = CharSet.Unicode)]
-        private struct Credential
-        {
-            public uint Flags;
-            public uint Type;
-            [MarshalAs(UnmanagedType.LPWStr)] public string TargetName;
-            [MarshalAs(UnmanagedType.LPWStr)] public string Comment;
-            public System.Runtime.InteropServices.ComTypes.FILETIME LastWritten;
-            public uint CredentialBlobSize;
-            public IntPtr CredentialBlob;
-            public uint Persist;
-            public uint AttributeCount;
-            public IntPtr Attributes;
-            [MarshalAs(UnmanagedType.LPWStr)] public string TargetAlias;
-            [MarshalAs(UnmanagedType.LPWStr)] public string UserName;
-        }
+
+
 
         [DllImport("advapi32.dll", EntryPoint = "CredWriteW", CharSet = CharSet.Unicode, ExactSpelling = true, SetLastError = true)]
         [return: MarshalAs(UnmanagedType.Bool)]
@@ -193,6 +165,5 @@ namespace KapibaraStudio.Spikes.WindowsCredentials
             }
         }
 
-        private sealed class InjectedFailureException : Exception { }
     }
 }

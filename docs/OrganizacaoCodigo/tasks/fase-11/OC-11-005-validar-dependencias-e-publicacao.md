@@ -2,7 +2,7 @@
 
 [Fase 11](../../09-Fases/fase-11.md) · [Índice](../README.md) · [kapibara-organize-projects](../../skills/kapibara-organize-projects/SKILL.md)
 
-**Estado** Pendente · **Prioridade** P2 · **Risco** Médio
+**Estado** Concluída · **Prioridade** P2 · **Risco** Médio
 
 **Responsável** Sol · **Revisão** Astra
 
@@ -27,9 +27,9 @@ Consultar [orientação técnica](../../02-Arquitetura/regras-de-dependencia.md)
 
 ## Prova e aceite
 
-- [ ] Sem atualização implícita de pacote ou SDK nativo em contratos e matriz de plataformas registrada.
-- [ ] Grafo antes e depois e justificativa por arquivo de lock.
-- [ ] Compatibilidade conferida e resultado registrado para cada cenário aplicável.
+- [x] Sem atualização implícita de pacote ou SDK nativo em contratos e matriz de plataformas registrada.
+- [x] Grafo antes e depois e justificativa por arquivo de lock.
+- [x] Compatibilidade conferida e resultado registrado para cada cenário aplicável.
 
 Após restore e build do [checklist](../../CHECKLIST.md), executar localmente o filtro de referência. Integração manual fora do CI. A seleção vazia não comprova o critério.
 
@@ -40,4 +40,4 @@ node scripts/check-docs-reader.cjs
 
 **Reversão** — Reverter apenas a unidade alterada e seus chamadores. Repetir a caracterização mantendo fixtures válidas, formatos e proteções existentes.
 
-**Evidências e pendências** — Sem execução registrada. Preencher o [modelo](../../templates/evidencia.md) com revisão, ambiente, resultado, lacuna e próximo passo. Aplicar o [checklist comum](../../CHECKLIST.md).
+**Evidências e pendências** — [Dependências e publicação local](../../evidencias/oc-11-005-dependencias-e-publicacao.md). Os quatro RIDs oficiais, o lock WinML ARM64 explícito e dois ensaios CUDA tiveram payloads produzidos e inspecionados. A execução em hardware específico e a distribuição externa ficaram fora da prova.

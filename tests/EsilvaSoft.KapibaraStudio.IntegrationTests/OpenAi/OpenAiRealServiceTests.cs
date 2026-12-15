@@ -41,12 +41,6 @@ public sealed class OpenAiRealServiceTests
         Assert.That(events.Any(item => (item.Text ?? string.Empty).Contains(key!, StringComparison.Ordinal)), Is.False);
     }
 
-    private sealed class EnvironmentCredential(string key) : IAgentCredentialProvider
-    {
-        public Task<SecretStoreResult<string>> ResolveAsync(SecretReference reference, CancellationToken cancellationToken = default) =>
-            Task.FromResult(SecretStoreResults.Success(key));
-    }
-
     private static AgentTurnRequest Turn(string message = "Quantas coleções existem?", string? context = null) =>
         new(AgentTurnId.New(), message, "tab-1", 1, context);
 

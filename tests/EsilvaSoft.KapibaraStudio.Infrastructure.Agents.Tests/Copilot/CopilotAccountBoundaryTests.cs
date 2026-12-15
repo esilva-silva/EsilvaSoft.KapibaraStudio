@@ -42,7 +42,7 @@ public sealed class CopilotAccountBoundaryTests
             ["OPENAI_API_KEY"] = "must-not-pass",
         };
 
-        var child = CopilotRuntimeSettings.BuildChildEnvironment(source, new TestPlatform(isWindows));
+        var child = CopilotRuntimeSettings.BuildChildEnvironment(source, new CopilotAccountBoundaryPlatform(isWindows));
 
         Assert.That(child.GetValueOrDefault("PATH"), Is.EqualTo("safe-path"));
         Assert.That(child.GetValueOrDefault("HOME"), Is.EqualTo(isWindows ? null : "safe-home"));
@@ -60,15 +60,10 @@ public sealed class CopilotAccountBoundaryTests
     {
         var source = new Dictionary<string, string?> { ["path"] = "safe-path", ["gh_token"] = "must-not-pass" };
 
-        var child = CopilotRuntimeSettings.BuildChildEnvironment(source, new TestPlatform(isWindows));
+        var child = CopilotRuntimeSettings.BuildChildEnvironment(source, new CopilotAccountBoundaryPlatform(isWindows));
 
         Assert.That(child.GetValueOrDefault("PATH"), Is.EqualTo(expectedPath));
         Assert.That(child.Keys, Does.Not.Contain("gh_token"));
-    }
-
-    private sealed record TestPlatform(bool IsWindows) : IHostPlatformSnapshot
-    {
-        public bool IsLinux => !IsWindows;
     }
 
     [Test]

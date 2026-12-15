@@ -78,8 +78,8 @@ public sealed class CompletionContextEngineTreeTests
     {
         var trees = new SyntaxTreeCache();
         var source = new StringTextSnapshot(Document);
-        var cold = new CountingSnapshot(source);
-        var warm = new CountingSnapshot(source);
+        var cold = new CompletionContextEngineTreeTestCountingSnapshot(source);
+        var warm = new CompletionContextEngineTreeTestCountingSnapshot(source);
 
         var first = CompletionContextEngine.Analyze(new(cold, 30, dialect, Scope), trees);
         var second = CompletionContextEngine.Analyze(new(warm, 30, dialect, Scope), trees);
@@ -118,8 +118,8 @@ public sealed class CompletionContextEngineTreeTests
     {
         var trees = new SyntaxTreeCache();
         var source = new StringTextSnapshot("db.Clientes.find({ ");
-        var first = new CountingSnapshot(source);
-        var reopened = new CountingSnapshot(source);
+        var first = new CompletionContextEngineTreeTestCountingSnapshot(source);
+        var reopened = new CompletionContextEngineTreeTestCountingSnapshot(source);
 
         _ = CompletionContextEngine.Analyze(new(first, first.Length, EditorDialects.Console, Scope), trees);
         trees.RemoveDocument(source.Version.DocumentId);
@@ -211,22 +211,4 @@ public sealed class CompletionContextEngineTreeTests
           "Nome": { "bsonType": "string" }
         } }
         """).Build();
-
-    /// <summary>Conta leituras do documento: uma árvore reaproveitada não pode custar uma nova leitura do texto.</summary>
-    private sealed class CountingSnapshot(ITextSnapshot inner) : ITextSnapshot
-    {
-        private int _reads;
-        public int Reads => Volatile.Read(ref _reads);
-        public TextSnapshotVersion Version => inner.Version;
-        public int Length => inner.Length;
-        public char this[int index] => inner[index];
-        public string GetText(int start, int length)
-        {
-            Interlocked.Increment(ref _reads);
-            return inner.GetText(start, length);
-        }
-        public IReadOnlyList<TextChange>? GetChangesSince(ITextSnapshot previous) =>
-            inner.GetChangesSince(previous is CountingSnapshot other ? other.Inner : previous);
-        private ITextSnapshot Inner => inner;
-    }
 }

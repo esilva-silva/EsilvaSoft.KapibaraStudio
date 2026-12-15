@@ -8,9 +8,7 @@ using EsilvaSoft.KapibaraStudio.Desktop.Agents;
 using EsilvaSoft.KapibaraStudio.Desktop.ViewModels;
 using EsilvaSoft.KapibaraStudio.Infrastructure;
 using EsilvaSoft.KapibaraStudio.Infrastructure.Agents;
-#if ENABLE_CLAUDE_CODE_PANEL
 using EsilvaSoft.KapibaraStudio.Infrastructure.Agents.ClaudeCode;
-#endif
 using EsilvaSoft.KapibaraStudio.Infrastructure.Agents.Codex;
 using EsilvaSoft.KapibaraStudio.Infrastructure.Agents.Copilot;
 using EsilvaSoft.KapibaraStudio.Infrastructure.Agents.OpenAi;
@@ -227,4 +225,308 @@ public partial class App : Avalonia.Application
 #endif
     }
 
+    private static async Task<AgentAccountStatus> CheckClaudeCodeAsync(ClaudeCodeAgentProvider provider, CancellationToken cancellationToken)
+    {
+        var installation = await provider.DetectAsync(cancellationToken).ConfigureAwait(false);
+        var install = ClaudeCodeAccountHandler.MapInstall(installation.State);
+        var version = installation.Version?.ToString();
+        if (install != AgentAccountInstallState.Installed)
+        {
+            return new AgentAccountStatus(install, version, AgentAccountAuthState.NotChecked, ExecutablePath: installation.ExecutablePath);
+        }
+
+        ClaudeCodeAuthStatus auth;
+        try
+        {
+            auth = await provider.GetAuthenticationStatusAsync(cancellationToken).ConfigureAwait(false);
+        }
+        catch (Exception exception) when (exception is InvalidOperationException or IOException or UnauthorizedAccessException or ArgumentException)
+        {
+            auth = new ClaudeCodeAuthStatus(ClaudeCodeAuthKind.Unreadable);
+        }
+
+        return ClaudeCodeAccountHandler.Map(auth, version, installation.ExecutablePath);
+    }
+
+    private static async Task<AgentAccountCommandResult> SignInClaudeCodeAsync(ClaudeCodeAgentProvider provider, CancellationToken cancellationToken) =>
+        ClaudeCodeAccountHandler.Map(await provider.LoginAsync(cancellationToken).ConfigureAwait(false));
+
+    private static async Task<AgentAccountCommandResult> SignOutClaudeCodeAsync(ClaudeCodeAgentProvider provider, CancellationToken cancellationToken) =>
+        ClaudeCodeAccountHandler.Map(await provider.LogoutAsync(userConfirmedGlobalLogout: true, cancellationToken).ConfigureAwait(false));
+
+    // Provider-bound async operations stay inside the composition boundary; dispatch uses Application ports.
+    private static async Task<AgentAccountStatus> CheckCopilotAsync(CopilotSubscriptionAgentProvider provider, CancellationToken token)
+    {
+        try
+        {
+            var account = await provider.CheckAccountAndModelsAsync(token).ConfigureAwait(false);
+            var install = account.State switch
+            {
+                CopilotAccountState.Unavailable => AgentAccountInstallState.CheckFailed,
+                CopilotAccountState.CliNotInstalled => AgentAccountInstallState.NotFound,
+                _ => AgentAccountInstallState.Installed,
+            };
+            return MapCopilot(account, install);
+        }
+        catch (OperationCanceledException) when (token.IsCancellationRequested) { throw; }
+        catch (Exception) { return new AgentAccountStatus(AgentAccountInstallState.CheckFailed, null, AgentAccountAuthState.Unreadable); }
+    }
+
+    private static async Task<AgentAccountCommandResult> SignInCopilotAsync(CopilotSubscriptionAgentProvider provider, CancellationToken token)
+    {
+        try { return MapCopilotCommand(await provider.LoginAsync(token).ConfigureAwait(false)); }
+        catch (OperationCanceledException) when (token.IsCancellationRequested) { throw; }
+        catch (Exception) { return new AgentAccountCommandResult(AgentAccountCommandOutcome.StartFailed, await CheckCopilotAsync(provider, token).ConfigureAwait(false)); }
+    }
+
+    private static async Task<AgentAccountCommandResult> SignOutCopilotAsync(CopilotSubscriptionAgentProvider provider, CancellationToken token)
+    {
+        try { return MapCopilotCommand(await provider.LogoutAsync(userConfirmedGlobalLogout: true, token).ConfigureAwait(false)); }
+        catch (OperationCanceledException) when (token.IsCancellationRequested) { throw; }
+        catch (Exception) { return new AgentAccountCommandResult(AgentAccountCommandOutcome.StartFailed, await CheckCopilotAsync(provider, token).ConfigureAwait(false)); }
+    }
+
+    private static AgentAccountStatus MapCopilot(CopilotAccountStatus account, AgentAccountInstallState install) =>
+        new(account.CliAvailability switch
+        {
+            CopilotCliAvailability.NotFound => AgentAccountInstallState.NotFound,
+            CopilotCliAvailability.InvalidPath => AgentAccountInstallState.InvalidPath,
+            CopilotCliAvailability.UnsupportedExecutable => AgentAccountInstallState.UnsupportedExecutable,
+            CopilotCliAvailability.NotExecutable => AgentAccountInstallState.NotExecutable,
+            CopilotCliAvailability.ProbeFailed => AgentAccountInstallState.CheckFailed,
+            _ => install,
+        }, null, account.CliAvailability is not (null or CopilotCliAvailability.Available)
+            ? AgentAccountAuthState.NotChecked : account.State switch
+        {
+            CopilotAccountState.Subscription => AgentAccountAuthState.Subscription,
+            CopilotAccountState.NotLoggedIn => AgentAccountAuthState.SignedOut,
+            CopilotAccountState.OtherAuthentication => AgentAccountAuthState.UnsupportedMethod,
+            CopilotAccountState.CliNotInstalled => AgentAccountAuthState.NotChecked,
+            _ => AgentAccountAuthState.Unreadable,
+        });
+
+    private static AgentAccountCommandResult MapCopilotCommand(CopilotAccountCommandResult result) => new(
+        result.State switch
+        {
+            CopilotAccountCommandState.Completed => AgentAccountCommandOutcome.Completed,
+            CopilotAccountCommandState.StillRunning => AgentAccountCommandOutcome.StillRunning,
+            CopilotAccountCommandState.CommandFailed => AgentAccountCommandOutcome.CommandFailed,
+            CopilotAccountCommandState.RuntimeUnavailable => AgentAccountCommandOutcome.ExecutableUnavailable,
+            CopilotAccountCommandState.NoVisibleTerminal => AgentAccountCommandOutcome.NoVisibleTerminal,
+            _ => AgentAccountCommandOutcome.StartFailed,
+        }, result.Account is { } account ? MapCopilot(account, AgentAccountInstallState.Installed) : null);
+
+    private static async Task<AgentAccountStatus> CheckCodexAsync(CodexSubscriptionAgentProvider provider, CancellationToken token)
+    {
+        try
+        {
+            var status = await provider.GetSubscriptionStatusAsync(token).ConfigureAwait(false);
+            return new AgentAccountStatus(AgentAccountInstallState.Installed, null, status.State switch
+            {
+                CodexSubscriptionState.Authenticated => AgentAccountAuthState.Subscription,
+                CodexSubscriptionState.SignedOut => AgentAccountAuthState.SignedOut,
+                CodexSubscriptionState.OtherAuthentication => AgentAccountAuthState.UnsupportedMethod,
+                _ => AgentAccountAuthState.Unreadable,
+            }, status.State == CodexSubscriptionState.Authenticated ? status.PlanType : null);
+        }
+        catch (OperationCanceledException) when (token.IsCancellationRequested) { throw; }
+        catch (Exception) { return new AgentAccountStatus(AgentAccountInstallState.CheckFailed, null, AgentAccountAuthState.Unreadable); }
+    }
+
+    private static Task<AgentAccountCommandResult> SignInCodexAsync(CodexSubscriptionAgentProvider provider,
+        IExternalUriLauncher browser, CancellationToken token) =>
+        SignInCodexWithBrowserAsync(provider.LoginAsync, cancellationToken => CheckCodexAsync(provider, cancellationToken), browser, token);
+
+    internal static async Task<AgentAccountCommandResult> SignInCodexWithBrowserAsync(
+        Func<Func<Uri, CancellationToken, Task>, CancellationToken, Task<bool>> login,
+        Func<CancellationToken, Task<AgentAccountStatus>> check,
+        IExternalUriLauncher browser, CancellationToken token)
+    {
+        ArgumentNullException.ThrowIfNull(login);
+        ArgumentNullException.ThrowIfNull(check);
+        ArgumentNullException.ThrowIfNull(browser);
+        token.ThrowIfCancellationRequested();
+        try
+        {
+            var completed = await login(browser.OpenAsync, token).ConfigureAwait(false);
+            return new AgentAccountCommandResult(completed ? AgentAccountCommandOutcome.Completed : AgentAccountCommandOutcome.StartFailed,
+                await check(token).ConfigureAwait(false));
+        }
+        catch (OperationCanceledException) when (token.IsCancellationRequested) { throw; }
+        catch (Exception) { return new AgentAccountCommandResult(AgentAccountCommandOutcome.StartFailed, await check(token).ConfigureAwait(false)); }
+    }
+
+    private static async Task<AgentAccountCommandResult> SignOutCodexAsync(CodexSubscriptionAgentProvider provider, CancellationToken token)
+    {
+        try
+        {
+            await provider.LogoutAsync(confirmed: true, token).ConfigureAwait(false);
+            return new AgentAccountCommandResult(AgentAccountCommandOutcome.Completed,
+                await CheckCodexAsync(provider, token).ConfigureAwait(false));
+        }
+        catch (OperationCanceledException) when (token.IsCancellationRequested) { throw; }
+        catch (Exception) { return new AgentAccountCommandResult(AgentAccountCommandOutcome.StartFailed, await CheckCodexAsync(provider, token).ConfigureAwait(false)); }
+    }
+
+    /// <summary>Adapts Claude Code's official account and workspace policy to the shared contracts.</summary>
+    public sealed class ClaudeCodeAccountHandler(ClaudeCodeAgentProvider provider) :
+        IAgentAccountHandler, IAgentCliAccountPresentationHandler
+    {
+        private readonly ClaudeCodeAgentProvider _provider = provider ?? throw new ArgumentNullException(nameof(provider));
+        public string ProviderId => ClaudeCodeAgentProvider.Id;
+        public AgentAccountCheckPolicy CheckPolicy { get; } = new(SupportsAutomaticCheck: true, MayUseNetwork: false);
+        public AgentCliProviderProfile Profile { get; } = new(
+            CliName: "Claude Code", RecipientName: "Anthropic", SignInCommand: "claude auth login",
+            TranscriptLocation: "~/.claude/projects", CredentialLocation: "~/.claude/.credentials.json", ConfigLocation: "~/.claude");
+
+        public Task<AgentAccountStatus> CheckAsync(CancellationToken cancellationToken) =>
+            CheckClaudeCodeAsync(_provider, cancellationToken);
+        public Task<AgentAccountCommandResult> SignInAsync(CancellationToken cancellationToken) =>
+            SignInClaudeCodeAsync(_provider, cancellationToken);
+        public Task<AgentAccountCommandResult> SignOutAsync(bool userConfirmedGlobalSignOut, CancellationToken cancellationToken)
+        {
+            if (!userConfirmedGlobalSignOut) throw new InvalidOperationException("O logout é global e exige confirmação explícita.");
+            return SignOutClaudeCodeAsync(_provider, cancellationToken);
+        }
+        /// <summary>
+        /// The provider's own working-directory decision for the candidate captured in the UI
+        /// (<see cref="ClaudeCodeAgentProvider.PreviewWorkingDirectory"/>): synchronous, no process, and exactly what
+        /// CreateSessionAsync uses with the same AgentSessionOptions.WorkingDirectory.
+        /// </summary>
+        public AgentCliReadScope DescribeReadScope(string? candidateWorkspace)
+        {
+            var candidate = string.IsNullOrWhiteSpace(candidateWorkspace) ? null : candidateWorkspace;
+            ClaudeCodeWorkingDirectoryPreview preview;
+            try
+            {
+                preview = _provider.PreviewWorkingDirectory(candidate);
+            }
+            catch (ClaudeCodeUnavailableException)
+            {
+                return new AgentCliReadScope(candidate, null, false, AgentCliReadScopeRejection.ConfigurationInvalid, DedicatedDirectoryUsable: false);
+            }
+
+            return new AgentCliReadScope(candidate, preview.Directory,
+                preview.Kind == ClaudeCodeWorkingDirectoryKind.Workspace,
+                preview.Rejection switch
+                {
+                    ClaudeCodeWorkspaceRejection.None => AgentCliReadScopeRejection.None,
+                    ClaudeCodeWorkspaceRejection.NotProvided => AgentCliReadScopeRejection.NotProvided,
+                    ClaudeCodeWorkspaceRejection.InvalidPath => AgentCliReadScopeRejection.InvalidPath,
+                    ClaudeCodeWorkspaceRejection.NotFound => AgentCliReadScopeRejection.NotFound,
+                    ClaudeCodeWorkspaceRejection.Unreadable => AgentCliReadScopeRejection.Unreadable,
+                    ClaudeCodeWorkspaceRejection.VolumeRoot => AgentCliReadScopeRejection.VolumeRoot,
+                    ClaudeCodeWorkspaceRejection.UserProfile => AgentCliReadScopeRejection.UserProfile,
+                    _ => AgentCliReadScopeRejection.ProtectedArea,
+                },
+                preview.ProtectedArea switch
+                {
+                    ClaudeCodeProtectedArea.AppData => AgentCliProtectedArea.AppData,
+                    ClaudeCodeProtectedArea.Database => AgentCliProtectedArea.Database,
+                    ClaudeCodeProtectedArea.ClaudeConfig => AgentCliProtectedArea.CliConfig,
+                    ClaudeCodeProtectedArea.SshKeys => AgentCliProtectedArea.SshKeys,
+                    _ => AgentCliProtectedArea.None,
+                },
+                preview.Relation switch
+                {
+                    ClaudeCodeProtectedRelation.SameOrInside => AgentCliProtectedRelation.SameOrInside,
+                    ClaudeCodeProtectedRelation.Contains => AgentCliProtectedRelation.Contains,
+                    _ => AgentCliProtectedRelation.None,
+                },
+                preview.DedicatedDirectoryUsable);
+        }
+
+        internal static AgentAccountInstallState MapInstall(ClaudeCodeInstallationState state) => state switch
+        {
+            ClaudeCodeInstallationState.Found => AgentAccountInstallState.Installed,
+            ClaudeCodeInstallationState.NotFound => AgentAccountInstallState.NotFound,
+            ClaudeCodeInstallationState.UnsupportedExecutable => AgentAccountInstallState.UnsupportedExecutable,
+            ClaudeCodeInstallationState.VersionTooLow => AgentAccountInstallState.VersionTooLow,
+            ClaudeCodeInstallationState.VersionUnreadable => AgentAccountInstallState.VersionUnreadable,
+            ClaudeCodeInstallationState.ProbeTimedOut => AgentAccountInstallState.TimedOut,
+            _ => AgentAccountInstallState.CheckFailed,
+        };
+
+        internal static AgentAccountStatus Map(ClaudeCodeAuthStatus auth, string? version, string? executablePath) => new(
+            AgentAccountInstallState.Installed, version,
+            auth.Kind switch
+            {
+                ClaudeCodeAuthKind.Subscription => AgentAccountAuthState.Subscription,
+                ClaudeCodeAuthKind.NotLoggedIn => AgentAccountAuthState.SignedOut,
+                ClaudeCodeAuthKind.ApiKey => AgentAccountAuthState.ApiKey,
+                ClaudeCodeAuthKind.ApiKeyHelper => AgentAccountAuthState.ApiKeyHelper,
+                ClaudeCodeAuthKind.EnvironmentToken => AgentAccountAuthState.EnvironmentToken,
+                ClaudeCodeAuthKind.CloudProvider => AgentAccountAuthState.CloudProvider,
+                ClaudeCodeAuthKind.BlockedEnvironment => AgentAccountAuthState.BlockedEnvironment,
+                ClaudeCodeAuthKind.UnsupportedMethod => AgentAccountAuthState.UnsupportedMethod,
+                _ => AgentAccountAuthState.Unreadable,
+            },
+            // Allowlisted tokens only: the tier ("pro") and the *name* of the variable or key source.
+            auth.Kind == ClaudeCodeAuthKind.Subscription ? auth.SubscriptionType : null,
+            auth.EnvironmentVariableName ?? auth.ApiKeySource,
+            executablePath);
+
+        internal static AgentAccountCommandResult Map(ClaudeCodeAccountCommandResult result) => new(
+            result.State switch
+            {
+                ClaudeCodeAccountCommandState.Completed => AgentAccountCommandOutcome.Completed,
+                ClaudeCodeAccountCommandState.StillRunning => AgentAccountCommandOutcome.StillRunning,
+                ClaudeCodeAccountCommandState.ExecutableUnavailable => AgentAccountCommandOutcome.ExecutableUnavailable,
+                ClaudeCodeAccountCommandState.NoVisibleTerminal => AgentAccountCommandOutcome.NoVisibleTerminal,
+                ClaudeCodeAccountCommandState.CommandFailed => AgentAccountCommandOutcome.CommandFailed,
+                _ => AgentAccountCommandOutcome.StartFailed,
+            },
+            result.AuthStatus is { } auth ? Map(auth, null, null) : null);
+    }
+
+    /// <summary>Experimental official Codex App Server account operations, always initiated explicitly.</summary>
+    public sealed class CodexAccountHandler(CodexSubscriptionAgentProvider provider, IExternalUriLauncher browser) :
+        IAgentAccountHandler, IAgentCliAccountPresentationHandler
+    {
+        private readonly CodexSubscriptionAgentProvider _provider = provider ?? throw new ArgumentNullException(nameof(provider));
+        private readonly IExternalUriLauncher _browser = browser ?? throw new ArgumentNullException(nameof(browser));
+        public string ProviderId => CodexSubscriptionAgentProvider.Id;
+        public AgentAccountCheckPolicy CheckPolicy { get; } = new(
+            SupportsAutomaticCheck: false, MayUseNetwork: true, MayShowCredentialDialog: true);
+        public AgentCliProviderProfile Profile { get; } = new(
+            CliName: "Codex App Server", RecipientName: "ChatGPT", SignInCommand: "Sign in through Codex App Server",
+            TranscriptLocation: "Codex App Server managed session", CredentialLocation: "OS keyring (Codex-managed)",
+            ConfigLocation: "KapibaraStudio private CODEX_HOME", UsesBrowserAppServerLogin: true);
+
+        public AgentCliReadScope DescribeReadScope(string? candidateWorkspace) => AgentCliReadScope.None;
+        public Task<AgentAccountStatus> CheckAsync(CancellationToken cancellationToken) => CheckCodexAsync(_provider, cancellationToken);
+        public Task<AgentAccountCommandResult> SignInAsync(CancellationToken cancellationToken) => SignInCodexAsync(_provider, _browser, cancellationToken);
+        public Task<AgentAccountCommandResult> SignOutAsync(bool userConfirmedGlobalSignOut, CancellationToken cancellationToken)
+        {
+            if (!userConfirmedGlobalSignOut) throw new InvalidOperationException("O logout global exige confirmação explícita.");
+            return SignOutCodexAsync(_provider, cancellationToken);
+        }
+    }
+
+    /// <summary>Official Copilot account/model discovery; Linux keyring inspection stays an explicit action.</summary>
+    public sealed class CopilotAccountHandler(CopilotSubscriptionAgentProvider provider) :
+        IAgentAccountHandler, IAgentCliAccountPresentationHandler
+    {
+        private readonly CopilotSubscriptionAgentProvider _provider = provider ?? throw new ArgumentNullException(nameof(provider));
+        public string ProviderId => CopilotSubscriptionAgentProvider.Id;
+        public AgentAccountCheckPolicy CheckPolicy { get; } = new(
+            SupportsAutomaticCheck: OperatingSystem.IsWindows(), MayUseNetwork: true,
+            MayShowCredentialDialog: OperatingSystem.IsLinux());
+        public AgentCliProviderProfile Profile { get; } = new(
+            CliName: "GitHub Copilot CLI", RecipientName: "GitHub Copilot", SignInCommand: "copilot login",
+            TranscriptLocation: "~/.copilot/session-state (managed by Copilot CLI)",
+            CredentialLocation: "Windows Credential Manager; Linux libsecret keyring; local config fallback may be offered",
+            ConfigLocation: "Copilot CLI managed configuration", SignOutMessageKey: "agentCliCopilotSignOutMessage",
+            CredentialNoticeKey: "agentCliCopilotCredentialNotice", SubscriptionReadyMessageKey: "agentCliCopilotAccountChecked",
+            SignInCompletedMessageKey: "agentCliCopilotAccountChecked");
+
+        public AgentCliReadScope DescribeReadScope(string? candidateWorkspace) => AgentCliReadScope.None;
+        public Task<AgentAccountStatus> CheckAsync(CancellationToken cancellationToken) => CheckCopilotAsync(_provider, cancellationToken);
+        public Task<AgentAccountCommandResult> SignInAsync(CancellationToken cancellationToken) => SignInCopilotAsync(_provider, cancellationToken);
+        public Task<AgentAccountCommandResult> SignOutAsync(bool userConfirmedGlobalSignOut, CancellationToken cancellationToken)
+        {
+            if (!userConfirmedGlobalSignOut) throw new InvalidOperationException("O logout global do Copilot exige confirmação explícita.");
+            return SignOutCopilotAsync(_provider, cancellationToken);
+        }
+    }
 }

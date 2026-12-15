@@ -3,8 +3,6 @@ using GitHub.Copilot.Rpc;
 
 namespace EsilvaSoft.KapibaraStudio.SystemAdapters.Copilot;
 
-// SDK-specific ports stay inside the adapter boundary; SDK DTOs never enter Application/Core.
-internal sealed record CopilotRuntimeAuthentication(bool IsAuthenticated, string? AuthType);
 
 internal interface ICopilotRuntimeClient : IAsyncDisposable
 {
@@ -15,14 +13,4 @@ internal interface ICopilotRuntimeClient : IAsyncDisposable
     Task<ICopilotRuntimeSession> CreateSessionAsync(SessionConfig config, CancellationToken token);
     Task<ICopilotRuntimeSession> ResumeSessionAsync(string id, ResumeSessionConfig config, CancellationToken token);
     Task DeleteSessionAsync(string id, CancellationToken token);
-}
-
-internal interface ICopilotRuntimeSession : IAsyncDisposable
-{
-    string SessionId { get; }
-    Task<bool> RestrictBuiltInAgentsAsync(CancellationToken token);
-    IDisposable Subscribe(Action<SessionEvent> handler);
-    Task SendAsync(MessageOptions message, CancellationToken token);
-    Task AbortAsync(CancellationToken token);
-    Task SubmitToolResultAsync(string requestId, ToolResultObject result, CancellationToken token);
 }

@@ -6,12 +6,6 @@ using EsilvaSoft.KapibaraStudio.LocalAi.Core;
 
 namespace EsilvaSoft.KapibaraStudio.Application.Agents;
 
-public sealed record LocalAgentToolDefinition(string Name, string Description, string InputSchemaJson);
-
-/// <summary>History includes the current user message and in-progress tool steps when replaying a generation.</summary>
-public sealed record LocalAgentPromptInput(string? SystemPromptExtra, string UserMessage, string? AuthorizedContext,
-    IReadOnlyList<AgentContextAttachment> Attachments, IReadOnlyList<LocalAgentToolDefinition> Tools,
-    IReadOnlyList<ModelChatMessage> History, bool ReasoningEnabled);
 
 /// <summary>Pure byte-level local agent contract, shared by the provider and offline dataset tooling.</summary>
 public static class LocalAgentPromptBuilder

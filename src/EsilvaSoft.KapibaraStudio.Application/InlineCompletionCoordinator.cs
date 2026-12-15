@@ -4,19 +4,6 @@ using EsilvaSoft.KapibaraStudio.Core;
 
 namespace EsilvaSoft.KapibaraStudio.Application;
 
-/// <summary>Motivo pelo qual um pedido automático foi descartado; vira métrica, nunca texto do editor.</summary>
-public enum InlineCompletionCancelReason : byte
-{
-    Superseded,
-    Typing,
-    CaretMoved,
-    SelectionChanged,
-    DocumentChanged,
-    ExplicitRequest,
-    Disabled,
-    Closed
-}
-
 /// <summary>
 /// Dono único da sugestão automática de um editor. Mantém no máximo uma pendência, substituível: qualquer evento novo
 /// cancela a anterior, de modo que eventos da mesma edição são coalescidos em uma computação só. O atraso usa
@@ -51,7 +38,7 @@ public sealed class InlineCompletionCoordinator(TimeProvider? timeProvider = nul
             _pending = null;
         }
         if (pending is null) return;
-        try { pending.Cancel(); } catch (ObjectDisposedException) { }
+        CancelPending(pending);
         AutocompleteMetrics.CompletionCancelled.Add(1, InlineModality, new KeyValuePair<string, object?>("reason", Tag(reason)));
     }
 
@@ -85,18 +72,7 @@ public sealed class InlineCompletionCoordinator(TimeProvider? timeProvider = nul
         }
 
         using var cancellation = new CancellationTokenSource();
-        long generation;
-        CancellationTokenSource? superseded;
-        lock (_gate)
-        {
-            if (_disposed) return null;
-            superseded = _pending;
-            _pending = cancellation;
-            generation = ++_generation;
-        }
-        // Cancelado fora do lock, como em Cancel e Dispose: as continuações síncronas da pendência anterior não
-        // rodam com o gate deste coordenador na mão.
-        try { superseded?.Cancel(); } catch (ObjectDisposedException) { }
+        if (!TryRegisterRequest(cancellation, out var generation)) return null;
         var started = Stopwatch.GetTimestamp();
         AutocompleteMetrics.CompletionRequested.Add(1, InlineModality, new KeyValuePair<string, object?>("trigger", "automatic"));
         try
@@ -109,8 +85,7 @@ public sealed class InlineCompletionCoordinator(TimeProvider? timeProvider = nul
                 if (!IsCurrent(generation, cancellation)) return Obsolete();
                 if (suggestion is not null)
                 {
-                    RecordReturned(suggestion);
-                    AutocompleteMetrics.CompletionLatency.Record(Stopwatch.GetElapsedTime(started).TotalMilliseconds, InlineModality);
+                    RecordReturned(suggestion, started);
                     return suggestion;
                 }
             }
@@ -123,8 +98,7 @@ public sealed class InlineCompletionCoordinator(TimeProvider? timeProvider = nul
             suggestion = await computeAfterDelay(cancellation.Token).ConfigureAwait(true);
             // Reconferência obrigatória: um gerador que ignore o token ainda assim não atualiza o editor.
             if (!IsCurrent(generation, cancellation)) return Obsolete();
-            RecordReturned(suggestion);
-            AutocompleteMetrics.CompletionLatency.Record(Stopwatch.GetElapsedTime(started).TotalMilliseconds, InlineModality);
+            RecordReturned(suggestion, started);
             return suggestion;
         }
         catch (OperationCanceledException)
@@ -134,13 +108,47 @@ public sealed class InlineCompletionCoordinator(TimeProvider? timeProvider = nul
         }
         finally
         {
-            lock (_gate) if (ReferenceEquals(_pending, cancellation)) _pending = null;
+            ReleaseRequest(cancellation);
         }
     }
 
-    private static void RecordReturned(InlineCompletionSuggestion? suggestion) => AutocompleteMetrics.CompletionReturned.Add(1, InlineModality,
-        new KeyValuePair<string, object?>("source", suggestion is null ? "none" : suggestion.IsAi ? "ai" : "inline"),
-        new KeyValuePair<string, object?>("count_bucket", suggestion is null ? "0" : "1"));
+    private bool TryRegisterRequest(CancellationTokenSource cancellation, out long generation)
+    {
+        CancellationTokenSource? superseded;
+        lock (_gate)
+        {
+            if (_disposed)
+            {
+                generation = default;
+                return false;
+            }
+
+            superseded = _pending;
+            _pending = cancellation;
+            generation = ++_generation;
+        }
+        CancelPending(superseded);
+        return true;
+    }
+
+    private void ReleaseRequest(CancellationTokenSource cancellation)
+    {
+        lock (_gate) if (ReferenceEquals(_pending, cancellation)) _pending = null;
+    }
+
+    private static void CancelPending(CancellationTokenSource? pending)
+    {
+        // As continuações síncronas da pendência cancelada não rodam com o gate na mão.
+        try { pending?.Cancel(); } catch (ObjectDisposedException) { }
+    }
+
+    private static void RecordReturned(InlineCompletionSuggestion? suggestion, long started)
+    {
+        AutocompleteMetrics.CompletionReturned.Add(1, InlineModality,
+            new KeyValuePair<string, object?>("source", suggestion is null ? "none" : suggestion.IsAi ? "ai" : "inline"),
+            new KeyValuePair<string, object?>("count_bucket", suggestion is null ? "0" : "1"));
+        AutocompleteMetrics.CompletionLatency.Record(Stopwatch.GetElapsedTime(started).TotalMilliseconds, InlineModality);
+    }
 
     private bool IsCurrent(long generation, CancellationTokenSource cancellation)
     {
@@ -176,6 +184,6 @@ public sealed class InlineCompletionCoordinator(TimeProvider? timeProvider = nul
             pending = _pending;
             _pending = null;
         }
-        try { pending?.Cancel(); } catch (ObjectDisposedException) { }
+        CancelPending(pending);
     }
 }

@@ -49,9 +49,94 @@ public sealed class DesktopAgentCompositionTests
     }
 
     [Test]
+    public async Task ClosingOneTabReleasesOnlyItsRequestsAndKeepsTheSharedWorkspaceAlive()
+    {
+        using var workspace = new ConnectionCredentialRecoveryTestWorkspace();
+        var (_, provider) = ComposeLikeDesktop(workspace.Path);
+        CancellationToken remainingLifetime;
+        await using (provider)
+        {
+            var service = provider.GetRequiredService<WorkspaceService>();
+            var vm = provider.GetRequiredService<WorkspaceViewModel>();
+            vm.NewTabCommand.Execute(null);
+            var a = vm.ActiveTab!;
+            vm.NewTabCommand.Execute(null);
+            var b = vm.ActiveTab!;
+            Assert.Multiple(() =>
+            {
+                Assert.That(provider.GetServices<WorkspaceService>().Single(), Is.SameAs(service));
+                Assert.That(vm.Workspace, Is.SameAs(service));
+                Assert.That(provider.GetRequiredService<WorkspaceViewModel>(), Is.SameAs(vm));
+                Assert.That(vm.Tabs, Is.EqualTo(new[] { a, b }));
+                Assert.That(a.Operations, Is.SameAs(service.Operations));
+                Assert.That(b.Operations, Is.SameAs(service.Operations));
+                Assert.That(a.TraditionalCompletion, Is.SameAs(vm.TraditionalCompletion));
+                Assert.That(b.TraditionalCompletion, Is.SameAs(vm.TraditionalCompletion));
+                Assert.That(a.Autocomplete, Is.SameAs(b.Autocomplete));
+            });
+
+            const string text = "db.";
+            var contextA = a.CaptureAiContextSnapshot(text, text.Length);
+            var contextB = b.CaptureAiContextSnapshot(text, text.Length);
+            remainingLifetime = contextB.PrefixCacheSessionLifetime;
+            Assert.That(contextA.PrefixCacheSessionKey, Is.Not.EqualTo(contextB.PrefixCacheSessionKey));
+            a.IsTreeResultView = true;
+            Assert.That(vm.ResultView, Is.EqualTo(ResultViewMode.Tree));
+
+            // Delay only the provider responses. Both tabs retain their real request ownership and cancellation.
+            var delayedA = new DelayedTraditionalProvider();
+            var delayedB = new DelayedTraditionalProvider();
+            a.TraditionalCompletion = delayedA;
+            b.TraditionalCompletion = delayedB;
+            var deadline = TimeSpan.FromSeconds(5);
+            var pendingA = a.GetTraditionalCompletionsAsync(text, text.Length, CancellationToken.None);
+            var pendingB = b.GetTraditionalCompletionsAsync(text, text.Length, CancellationToken.None);
+            try
+            {
+                await Task.WhenAll(delayedA.Entered, delayedB.Entered).WaitAsync(deadline);
+                var cancelledA = 0;
+                var cancelledB = 0;
+                using var registrationA = delayedA.RequestToken.Register(() => Interlocked.Increment(ref cancelledA));
+                using var registrationB = delayedB.RequestToken.Register(() => Interlocked.Increment(ref cancelledB));
+                Assert.That((cancelledA, cancelledB), Is.EqualTo((0, 0)));
+                Assert.That(contextA.PrefixCacheSessionLifetime.IsCancellationRequested, Is.False);
+                vm.RemoveTab(a);
+                a.IsJsonResultView = true;
+                Assert.Multiple(() =>
+                {
+                    Assert.That(vm.Tabs.Single(), Is.SameAs(b));
+                    Assert.That(vm.ActiveTab, Is.SameAs(b));
+                    Assert.That(vm.ResultView, Is.EqualTo(ResultViewMode.Tree));
+                    Assert.That(cancelledA, Is.EqualTo(1));
+                    Assert.That(cancelledB, Is.Zero);
+                    Assert.That(contextA.PrefixCacheSessionLifetime.IsCancellationRequested, Is.True);
+                    Assert.That(remainingLifetime.IsCancellationRequested, Is.False);
+                });
+                b.IsJsonResultView = true;
+                Assert.That(vm.ResultView, Is.EqualTo(ResultViewMode.Json));
+                delayedB.Complete();
+                var result = await pendingB.WaitAsync(deadline);
+                Assert.That(result.Items.Single().Label, Is.EqualTo("changed"));
+                Assert.That(provider.GetRequiredService<WorkspaceService>(), Is.SameAs(service));
+                Assert.That(b.CaptureAiContextSnapshot(text, text.Length).PrefixCacheSessionKey,
+                    Is.EqualTo(contextB.PrefixCacheSessionKey));
+            }
+            finally
+            {
+                delayedA.Complete();
+                delayedB.Complete();
+                try { await Task.WhenAll(pendingA, pendingB).WaitAsync(deadline); }
+                catch (OperationCanceledException) when (pendingA.IsCanceled && pendingB.IsCompletedSuccessfully) { }
+            }
+            Assert.That(pendingA.IsCanceled, Is.True);
+        }
+        Assert.That(remainingLifetime.IsCancellationRequested, Is.True);
+    }
+
+    [Test]
     public void TheLocalAgentGetsTheMetadataToolsWithoutGrantingThemToOtherInProcessProviders()
     {
-        using var workspace = new ConnectionCredentialRecoveryTests.Workspace();
+        using var workspace = new ConnectionCredentialRecoveryTestWorkspace();
         var (_, provider) = ComposeLikeDesktop(workspace.Path);
         using (provider)
         {
@@ -71,7 +156,7 @@ public sealed class DesktopAgentCompositionTests
     [Test]
     public async Task StartupWithoutVaultNetworkLocalModelOrMcpResolvesEveryMainServiceAndProvidersReportSafeUnavailability()
     {
-        using var workspace = new ConnectionCredentialRecoveryTests.Workspace();
+        using var workspace = new ConnectionCredentialRecoveryTestWorkspace();
         var (services, provider) = ComposeLikeDesktop(workspace.Path);
 
         // AC-15/DEG-01: the IDE's own services resolve without touching a provider, credential or MCP.
@@ -98,7 +183,7 @@ public sealed class DesktopAgentCompositionTests
             Assert.That(desktopCatalog, Is.InstanceOf<DesktopAgentProviderCatalog>());
         });
 
-        // Listing before any explicit refresh must not have touched the vault or the network (AgentChatPorts.cs'
+        // Listing before any explicit refresh must not have touched the vault or the network (AgentChatServicesFactory.cs'
         // IAgentProviderCatalog contract): everything starts as "not yet checked", already a safe/closed status.
         var beforeRefresh = desktopCatalog.List();
         Assert.Multiple(() =>
@@ -137,7 +222,7 @@ public sealed class DesktopAgentCompositionTests
     {
         // AC-09: DesktopAgentProviderCatalog only reads AgentProviderCatalog entries/status — a provider it has never
         // heard of before is presented the same way as OpenAI/Claude/Local, with no code change to this catalog.
-        using var workspace = new ConnectionCredentialRecoveryTests.Workspace();
+        using var workspace = new ConnectionCredentialRecoveryTestWorkspace();
         var services = new ServiceCollection();
         services.AddKapibaraStudioInfrastructure(workspace.Path);
         services.AddKapibaraStudioLocalAiInfrastructure();
@@ -162,25 +247,5 @@ public sealed class DesktopAgentCompositionTests
             Assert.That(fixture.Destination, Is.EqualTo(AgentDataDestinationKind.External));
             Assert.That(fixture.SupportsStreaming, Is.True);
         });
-    }
-
-    /// <summary>Credential-free external provider used only to prove AC-09; never touches the network.</summary>
-    private sealed class FixtureExternalProvider : IAgentProvider
-    {
-        public const string Id = "fixture-wiring";
-
-        public string ProviderId => Id;
-
-        public bool IsLocal => false;
-
-        public AgentProviderDescriptor Describe() => new(Id, "Fixture externo", [AgentAuthenticationMethod.None],
-            new AgentProviderCapabilities { Chat = true, Streaming = true, Evidence = AgentCapabilityEvidence.AutomatedContract });
-
-        public Task<AgentProviderStatus> GetStatusAsync(CancellationToken cancellationToken) =>
-            Task.FromResult(new AgentProviderStatus(true, AgentProviderAuthState.NotRequired,
-                new AgentProviderCapabilities { Chat = true, Streaming = true, Evidence = AgentCapabilityEvidence.AutomatedContract }));
-
-        public Task<IAgentSession> CreateSessionAsync(AgentSessionOptions options, CancellationToken cancellationToken) =>
-            throw new NotSupportedException("Fixture: nenhum teste desta suíte cria sessão.");
     }
 }

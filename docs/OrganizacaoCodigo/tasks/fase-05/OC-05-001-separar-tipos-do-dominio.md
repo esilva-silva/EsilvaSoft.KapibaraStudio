@@ -2,7 +2,7 @@
 
 [Fase 05](../../09-Fases/fase-05.md) · [Índice](../README.md) · [kapibara-split-types](../../skills/kapibara-split-types/SKILL.md)
 
-**Estado** Pendente · **Prioridade** P1 · **Risco** Médio
+**Estado** Concluída · **Prioridade** P1 · **Risco** Médio
 
 **Responsável** Sol · **Revisão** Luna
 
@@ -27,9 +27,9 @@ Consultar [orientação técnica](../../03-Padroes/organizacao-arquivos.md) e o 
 
 ## Prova e aceite
 
-- [ ] Arquivos nomeados pelos tipos e mesmos códigos canônicos inclusive fallback.
-- [ ] Mapa tipo-arquivo e prova sintática sem aumento de API pública.
-- [ ] Compatibilidade conferida e resultado registrado para cada cenário aplicável.
+- [x] Arquivos nomeados pelos tipos e mesmos códigos canônicos inclusive fallback.
+- [x] Mapa tipo-arquivo e prova sintática sem aumento de API pública.
+- [x] Compatibilidade conferida e resultado registrado para cada cenário aplicável.
 
 Após restore e build do [checklist](../../CHECKLIST.md), executar localmente o filtro de referência. A seleção vazia não comprova o critério.
 
@@ -40,4 +40,4 @@ node scripts/check-docs-reader.cjs
 
 **Reversão** — Reverter apenas a unidade alterada e seus chamadores. Repetir a caracterização mantendo fixtures válidas, formatos e proteções existentes.
 
-**Evidências e pendências** — Sem execução registrada. Preencher o [modelo](../../templates/evidencia.md) com revisão, ambiente, resultado, lacuna e próximo passo. Aplicar o [checklist comum](../../CHECKLIST.md).
+**Evidências e pendências** — [Mapa de 121 tipos, comparação e validação](../../evidencias/oc-05-001-2026-12-14-2f00200.md).

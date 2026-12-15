@@ -94,50 +94,12 @@ public sealed class TokenizerStreamingTests
         Assert.That(tokenizer.DecodedTokens, Is.EqualTo(count * (count + 1) / 2 + count));
 
         tokenizer.Reset();
-        ITokenizer streaming = new StreamingDecodeTokenizer(tokenizer);
+        ITokenizer streaming = new TokenizerStreamingTestStreamingDecodeTokenizer(tokenizer);
         using (var decoder = streaming.CreateIncrementalDecoder())
         {
             foreach (var token in tokens) decoder.Append(token);
             decoder.Flush();
         }
         Assert.That(tokenizer.DecodedTokens, Is.EqualTo(count), "Cada token é decodificado uma única vez.");
-    }
-
-    /// <summary>Conta quantos tokens passaram por <see cref="ITokenizer.Decode"/>, somando todas as chamadas.</summary>
-    private sealed class CountingDecodeTokenizer(ITokenizer inner) : ITokenizer
-    {
-        public int DecodedTokens { get; private set; }
-        public void Reset() => DecodedTokens = 0;
-        public IReadOnlyList<int> Encode(string text) => inner.Encode(text);
-        public string Decode(IEnumerable<int> tokens)
-        {
-            var materialized = tokens.ToArray();
-            DecodedTokens += materialized.Length;
-            return inner.Decode(materialized);
-        }
-    }
-
-    /// <summary>
-    /// Tokenizer cujo decodificador incremental decodifica um token por vez. É o mínimo necessário para a contagem
-    /// deste teste (ids ASCII); os tokenizers do produto decodificam peças em bytes, sem passar por <c>Decode</c>.
-    /// </summary>
-    private sealed class StreamingDecodeTokenizer(ITokenizer inner) : ITokenizer
-    {
-        public IReadOnlyList<int> Encode(string text) => inner.Encode(text);
-        public string Decode(IEnumerable<int> tokens) => inner.Decode(tokens);
-        public IIncrementalDecoder CreateIncrementalDecoder() => new Decoder(inner);
-
-        private sealed class Decoder(ITokenizer tokenizer) : IIncrementalDecoder
-        {
-            private readonly Utf8IncrementalBuffer _buffer = new();
-            private readonly int[] _single = new int[1];
-            public string Append(int token)
-            {
-                _single[0] = token;
-                return _buffer.Append(Encoding.UTF8.GetBytes(tokenizer.Decode(_single)));
-            }
-            public string Flush() => _buffer.Flush();
-            public void Dispose() { }
-        }
     }
 }

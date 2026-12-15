@@ -68,19 +68,5 @@ public class IncrementalDecodeBenchmarks
         return length;
     }
 
-    /// <summary>Tokenizador byte-level mínimo: identificador 0–255 é o byte cru, como na base de um BPE real.</summary>
-    private sealed class ByteLevelTokenizer : ITokenizer
-    {
-        public IReadOnlyList<int> Encode(string text) => Encoding.UTF8.GetBytes(text).Select(value => (int)value).ToArray();
-        public string Decode(IEnumerable<int> tokens) => Encoding.UTF8.GetString(tokens.Select(token => (byte)token).ToArray());
-        public IIncrementalDecoder CreateIncrementalDecoder() => new Decoder();
 
-        private sealed class Decoder : IIncrementalDecoder
-        {
-            private readonly Utf8IncrementalBuffer _buffer = new();
-            public string Append(int token) => _buffer.Append([(byte)token]);
-            public string Flush() => _buffer.Flush();
-            public void Dispose() { }
-        }
-    }
 }

@@ -40,7 +40,7 @@ public sealed class PreferencesWindowTests
             ("UUID", PreferencesSection.Identifiers), ("GPU", PreferencesSection.Hardware),
             ("Copilot", PreferencesSection.Providers), ("FONTE", PreferencesSection.Appearance),
             ("tokens", PreferencesSection.Hardware), ("rascunhos", PreferencesSection.Appearance),
-            ("aparencia", PreferencesSection.Appearance)
+            ("aparencia", PreferencesSection.Appearance), ("schema", PreferencesSection.General)
         })
         {
             search.Text = term;
@@ -74,6 +74,40 @@ public sealed class PreferencesWindowTests
     });
 
     [Test]
+    public Task SearchShortcutAndEscapePreservePendingEdits() => Run(async () =>
+    {
+        var local = new AutocompleteSettingsViewModel(new CompletionServiceFake(), null, _ => Task.CompletedTask);
+        local.Load(new());
+        var window = PreferencesTestHost.Create(PreferencesSection.Autocomplete, local);
+        window.Show();
+        local.DelayMilliseconds = 640;
+        var search = window.FindControl<TextBox>("SearchBox")!;
+        window.FindControl<Button>("CloseButton")!.Focus();
+
+        window.KeyPress(Key.F, RawInputModifiers.Control, PhysicalKey.F, null);
+        Assert.That(window.FocusManager!.GetFocusedElement(), Is.SameAs(search));
+        search.Text = "uuid";
+        window.KeyPress(Key.Escape, RawInputModifiers.None, PhysicalKey.Escape, null);
+        Assert.That(window.IsVisible, Is.True);
+        Assert.That(search.Text, Is.Empty);
+        Assert.That(local.DelayMilliseconds, Is.EqualTo(640));
+
+        window.KeyPress(Key.Escape, RawInputModifiers.None, PhysicalKey.Escape, null);
+        Dispatcher.UIThread.RunJobs();
+        var dialog = window.OwnedWindows.Single();
+        var closed = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        dialog.Closed += (_, _) => closed.TrySetResult();
+        dialog.KeyPress(Key.Escape, RawInputModifiers.None, PhysicalKey.Escape, null);
+        await closed.Task.WaitAsync(TimeSpan.FromSeconds(5));
+        Dispatcher.UIThread.RunJobs();
+        Assert.That(window.IsVisible, Is.True);
+        Assert.That(window.Model.HasChanges, Is.True);
+        Assert.That(local.DelayMilliseconds, Is.EqualTo(640));
+        local.Load(new());
+        window.Close();
+    });
+
+    [Test]
     public Task GeneralSettingsApplyImmediatelyAndPersistIndependentlyOfDiscardedLocalEdits() => Run(async () =>
     {
         using var context = new WorkspaceTestContext();
@@ -94,6 +128,11 @@ public sealed class PreferencesWindowTests
             Dispatcher.UIThread.RunJobs();
             Assert.That(workspace.Theme, Is.EqualTo("Escuro"));
             Assert.That(window.Model.Title, Is.EqualTo("General"));
+            var learning = window.ActivePage.GetVisualDescendants().OfType<ToggleSwitch>().Single();
+            Assert.That(AutomationProperties.GetName(learning), Is.EqualTo("Learn schema from query results"));
+            Assert.That(learning.IsChecked, Is.True);
+            learning.IsChecked = false;
+            Assert.That(workspace.SchemaLearningEnabled, Is.False);
             Assert.That(window.Model.HasChanges, Is.False);
             window.Navigate(PreferencesSection.Appearance);
             window.UpdateLayout();
@@ -110,6 +149,7 @@ public sealed class PreferencesWindowTests
             var restored = (await context.Repository.LoadSessionAsync()).Preferences;
             Assert.That(restored.Theme, Is.EqualTo("Escuro"));
             Assert.That(restored.Language, Is.EqualTo("en"));
+            Assert.That(restored.SchemaLearningDisabled, Is.True);
             Assert.That(restored.CodeFontSize, Is.EqualTo(18));
             Assert.That(restored.Autocomplete!.DelayMilliseconds, Is.EqualTo(previousDelay));
         }
@@ -257,7 +297,8 @@ public sealed class PreferencesWindowTests
                             var bottom = close.TranslatePoint(new Point(close.Bounds.Width, close.Bounds.Height), window)!.Value;
                             Assert.That(bottom.X, Is.LessThanOrEqualTo(window.ClientSize.Width + .5));
                             Assert.That(bottom.Y, Is.LessThanOrEqualTo(window.ClientSize.Height + .5));
-                            if (section != PreferencesSection.Appearance && !(language == "pt-BR" && scale == 1 && size.Width != 1920)) continue;
+                            if (section is not (PreferencesSection.Appearance or PreferencesSection.General) &&
+                                !(language == "pt-BR" && scale == 1 && size.Width != 1920)) continue;
                             using var frame = window.CaptureRenderedFrame();
                             frame!.Save(Path.Combine(directory, $"prefs-{section}-{language}-{theme}-{size.Width}-{scale * 100}.png"),
                                 new Avalonia.Media.Imaging.PngBitmapEncoderOptions());

@@ -193,9 +193,4 @@ public sealed class ClaudeCodeRealCliTests
             }
         }
     }
-
-    private sealed class SyntheticWorkspaceContextSource(string workspaceRoot) : IAgentWorkspaceContextSource
-    {
-        public AgentWorkspaceContext Capture() => new(DateTimeOffset.UtcNow, WorkspaceFolder: workspaceRoot);
-    }
 }

@@ -2,6 +2,7 @@ using System.Buffers;
 using System.Collections.Frozen;
 using System.Text;
 using System.Text.Json;
+using static EsilvaSoft.KapibaraStudio.Application.Agents.AgentToolWriteEjsonPolicy;
 
 namespace EsilvaSoft.KapibaraStudio.Application.Agents;
 
@@ -12,12 +13,13 @@ namespace EsilvaSoft.KapibaraStudio.Application.Agents;
 /// construct the parser cannot prove safe is denied. It never evaluates or rewrites the input; the caller parses
 /// the same text into BSON afterwards, preserving Int64, Decimal128, dates and binary UUID subtypes.
 /// </summary>
-public static partial class AgentToolLiteralEjson
+public static class AgentToolLiteralEjson
 {
     public const int MaximumInputBytes = 64 * 1024;
     public const int MaximumDepth = 64;
     public const int MaximumPipelineStages = 32;
     public const int MaximumSampleSize = 100;
+    public const int MaximumIndexKeys = 32;
 
     private static readonly FrozenSet<string> TypeWrappers = new[]
     {
@@ -109,6 +111,31 @@ public static partial class AgentToolLiteralEjson
         return valid;
     }
 
+    /// <summary>A document to insert: pure data at every level (type wrappers allowed, operator names denied).</summary>
+    public static bool IsLiteralDocument(string? json, int maximumBytes = MaximumInputBytes) =>
+        TryParse(json, maximumBytes, element => element.ValueKind == JsonValueKind.Object &&
+            !IsTypeWrapper(element, out _) && ValidateLiteral(element) &&
+            (!element.TryGetProperty("_id", out var id) || id.ValueKind != JsonValueKind.Array));
+
+    /// <summary>
+    /// An exact <c>_id</c> value for update/delete. Unlike <see cref="IsLiteralValue"/>, query operators are denied:
+    /// the value is matched by equality and must identify one document, never a range.
+    /// </summary>
+    public static bool IsLiteralIdentifier(string? json, int maximumBytes = MaximumInputBytes) =>
+        TryParse(json, maximumBytes, element => element.ValueKind != JsonValueKind.Array &&
+            element.ValueKind != JsonValueKind.Undefined && ValidateLiteral(element));
+
+    /// <summary>
+    /// An update-operator document applied to one <c>_id</c>. Pipeline updates, replacement documents, upsert-only
+    /// operators, positional paths and changes to <c>_id</c> are denied.
+    /// </summary>
+    public static bool IsUpdateDocument(string? json, int maximumBytes = MaximumInputBytes) =>
+        TryParse(json, maximumBytes, ValidateUpdateDocument);
+
+    /// <summary>Index key specification: 1..32 ordered fields with direction 1/-1, <c>hashed</c> or <c>2dsphere</c>.</summary>
+    public static bool IsIndexKeys(string? json, int maximumBytes = MaximumInputBytes) =>
+        TryParse(json, maximumBytes, ValidateIndexKeys);
+
     private static bool TryParse(string? json, int maximumBytes, Func<JsonElement, bool> validate)
     {
         if (string.IsNullOrWhiteSpace(json) || maximumBytes < 1 || json.Length > maximumBytes) return false;
@@ -168,9 +195,9 @@ public static partial class AgentToolLiteralEjson
         return true;
     }
 
-    private static bool IsOperatorName(string name) => name.StartsWith('$');
+    internal static bool IsOperatorName(string name) => name.StartsWith('$');
 
-    private static bool ValidateQueryDocument(JsonElement document)
+    internal static bool ValidateQueryDocument(JsonElement document)
     {
         if (document.ValueKind != JsonValueKind.Object) return false;
         foreach (var property in document.EnumerateObject())
@@ -217,7 +244,7 @@ public static partial class AgentToolLiteralEjson
     }
 
     // Value at a field path. Either an implicit-equality literal or a document made only of query operators.
-    private static bool ValidateFieldCondition(JsonElement value)
+    internal static bool ValidateFieldCondition(JsonElement value)
     {
         if (value.ValueKind != JsonValueKind.Object || IsTypeWrapper(value, out _)) return ValidateLiteral(value);
         var properties = value.EnumerateObject().ToArray();
@@ -298,7 +325,7 @@ public static partial class AgentToolLiteralEjson
     }
 
     // Pure data. Documents may use EJSON type wrappers but no operator-named fields.
-    private static bool ValidateLiteral(JsonElement value)
+    internal static bool ValidateLiteral(JsonElement value)
     {
         switch (value.ValueKind)
         {
@@ -314,7 +341,7 @@ public static partial class AgentToolLiteralEjson
         }
     }
 
-    private static bool IsTypeWrapper(JsonElement value, out string? wrapper)
+    internal static bool IsTypeWrapper(JsonElement value, out string? wrapper)
     {
         wrapper = null;
         if (value.ValueKind != JsonValueKind.Object) return false;
@@ -324,7 +351,7 @@ public static partial class AgentToolLiteralEjson
         return true;
     }
 
-    private static bool ValidateTypeWrapper(JsonElement value)
+    internal static bool ValidateTypeWrapper(JsonElement value)
     {
         var properties = value.EnumerateObject().ToArray();
         if (properties.Length != 1) return false;
@@ -471,7 +498,7 @@ public static partial class AgentToolLiteralEjson
         return any || allowEmpty;
     }
 
-    private static bool ValidateSort(JsonElement spec)
+    internal static bool ValidateSort(JsonElement spec)
     {
         if (spec.ValueKind != JsonValueKind.Object) return false;
         var any = false;
@@ -639,7 +666,7 @@ public static partial class AgentToolLiteralEjson
         return true;
     }
 
-    private static bool IsSingleProperty(JsonElement value, string name, out JsonElement operand)
+    internal static bool IsSingleProperty(JsonElement value, string name, out JsonElement operand)
     {
         operand = default;
         var properties = value.EnumerateObject().ToArray();
