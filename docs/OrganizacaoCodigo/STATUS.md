@@ -2,7 +2,7 @@
 
 [Início](README.md) · [96 fichas](tasks/README.md) · [Evidência inicial](evidencias/diagnostico-inicial.md)
 
-Em 15/12/2026, as fases 00 a 11 estão concluídas e a fase 12 está em consolidação. Há uma tarefa em andamento e 95 concluídas. A ficha individual é a fonte do estado de engenharia. Atualizar este resumo quando o estado mudar.
+Em 15/12/2026, as 13 fases do roteiro OC foram encerradas, com **96 de 96 fichas concluídas**. A [consolidação](evidencias/oc-12-005-consolidacao.md) reúne as evidências por lote. A ficha individual registra o aceite de engenharia, e a [matriz desktop](evidencias/oc-12-003-homologacao-desktop.md) mantém explícitas as pendências de homologação manual.
 
 A [varredura da fase 05](evidencias/oc-05-010-2026-12-14-2f00200.md) confirmou que os arquivos de tipos de topo estão separados. A varredura sintática final encontrou zero violações residuais. As oito identidades públicas aprovadas foram verificadas no assembly. Os builds e as provas focadas da solução e do KapiLab passaram no Windows e no Ubuntu WSL. [ADR-OC-003](08-Decisoes/ADR-OC-003.md)
 
@@ -23,9 +23,9 @@ A regressão Release da fase 12 aprovou 4.131 unitários e 404 testes de infraes
 | Estado | Quantidade | Critério |
 | --- | --- | --- |
 | Pendente | 0 | Sem execução registrada |
-| Em andamento | 1 | OC-12-005 |
+| Em andamento | 0 | Nenhuma ficha em execução |
 | Bloqueada | 0 | Impedimento identificado com impacto e próximo passo |
 | Em validação | 0 | Entrega disponível e provas ainda em curso |
-| Concluída | 95 | Fichas das fases 00 a 11 e OC-12-001 a OC-12-004 |
+| Concluída | 96 | Fichas das fases 00 a 12 |
 
 Se houver regressão, reabrir a ficha afetada e reavaliar as dependentes. Manter a evidência anterior e registrar nova revisão. Não alterar o [catálogo MVP](../MVP/02-requisitos-e-estado.md) por avanço no roteiro OC.
