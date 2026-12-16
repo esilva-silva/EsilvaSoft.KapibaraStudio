@@ -1,3 +1,4 @@
+using EsilvaSoft.KapibaraStudio.Application.Agents;
 using EsilvaSoft.KapibaraStudio.Core;
 using EsilvaSoft.KapibaraStudio.Desktop.Agents;
 
@@ -48,7 +49,8 @@ internal sealed class WorkspaceAgentPanel(WorkspaceViewModel host, AgentChatServ
         var services = servicesFactory?.GetServices() ?? AgentChatServices.Unavailable;
         return new(services.Permissions, services.Conversations, provider.ProviderId, provider.Presentation.DisplayName,
             host.WorkspaceFolder, host.ListConnections(), services.McpChannels?.ProductToolsAvailable == true ||
-            provider.Presentation.SupportsToolCalling, services.Clock)
+            provider.Presentation.SupportsToolCalling, services.Clock,
+            hasWorkspaceFolder: AgentWorkspacePaths.TryGetWorkspaceRoot(host.WorkspaceFolder, out _, services.PathProbe))
         {
             Saved = stored => _agentChat?.OnPermissionsSaved(stored),
             EraseHistory = id => _agentChat is { } chat

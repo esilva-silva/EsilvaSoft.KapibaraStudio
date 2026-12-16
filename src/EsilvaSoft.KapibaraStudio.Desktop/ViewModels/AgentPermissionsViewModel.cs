@@ -14,6 +14,12 @@ public sealed partial class AgentPermissionsViewModel : ObservableObject
     private static LocalizationViewModel Text => LocalizationViewModel.Current;
 
     public const string SectionDataSending = "data";
+    public const string SectionWorkspace = "workspace";
+    public const string SectionTools = "tools";
+    public const string SectionAutomaticContext = "context";
+    public const string SectionConfirmations = "confirm";
+    public const string SectionPrivacy = "privacy";
+    public const string SectionAuthorization = "authorization";
     private readonly IAgentProviderPermissionsRepository? _repository;
     private readonly IAgentConversationRepository? _conversations;
     private readonly string _providerId;
@@ -21,7 +27,7 @@ public sealed partial class AgentPermissionsViewModel : ObservableObject
 
     public AgentPermissionsViewModel(IAgentProviderPermissionsRepository? repository, IAgentConversationRepository? conversations,
         string providerId, string providerName, string? workspace, IReadOnlyList<AgentConnectionChoice> connections,
-        bool productToolsAvailable, TimeProvider? clock, string? section = null)
+        bool productToolsAvailable, TimeProvider? clock, string? section = null, bool? hasWorkspaceFolder = null)
     {
         _repository = repository;
         _conversations = conversations;
@@ -29,6 +35,8 @@ public sealed partial class AgentPermissionsViewModel : ObservableObject
         ProviderName = providerName;
         _workspacePath = workspace;
         ProductToolsAvailable = productToolsAvailable;
+        // Callers validate the folder with the chat's path probe; without that answer an open path counts as present.
+        _hasWorkspaceFolder = hasWorkspaceFolder ?? workspace is not null;
         var supportsMongoDocumentReads = providerId is AgentProviderIds.GitHubCopilotSubscription or AgentProviderIds.ClaudeCodeSubscription or LocalAgentProvider.Id;
         foreach (var connection in connections.OrderBy(static item => item.Name, StringComparer.CurrentCultureIgnoreCase))
             Connections.Add(new AgentConnectionPermissionItem(connection.Id, connection.Name, true, OnConnectionSelectionChanged));
@@ -37,7 +45,138 @@ public sealed partial class AgentPermissionsViewModel : ObservableObject
                      (supportsMongoDocumentReads || !AgentProductToolNames.IsMongoDocumentRead(tool))))
             ReadTools.Add(new AgentProductToolPermissionItem(tool, Text.Format("agentPermissionsReadTool", tool), false, OnReadToolSelectionChanged));
         _permissions = AgentProviderPermissions.Default(providerId);
+        Sections.Add(new(SectionDataSending, "agentPermissionsData", "agentPermissionsDataHint"));
+        Sections.Add(new(SectionWorkspace, "agentPermissionsWorkspace", "agentPermissionsWorkspaceHint"));
+        Sections.Add(new(SectionTools, "agentPermissionsTools", "agentPermissionsToolsHint"));
+        Sections.Add(new(SectionAutomaticContext, "agentPermissionsAutoContextSection", "agentPermissionsAutoContextHint"));
+        Sections.Add(new(SectionConfirmations, "agentPermissionsConfirmations", "agentPermissionsConfirmHint"));
+        Sections.Add(new(SectionPrivacy, "agentPermissionsPrivacy", "agentPermissionsPrivacyHint"));
+        if (ShowExternalDestinationConsent)
+            Sections.Add(new(SectionAuthorization, "agentPermissionsAuthorization", "agentPermissionsAuthorizationHint"));
+        SelectSection(section);
+        RefreshToolAvailability();
         LoadTask = LoadAsync();
+    }
+
+    private readonly bool _hasWorkspaceFolder;
+
+    // ---- Navigation: same structure as Preferences, one category visible at a time. ----
+
+    public ObservableCollection<AgentPermissionsSectionItem> Sections { get; } = [];
+    public AgentPermissionsSectionItem? SelectedSection { get; private set; }
+    public string SelectedSectionKey => SelectedSection?.Key ?? SectionDataSending;
+    public bool IsDataSectionSelected => SelectedSectionKey == SectionDataSending;
+    public bool IsWorkspaceSectionSelected => SelectedSectionKey == SectionWorkspace;
+    public bool IsToolsSectionSelected => SelectedSectionKey == SectionTools;
+    public bool IsAutomaticContextSectionSelected => SelectedSectionKey == SectionAutomaticContext;
+    public bool IsConfirmationsSectionSelected => SelectedSectionKey == SectionConfirmations;
+    public bool IsPrivacySectionSelected => SelectedSectionKey == SectionPrivacy;
+    public bool IsAuthorizationSectionSelected => SelectedSectionKey == SectionAuthorization;
+
+    public void SelectSection(string? key)
+    {
+        var target = Sections.FirstOrDefault(item => item.Key == key) ?? Sections[0];
+        if (ReferenceEquals(target, SelectedSection)) return;
+        SelectedSection = target;
+        foreach (var item in Sections) item.IsSelected = ReferenceEquals(item, target);
+        foreach (var name in new[] { nameof(SelectedSection), nameof(SelectedSectionKey), nameof(IsDataSectionSelected),
+                     nameof(IsWorkspaceSectionSelected), nameof(IsToolsSectionSelected), nameof(IsAutomaticContextSectionSelected),
+                     nameof(IsConfirmationsSectionSelected), nameof(IsPrivacySectionSelected), nameof(IsAuthorizationSectionSelected) })
+            OnPropertyChanged(name);
+    }
+
+    // ---- Effective tool availability, computed by the same policy that plans every turn. ----
+
+    public ObservableCollection<AgentToolAvailabilityItem> ToolAvailability { get; } = [];
+    public string ToolAvailabilitySummary => Text.Format("agentToolsAvailabilitySummary",
+        ToolAvailability.Count(static item => item.IsAvailable), ToolAvailability.Count);
+    public bool ShowAvailabilityConsentNotice => ShowExternalDestinationConsent && !HasConsent;
+
+    private void RefreshToolAvailability()
+    {
+        var permissions = _permissions;
+        if (!permissions.IsWellFormed) return;
+        var facts = new AgentPlatformFacts(_hasWorkspaceFolder, ProductToolsAvailable, ShowNativeToolOptions);
+        // Consent is reported separately (ShowAvailabilityConsentNotice): here it would hide every other reason.
+        var plan = AgentModePolicy.Plan(AgentOperationMode.Agent, permissions, facts, requireExternalDestinationConsent: false);
+        var items = new List<AgentToolAvailabilityItem>();
+        var enabled = new HashSet<string>(permissions.EnabledReadTools ?? [], StringComparer.Ordinal);
+        foreach (var tool in ReadTools)
+        {
+            var available = plan.ProductTools.Contains(tool.Name, StringComparer.Ordinal);
+            items.Add(Item(tool.Name, available, available ? Text.Resolve("agentToolReadAvailable")
+                : !ProductToolsAvailable ? Text.Resolve("agentToolReasonNoChannel")
+                : !enabled.Contains(tool.Name) ? Text.Resolve("agentToolReasonNotSelected")
+                : tool.Name == AgentProductToolNames.GetCachedSchema ? Requires("agentPermissionsSendSchema")
+                : tool.Name == AgentProductToolNames.GetWorkspaceContext ? Requires("agentPermissionsSendMetadata")
+                : Requires("agentPermissionsSendMongoDocuments")));
+        }
+
+        var activeTarget = AgentModePolicy.CanProposeToActiveFile(permissions);
+        var workspaceTarget = AgentModePolicy.CanProposeToWorkspaceFiles(permissions, facts);
+        var workspaceWanted = permissions.EditProposals.OtherWorkspaceFiles && permissions.DataSending.WorkspaceFiles &&
+            permissions.Workspace.UseFilesFolder;
+        var proposal = plan.ProductTools.Contains(AgentProductToolNames.ProposeFileEdit, StringComparer.Ordinal);
+        items.Add(Item(AgentProductToolNames.ProposeFileEdit, proposal, proposal
+            ? Text.Resolve(activeTarget && workspaceTarget ? "agentToolProposeBoth"
+                : !activeTarget ? "agentToolProposeWorkspace"
+                : workspaceWanted && !_hasWorkspaceFolder ? "agentToolProposeActiveNoFolder" : "agentToolProposeActive")
+            : !ProductToolsAvailable ? Text.Resolve("agentToolReasonNoChannel")
+            : workspaceWanted && !_hasWorkspaceFolder ? Text.Resolve("agentToolReasonNoFolder")
+            : !permissions.EditProposals.ActiveFile && !permissions.EditProposals.OtherWorkspaceFiles ? Requires("agentPermissionsEditActive")
+            : permissions.EditProposals.ActiveFile ? Requires("agentPermissionsSendActive")
+            : !permissions.DataSending.WorkspaceFiles ? Requires("agentPermissionsSendWorkspace")
+            : Requires("agentPermissionsUseWorkspace")));
+
+        if (ShowFileCreation)
+        {
+            var create = plan.ProductTools.Contains(AgentProductToolNames.CreateWorkspaceFile, StringComparer.Ordinal);
+            items.Add(Item(AgentProductToolNames.CreateWorkspaceFile, create, create ? Text.Resolve("agentToolCreateAvailable")
+                : !ProductToolsAvailable ? Text.Resolve("agentToolReasonNoChannel")
+                : !permissions.NativeFileWrite ? Requires("agentPermissionsCreateFile")
+                : !permissions.Workspace.UseFilesFolder ? Requires("agentPermissionsUseWorkspace")
+                : !_hasWorkspaceFolder ? Text.Resolve("agentToolReasonNoFolder")
+                : Text.Resolve("agentToolReasonInvalidExclusion")));
+        }
+
+        if (ShowNativeToolOptions)
+        {
+            var exclusions = permissions.Workspace.EffectiveExclusions;
+            foreach (var tool in AgentProductToolNames.NativeFileReadTools)
+            {
+                var available = plan.NativeTools.Contains(tool, StringComparer.Ordinal);
+                items.Add(Item(tool, available, available ? Text.Resolve("agentToolReadAvailable")
+                    : !permissions.NativeFileRead ? Requires("agentPermissionsReadFiles")
+                    : !permissions.DataSending.WorkspaceFiles ? Requires("agentPermissionsSendWorkspace")
+                    : !permissions.Workspace.UseFilesFolder ? Requires("agentPermissionsUseWorkspace")
+                    : !_hasWorkspaceFolder ? Text.Resolve("agentToolReasonNoFolder")
+                    : !exclusions.All(AgentWorkspaceExclusions.IsValidPattern) ? Text.Resolve("agentToolReasonInvalidExclusion")
+                    : tool == AgentProductToolNames.NativeGrep && exclusions.Count > 0 ? Text.Resolve("agentToolReasonGrepExclusions")
+                    : Text.Resolve("agentToolReasonNoChannel")));
+            }
+            foreach (var (tools, granted, key) in new[]
+                     {
+                         (AgentProductToolNames.NativeCommandTools, permissions.NativeCommandExecution, "agentPermissionsRunCommands"),
+                         (AgentProductToolNames.NativeNetworkTools, permissions.NativeNetwork, "agentPermissionsNetwork"),
+                     })
+            {
+                foreach (var tool in tools)
+                {
+                    var available = plan.NativeTools.Contains(tool, StringComparer.Ordinal);
+                    items.Add(Item(tool, available, available ? Text.Resolve("agentToolNativeApproval")
+                        : !granted ? Requires(key) : Text.Resolve("agentToolReasonNoChannel")));
+                }
+            }
+        }
+
+        ToolAvailability.Clear();
+        foreach (var item in items) ToolAvailability.Add(item);
+        OnPropertyChanged(nameof(ToolAvailabilitySummary));
+        OnPropertyChanged(nameof(ShowAvailabilityConsentNotice));
+
+        static AgentToolAvailabilityItem Item(string name, bool available, string detail) =>
+            new(name, available, Text.Resolve(available ? "agentToolAvailable" : "agentToolUnavailable"), detail);
+        static string Requires(string labelKey) => Text.Format("agentToolReasonRequires", Text.Resolve(labelKey));
     }
 
     private AgentProviderPermissions _permissions;
@@ -117,6 +256,8 @@ public sealed partial class AgentPermissionsViewModel : ObservableObject
         OnPropertyChanged(nameof(ProductToolsStatus));
         foreach (var tool in ReadTools)
             tool.SetDisplayName(Text.Format("agentPermissionsReadTool", tool.Name));
+        foreach (var item in Sections) item.Relocalize();
+        RefreshToolAvailability();
         if (_localizedStatusKey is { } key)
         {
             _status = Text.Resolve(key);
@@ -154,6 +295,7 @@ public sealed partial class AgentPermissionsViewModel : ObservableObject
         if (!CanEdit) return;
         _permissions = update(_permissions);
         foreach (var name in new[] { nameof(ActiveFile), nameof(WorkspaceFiles), nameof(ExternalAttachments), nameof(TabMetadata), nameof(InferredSchema), nameof(MongoDocuments), nameof(UseWorkspace), nameof(NativeFileRead), nameof(NativeCommandExecution), nameof(NativeFileWrite), nameof(NativeNetwork), nameof(EditActiveFile), nameof(EditOtherFiles), nameof(KeepHistory), nameof(ConfirmMongoReads), nameof(ConfirmMongoDocumentReads), nameof(ConfirmWorkspaceReads), nameof(ConfirmNativeReads), nameof(ConfirmEdits), nameof(AutomaticActiveFile), nameof(AutomaticTabMetadata), nameof(HasConsent), nameof(ConsentStatusText), nameof(LimitConnections), nameof(DeleteHistoryConfirmation), nameof(CanDeleteHistory), nameof(CanSave) }) OnPropertyChanged(name);
+        RefreshToolAvailability();
         NotifyCommandStates();
     }
 
@@ -193,7 +335,10 @@ public sealed partial class AgentPermissionsViewModel : ObservableObject
             _canEdit = true;
             _toolCallLimitText = _permissions.MaximumToolCallsPerTurn?.ToString(CultureInfo.InvariantCulture) ?? string.Empty;
             SyncConnectionSelection();
-            _localizedStatusKey = _permissions.HasExternalDestinationConsent ? "agentPermissionsConsentActive" : "agentPermissionsNoConsent";
+            RefreshToolAvailability();
+            // An in-process provider has no external destination: "no consent, sending blocked" would be false there.
+            _localizedStatusKey = !ShowExternalDestinationConsent ? "agentPermissionsLocalReady"
+                : _permissions.HasExternalDestinationConsent ? "agentPermissionsConsentActive" : "agentPermissionsNoConsent";
             _status = Text.Resolve(_localizedStatusKey);
             OnPropertyChanged(nameof(CanSave));
             OnPropertyChanged(nameof(CanDeleteHistory));

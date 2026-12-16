@@ -20,6 +20,8 @@ public sealed class AgentPermissionsResidualUiTests
     private static readonly Size[] BudgetSizes = [new(520, 500), new(700, 720), new(960, 760)];
     private static readonly double[] BudgetScales = [1.0, 1.5, 2.0];
     private static readonly string[] BudgetInputs = ["100", "", "0"];
+    private static readonly string[] NativeToolNames = ["Read", "Glob", "Grep", "Bash", "WebSearch", "WebFetch"];
+    private static readonly string[] SectionLanguages = ["pt-BR", "en"];
     private static readonly string[] BudgetTextNames = ["ToolCallLimitHelp", "ToolCallLimitError", "PermissionsStatus"];
     [Test, NonParallelizable]
     public async Task CopilotToolBudgetFieldRendersAcrossLocalesThemesSizesAndScales()
@@ -41,6 +43,7 @@ public sealed class AgentPermissionsResidualUiTests
                     var window = new AgentPermissionsWindow { DataContext = vm };
                     window.Show();
                     await vm.LoadTask;
+                    window.Navigate(AgentPermissionsViewModel.SectionTools);
                     var box = window.FindControl<TextBox>("ToolCallLimitBox")!;
                     try
                     {
@@ -377,6 +380,143 @@ public sealed class AgentPermissionsResidualUiTests
         Assert.That(repository.Saved.EnabledReadTools, Does.Not.Contain(toolName));
     }
 
+    [Test]
+    public async Task LocalAgentAvailabilityExplainsEveryToolAndDoesNotClaimSendingIsBlocked()
+    {
+        var stored = AgentProviderPermissions.Default(LocalAgentProvider.Id) with
+        {
+            EditProposals = new AgentEditProposalPermissions { ActiveFile = true, OtherWorkspaceFiles = true },
+            NativeFileWrite = true,
+        };
+        var vm = new AgentPermissionsViewModel(new PermissionsRepository { LoadResult = AgentPersistenceResult.Success(stored) },
+            null, LocalAgentProvider.Id, "IA local", @"D:\removed", [], productToolsAvailable: true, clock: TimeProvider.System,
+            hasWorkspaceFolder: false);
+        await vm.LoadTask;
+        var text = LocalizationViewModel.Current;
+        AgentToolAvailabilityItem Tool(string name) => vm.ToolAvailability.Single(item => item.Name == name);
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(vm.Status, Is.EqualTo(text.Resolve("agentPermissionsLocalReady")));
+            Assert.That(vm.Sections.Select(section => section.Key), Does.Not.Contain(AgentPermissionsViewModel.SectionAuthorization));
+            Assert.That(vm.ShowAvailabilityConsentNotice, Is.False);
+            Assert.That(vm.ToolAvailability.Select(item => item.Name), Is.EquivalentTo(vm.ReadTools.Select(tool => tool.Name)
+                .Append(AgentProductToolNames.ProposeFileEdit).Append(AgentProductToolNames.CreateWorkspaceFile)),
+                "Every tool the permissions can grant must be listed with its effective state.");
+            Assert.That(Tool(AgentProductToolNames.ProposeFileEdit).IsAvailable, Is.True);
+            Assert.That(Tool(AgentProductToolNames.ProposeFileEdit).Detail, Is.EqualTo(text.Resolve("agentToolProposeActiveNoFolder")));
+            Assert.That(Tool(AgentProductToolNames.CreateWorkspaceFile).IsAvailable, Is.False);
+            Assert.That(Tool(AgentProductToolNames.CreateWorkspaceFile).Detail, Is.EqualTo(text.Resolve("agentToolReasonNoFolder")));
+            Assert.That(Tool(AgentProductToolNames.GetCachedSchema).Detail,
+                Is.EqualTo(text.Format("agentToolReasonRequires", text.Resolve("agentPermissionsSendSchema"))));
+            Assert.That(Tool(AgentProductToolNames.GetQueryResults).Detail, Is.EqualTo(text.Resolve("agentToolReasonNotSelected")));
+            Assert.That(Tool(AgentProductToolNames.ListDatabases).IsAvailable, Is.True);
+        });
+
+        // The list follows unsaved edits, through the same policy as the next turn.
+        vm.InferredSchema = true;
+        vm.EditActiveFile = false;
+        Assert.Multiple(() =>
+        {
+            Assert.That(Tool(AgentProductToolNames.GetCachedSchema).IsAvailable, Is.True);
+            Assert.That(Tool(AgentProductToolNames.ProposeFileEdit).IsAvailable, Is.False,
+                "Sem pasta, sobra apenas o destino por path, que responderia NoWorkspace.");
+            Assert.That(Tool(AgentProductToolNames.ProposeFileEdit).Detail, Is.EqualTo(text.Resolve("agentToolReasonNoFolder")));
+            Assert.That(vm.ToolAvailabilitySummary, Is.EqualTo(text.Format("agentToolsAvailabilitySummary",
+                vm.ToolAvailability.Count(item => item.IsAvailable), vm.ToolAvailability.Count)));
+        });
+    }
+
+    [Test]
+    public async Task ExternalProviderAvailabilityListsNativeToolsAndTheMissingConsent()
+    {
+        var vm = new AgentPermissionsViewModel(new PermissionsRepository
+            {
+                LoadResult = AgentPersistenceResult.Success(AgentProviderPermissions.Default(AgentProviderIds.ClaudeCodeSubscription)),
+            }, null, AgentProviderIds.ClaudeCodeSubscription, "Claude", @"D:\ws", [], productToolsAvailable: true,
+            clock: TimeProvider.System, section: AgentPermissionsViewModel.SectionTools, hasWorkspaceFolder: true);
+        await vm.LoadTask;
+        Assert.Multiple(() =>
+        {
+            Assert.That(vm.SelectedSectionKey, Is.EqualTo(AgentPermissionsViewModel.SectionTools));
+            Assert.That(vm.ShowAvailabilityConsentNotice, Is.True);
+            Assert.That(vm.ToolAvailability.Select(item => item.Name), Is.SupersetOf(NativeToolNames));
+            Assert.That(vm.ToolAvailability.Single(item => item.Name == "Read").IsAvailable, Is.True);
+            Assert.That(vm.ToolAvailability.Single(item => item.Name == "Grep").Detail,
+                Is.EqualTo(LocalizationViewModel.Current.Resolve("agentToolReasonGrepExclusions")));
+            Assert.That(vm.ToolAvailability.Single(item => item.Name == "Bash").IsAvailable, Is.False);
+            Assert.That(vm.Sections.Last().Key, Is.EqualTo(AgentPermissionsViewModel.SectionAuthorization));
+        });
+    }
+
+    [Test, NonParallelizable]
+    public async Task SectionedPermissionsWindowRendersEverySectionInBothThemes()
+    {
+        var session = HeadlessUnitTestSession.GetOrStartForAssembly(typeof(IntegrationUiTestApp).Assembly);
+        await session.Dispatch(async () =>
+        {
+            var localization = LocalizationViewModel.Current;
+            var previous = localization.Language;
+            try
+            {
+                foreach (var (providerId, providerName, workspace) in new[]
+                         {
+                             (LocalAgentProvider.Id, "IA local", (string?)null),
+                             (AgentProviderIds.ClaudeCodeSubscription, "Claude (assinatura)", @"D:\ws"),
+                         })
+                {
+                    foreach (var language in SectionLanguages)
+                    {
+                        localization.Language = language;
+                        var vm = new AgentPermissionsViewModel(new PermissionsRepository
+                            {
+                                LoadResult = AgentPersistenceResult.Success(AgentProviderPermissions.Default(providerId)),
+                            }, null, providerId, providerName, workspace, [new(Guid.NewGuid(), "Produção")],
+                            productToolsAvailable: true, clock: TimeProvider.System, hasWorkspaceFolder: workspace is not null);
+                        var window = new AgentPermissionsWindow { DataContext = vm };
+                        window.Show();
+                        try
+                        {
+                            await vm.LoadTask;
+                            var directory = UiEvidenceDirectory.Current();
+                            Directory.CreateDirectory(directory);
+                            foreach (var section in vm.Sections.Select(item => item.Key).ToArray())
+                            foreach (var (theme, themeName) in new[] { (ThemeVariant.Light, "Light"), (ThemeVariant.Dark, "Dark") })
+                            foreach (var size in new[] { new Size(960, 720), new Size(520, 500) })
+                            {
+                                Avalonia.Application.Current!.RequestedThemeVariant = theme;
+                                window.Width = size.Width;
+                                window.Height = size.Height;
+                                window.Navigate(section);
+                                window.UpdateLayout();
+                                Dispatcher.UIThread.RunJobs();
+                                window.UpdateLayout();
+                                Assert.That(window.FindControl<TextBlock>("SectionTitle")!.Text,
+                                    Is.EqualTo(vm.Sections.Single(item => item.Key == section).Label));
+                                Assert.That(window.FindControl<Button>("SavePermissionsButton")!.IsEffectivelyVisible, Is.True);
+                                foreach (var block in window.GetVisualDescendants().OfType<TextBlock>()
+                                             .Where(block => block.IsEffectivelyVisible && block.TextWrapping == Avalonia.Media.TextWrapping.Wrap))
+                                    Assert.That(block.TextLayout.Width, Is.LessThanOrEqualTo(block.Bounds.Width + 1),
+                                        $"{providerId}/{language}/{section}/{size}: {block.Text}");
+                                using var frame = window.CaptureRenderedFrame();
+                                frame!.Save(Path.Combine(directory,
+                                    $"agent-permissions-sections-{providerId}-{language}-{section}-{themeName}-{size.Width}x{size.Height}.png"),
+                                    new Avalonia.Media.Imaging.PngBitmapEncoderOptions());
+                            }
+                        }
+                        finally { window.Close(); }
+                    }
+                }
+            }
+            finally
+            {
+                localization.Language = previous;
+                Avalonia.Application.Current!.RequestedThemeVariant = ThemeVariant.Default;
+            }
+            return true;
+        }, CancellationToken.None);
+    }
+
     private static AgentPermissionsViewModel Create(PermissionsRepository repository) =>
         new(repository, null, "claude", "Claude", null, [], productToolsAvailable: false, clock: TimeProvider.System);
 
@@ -402,6 +542,8 @@ public sealed class AgentPermissionsResidualUiTests
             try
             {
                 await vm.LoadTask.WaitAsync(TimeSpan.FromSeconds(5));
+                window.Navigate(AgentPermissionsViewModel.SectionTools);
+                window.UpdateLayout();
                 var tool = vm.ReadTools[0];
                 var toolName = tool.Name;
                 var enabled = tool.IsEnabled;
@@ -433,7 +575,8 @@ public sealed class AgentPermissionsResidualUiTests
                         Assert.That(window.GetVisualDescendants().OfType<TextBlock>().Any(text => text.Text == available + technicalList), Is.True);
                         Assert.That(window.GetVisualDescendants().OfType<TextBlock>()
                             .Any(text => text.IsEffectivelyVisible && text.Text == noWorkspace), Is.True, culture);
-                        Assert.That(window.GetVisualDescendants().OfType<CheckBox>().Any(box => Equals(box.Content, toolLabel)), Is.True);
+                        Assert.That(window.GetVisualDescendants().OfType<ToggleSwitch>()
+                            .Any(toggle => Avalonia.Automation.AutomationProperties.GetName(toggle) == toolLabel), Is.True);
                         Assert.That(vm.ReadTools[0], Is.SameAs(tool));
                         Assert.That((tool.Name, tool.IsEnabled, vm.HasConsent), Is.EqualTo((toolName, enabled, false)));
                         Assert.That(repository.LoadCalls, Is.EqualTo(1));

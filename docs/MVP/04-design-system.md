@@ -26,6 +26,8 @@ Use ícones vetoriais, seleção com fundo e peso de texto, títulos de 16, rót
 
 O menu abre Geral. A engrenagem do chat abre Provedores de IA. Ctrl+F foca a busca, Enter abre o primeiro resultado e Esc limpa a busca antes de solicitar o fechamento. A saída com edições pendentes de autocomplete ou IA local oferece Salvar, Descartar e Cancelar. Consulte o [guia](05-guia-de-uso.md#preferências).
 
+A janela Permissões do agente usa os mesmos estilos de Preferências (`Preferences/PreferenceStyles.axaml`). A lateral mede 220, ou 200 abaixo de 760, e começa por provedor e pasta. Ícones vetoriais identificam as seções, e a seleção usa fundo e peso de texto. O cabeçalho mostra o ícone, o título e a descrição da seção. Cada seção é uma lista de linhas com interruptor à direita e preserva a própria rolagem durante a visita. O rodapé fixo tem status, Fechar e Salvar permissões; abaixo de 760, o status fica acima das ações. A disponibilidade das ferramentas usa texto e ícone (✓/×), além de cor, e cada linha expõe nome, estado e motivo como nome acessível.
+
 Em Geral, o interruptor de aprendizado de schema usa o rótulo localizado como nome acessível e termo de busca. A descrição informa o que se grava, o alcance em todas as conexões e a retenção. O ajuste é imediato e fica desativado enquanto não houver sessão legível.
 
 ## Hierarquia, tema e localização

@@ -57,11 +57,12 @@ public sealed class LiveMessageLocalizationUiTests
                 var marker = new TextBlock { TextWrapping = TextWrapping.Wrap };
                 using var markerText = marker.Bind(TextBlock.TextProperty, (Binding)new LocExtension(MissingKey).ProvideValue(null!));
                 using var markerName = marker.Bind(AutomationProperties.NameProperty, (Binding)new LocExtension(MissingKey).ProvideValue(null!));
-                var header = ((Grid)window.Content!).Children.OfType<StackPanel>().Single();
+                var header = window.FindControl<StackPanel>("PermissionsHeader")!;
                 header.Children.Add(marker);
 
                 window.Show();
                 await model.LoadTask;
+                window.Navigate(AgentPermissionsViewModel.SectionTools);
                 var budget = window.FindControl<StackPanel>("ToolCallBudgetControls")!;
                 var fieldLabel = budget.Children.OfType<TextBlock>().First();
                 var field = window.FindControl<TextBox>("ToolCallLimitBox")!;

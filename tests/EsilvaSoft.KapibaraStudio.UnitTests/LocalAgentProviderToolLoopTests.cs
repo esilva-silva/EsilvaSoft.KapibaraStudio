@@ -156,6 +156,39 @@ public sealed class LocalAgentProviderToolLoopTests
         Assert.That(events[^1].Kind, Is.EqualTo(AgentEventKind.MessageCompleted));
     }
 
+    [TestCase("NoWorkspace")]
+    [TestCase("NotFound")]
+    public async Task PathGuessedFromTheUntitledTabGetsOneCorrectionTowardsTheAttachedBuffer(string error)
+    {
+        const string guessed = """{"path":"Aba sem título","new_content":"db.Projects.find({})"}""";
+        const string valid = """{"target":"active_buffer","new_content":"db.Projects.find({})"}""";
+        var runtime = new ScriptedRuntime().Then(Text(Call(Edit, guessed))).Then(Text(Call(Edit, valid))).Then(Text("Revise."));
+        await using var harness = new LocalAgentProviderToolLoopTestHarness(runtime, AgentModel(maxResultBytes: 512), Edit);
+        await using var session = await harness.StartAsync();
+        var request = AttachedQuery();
+        var events = await RunAsync(session, request, call => call.ArgumentsJson == valid
+            ? Result(request, call, "registered")
+            : new(AgentSessionId.New(), request.TurnId, call.ToolCallId!.Value, AgentToolResultStatus.Failed, ErrorCode: error));
+        var feedback = Messages(runtime.Requests[1]).Single(m => m.Role == "tool").Content;
+        Assert.That(feedback, Does.Contain(error).And.Contain("active_buffer").And.Not.Contain("Aba sem"));
+        Assert.That(events.Count(e => e.Kind == AgentEventKind.ToolRequested), Is.EqualTo(2));
+        Assert.That(events[^1].Kind, Is.EqualTo(AgentEventKind.MessageCompleted));
+    }
+
+    [Test]
+    public async Task PathFailureWithoutAnEditableBufferStillFallsBackToChat()
+    {
+        const string guessed = """{"path":"consulta.js","new_content":"db.Projects.find({})"}""";
+        var runtime = new ScriptedRuntime().Then(Text(Call(Edit, guessed))).Then(Text("db.Projects.find({})"));
+        await using var harness = new LocalAgentProviderToolLoopTestHarness(runtime, AgentModel(maxToolCalls: 4), Edit);
+        await using var session = await harness.StartAsync();
+        var request = AttachedQuery() with { Attachments = [] };
+        var events = await RunAsync(session, request, call => new(AgentSessionId.New(), request.TurnId, call.ToolCallId!.Value,
+            AgentToolResultStatus.Failed, ErrorCode: "NoWorkspace"));
+        Assert.That(events.Count(e => e.Kind == AgentEventKind.ToolRequested), Is.EqualTo(1));
+        Assert.That(runtime.Requests[1].ChatPrompt!.ToolsJson, Is.EqualTo("[]"));
+    }
+
     [TestCase("""{"path":"x","target":"active_buffer"}""", 1)]
     [TestCase("""{"target":"active_buffer","edits":[]}""", 2)]
     public async Task RepeatedOrUncorrectedProposalFallsBackToChatWithoutMoreDispatches(string retry, int calls)

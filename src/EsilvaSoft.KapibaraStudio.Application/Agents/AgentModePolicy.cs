@@ -98,20 +98,16 @@ public static class AgentModePolicy
             }
 
             // A proposal reveals whether its old text applies, so it also needs the data-sending permission of its
-            // target: the active file (buffer) or the workspace files.
+            // target: the active file (buffer) or the workspace files. A workspace-file target also needs the folder
+            // captured for this turn; without it the tool could only answer NoWorkspace.
             if (mode != AgentOperationMode.Planning &&
-                (permissions.EditProposals.ActiveFile && permissions.DataSending.ActiveFile ||
-                 permissions.EditProposals.OtherWorkspaceFiles && permissions.DataSending.WorkspaceFiles &&
-                 permissions.Workspace.UseFilesFolder))
+                (CanProposeToActiveFile(permissions) || CanProposeToWorkspaceFiles(permissions, facts)))
             {
                 product.Add(AgentProductToolNames.ProposeFileEdit);
             }
         }
 
-        if (facts.ProductToolsAvailable && facts.HasWorkspaceFolder && mode != AgentOperationMode.Planning &&
-            permissions.NativeFileWrite && permissions.Workspace.UseFilesFolder &&
-            permissions.Workspace.EffectiveExclusions.All(AgentWorkspaceExclusions.IsValidPattern) &&
-            permissions.ProviderId is AgentProviderIds.GitHubCopilotSubscription or AgentProviderIds.ClaudeCodeSubscription or LocalAgentProvider.Id)
+        if (facts.ProductToolsAvailable && mode != AgentOperationMode.Planning && CanCreateWorkspaceFiles(permissions, facts))
             product.Add(AgentProductToolNames.CreateWorkspaceFile);
 
         var handling = !product.Contains(AgentProductToolNames.ProposeFileEdit)
@@ -147,6 +143,21 @@ public static class AgentModePolicy
             Notices = [.. notices.Distinct(StringComparer.Ordinal)],
         };
     }
+
+    /// <summary><c>propose_file_edit</c> with <c>target=active_buffer</c>: edit and send permissions of the active file.</summary>
+    public static bool CanProposeToActiveFile(AgentProviderPermissions permissions) =>
+        permissions.EditProposals.ActiveFile && permissions.DataSending.ActiveFile;
+
+    /// <summary><c>propose_file_edit</c> with a workspace <c>path</c>: permissions plus a folder captured for the turn.</summary>
+    public static bool CanProposeToWorkspaceFiles(AgentProviderPermissions permissions, AgentPlatformFacts facts) =>
+        permissions.EditProposals.OtherWorkspaceFiles && permissions.DataSending.WorkspaceFiles &&
+        permissions.Workspace.UseFilesFolder && facts.HasWorkspaceFolder;
+
+    /// <summary><c>create_workspace_file</c> outside Planning: opt-in, captured folder, valid exclusions and a supported provider.</summary>
+    public static bool CanCreateWorkspaceFiles(AgentProviderPermissions permissions, AgentPlatformFacts facts) =>
+        facts.HasWorkspaceFolder && permissions.NativeFileWrite && permissions.Workspace.UseFilesFolder &&
+        permissions.Workspace.EffectiveExclusions.All(AgentWorkspaceExclusions.IsValidPattern) &&
+        permissions.ProviderId is AgentProviderIds.GitHubCopilotSubscription or AgentProviderIds.ClaudeCodeSubscription or LocalAgentProvider.Id;
 
     private static List<string> PlanNativeTools(
         AgentProviderPermissions permissions, AgentPlatformFacts facts, List<string> notices, bool canConfirm)

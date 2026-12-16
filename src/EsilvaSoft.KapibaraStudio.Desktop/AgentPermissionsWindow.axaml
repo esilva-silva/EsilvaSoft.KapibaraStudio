@@ -1,129 +1,233 @@
-<Window xmlns="https://github.com/avaloniaui" xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml" xmlns:vm="using:EsilvaSoft.KapibaraStudio.Desktop.ViewModels" xmlns:local="using:EsilvaSoft.KapibaraStudio.Desktop" x:Class="EsilvaSoft.KapibaraStudio.Desktop.AgentPermissionsWindow" x:DataType="vm:AgentPermissionsViewModel" x:CompileBindings="True" Title="{local:Loc Key=agentPermissionsTitle}" Width="700" Height="720" MinWidth="520" MinHeight="500" WindowStartupLocation="CenterOwner">
-  <Grid RowDefinitions="Auto,*,Auto" RowSpacing="10" Margin="20">
-    <StackPanel Spacing="4">
-      <TextBlock Text="{local:Loc Key=agentPermissionsTitle}" Classes="section-title"/>
-      <TextBlock Text="{local:Loc Key=agentPermissionsIntro}" Classes="metadata" TextWrapping="Wrap"/>
-    </StackPanel>
-    <ScrollViewer Grid.Row="1" HorizontalScrollBarVisibility="Disabled">
-      <StackPanel Spacing="12" Margin="0,0,12,0">
-        <Border Classes="card" Padding="12" IsEnabled="{Binding CanEdit}">
-          <StackPanel Spacing="6">
-            <TextBlock Text="{local:Loc Key=agentPermissionsDataSection}" FontWeight="SemiBold"/>
-            <TextBlock Text="{Binding ProviderName}"/>
-            <TextBlock Text="{Binding WorkspacePath}" Classes="metadata" TextWrapping="Wrap"/>
-            <CheckBox Content="{local:Loc Key=agentPermissionsSendActive}" IsChecked="{Binding ActiveFile}"/>
-            <CheckBox Content="{local:Loc Key=agentPermissionsSendWorkspace}" IsChecked="{Binding WorkspaceFiles}"/>
-            <CheckBox Content="{local:Loc Key=agentPermissionsSendMetadata}" IsChecked="{Binding TabMetadata}"/>
-            <CheckBox Content="{local:Loc Key=agentPermissionsSendSchema}" IsChecked="{Binding InferredSchema}"/>
-            <CheckBox Content="{local:Loc Key=agentPermissionsSendMongoDocuments}" IsChecked="{Binding MongoDocuments}" IsVisible="{Binding ShowMongoDocumentConsent}"/>
-            <CheckBox Content="{local:Loc Key=agentPermissionsExternalAttachments}" IsChecked="{Binding ExternalAttachments}"/>
+<Window xmlns="https://github.com/avaloniaui" xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        xmlns:vm="using:EsilvaSoft.KapibaraStudio.Desktop.ViewModels" xmlns:local="using:EsilvaSoft.KapibaraStudio.Desktop"
+        x:Class="EsilvaSoft.KapibaraStudio.Desktop.AgentPermissionsWindow" x:DataType="vm:AgentPermissionsViewModel" x:CompileBindings="True"
+        Title="{local:Loc Key=agentPermissionsTitle}" Width="960" Height="720" MinWidth="520" MinHeight="460" WindowStartupLocation="CenterOwner">
+  <Window.Resources>
+    <local:AgentPermissionsIconConverter x:Key="SectionIcon"/>
+  </Window.Resources>
+  <Window.Styles>
+    <StyleInclude Source="/Preferences/PreferenceStyles.axaml"/>
+    <Style Selector="ToggleSwitch.row">
+      <Setter Property="OnContent" Value=""/>
+      <Setter Property="OffContent" Value=""/>
+      <Setter Property="MinWidth" Value="0"/>
+    </Style>
+    <Style Selector="TextBlock.available"><Setter Property="Foreground" Value="{DynamicResource SuccessBrush}"/></Style>
+  </Window.Styles>
+  <Grid ColumnDefinitions="220,*" x:Name="LayoutRoot">
+    <!-- Navigation: provider and workspace context on top, then the categories (same pattern as Preferences). -->
+    <Border Background="{DynamicResource PanelBackground}" BorderBrush="{DynamicResource DividerBrush}" BorderThickness="0,0,1,0">
+      <Grid RowDefinitions="Auto,*" Margin="12,20,8,12" RowSpacing="12">
+        <StackPanel x:Name="PermissionsHeader" Margin="8,0,8,0" Spacing="4">
+          <TextBlock Text="{local:Loc Key=agentPermissionsTitle}" Classes="section-title" TextWrapping="Wrap"/>
+          <TextBlock x:Name="ProviderNameText" Text="{Binding ProviderName}" FontWeight="SemiBold" TextWrapping="Wrap"/>
+          <TextBlock x:Name="WorkspacePathText" Text="{Binding WorkspacePath}" Classes="metadata" TextWrapping="Wrap"/>
+        </StackPanel>
+        <ScrollViewer Grid.Row="1" HorizontalScrollBarVisibility="Disabled">
+          <ItemsControl x:Name="Navigation" ItemsSource="{Binding Sections}" Margin="0,0,8,0"
+                        AutomationProperties.Name="{local:Loc Key=agentPermissionsSections}">
+            <ItemsControl.ItemTemplate>
+              <DataTemplate x:DataType="vm:AgentPermissionsSectionItem">
+                <Button Classes="quiet category" Classes.active="{Binding IsSelected}" Margin="0,0,0,2"
+                        Click="SelectSection" AutomationProperties.Name="{Binding Label}">
+                  <Grid ColumnDefinitions="20,*" ColumnSpacing="8">
+                    <Path Classes="command-icon" Data="{Binding Key, Converter={StaticResource SectionIcon}}" HorizontalAlignment="Center"/>
+                    <TextBlock Grid.Column="1" Text="{Binding Label}" TextWrapping="Wrap" VerticalAlignment="Center"/>
+                  </Grid>
+                </Button>
+              </DataTemplate>
+            </ItemsControl.ItemTemplate>
+          </ItemsControl>
+        </ScrollViewer>
+      </Grid>
+    </Border>
+    <Grid Grid.Column="1" RowDefinitions="Auto,*,Auto">
+      <Border BorderBrush="{DynamicResource DividerBrush}" BorderThickness="0,0,0,1" Margin="24,0" Padding="0,20,0,16">
+        <Grid ColumnDefinitions="Auto,*" ColumnSpacing="12">
+          <Path Classes="command-icon" Width="24" Height="24" Data="{Binding SelectedSectionKey, Converter={StaticResource SectionIcon}}"
+                Stroke="{DynamicResource AccentBrush}"/>
+          <StackPanel Grid.Column="1" Spacing="4">
+            <TextBlock x:Name="SectionTitle" Text="{Binding SelectedSection.Label, FallbackValue=''}" Classes="section-title" TextWrapping="Wrap"/>
+            <TextBlock Text="{Binding SelectedSection.Description, FallbackValue=''}" Classes="muted" TextWrapping="Wrap"/>
           </StackPanel>
-        </Border>
-        <Border Classes="card" Padding="12" IsEnabled="{Binding CanEdit}">
-          <StackPanel Spacing="6">
-            <TextBlock Text="{local:Loc Key=agentPermissionsWorkspaceSection}" FontWeight="SemiBold"/>
-            <CheckBox Content="{local:Loc Key=agentPermissionsUseWorkspace}" IsChecked="{Binding UseWorkspace}"/>
-            <CheckBox Content="{local:Loc Key=agentPermissionsReadFiles}" IsChecked="{Binding NativeFileRead}" IsVisible="{Binding ShowNativeToolOptions}"/>
-            <CheckBox Content="{local:Loc Key=agentPermissionsRunCommands}" IsChecked="{Binding NativeCommandExecution}" IsVisible="{Binding ShowNativeToolOptions}"/>
-            <CheckBox Content="{local:Loc Key=agentPermissionsNetwork}" IsChecked="{Binding NativeNetwork}" IsVisible="{Binding ShowNativeToolOptions}"/>
-            <TextBlock Text="{local:Loc Key=agentPermissionsNativeRisk}" Classes="metadata" TextWrapping="Wrap" IsVisible="{Binding ShowNativeToolOptions}"/>
+        </Grid>
+      </Border>
+      <ScrollViewer Grid.Row="1" x:Name="PageScroll" HorizontalScrollBarVisibility="Disabled" Margin="24,0,4,0"
+                    VerticalScrollBarVisibility="Auto" AutomationProperties.Name="{Binding SelectedSection.Label, FallbackValue=''}">
+        <StackPanel Margin="0,12,20,16" IsEnabled="{Binding CanEdit}">
+          <!-- Destino e dados -->
+          <StackPanel x:Name="DataSection" Spacing="8" IsVisible="{Binding IsDataSectionSelected}">
+            <TextBlock Text="{local:Loc Key=agentPermissionsIntro}" Classes="metadata" TextWrapping="Wrap" Margin="0,0,0,4"/>
+            <local:PreferenceRow Label="{local:Loc Key=agentPermissionsSendActive}">
+              <ToggleSwitch Classes="row" IsChecked="{Binding ActiveFile}" AutomationProperties.Name="{local:Loc Key=agentPermissionsSendActive}"/>
+            </local:PreferenceRow>
+            <local:PreferenceRow Label="{local:Loc Key=agentPermissionsSendWorkspace}">
+              <ToggleSwitch Classes="row" IsChecked="{Binding WorkspaceFiles}" AutomationProperties.Name="{local:Loc Key=agentPermissionsSendWorkspace}"/>
+            </local:PreferenceRow>
+            <local:PreferenceRow Label="{local:Loc Key=agentPermissionsSendMetadata}">
+              <ToggleSwitch Classes="row" IsChecked="{Binding TabMetadata}" AutomationProperties.Name="{local:Loc Key=agentPermissionsSendMetadata}"/>
+            </local:PreferenceRow>
+            <local:PreferenceRow Label="{local:Loc Key=agentPermissionsSendSchema}">
+              <ToggleSwitch Classes="row" IsChecked="{Binding InferredSchema}" AutomationProperties.Name="{local:Loc Key=agentPermissionsSendSchema}"/>
+            </local:PreferenceRow>
+            <local:PreferenceRow Label="{local:Loc Key=agentPermissionsSendMongoDocuments}" IsVisible="{Binding ShowMongoDocumentConsent}">
+              <ToggleSwitch Classes="row" IsChecked="{Binding MongoDocuments}" AutomationProperties.Name="{local:Loc Key=agentPermissionsSendMongoDocuments}"/>
+            </local:PreferenceRow>
+            <local:PreferenceRow Label="{local:Loc Key=agentPermissionsExternalAttachments}">
+              <ToggleSwitch Classes="row" IsChecked="{Binding ExternalAttachments}" AutomationProperties.Name="{local:Loc Key=agentPermissionsExternalAttachments}"/>
+            </local:PreferenceRow>
+          </StackPanel>
+          <!-- Workspace e arquivos -->
+          <StackPanel x:Name="WorkspaceSection" Spacing="8" IsVisible="{Binding IsWorkspaceSectionSelected}">
+            <local:PreferenceRow Label="{local:Loc Key=agentPermissionsUseWorkspace}" Hint="{Binding WorkspacePath}">
+              <ToggleSwitch Classes="row" IsChecked="{Binding UseWorkspace}" AutomationProperties.Name="{local:Loc Key=agentPermissionsUseWorkspace}"/>
+            </local:PreferenceRow>
+            <local:PreferenceRow Label="{local:Loc Key=agentPermissionsReadFiles}" Hint="{local:Loc Key=agentPermissionsExclusions}" IsVisible="{Binding ShowNativeToolOptions}">
+              <ToggleSwitch Classes="row" IsChecked="{Binding NativeFileRead}" AutomationProperties.Name="{local:Loc Key=agentPermissionsReadFiles}"/>
+            </local:PreferenceRow>
+            <local:PreferenceRow Label="{local:Loc Key=agentPermissionsRunCommands}" Hint="{local:Loc Key=agentPermissionsNativeRisk}" IsVisible="{Binding ShowNativeToolOptions}">
+              <ToggleSwitch Classes="row" IsChecked="{Binding NativeCommandExecution}" AutomationProperties.Name="{local:Loc Key=agentPermissionsRunCommands}"/>
+            </local:PreferenceRow>
+            <local:PreferenceRow Label="{local:Loc Key=agentPermissionsNetwork}" IsVisible="{Binding ShowNativeToolOptions}">
+              <ToggleSwitch Classes="row" IsChecked="{Binding NativeNetwork}" AutomationProperties.Name="{local:Loc Key=agentPermissionsNetwork}"/>
+            </local:PreferenceRow>
+            <local:PreferenceRow Label="{local:Loc Key=agentPermissionsEditActive}" Hint="{local:Loc Key=agentPermissionsProposalNotice}">
+              <ToggleSwitch Classes="row" IsChecked="{Binding EditActiveFile}" AutomationProperties.Name="{local:Loc Key=agentPermissionsEditActive}"/>
+            </local:PreferenceRow>
+            <local:PreferenceRow Label="{local:Loc Key=agentPermissionsEditOther}">
+              <ToggleSwitch Classes="row" IsChecked="{Binding EditOtherFiles}" AutomationProperties.Name="{local:Loc Key=agentPermissionsEditOther}"/>
+            </local:PreferenceRow>
+            <local:PreferenceRow Label="{local:Loc Key=agentPermissionsCreateFile}" IsVisible="{Binding ShowFileCreation}">
+              <ToggleSwitch Classes="row" IsChecked="{Binding NativeFileWrite}" AutomationProperties.Name="{local:Loc Key=agentPermissionsCreateFile}"/>
+            </local:PreferenceRow>
             <TextBlock Text="{local:Loc Key=agentPermissionsNativeWriteUnavailable}" Classes="metadata" TextWrapping="Wrap" IsVisible="{Binding ShowNativeToolOptions}"/>
-            <TextBlock Text="{local:Loc Key=agentPermissionsExclusions}" Classes="metadata" TextWrapping="Wrap" IsVisible="{Binding ShowNativeToolOptions}"/>
-            <CheckBox Content="{local:Loc Key=agentPermissionsEditActive}" IsChecked="{Binding EditActiveFile}"/>
-            <CheckBox IsChecked="{Binding NativeFileWrite}" IsVisible="{Binding ShowFileCreation}" AutomationProperties.Name="{local:Loc Key=agentPermissionsCreateFile}">
-              <TextBlock Text="{local:Loc Key=agentPermissionsCreateFile}" TextWrapping="Wrap"/>
-            </CheckBox>
-            <CheckBox Content="{local:Loc Key=agentPermissionsEditOther}" IsChecked="{Binding EditOtherFiles}"/>
           </StackPanel>
-        </Border>
-        <Border Classes="card" Padding="12" IsEnabled="{Binding CanEdit}">
-          <StackPanel Spacing="6">
-            <TextBlock Text="{local:Loc Key=agentPermissionsToolsSection}" FontWeight="SemiBold"/>
-            <TextBlock Text="{Binding ProductToolsStatus}" TextWrapping="Wrap"/>
-            <StackPanel x:Name="ToolCallBudgetControls" Spacing="4" IsVisible="{Binding ShowToolCallLimit}">
-              <TextBlock Text="{local:Loc Key=agentPermissionsToolCallLimit}" TextWrapping="Wrap"/>
-              <TextBox x:Name="ToolCallLimitBox" Text="{Binding ToolCallLimitText}" MaxLength="10"
+          <!-- Ferramentas -->
+          <StackPanel x:Name="ToolsSection" Spacing="8" IsVisible="{Binding IsToolsSectionSelected}">
+            <StackPanel Spacing="4">
+              <TextBlock Text="{local:Loc Key=agentToolsAvailabilityTitle}" FontWeight="SemiBold" TextWrapping="Wrap"/>
+              <TextBlock x:Name="ToolAvailabilitySummary" Text="{Binding ToolAvailabilitySummary}" TextWrapping="Wrap" AutomationProperties.LiveSetting="Polite"/>
+              <TextBlock Text="{local:Loc Key=agentToolsAvailabilityConsent}" Classes="pending" TextWrapping="Wrap" IsVisible="{Binding ShowAvailabilityConsentNotice}"/>
+              <TextBlock Text="{local:Loc Key=agentToolsAvailabilityModes}" Classes="metadata" TextWrapping="Wrap"/>
+            </StackPanel>
+            <ItemsControl x:Name="ToolAvailabilityList" ItemsSource="{Binding ToolAvailability}">
+              <ItemsControl.ItemTemplate>
+                <DataTemplate x:DataType="vm:AgentToolAvailabilityItem">
+                  <Border Padding="0,8" BorderThickness="0,0,0,1" BorderBrush="{DynamicResource DividerBrush}"
+                          AutomationProperties.Name="{Binding AccessibleName}">
+                    <Grid ColumnDefinitions="Auto,*,Auto" RowDefinitions="Auto,Auto" ColumnSpacing="8" RowSpacing="2">
+                      <Path Classes="command-icon" Data="M4 12 L9.5 17.5 L20 6" Stroke="{DynamicResource SuccessBrush}" IsVisible="{Binding IsAvailable}"/>
+                      <Path Classes="command-icon" Data="M6 6 L18 18 M18 6 L6 18" Stroke="{DynamicResource SecondaryText}" IsVisible="{Binding !IsAvailable}"/>
+                      <TextBlock Grid.Column="1" Text="{Binding Name}" FontWeight="SemiBold" TextWrapping="Wrap" VerticalAlignment="Center"/>
+                      <TextBlock Grid.Column="2" Text="{Binding StatusText}" Classes="metadata" Classes.available="{Binding IsAvailable}" VerticalAlignment="Center"/>
+                      <TextBlock Grid.Row="1" Grid.Column="1" Grid.ColumnSpan="2" Text="{Binding Detail}" Classes="metadata" TextWrapping="Wrap"/>
+                    </Grid>
+                  </Border>
+                </DataTemplate>
+              </ItemsControl.ItemTemplate>
+            </ItemsControl>
+            <StackPanel Spacing="4" Margin="0,12,0,0">
+              <TextBlock Text="{local:Loc Key=agentPermissionsReadToolsTitle}" FontWeight="SemiBold" TextWrapping="Wrap"/>
+              <TextBlock Text="{Binding ProductToolsStatus}" Classes="metadata" TextWrapping="Wrap"/>
+              <TextBlock Text="{local:Loc Key=agentPermissionsReadToolsHint}" Classes="metadata" TextWrapping="Wrap"/>
+            </StackPanel>
+            <ItemsControl ItemsSource="{Binding ReadTools}" IsEnabled="{Binding ProductToolsAvailable}">
+              <ItemsControl.ItemTemplate>
+                <DataTemplate x:DataType="vm:AgentProductToolPermissionItem">
+                  <local:PreferenceRow Label="{Binding DisplayName}" Margin="0,0,0,8">
+                    <ToggleSwitch Classes="row" IsChecked="{Binding IsEnabled}" AutomationProperties.Name="{Binding DisplayName}"/>
+                  </local:PreferenceRow>
+                </DataTemplate>
+              </ItemsControl.ItemTemplate>
+            </ItemsControl>
+            <local:PreferenceRow Label="{local:Loc Key=agentPermissionsLimitConnections}">
+              <ToggleSwitch Classes="row" IsChecked="{Binding LimitConnections}" AutomationProperties.Name="{local:Loc Key=agentPermissionsLimitConnections}"/>
+            </local:PreferenceRow>
+            <TextBlock Text="{local:Loc Key=agentPermissionsNoConnections}" IsVisible="{Binding !HasConnections}" Classes="metadata"/>
+            <ItemsControl ItemsSource="{Binding Connections}" IsVisible="{Binding LimitConnections}">
+              <ItemsControl.ItemTemplate>
+                <DataTemplate x:DataType="vm:AgentConnectionPermissionItem">
+                  <CheckBox Content="{Binding Name}" IsChecked="{Binding IsSelected}" Margin="8,0,0,0"/>
+                </DataTemplate>
+              </ItemsControl.ItemTemplate>
+            </ItemsControl>
+            <StackPanel x:Name="ToolCallBudgetControls" Spacing="4" Margin="0,8,0,0" IsVisible="{Binding ShowToolCallLimit}">
+              <TextBlock Text="{local:Loc Key=agentPermissionsToolCallLimit}" FontWeight="SemiBold" TextWrapping="Wrap"/>
+              <TextBox x:Name="ToolCallLimitBox" Text="{Binding ToolCallLimitText}" MaxLength="10" Width="212" HorizontalAlignment="Left"
                        PlaceholderText="{local:Loc Key=agentPermissionsToolCallLimitUnlimited}"
                        AutomationProperties.Name="{local:Loc Key=agentPermissionsToolCallLimit}"
                        AutomationProperties.HelpText="{local:Loc Key=agentPermissionsToolCallLimitHelp}"/>
               <TextBlock x:Name="ToolCallLimitHelp" Text="{local:Loc Key=agentPermissionsToolCallLimitHelp}" Classes="metadata" TextWrapping="Wrap"/>
               <TextBlock x:Name="ToolCallLimitError" Text="{local:Loc Key=agentPermissionsToolCallLimitInvalid}" IsVisible="{Binding !IsToolCallLimitValid}" Foreground="{DynamicResource ErrorBrush}" TextWrapping="Wrap" AutomationProperties.LiveSetting="Polite"/>
             </StackPanel>
-            <CheckBox Content="{local:Loc Key=agentPermissionsLimitConnections}" IsChecked="{Binding LimitConnections}" IsEnabled="{Binding CanEdit}"/>
-            <TextBlock Text="{local:Loc Key=agentPermissionsNoConnections}" IsVisible="{Binding !HasConnections}" Classes="metadata"/>
-            <ItemsControl ItemsSource="{Binding Connections}" IsVisible="{Binding LimitConnections}">
-              <ItemsControl.ItemTemplate>
-                <DataTemplate x:DataType="vm:AgentConnectionPermissionItem">
-                  <CheckBox Content="{Binding Name}" IsChecked="{Binding IsSelected}" Margin="18,0,0,0"/>
-                </DataTemplate>
-              </ItemsControl.ItemTemplate>
-            </ItemsControl>
-            <TextBlock Text="{local:Loc Key=agentPermissionsWritesUnavailable}" Classes="metadata" TextWrapping="Wrap"/>
-            <TextBlock Text="{local:Loc Key=agentPermissionsProposalNotice}" Classes="metadata" TextWrapping="Wrap"/>
-            <ItemsControl ItemsSource="{Binding ReadTools}" IsEnabled="{Binding ProductToolsAvailable}">
-              <ItemsControl.ItemTemplate>
-                <DataTemplate x:DataType="vm:AgentProductToolPermissionItem">
-                  <CheckBox Content="{Binding DisplayName}" IsChecked="{Binding IsEnabled}"/>
-                </DataTemplate>
-              </ItemsControl.ItemTemplate>
-            </ItemsControl>
+            <TextBlock Text="{local:Loc Key=agentPermissionsWritesUnavailable}" Classes="metadata" TextWrapping="Wrap" Margin="0,8,0,0"/>
           </StackPanel>
-        </Border>
-        <Border Classes="card" Padding="12" IsEnabled="{Binding CanEdit}">
-          <StackPanel Spacing="6">
-            <TextBlock Text="{local:Loc Key=agentPermissionsAutoContextSection}" FontWeight="SemiBold"/>
-            <CheckBox Content="{local:Loc Key=agentPermissionsAutoActiveFile}" IsChecked="{Binding AutomaticActiveFile}"/>
-            <CheckBox Content="{local:Loc Key=agentPermissionsAutoTab}" IsChecked="{Binding AutomaticTabMetadata}"/>
+          <!-- Contexto automático -->
+          <StackPanel x:Name="AutomaticContextSection" Spacing="8" IsVisible="{Binding IsAutomaticContextSectionSelected}">
+            <local:PreferenceRow Label="{local:Loc Key=agentPermissionsAutoActiveFile}">
+              <ToggleSwitch Classes="row" IsChecked="{Binding AutomaticActiveFile}" AutomationProperties.Name="{local:Loc Key=agentPermissionsAutoActiveFile}"/>
+            </local:PreferenceRow>
+            <local:PreferenceRow Label="{local:Loc Key=agentPermissionsAutoTab}">
+              <ToggleSwitch Classes="row" IsChecked="{Binding AutomaticTabMetadata}" AutomationProperties.Name="{local:Loc Key=agentPermissionsAutoTab}"/>
+            </local:PreferenceRow>
           </StackPanel>
-        </Border>
-        <Border Classes="card" Padding="12" IsEnabled="{Binding CanEdit}">
-          <StackPanel Spacing="6">
-            <TextBlock Text="{local:Loc Key=agentPermissionsConfirmSection}" FontWeight="SemiBold"/>
-            <CheckBox Content="{local:Loc Key=agentPermissionsConfirmMongo}" IsChecked="{Binding ConfirmMongoReads}"/>
-            <CheckBox Content="{local:Loc Key=agentPermissionsConfirmMongoDocuments}" IsChecked="{Binding ConfirmMongoDocumentReads}" IsVisible="{Binding ShowMongoDocumentConsent}"/>
-            <CheckBox Content="{local:Loc Key=agentPermissionsConfirmWorkspace}" IsChecked="{Binding ConfirmWorkspaceReads}"/>
-            <CheckBox Content="{local:Loc Key=agentPermissionsConfirmFile}" IsChecked="{Binding ConfirmNativeReads}" IsVisible="{Binding ShowNativeToolOptions}"/>
-            <CheckBox Content="{local:Loc Key=agentPermissionsConfirmEdit}" IsChecked="{Binding ConfirmEdits}"/>
+          <!-- Confirmações -->
+          <StackPanel x:Name="ConfirmationsSection" Spacing="8" IsVisible="{Binding IsConfirmationsSectionSelected}">
+            <local:PreferenceRow Label="{local:Loc Key=agentPermissionsConfirmMongo}">
+              <ToggleSwitch Classes="row" IsChecked="{Binding ConfirmMongoReads}" AutomationProperties.Name="{local:Loc Key=agentPermissionsConfirmMongo}"/>
+            </local:PreferenceRow>
+            <local:PreferenceRow Label="{local:Loc Key=agentPermissionsConfirmMongoDocuments}" IsVisible="{Binding ShowMongoDocumentConsent}">
+              <ToggleSwitch Classes="row" IsChecked="{Binding ConfirmMongoDocumentReads}" AutomationProperties.Name="{local:Loc Key=agentPermissionsConfirmMongoDocuments}"/>
+            </local:PreferenceRow>
+            <local:PreferenceRow Label="{local:Loc Key=agentPermissionsConfirmWorkspace}">
+              <ToggleSwitch Classes="row" IsChecked="{Binding ConfirmWorkspaceReads}" AutomationProperties.Name="{local:Loc Key=agentPermissionsConfirmWorkspace}"/>
+            </local:PreferenceRow>
+            <local:PreferenceRow Label="{local:Loc Key=agentPermissionsConfirmFile}" IsVisible="{Binding ShowNativeToolOptions}">
+              <ToggleSwitch Classes="row" IsChecked="{Binding ConfirmNativeReads}" AutomationProperties.Name="{local:Loc Key=agentPermissionsConfirmFile}"/>
+            </local:PreferenceRow>
+            <local:PreferenceRow Label="{local:Loc Key=agentPermissionsConfirmEdit}">
+              <ToggleSwitch Classes="row" IsChecked="{Binding ConfirmEdits}" AutomationProperties.Name="{local:Loc Key=agentPermissionsConfirmEdit}"/>
+            </local:PreferenceRow>
             <TextBlock Text="{local:Loc Key=agentPermissionsModeNotice}" Classes="metadata" TextWrapping="Wrap"/>
           </StackPanel>
-        </Border>
-        <Border Classes="card" Padding="12" IsEnabled="{Binding CanEdit}">
-          <StackPanel Spacing="6">
-            <TextBlock Text="{local:Loc Key=agentPermissionsPrivacySection}" FontWeight="SemiBold"/>
-            <CheckBox Content="{local:Loc Key=agentPermissionsKeepHistory}" IsChecked="{Binding KeepHistory}"/>
-            <TextBlock Text="{local:Loc Key=agentPermissionsNoAttachmentsStored}" Classes="metadata" TextWrapping="Wrap"/>
+          <!-- Histórico e privacidade -->
+          <StackPanel x:Name="PrivacySection" Spacing="8" IsVisible="{Binding IsPrivacySectionSelected}">
+            <local:PreferenceRow Label="{local:Loc Key=agentPermissionsKeepHistory}" Hint="{local:Loc Key=agentPermissionsNoAttachmentsStored}">
+              <ToggleSwitch Classes="row" IsChecked="{Binding KeepHistory}" AutomationProperties.Name="{local:Loc Key=agentPermissionsKeepHistory}"/>
+            </local:PreferenceRow>
             <Button Content="{local:Loc Key=agentPermissionsDeleteHistory}" Command="{Binding BeginDeleteHistoryCommand}" IsEnabled="{Binding CanDeleteHistory}" HorizontalAlignment="Left"/>
-            <Border IsVisible="{Binding IsConfirmingHistoryDelete}" Classes="card" Padding="10">
+            <Border IsVisible="{Binding IsConfirmingHistoryDelete}" Classes="card" Padding="12">
               <StackPanel Spacing="8">
                 <TextBlock Text="{Binding DeleteHistoryConfirmation}" TextWrapping="Wrap" AutomationProperties.LiveSetting="Assertive"/>
                 <StackPanel Orientation="Horizontal" Spacing="8">
-                  <Button Content="{local:Loc Key=agentPermissionsConfirmDelete}" Command="{Binding ConfirmDeleteHistoryCommand}" IsEnabled="{Binding CanDeleteHistory}"/>
                   <Button Content="{local:Loc Key=agentPermissionsCancelDelete}" Command="{Binding CancelDeleteHistoryCommand}"/>
+                  <Button Content="{local:Loc Key=agentPermissionsConfirmDelete}" Command="{Binding ConfirmDeleteHistoryCommand}" IsEnabled="{Binding CanDeleteHistory}"/>
                 </StackPanel>
               </StackPanel>
             </Border>
           </StackPanel>
-        </Border>
-        <Border Classes="card" Padding="12" IsEnabled="{Binding CanEdit}" IsVisible="{Binding ShowExternalDestinationConsent}">
-          <StackPanel Spacing="6">
-            <TextBlock Text="{local:Loc Key=agentPermissionsAuthorizationSection}" FontWeight="SemiBold"/>
+          <!-- Autorização do destino externo -->
+          <StackPanel x:Name="AuthorizationSection" Spacing="8" IsVisible="{Binding IsAuthorizationSectionSelected}">
             <TextBlock Text="{local:Loc Key=agentPermissionsDestinationNotice}" TextWrapping="Wrap"/>
+            <TextBlock Text="{Binding ConsentStatusText}" Classes="metadata" Classes.pending="{Binding !HasConsent}" TextWrapping="Wrap"/>
             <WrapPanel>
-              <Button Content="{local:Loc Key=agentPermissionsAuthorize}" Command="{Binding AuthorizeDestinationCommand}" Margin="0,0,8,0"/>
-              <Button Content="{local:Loc Key=agentPermissionsRevoke}" Command="{Binding RevokeDestinationCommand}"/>
+              <Button Classes="primary" Content="{local:Loc Key=agentPermissionsAuthorize}" Command="{Binding AuthorizeDestinationCommand}" Margin="0,0,8,8"/>
+              <Button Content="{local:Loc Key=agentPermissionsRevoke}" Command="{Binding RevokeDestinationCommand}" Margin="0,0,0,8"/>
             </WrapPanel>
-            <TextBlock Text="{Binding ConsentStatusText}" Classes="metadata"/>
           </StackPanel>
-        </Border>
-      </StackPanel>
-    </ScrollViewer>
-    <Grid Grid.Row="2" RowDefinitions="Auto,Auto" ColumnDefinitions="*,Auto,Auto" ColumnSpacing="8" RowSpacing="8">
-      <StackPanel Grid.ColumnSpan="3" Spacing="8">
-        <TextBlock x:Name="PermissionsStatus" Text="{Binding Status}" TextWrapping="Wrap"/>
-        <Button Content="{local:Loc Key=agentPermissionsRetryLoad}" Command="{Binding RetryLoadCommand}" IsVisible="{Binding CanRetryLoad}"/>
-      </StackPanel>
-      <Button x:Name="SavePermissionsButton" Grid.Row="1" Grid.Column="1" Content="{local:Loc Key=agentPermissionsSave}" Command="{Binding SaveCommand}"/>
-      <Button Grid.Row="1" Grid.Column="2" Content="{local:Loc Key=agentPermissionsClose}" Click="CloseWindow"/>
+        </StackPanel>
+      </ScrollViewer>
+      <Border Grid.Row="2" BorderBrush="{DynamicResource DividerBrush}" BorderThickness="0,1,0,0" Padding="24,12">
+        <Grid ColumnDefinitions="*,Auto" RowDefinitions="Auto,Auto,Auto" ColumnSpacing="12" RowSpacing="8">
+          <TextBlock x:Name="PermissionsStatus" Text="{Binding Status}" Classes="metadata" TextWrapping="Wrap" VerticalAlignment="Center"
+                     AutomationProperties.LiveSetting="Polite"/>
+          <StackPanel x:Name="FooterButtons" Grid.Column="1" Orientation="Horizontal" Spacing="8" VerticalAlignment="Center" HorizontalAlignment="Right">
+            <Button x:Name="ClosePermissionsButton" Content="{local:Loc Key=agentPermissionsClose}" Click="CloseWindow" ToolTip.Tip="{local:Loc Key=closeEsc}"/>
+            <Button x:Name="SavePermissionsButton" Classes="primary" Content="{local:Loc Key=agentPermissionsSave}" Command="{Binding SaveCommand}"/>
+          </StackPanel>
+          <Button Grid.Row="2" Content="{local:Loc Key=agentPermissionsRetryLoad}" Command="{Binding RetryLoadCommand}" IsVisible="{Binding CanRetryLoad}" HorizontalAlignment="Left"/>
+        </Grid>
+      </Border>
     </Grid>
   </Grid>
 </Window>

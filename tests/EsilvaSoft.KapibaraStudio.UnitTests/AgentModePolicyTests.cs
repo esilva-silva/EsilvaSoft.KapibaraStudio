@@ -257,6 +257,29 @@ public sealed class AgentModePolicyTests
     }
 
     [Test]
+    public void WorkspaceFileProposalsNeedTheCapturedFolderWhileTheActiveBufferDoesNot()
+    {
+        var workspaceOnly = Consented() with
+        {
+            EditProposals = new AgentEditProposalPermissions { ActiveFile = false, OtherWorkspaceFiles = true },
+        };
+        var noFolder = new AgentPlatformFacts(HasWorkspaceFolder: false, ProductToolsAvailable: true);
+        Assert.Multiple(() =>
+        {
+            Assert.That(AgentModePolicy.Plan(AgentOperationMode.Agent, workspaceOnly, noFolder).ProductTools,
+                Does.Not.Contain(AgentProductToolNames.ProposeFileEdit), "Sem pasta, um path só poderia responder NoWorkspace.");
+            Assert.That(AgentModePolicy.Plan(AgentOperationMode.Agent, workspaceOnly, noFolder).ProposalHandling,
+                Is.EqualTo(AgentProposalHandling.Disabled));
+            Assert.That(AgentModePolicy.Plan(AgentOperationMode.Agent, workspaceOnly, Windows).ProductTools,
+                Does.Contain(AgentProductToolNames.ProposeFileEdit));
+            Assert.That(AgentModePolicy.Plan(AgentOperationMode.Agent, Consented(), noFolder).ProductTools,
+                Does.Contain(AgentProductToolNames.ProposeFileEdit), "O buffer ativo não depende de pasta.");
+            Assert.That(AgentModePolicy.CanProposeToWorkspaceFiles(workspaceOnly, noFolder), Is.False);
+            Assert.That(AgentModePolicy.CanProposeToActiveFile(Consented()), Is.True);
+        });
+    }
+
+    [Test]
     public void DataSendingGatesSchemaAndWorkspaceContext()
     {
         var schema = AgentModePolicy.Plan(AgentOperationMode.Agent,

@@ -35,6 +35,8 @@ O Studio verifica os pacotes locais e o hardware ao entrar em Agente local, Mode
 
 Em Provedores de IA, escolha o provedor e abra **Permissões**. O login e a autorização para enviar dados são decisões separadas. A janela de permissões mantém seus próprios controles de consentimento e gravação.
 
+A janela de permissões segue o padrão de Preferências. A lateral mostra o provedor, a pasta do workspace e as seções: Destino e dados, Workspace e arquivos, Tools, Contexto automático, Confirmações, Histórico e privacidade e, para provedores externos, Autorização de envio. Em **Tools**, a lista de disponibilidade mostra cada ferramenta que as permissões podem liberar. Para cada uma, informa se está disponível no modo Agente com os ajustes da tela, ainda não salvos, ou qual ajuste ou contexto falta. Por exemplo, `propose_file_edit` só aceita arquivos do workspace com uma pasta aberta em Arquivos; sem ela, propõe somente na aba ativa. O agente local não precisa de autorização de destino, e a janela não indica envio bloqueado para ele.
+
 ## Console e resultados
 
 O Console é o modo principal. F5 executa o script inteiro; Ctrl+Enter executa seleção ou statement identificado pelo parser. Não há fallback para executar tudo quando a identificação falha. Variáveis vivem dentro da execução atual; inclua declarações necessárias na seleção.

@@ -6,35 +6,7 @@
     <local:PreferenceIconConverter x:Key="PreferenceIcon"/>
   </Window.Resources>
   <Window.Styles>
-    <Style Selector="local|PreferenceRow">
-      <Setter Property="Template">
-        <ControlTemplate>
-          <Border Padding="0,8,0,16" BorderThickness="0,0,0,1" BorderBrush="{DynamicResource DividerBrush}" Background="{TemplateBinding Background}">
-            <Grid ColumnDefinitions="*,Auto" RowDefinitions="Auto,Auto">
-              <StackPanel VerticalAlignment="Center" Spacing="4">
-                <TextBlock Text="{TemplateBinding Label}" FontWeight="SemiBold" TextWrapping="Wrap"/>
-                <TextBlock Text="{TemplateBinding Hint}" Classes="metadata" TextWrapping="Wrap"
-                           IsVisible="{Binding Hint, RelativeSource={RelativeSource TemplatedParent}, Converter={x:Static StringConverters.IsNotNullOrEmpty}}"/>
-              </StackPanel>
-              <ContentPresenter x:Name="EditorHost" Grid.Column="1" Content="{TemplateBinding Content}" VerticalAlignment="Center"/>
-            </Grid>
-          </Border>
-        </ControlTemplate>
-      </Setter>
-    </Style>
-    <Style Selector="Button.category">
-      <Setter Property="HorizontalAlignment" Value="Stretch"/>
-      <Setter Property="HorizontalContentAlignment" Value="Stretch"/>
-      <Setter Property="MinHeight" Value="40"/>
-      <Setter Property="Padding" Value="8,6"/>
-      <Setter Property="CornerRadius" Value="4"/>
-    </Style>
-    <Style Selector="Button.category.active">
-      <Setter Property="Background" Value="{DynamicResource SelectionBrush}"/>
-      <Setter Property="FontWeight" Value="SemiBold"/>
-    </Style>
-    <Style Selector="TextBlock.error"><Setter Property="Foreground" Value="{DynamicResource ErrorBrush}"/></Style>
-    <Style Selector="TextBlock.pending"><Setter Property="Foreground" Value="{DynamicResource WarningBrush}"/></Style>
+    <StyleInclude Source="/Preferences/PreferenceStyles.axaml"/>
     <Style Selector="TextBlock.match">
       <Setter Property="Background" Value="{DynamicResource SelectionBrush}"/>
     </Style>

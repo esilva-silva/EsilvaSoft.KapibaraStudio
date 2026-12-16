@@ -480,6 +480,17 @@ internal sealed class LocalAgentSession(ILocalAiModelService models, IAutocomple
                             rejectedProposal = JsonSerializer.Deserialize<JsonElement>(parser.ArgumentsJson!);
                             toolResult = toolResult with { SafeMessage = ProposalHint(rejectedProposal.Value, canEditBuffer) };
                         }
+                        else if (canEditBuffer && toolResult is { Status: AgentToolResultStatus.Failed, ErrorCode: { } pathError }
+                            && IsPathTargetError(pathError) && rejectedProposal is null && toolCalls < maxToolCalls &&
+                            JsonSerializer.Deserialize<JsonElement>(parser.ArgumentsJson!) is var pathProposal &&
+                            pathProposal.ValueKind == JsonValueKind.Object && pathProposal.TryGetProperty("path", out _))
+                        {
+                            // Small models often derive a path from the untitled tab's title. The attached buffer is the
+                            // authorized target, so one bounded correction points there instead of ending in chat.
+                            rejectedProposal = pathProposal;
+                            toolResult = toolResult with { SafeMessage = "O path não é um destino disponível. " +
+                                "Para a aba anexada use target=active_buffer sem path, com new_content ou edits." };
+                        }
                         else answerOnly = true;
                     }
                     var resultLimit = settings.DewRoute is null ? maxToolResultBytes : Math.Min(maxToolResultBytes, contextTokens / 2);
@@ -513,6 +524,9 @@ internal sealed class LocalAgentSession(ILocalAiModelService models, IAutocomple
             if (gateAcquired) _conversationGate.Release();
         }
     }
+
+    private static bool IsPathTargetError(string code) => code is ProposalErrors.NoWorkspace or ProposalErrors.NotFound or
+        ProposalErrors.InvalidPath or ProposalErrors.OutsideWorkspace or ProposalErrors.Excluded or ProposalErrors.TargetNotPermitted;
 
     private static string ProposalHint(JsonElement arguments, bool canEditBuffer)
     {

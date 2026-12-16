@@ -1908,7 +1908,8 @@ public sealed partial class AgentChatViewModel : ObservableObject, IAsyncDisposa
             _services.Permissions, _services.Conversations, provider?.ProviderId ?? "",
             provider?.Presentation.DisplayName ?? "", _host.WorkspaceFolder, _host.ListConnections(),
             _services.McpChannels?.ProductToolsAvailable == true || provider?.Presentation.SupportsToolCalling == true,
-            _services.Clock, section)
+            _services.Clock, section,
+            hasWorkspaceFolder: AgentWorkspacePaths.TryGetWorkspaceRoot(_host.WorkspaceFolder, out _, _services.PathProbe))
         {
             Saved = OnPermissionsSaved,
             EraseHistory = EraseProviderHistoryAsync,

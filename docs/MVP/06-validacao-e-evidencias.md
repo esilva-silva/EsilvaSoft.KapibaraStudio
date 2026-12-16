@@ -74,6 +74,18 @@ MVP-011 a MVP-014, F05-T04 e [MVP-D19](08-decisoes-vigentes.md). Checkout `10e6d
 
 Continuam pendentes os ensaios nativos de teclado, leitor de tela e seletores de pasta em Windows/Linux. Essas capturas não comprovam autenticação, inferência, GPU ou MongoDB reais.
 
+## Permissões do agente e disponibilidade de ferramentas · 16/12/2026
+
+[MVP-D23](08-decisoes-vigentes.md). Windows 10.0.26300, build da solução sem avisos nem erros. Os testes usam Avalonia Headless com repositórios simulados e nenhum modelo ou provedor real.
+
+- UnitTests (4.135 aprovados e 20 ignorados) incluem a política sem pasta para propostas por `path` e a correção única do agente local para `NoWorkspace` e `NotFound`. Infrastructure.Agents.Tests teve 404 aprovados.
+- Em IntegrationTests, `AgentPermissionsResidualUiTests`, `LiveMessageLocalizationUiTests` e `PreferencesWindowTests` passaram (29 casos), assim como os filtros de chat, agente local, propostas e localização (121 casos). Os casos novos cobrem a disponibilidade para IA local sem pasta e para Claude com ferramentas nativas e sem consentimento, além do status sem bloqueio para a IA local.
+- `SectionedPermissionsWindowRendersEverySectionInBothThemes` gerou PNGs `agent-permissions-sections-*` de todas as seções para IA local e Claude, em pt-BR e en, nos temas claro e escuro, em 960 × 720 e 520 × 500. As amostras inspecionadas mostraram rótulos inteiros na lateral estreita, rodapé com status acima das ações e estados ✓/× com texto. O caso também verifica que nenhum texto com quebra excede a própria área.
+
+- A suíte completa de IntegrationTests, executada dentro de uma sessão do Claude Code, teve 1.258 aprovados, 20 ignorados e 2 falhas. A guarda `ManualTypeLayoutMatchesTheVersionedDebt` acusou dois tipos no mesmo arquivo. Os tipos foram separados, e a guarda e os testes de permissões passaram na repetição. `ClaudeCodePlanTests.AttachmentsCountTowardsTheInputLimitAndFailTypedWithoutAnyProcess` falhou com `ClaudeCodeUnavailableException`: o provedor detectou no ambiente do processo uma variável que muda a autenticação ou o destino do Claude Code, e esse bloqueio é intencional. O código do provedor Claude não foi alterado. O caso precisa ser repetido fora de uma sessão do Claude Code.
+
+Continuam pendentes o ensaio nativo de teclado e leitor de tela e um turno real do agente local com a pasta aberta.
+
 ## Baseline e regressões
 
 Não copiar contagens históricas como resultado do checkout. Reusar testes existentes e adicionar casos significativos de comportamento/falha quando necessários. Não ajustar asserções/goldens para esconder regressões.
