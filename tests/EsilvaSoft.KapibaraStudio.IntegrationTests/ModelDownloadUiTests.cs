@@ -40,11 +40,12 @@ public sealed class ModelDownloadUiTests
             {
                 LocalizationViewModel.Current.Language = "pt-BR";
                 window.Show();
-                await WaitUntil(() => preferences.RemoteModels.Count == 6);
+                // Mist (3), Stream (2), River 1.3 and Ocean; Ocean Classic left the hub, so no legacy entry is listed.
+                await WaitUntil(() => preferences.RemoteModels.Count == 7);
                 Assert.That(preferences.RemoteModels.Any(item => item.Identity?.Legacy == true), Is.False);
                 preferences.ShowLegacyModels = true;
                 Assert.That(preferences.RemoteModels.Count, Is.EqualTo(7));
-                Assert.That(preferences.RemoteModels[^1].Identity?.Legacy, Is.True);
+                Assert.That(preferences.RemoteModels.Any(item => item.Identity?.Legacy == true), Is.False);
                 var selected = preferences.SelectedRemoteModel!;
                 Assert.That(selected.Title, Is.EqualTo("Kapi Mist 1.2 — CPU INT4"));
                 Assert.That(selected.Variant.Variant, Is.EqualTo("cpu-int4"));
@@ -56,8 +57,8 @@ public sealed class ModelDownloadUiTests
                 Assert.That(preferences.DownloadModelCommand.CanExecute(null), Is.True);
                 var download = window.GetVisualDescendants().OfType<Button>().Single(button => AutomationProperties.GetName(button) == "Baixar modelo");
                 RenderCatalog(window, download, "kapicoder-onnx-ready", expectedEnabled: true);
-                // Ten metadata requests plus the pinned Lite and Nano profile repositories, which this fake hub does not serve.
-                Assert.That(handler.Requests, Has.Count.EqualTo(12), "Opening preferences only requests metadata, including unavailable pinned publications.");
+                // Ten metadata requests plus the pinned River B repository, which this fake hub does not serve.
+                Assert.That(handler.Requests, Has.Count.EqualTo(11), "Opening preferences only requests metadata, including unavailable pinned publications.");
             }
             finally
             {

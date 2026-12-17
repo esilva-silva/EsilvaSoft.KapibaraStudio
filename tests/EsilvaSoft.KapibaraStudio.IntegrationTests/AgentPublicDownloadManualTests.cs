@@ -7,18 +7,17 @@ using EsilvaSoft.KapibaraStudio.SystemAdapters;
 namespace EsilvaSoft.KapibaraStudio.IntegrationTests;
 
 /// <summary>
-/// Manual public Hub download of the local agent packages pinned in <see cref="AgentModelPublications"/>: options A and B
-/// and the Nano and Lite DirectML profiles. Nano v0.2.0-preview and Lite declare short switchable reasoning.
+/// Manual public Hub download of the local agent packages pinned in <see cref="AgentModelPublications"/>: Ocean and the Lite
+/// FP16 profiles (River 1.3 and River 1.3-b), which declare short switchable reasoning. Ocean Classic and Dew left the hub.
 /// </summary>
 [TestFixture, NonParallelizable, Category("Integration"), Category("LocalModelIntegration")]
 public sealed class AgentPublicDownloadManualTests
 {
     private static readonly object[] Options =
     [
-        new object[] { AgentModelPublications.Repository, AgentModelPublications.Revision, AgentModelPublications.Folder, "KapiCoder-Ocean-Classic-Mongo-ONNX-dml-fp16", true },
         new object[] { AgentModelPublications.OptionBRepository, AgentModelPublications.OptionBRevision, AgentModelPublications.OptionBFolder, "KapiCoder-Ocean-Mongo-ONNX-dml-fp16", true },
-        new object[] { AgentModelPublications.NanoRepository, AgentModelPublications.NanoRevision!, AgentModelPublications.NanoFolder, AgentModelProfiles.Nano.InstallFolderName, true },
-        new object[] { AgentModelPublications.LiteRepository, AgentModelPublications.LiteRevision!, AgentModelPublications.LiteFolder, AgentModelProfiles.Lite.InstallFolderName, true }
+        new object[] { AgentModelPublications.LiteRepository, AgentModelPublications.LiteRevision, AgentModelPublications.LiteFolder, AgentModelProfiles.Lite.InstallFolderName, true },
+        new object[] { AgentModelPublications.LiteBRepository, AgentModelPublications.LiteBRevision, AgentModelPublications.LiteBFolder, AgentModelProfiles.LiteB.InstallFolderName, true }
     ];
 
     [Explicit("Baixa pesos públicos reais (até ~8,1 GB por pacote); requer KAPI_PUBLIC_AGENT_DOWNLOAD_ROOT vazio e espaço livre."), CancelAfter(3_600_000)]

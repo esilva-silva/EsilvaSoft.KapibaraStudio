@@ -10,10 +10,13 @@ public static class KapiCatalog
     public static KapiModel Stream => ByKey("stream");
     public static KapiModel Dew => ByKey("dew");
     public static KapiModel River => ByKey("river");
+    /// <summary>Kapi River B (River-P, Ocean pruned to the Qwen3-1.7B shape): evaluation-only, never chosen automatically.</summary>
+    public static KapiModel RiverB => ByKey("river-b");
     public static KapiModel Ocean => ByKey("ocean");
     public static KapiModel Classic => ByKey("ocean-classic");
 
-    private static KapiModel ByKey(string key) => All.Single(model => model.IconKey == key);
+    // By id, not icon: variants of one family (River and River B) share its icon.
+    private static KapiModel ByKey(string key) => All.Single(model => model.Id == "kapi." + key + ".mongo");
 
     private static KapiModel[] Load()
     {

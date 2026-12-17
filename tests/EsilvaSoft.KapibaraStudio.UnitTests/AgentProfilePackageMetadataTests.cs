@@ -156,7 +156,7 @@ public sealed class AgentProfilePackageMetadataTests
         Assert.Multiple(() =>
         {
             Assert.That(package.EstimatedVramBytes(2048), Is.EqualTo(2514 * MiB), "O pico declarado vale na janela em que foi medido.");
-            Assert.That(package.EstimatedVramBytes(4096), Is.EqualTo((long)Math.Ceiling(lite.EstimatedVramBytes(4096) * (2514.0 / 5028))),
+            Assert.That(package.EstimatedVramBytes(4096), Is.EqualTo((long)Math.Ceiling(lite.EstimatedVramBytes(4096) * (2514.0 / (6271 + 1270)))),
                 "As outras janelas seguem a mesma proporção.");
         });
     }

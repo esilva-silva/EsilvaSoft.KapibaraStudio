@@ -35,15 +35,30 @@ public static class AgentModelProfiles
         Id = "lite", Tier = AgentModelProfileTier.Lite, DisplayName = KapiCatalog.River.DisplayName,
         Repository = AgentModelPublications.LiteRepository, Folder = AgentModelPublications.LiteFolder,
         Tag = AgentModelPublications.LiteTag, Revision = AgentModelPublications.LiteRevision,
-        WeightsVramBytes = AgentModelProfile.Gib(2.5), KvBytesPerToken = QwenSmallKvBytesPerToken,
-        // D86, Lite v1 INT4 k_quant_mixed (receita de publicação, decisão de 13/12/2026), dedicada + compartilhada.
-        MeasuredVramPeaks = [new(2048, AgentModelProfile.Mib(4054 + 974)), new(4096, AgentModelProfile.Mib(10948 + 331)),
-            new(8192, AgentModelProfile.Mib(15935 + 8899))],
+        WeightsVramBytes = AgentModelProfile.Gib(3.5), KvBytesPerToken = QwenSmallKvBytesPerToken,
+        // Kapi River 1.3 (agent-lite-v1 FP16), GenAI 0.18.0, RX 7800 XT, dedicada + compartilhada; os mesmos valores vêm
+        // no measuredMemoryMiB do pacote.
+        MeasuredVramPeaks = [new(2048, AgentModelProfile.Mib(6271 + 1270)), new(4096, AgentModelProfile.Mib(12138 + 693)),
+            new(8192, AgentModelProfile.Mib(15685 + 10307))],
         MarginBytes = AgentModelProfile.Gib(1), MinimumRamBytes = AgentModelProfile.Gib(2.5),
         MaxLength = 4096, ExperimentalMaxLength = 8192, MinimumContextTokens = 2048, MaxNewTokens = 512, MaxToolCallsPerTurn = 4,
         MaxToolResultBytes = 4096, HomologatedContextTokens = 4096,
         // The package declares the budget (default 256, maximum 512, turn 1024); the profile only caps it at that maximum.
         Reasoning = AgentProfileReasoning.ShortSwitchable, ReasoningBudgetTokens = 512,
+    };
+
+    /// <summary>
+    /// Kapi River 1.3-b (River-P): Ocean pruned to the Qwen3-1.7B shape, FP16. Its package declares the <c>lite</c> profile; it
+    /// is recognized by its model id and stays experimental because it scored below River 1.3, so it is only a manual choice.
+    /// </summary>
+    public static AgentModelProfile LiteB { get; } = Lite with
+    {
+        Id = "lite-b", DisplayName = KapiCatalog.RiverB.DisplayName, IsExperimental = true,
+        Repository = AgentModelPublications.LiteBRepository, Folder = AgentModelPublications.LiteBFolder,
+        Tag = AgentModelPublications.LiteBTag, Revision = AgentModelPublications.LiteBRevision,
+        // kd-river-p FP16, GenAI 0.18.0, RX 7800 XT, dedicada + compartilhada.
+        MeasuredVramPeaks = [new(2048, AgentModelProfile.Mib(6325 + 693)), new(4096, AgentModelProfile.Mib(12192 + 83)),
+            new(8192, AgentModelProfile.Mib(15868 + 10179))],
     };
 
     public static AgentModelProfile StandardInt4 { get; } = new()
@@ -83,7 +98,7 @@ public static class AgentModelProfiles
     };
 
     /// <summary>Every profile, from the smallest to the largest; the selector walks it backwards.</summary>
-    public static IReadOnlyList<AgentModelProfile> All { get; } = [Nano, Lite, StandardInt4, StandardFp16, Ocean];
+    public static IReadOnlyList<AgentModelProfile> All { get; } = [Nano, Lite, LiteB, StandardInt4, StandardFp16, Ocean];
 
     /// <summary>Profiles with a pinned revision, in the same order.</summary>
     public static IReadOnlyList<AgentModelProfile> Published => All.Where(profile => profile.IsPublished).ToArray();
@@ -111,6 +126,7 @@ public static class AgentModelProfiles
         // A block naming an unknown profile is not applied to the profile the folder name suggests.
         var identity = KapiCatalog.Installed(folderName, metadata);
         var profile = identity == KapiCatalog.Ocean ? Ocean
+            : identity == KapiCatalog.RiverB ? LiteB
             : identity == KapiCatalog.Classic ? FindByInstallFolder(folderName) ?? StandardFp16
             : declared ?? FindByInstallFolder(folderName);
         if (profile is null) return null;
@@ -126,5 +142,7 @@ public static class AgentModelProfiles
         string.IsNullOrEmpty(folderName) ? null
             : All.FirstOrDefault(profile => string.Equals(profile.InstallFolderName, folderName, StringComparison.OrdinalIgnoreCase)
                 || KapiCatalog.Find(profile.Repository) is { } model && model.Matches(folderName)
-                && folderName.EndsWith("-ONNX-" + profile.Folder, StringComparison.OrdinalIgnoreCase));
+                && (folderName.EndsWith("-ONNX-" + profile.Folder, StringComparison.OrdinalIgnoreCase)
+                    // River 1.2 was published as dml-int4; installed copies keep the Lite profile.
+                    || profile.Id == Lite.Id && folderName.EndsWith("-ONNX-dml-int4", StringComparison.OrdinalIgnoreCase)));
 }

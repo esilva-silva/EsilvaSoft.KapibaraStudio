@@ -28,7 +28,7 @@ internal sealed class KapiCoderOnnxCatalogHandler : HttpMessageHandler
         Assert.That(request.Headers.Authorization, Is.Null);
         var relative = request.RequestUri!.PathAndQuery.TrimStart('/');
         lock (Requests) Requests.Add(relative); // Repositories are listed in parallel.
-        if (AgentResponse(relative, AgentModelPublications.Repository, AgentModelPublications.Revision, "Agent", WrongAgentRevision) is { } agent) return Task.FromResult(agent);
+        if (AgentResponse(relative, AgentModelPublications.LiteRepository, AgentModelPublications.LiteRevision, "River", WrongAgentRevision) is { } agent) return Task.FromResult(agent);
         if (AgentResponse(relative, AgentModelPublications.OptionBRepository, AgentModelPublications.OptionBRevision, "Agent-B", wrongRevision: false) is { } optionB) return Task.FromResult(optionB);
         foreach (var family in Families)
         {
@@ -36,7 +36,7 @@ internal sealed class KapiCoderOnnxCatalogHandler : HttpMessageHandler
             var revision = family == "Nano" ? NanoRevision : SmallRevision;
             if (relative == $"api/models/{repository}/revision/{revision}")
                 return Task.FromResult(Json(new { sha = revision, cardData = new { license = "apache-2.0" } }));
-            if (relative == $"api/models/{repository}/tree/{revision}?recursive=true")
+            if (relative == $"api/models/{repository}/tree/{revision}?recursive=true" || relative == $"api/models/{repository}/tree/{revision}/dml-fp16?recursive=true")
             {
                 var folders = family == "Nano" ? NanoFolders : SmallFolders;
                 var tree = folders.SelectMany(folder => new object[]
@@ -56,12 +56,13 @@ internal sealed class KapiCoderOnnxCatalogHandler : HttpMessageHandler
         return Task.FromResult(new HttpResponseMessage(HttpStatusCode.NotFound));
     }
 
-    // Agent repositories are pinned: metadata is read at /revision/{sha} and the tree at that same commit.
+    // Agent repositories are pinned: metadata is read at /revision/{sha} and the tree at that same commit (River lists only
+    // its dml-fp16 folder). Ocean Classic left the hub; River 1.3 is the served agent beside Ocean.
     private HttpResponseMessage? AgentResponse(string relative, string repository, string revision, string family, bool wrongRevision)
     {
         if (relative == $"api/models/{repository}/revision/{revision}")
             return Json(new { sha = wrongRevision ? new string('3', 40) : revision, cardData = new { license = "apache-2.0" } });
-        if (relative == $"api/models/{repository}/tree/{revision}?recursive=true")
+        if (relative == $"api/models/{repository}/tree/{revision}?recursive=true" || relative == $"api/models/{repository}/tree/{revision}/dml-fp16?recursive=true")
             return Json(new object[]
             {
                 new { type = "file", path = "README.md", size = 6, oid = BlobSha1 },
@@ -82,7 +83,7 @@ internal sealed class KapiCoderOnnxCatalogHandler : HttpMessageHandler
         ("Nano", "dml-fp16") => 1_005_607_530,
         ("Small", "cpu-int8") => 2_703_298_435,
         ("Small", "dml-fp16") => 3_107_611_211,
-        ("Agent", "dml-fp16") => 8_128_309_601,
+        ("River", "dml-fp16") => 3_467_833_966,
         ("Agent-B", "dml-fp16") => 8_128_309_617,
         _ => throw new ArgumentOutOfRangeException(nameof(folder))
     };

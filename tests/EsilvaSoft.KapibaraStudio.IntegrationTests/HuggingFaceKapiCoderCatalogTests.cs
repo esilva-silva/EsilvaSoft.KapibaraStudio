@@ -44,7 +44,7 @@ public sealed class HuggingFaceKapiCoderCatalogTests
     private static readonly string[] ExpectedExportTitles =
     [
         "Kapi Mist 1.2 — CPU INT4", "Kapi Mist 1.2 — CPU INT8", "Kapi Mist 1.2 — GPU DirectML FP16",
-        "Kapi Stream 1.2 — CPU INT8", "Kapi Stream 1.2 — GPU DirectML FP16", "Kapi Ocean Classic 1.2 — GPU DirectML FP16",
+        "Kapi Stream 1.2 — CPU INT8", "Kapi Stream 1.2 — GPU DirectML FP16", "Kapi River 1.3 — GPU DirectML FP16",
         "Kapi Ocean 1.2 — GPU DirectML FP16"
     ];
 
@@ -65,14 +65,15 @@ public sealed class HuggingFaceKapiCoderCatalogTests
             Assert.That(variants.All(variant => variant.IsInstallable), Is.True);
             Assert.That(variants[0].BaseModelUrl, Is.EqualTo(new Uri("https://huggingface.co/esilva/KapiCoder-Mist-Mongo")));
             Assert.That(variants[4].BaseModelUrl, Is.EqualTo(new Uri("https://huggingface.co/esilva/KapiCoder-Stream-Mongo")));
-            Assert.That(variants[^2].Repository, Is.EqualTo(AgentModelPublications.Repository), "The agent is appended; Nano CPU INT4 stays the initial selection.");
-            Assert.That(variants[^1].Repository, Is.EqualTo(AgentModelPublications.OptionBRepository), "Agent option B follows option A.");
+            Assert.That(variants[^2].Repository, Is.EqualTo(AgentModelPublications.LiteRepository), "The agent is appended; Nano CPU INT4 stays the initial selection.");
+            Assert.That(variants.Any(variant => variant.Repository == AgentModelPublications.Repository), Is.False, "Ocean Classic left the hub and is not listed.");
+            Assert.That(variants[^1].Repository, Is.EqualTo(AgentModelPublications.OptionBRepository), "Ocean follows River.");
             Assert.That(variants[0].HintKey, Is.EqualTo("remoteHintCpuInt4Default"));
             Assert.That(variants[1].HintKey, Is.EqualTo("remoteHintCpuInt8Alternative"));
             Assert.That(variants[2].HintKey, Is.EqualTo("remoteHintDirectMlFp16"));
             Assert.That(variants[2].Hint, Does.Contain("experimental"));
-            // Ten metadata requests plus the pinned Lite and Nano profile repositories, which this fake hub does not serve.
-            Assert.That(handler.Requests, Has.Count.EqualTo(12), "Only metadata is requested; unavailable pinned publications must not hide the default exports.");
+            // Ten metadata requests plus the pinned River B repository, which this fake hub does not serve.
+            Assert.That(handler.Requests, Has.Count.EqualTo(11), "Only metadata is requested; unavailable pinned publications must not hide the default exports.");
         });
         foreach (var variant in variants)
         {
@@ -222,51 +223,52 @@ public sealed class HuggingFaceKapiCoderCatalogTests
     }
 
     [Test]
-    public async Task AgentRepositoryIsListedFromThePinnedTagCommitWithSizeLicenseAndRequirements()
+    public async Task RiverIsListedFromThePinnedTagCommitWithSizeLicenseAndRequirements()
     {
         using var handler = new KapiCoderOnnxCatalogHandler();
         using var source = new HuggingFaceModelSource(new RemoteModelStorage(), handler: handler);
 
-        var agent = (await source.ListAsync(CancellationToken.None)).Single(variant => variant.Repository == AgentModelPublications.Repository);
+        var agent = (await source.ListAsync(CancellationToken.None)).Single(variant => variant.Repository == AgentModelPublications.LiteRepository);
 
         Assert.Multiple(() =>
         {
-            Assert.That(source.RepositoryUrls, Does.Contain(new Uri("https://huggingface.co/" + AgentModelPublications.Repository)));
-            Assert.That(agent.Family, Is.EqualTo("KapiCoder-Ocean-Classic-Mongo"));
-            Assert.That(agent.Variant, Is.EqualTo(AgentModelPublications.Folder));
-            Assert.That(agent.FolderName, Is.EqualTo("KapiCoder-Ocean-Classic-Mongo-ONNX-dml-fp16"));
-            Assert.That(agent.Title, Is.EqualTo("Kapi Ocean Classic 1.2 — GPU DirectML FP16"));
-            Assert.That(agent.Revision, Is.EqualTo(AgentModelPublications.Revision));
+            Assert.That(source.RepositoryUrls, Does.Contain(new Uri("https://huggingface.co/" + AgentModelPublications.LiteRepository)));
+            Assert.That(source.RepositoryUrls, Does.Not.Contain(new Uri("https://huggingface.co/" + AgentModelPublications.Repository)));
+            Assert.That(agent.Family, Is.EqualTo("KapiCoder-River-Mongo"));
+            Assert.That(agent.Variant, Is.EqualTo(AgentModelPublications.LiteFolder));
+            Assert.That(agent.FolderName, Is.EqualTo("KapiCoder-River-Mongo-ONNX-dml-fp16"));
+            Assert.That(agent.Title, Is.EqualTo("Kapi River 1.3 — GPU DirectML FP16"));
+            Assert.That(agent.Revision, Is.EqualTo(AgentModelPublications.LiteRevision));
             Assert.That(agent.IsInstallable, Is.True);
             Assert.That(agent.RequiresUnsupportedRuntime, Is.False);
             Assert.That(agent.License, Is.EqualTo("apache-2.0"));
             Assert.That(agent.SizeBytes, Is.EqualTo(9));
             Assert.That(agent.BaseModelUrl, Is.Null, "The agent has no safetensors publication; its card is the ONNX repository itself.");
-            Assert.That(agent.PageUrl, Is.EqualTo(new Uri($"https://huggingface.co/{AgentModelPublications.Repository}/tree/{AgentModelPublications.Revision}/dml-fp16")));
-            Assert.That(agent.HintKey, Is.EqualTo("remoteHintAgentDirectMlFp16"));
-            Assert.That(agent.Hint, Does.Contain("DirectML").And.Contain("Candidato não qualificado"));
-            Assert.That(handler.Requests, Does.Contain($"api/models/{AgentModelPublications.Repository}/revision/{AgentModelPublications.Revision}"));
-            Assert.That(handler.Requests, Does.Contain($"api/models/{AgentModelPublications.Repository}/tree/{AgentModelPublications.Revision}?recursive=true"));
+            Assert.That(agent.PageUrl, Is.EqualTo(new Uri($"https://huggingface.co/{AgentModelPublications.LiteRepository}/tree/{AgentModelPublications.LiteRevision}/dml-fp16")));
+            Assert.That(agent.HintKey, Is.EqualTo("remoteHintAgentProfileLite"));
+            Assert.That(agent.Hint, Does.Contain("DirectML FP16").And.Contain("Candidato não qualificado"));
+            Assert.That(handler.Requests, Does.Contain($"api/models/{AgentModelPublications.LiteRepository}/revision/{AgentModelPublications.LiteRevision}"));
+            Assert.That(handler.Requests, Does.Contain($"api/models/{AgentModelPublications.LiteRepository}/tree/{AgentModelPublications.LiteRevision}/dml-fp16?recursive=true"));
             Assert.That(handler.Requests.Any(request => request.Contains("/resolve/", StringComparison.Ordinal)), Is.False);
         });
     }
 
     [Test]
-    public async Task AgentInstallsOnlyFromTheTagCommitAndRejectsAnotherRevision()
+    public async Task RiverInstallsOnlyFromTheTagCommitAndRejectsAnotherRevision()
     {
         using var root = new SyntheticDirectory();
         using var handler = new KapiCoderOnnxCatalogHandler();
         using var source = new HuggingFaceModelSource(new RemoteModelStorage(), handler: handler);
-        var agent = (await source.ListAsync(CancellationToken.None)).Single(variant => variant.Repository == AgentModelPublications.Repository);
+        var agent = (await source.ListAsync(CancellationToken.None)).Single(variant => variant.Repository == AgentModelPublications.LiteRepository);
         var models = Path.Combine(root.Path, "models");
 
         Assert.ThrowsAsync<InvalidDataException>(() => source.DownloadAsync(agent with { Revision = new string('f', 40) }, models, null, CancellationToken.None));
         Assert.That(Directory.Exists(models), Is.False);
         var path = await source.DownloadAsync(agent, models, null, CancellationToken.None);
 
-        Assert.That(path, Is.EqualTo(Path.Combine(models, "KapiCoder-Ocean-Classic-Mongo-ONNX-dml-fp16")));
+        Assert.That(path, Is.EqualTo(Path.Combine(models, "KapiCoder-River-Mongo-ONNX-dml-fp16")));
         Assert.That(File.ReadAllText(Path.Combine(path, "model.onnx.data")), Is.EqualTo("abc"));
-        Assert.That(handler.Requests, Does.Contain($"{AgentModelPublications.Repository}/resolve/{AgentModelPublications.Revision}/dml-fp16/genai_config.json"));
+        Assert.That(handler.Requests, Does.Contain($"{AgentModelPublications.LiteRepository}/resolve/{AgentModelPublications.LiteRevision}/dml-fp16/genai_config.json"));
         Assert.That(handler.Requests.Count(request => request.Contains("/resolve/", StringComparison.Ordinal)), Is.EqualTo(2));
     }
 
@@ -282,10 +284,10 @@ public sealed class HuggingFaceKapiCoderCatalogTests
         Assert.Multiple(() =>
         {
             Assert.That(AgentModelPublications.OptionBRevision, Does.Match("^[0-9a-f]{40}$"));
-            Assert.That(AgentModelPublications.OptionBRevision, Is.Not.EqualTo(AgentModelPublications.Revision));
+            Assert.That(AgentModelPublications.OptionBRevision, Is.Not.EqualTo(AgentModelPublications.LiteRevision));
             Assert.That(optionB.Family, Is.EqualTo("KapiCoder-Ocean-Mongo"));
             Assert.That(optionB.Variant, Is.EqualTo(AgentModelPublications.OptionBFolder));
-            Assert.That(optionB.FolderName, Is.EqualTo("KapiCoder-Ocean-Mongo-ONNX-dml-fp16"), "Option B installs beside option A, never over it.");
+            Assert.That(optionB.FolderName, Is.EqualTo("KapiCoder-Ocean-Mongo-ONNX-dml-fp16"), "Ocean installs beside River, never over it.");
             Assert.That(optionB.Title, Is.EqualTo("Kapi Ocean 1.2 — GPU DirectML FP16"));
             Assert.That(optionB.Revision, Is.EqualTo(AgentModelPublications.OptionBRevision));
             Assert.That(optionB.IsInstallable, Is.True);
@@ -310,10 +312,10 @@ public sealed class HuggingFaceKapiCoderCatalogTests
 
         var variants = await source.ListAsync(CancellationToken.None);
 
-        Assert.That(variants.Any(variant => variant.Repository == AgentModelPublications.Repository), Is.False);
+        Assert.That(variants.Any(variant => variant.Repository == AgentModelPublications.LiteRepository), Is.False);
         Assert.That(variants, Has.Count.EqualTo(6), "A mismatched agent commit must not hide the autocomplete exports or the other agent option.");
         Assert.That(variants[^1].Repository, Is.EqualTo(AgentModelPublications.OptionBRepository));
-        Assert.That(handler.Requests.Any(request => request.StartsWith($"api/models/{AgentModelPublications.Repository}/tree/", StringComparison.Ordinal)), Is.False);
+        Assert.That(handler.Requests.Any(request => request.StartsWith($"api/models/{AgentModelPublications.LiteRepository}/tree/", StringComparison.Ordinal)), Is.False);
     }
 
     [Test]
@@ -333,7 +335,7 @@ public sealed class HuggingFaceKapiCoderCatalogTests
 
         Assert.That(variants[0].Repository, Is.EqualTo("esilva/KapiCoder-Mist-Mongo-ONNX"));
         Assert.That(variants[0].Variant, Is.EqualTo("cpu-int4"), "Nano CPU INT4 stays the first choice.");
-        Assert.That(variants[^2].Repository, Is.EqualTo(AgentModelPublications.Repository));
+        Assert.That(variants[^2].Repository, Is.EqualTo(AgentModelPublications.LiteRepository));
         Assert.That(variants[^1].Repository, Is.EqualTo(AgentModelPublications.OptionBRepository));
         Assert.That(variants, Has.Count.EqualTo(7));
     }

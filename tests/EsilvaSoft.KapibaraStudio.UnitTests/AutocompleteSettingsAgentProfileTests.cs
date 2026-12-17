@@ -30,7 +30,7 @@ public sealed class AutocompleteSettingsAgentProfileTests
         Assert.That(snapshot.AgentModelIdleTimeoutMinutes, Is.EqualTo(5));
     }
 
-    private static readonly string[] ExpectedProfileIds = ["", "nano", "lite", "standard-int4", "ocean-fp16", "standard-fp16"];
+    private static readonly string[] ExpectedProfileIds = ["", "nano", "lite", "lite-b", "standard-int4", "ocean-fp16", "standard-fp16"];
 
     [Test]
     public void TheChoiceListsAutomaticThenEveryProfileFromTheSmallest()
@@ -63,10 +63,11 @@ public sealed class AutocompleteSettingsAgentProfileTests
     [Test]
     public void AnUnpublishedProfileSaysSoInsteadOfPromisingADownload()
     {
-        var unpublished = AgentModelProfiles.All.FirstOrDefault(profile => !profile.IsPublished);
+        // Dew (nano) always shows its device policy instead, published or not.
+        var unpublished = AgentModelProfiles.All.FirstOrDefault(profile => !profile.IsPublished && profile.Id != AgentModelProfiles.Nano.Id);
         if (unpublished is null) Assert.Ignore("Every profile is published; nothing to warn about.");
         var preferences = Preferences(new AutocompleteSettings { AgentProfile = unpublished.Id });
-        var published = Preferences(new AutocompleteSettings { AgentProfile = AgentModelProfiles.StandardFp16.Id });
+        var published = Preferences(new AutocompleteSettings { AgentProfile = AgentModelProfiles.Ocean.Id });
 
         Assert.That(preferences.AgentProfileWarning, Is.Not.EqualTo(published.AgentProfileWarning));
         Assert.That(preferences.AgentProfileWarning, Does.Contain(unpublished.DisplayName));

@@ -37,17 +37,18 @@ public sealed class AgentProfileSelectorTests
 
     private static readonly AgentModelProfile[] Every = [.. AgentModelProfiles.All];
     private static readonly AgentModelProfile[] NonExperimental = [AgentModelProfiles.Nano, AgentModelProfiles.Lite, AgentModelProfiles.Ocean];
-    private static readonly string[] Ids = ["nano", "lite", "standard-int4", "standard-fp16", "ocean-fp16"];
-    private static readonly long[] Margins = [(long)(0.4 * GiB), 1 * GiB, 2 * GiB, 2 * GiB, 2 * GiB];
-    private static readonly int[] Windows = [4096, 4096, 8192, 8192, 8192];
-    private static readonly int[] NewTokens = [192, 512, 1024, 1024, 1024];
-    private static readonly int[] ToolCalls = [3, 4, 12, 12, 12];
-    private static readonly int[] ExperimentalWindows = [4096, 8192, 16384, 16384, 16384];
-    private static readonly int[] ResultBytes = [768, 4096, 6144, 6144, 6144];
+    private static readonly string[] Ids = ["nano", "lite", "lite-b", "standard-int4", "standard-fp16", "ocean-fp16"];
+    private static readonly long[] Margins = [(long)(0.4 * GiB), 1 * GiB, 1 * GiB, 2 * GiB, 2 * GiB, 2 * GiB];
+    private static readonly int[] Windows = [4096, 4096, 4096, 8192, 8192, 8192];
+    private static readonly int[] NewTokens = [192, 512, 512, 1024, 1024, 1024];
+    private static readonly int[] ToolCalls = [3, 4, 4, 12, 12, 12];
+    private static readonly int[] ExperimentalWindows = [4096, 8192, 8192, 16384, 16384, 16384];
+    private static readonly int[] ResultBytes = [768, 4096, 4096, 6144, 6144, 6144];
     private static readonly int[] NanoMeasuredWindows = [512, 1024, 2048, 4096];
     private static readonly long[] NanoMeasuredPeaksMiB = [993 + 310, 1498 + 389, 3518 + 52, 7848 + 59];
     private static readonly int[] LiteMeasuredWindows = [2048, 4096, 8192];
-    private static readonly long[] LiteMeasuredPeaksMiB = [4054 + 974, 10948 + 331, 15935 + 8899];
+    private static readonly long[] LiteMeasuredPeaksMiB = [6271 + 1270, 12138 + 693, 15685 + 10307];
+    private static readonly long[] LiteBMeasuredPeaksMiB = [6325 + 693, 12192 + 83, 15868 + 10179];
 
     private static GpuBudgetResult Free(double gib, double dedicated = 16) =>
         GpuBudgetResult.Of(new("GPU de teste", (long)(gib * GiB), 0, (long)(dedicated * GiB)));
@@ -73,20 +74,30 @@ public sealed class AgentProfileSelectorTests
                 "A pasta instalada do Standard FP16 é a mesma do download publicado.");
             Assert.That(AgentModelProfiles.StandardInt4.InstallFolderName, Is.EqualTo("KapiCoder-Ocean-Classic-Mongo-ONNX-dml-int4"));
             Assert.That(AgentModelProfiles.Nano.InstallFolderName, Is.EqualTo("KapiCoder-Dew-Mongo-ONNX-dml-int4"));
-            Assert.That(AgentModelProfiles.FindByInstallFolder("kapicoder-mongo-agent-lite-onnx-dml-int4"), Is.SameAs(AgentModelProfiles.Lite));
+            Assert.That(AgentModelProfiles.Lite.InstallFolderName, Is.EqualTo("KapiCoder-River-Mongo-ONNX-dml-fp16"));
+            Assert.That(AgentModelProfiles.LiteB.InstallFolderName, Is.EqualTo("KapiCoder-River-B-Mongo-ONNX-dml-fp16"));
+            Assert.That(AgentModelProfiles.FindByInstallFolder("KapiCoder-River-B-Mongo-ONNX-dml-fp16"), Is.SameAs(AgentModelProfiles.LiteB));
+            Assert.That(AgentModelProfiles.FindByInstallFolder("kapicoder-mongo-agent-lite-onnx-dml-int4"), Is.SameAs(AgentModelProfiles.Lite),
+                "O pacote INT4 do River 1.2 já instalado continua reconhecido.");
+            Assert.That(AgentModelProfiles.FindByInstallFolder("KapiCoder-River-Mongo-ONNX-dml-int4"), Is.SameAs(AgentModelProfiles.Lite));
             Assert.That(AgentModelProfiles.FindByInstallFolder("KapiCoder-Mist-Mongo-ONNX-cpu-int4"), Is.Null, "Pacote de autocomplete não é perfil do agente.");
         });
     }
 
     [Test]
-    public void TheStandardPublicationKeepsItsPinnedTagCommitAndUnpinnedProfilesAreNotPublished()
+    public void TheRiverTagsArePinnedAndTheRetiredClassicAndDewAreNotPublished()
     {
         Assert.Multiple(() =>
         {
             Assert.That(AgentModelProfiles.StandardFp16.Repository, Is.EqualTo(AgentModelPublications.Repository));
-            Assert.That(AgentModelProfiles.StandardFp16.Tag, Is.EqualTo("v1.2.0"));
-            Assert.That(AgentModelProfiles.StandardFp16.Revision, Is.EqualTo("0e6ca091c19024cdb9b0c3a380b5655c0d056ae6"));
-            Assert.That(AgentModelProfiles.StandardFp16.IsPublished, Is.True);
+            Assert.That(AgentModelProfiles.StandardFp16.Revision, Is.Null, "Ocean Classic saiu do Hub.");
+            Assert.That(AgentModelProfiles.StandardFp16.IsPublished, Is.False);
+            Assert.That(AgentModelProfiles.Nano.IsPublished, Is.False, "Dew saiu do Hub.");
+            Assert.That((AgentModelProfiles.Lite.Tag, AgentModelProfiles.Lite.Revision),
+                Is.EqualTo(("v1.3.0", "2b892548488c9b3098d53cf626c0a305655c9c85")));
+            Assert.That((AgentModelProfiles.LiteB.Tag, AgentModelProfiles.LiteB.Revision),
+                Is.EqualTo(("v1.3.0-b", "90f0838cdb3d9e0a754ae9ae373961473e1643bd")));
+            Assert.That(AgentModelProfiles.LiteB.IsExperimental, Is.True, "River 1.3-b ficou abaixo do River 1.3: só escolha manual.");
             Assert.That(AgentModelProfiles.Published, Is.EqualTo(Every.Where(profile => AgentModelPublications.IsPinnedRevision(profile.Revision))));
             Assert.That(AgentModelPublications.IsPinnedRevision(null), Is.False);
             Assert.That(AgentModelPublications.IsPinnedRevision("REVISION_PENDING_REVISION_PENDING_REVISIO"), Is.False);
@@ -122,20 +133,20 @@ public sealed class AgentProfileSelectorTests
             Assert.That(large.ContextTokens, Is.EqualTo(8192));
             Assert.That(large.FitsBudget && !large.Downgraded && !large.ReducedContext, Is.True);
 
-            // 16 GiB livres: Standard FP16 em 4096 pede 19143 MiB + 2 GiB e não cabe; Lite em 4096 pede 11279 MiB + 1 GiB.
+            // 16 GiB livres: Standard FP16 em 4096 pede 19143 MiB + 2 GiB e não cabe; Lite FP16 em 4096 pede 12831 MiB + 1 GiB.
             var rx7800 = AgentProfileSelector.Select(Every, Free(16), 32 * GiB);
             Assert.That(rx7800.Profile, Is.SameAs(AgentModelProfiles.Lite), "Standard INT4 experimental não é escolhido automaticamente.");
             Assert.That(rx7800.ContextTokens, Is.EqualTo(4096));
             Assert.That(rx7800.Downgraded, Is.True);
 
-            // Lite em 2048 pede 5028 MiB + 1 GiB e não cabe em 5,5 GiB; o Nano em 2048 (3570 MiB + 0,4 GiB) cabe.
+            // Lite FP16 em 2048 pede 7541 MiB + 1 GiB e não cabe em 5,5 GiB; o Nano em 2048 (3570 MiB + 0,4 GiB) cabe.
             var rtx3060 = AgentProfileSelector.Select(Every, Free(5.5, dedicated: 6), 16 * GiB);
             Assert.That(rtx3060.Profile, Is.SameAs(AgentModelProfiles.Nano));
             Assert.That(rtx3060.ContextTokens, Is.EqualTo(2048));
 
-            // Com 6 GiB livres o Lite em 2048 já cabe.
-            var six = AgentProfileSelector.Select(Every, Free(6, dedicated: 8), 16 * GiB);
-            Assert.That((six.Profile?.Id, six.ContextTokens), Is.EqualTo(((string?)"lite", 2048)));
+            // Com 9 GiB livres o Lite FP16 em 2048 já cabe (4096 pede 12831 MiB + 1 GiB); o River B experimental nunca é escolhido.
+            var nine = AgentProfileSelector.Select(Every, Free(9, dedicated: 10), 16 * GiB);
+            Assert.That((nine.Profile?.Id, nine.ContextTokens), Is.EqualTo(((string?)"lite", 2048)));
             Assert.That(rtx3060.Downgraded, Is.True);
 
             // Picos medidos do Nano v2 + 0,4 GiB de margem: 512 pede 1303 MiB + margem (1,67 GiB) e 1024, 1887 MiB + margem
@@ -180,7 +191,9 @@ public sealed class AgentProfileSelectorTests
         Assert.Multiple(() =>
         {
             Assert.That(LiteMeasuredWindows.Select(AgentModelProfiles.Lite.EstimatedVramBytes),
-                Is.EqualTo(LiteMeasuredPeaksMiB.Select(peak => peak * MiB)), "D86, Lite v1 INT4 k_quant_mixed.");
+                Is.EqualTo(LiteMeasuredPeaksMiB.Select(peak => peak * MiB)), "River 1.3, agent-lite-v1 FP16.");
+            Assert.That(LiteMeasuredWindows.Select(AgentModelProfiles.LiteB.EstimatedVramBytes),
+                Is.EqualTo(LiteBMeasuredPeaksMiB.Select(peak => peak * MiB)), "River 1.3-b, kd-river-p FP16.");
             Assert.That(AgentModelProfiles.StandardInt4.EstimatedVramBytes(4096), Is.EqualTo((13588 + 983) * MiB));
             Assert.That(AgentModelProfiles.StandardFp16.EstimatedVramBytes(4096), Is.EqualTo((15882 + 3261) * MiB));
             Assert.That(AgentModelProfiles.StandardFp16.EstimatedVramBytes(8192), Is.EqualTo((16006 + 33479) * MiB),

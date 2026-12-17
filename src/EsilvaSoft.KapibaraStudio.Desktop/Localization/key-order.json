@@ -923,6 +923,7 @@
   "remoteHintAgentDirectMlFp16",
   "remoteHintAgentProfileNano",
   "remoteHintAgentProfileLite",
+  "remoteHintAgentProfileLiteB",
   "remoteHintAgentProfileStandard",
   "remoteHintAgentBDirectMlFp16",
   "remoteHintCpuCompact",

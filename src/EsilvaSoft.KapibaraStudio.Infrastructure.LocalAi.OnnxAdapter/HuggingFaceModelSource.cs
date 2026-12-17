@@ -44,11 +44,13 @@ public sealed class HuggingFaceModelSource : IRemoteModelSource, IDisposable
     /// </summary>
     private static IEnumerable<RemoteModelRepository> AgentRepositories()
     {
-        yield return new(AgentModelPublications.Repository, null,
-            [new(AgentModelPublications.Folder, "Agente local (raciocínio e ferramentas), GPU DirectML experimental: FP16. Candidato não qualificado.", "remoteHintAgentDirectMlFp16")])
-        { Revision = AgentModelPublications.Revision };
-        foreach (var profile in new[] { AgentModelProfiles.StandardInt4, AgentModelProfiles.Lite, AgentModelProfiles.Nano }.Where(profile => profile.IsPublished))
-            yield return new(profile.Repository, null, [new(profile.Folder, AgentProfileHint(profile), "remoteHintAgentProfile" + profile.Tier)])
+        // Ocean Classic and Dew left the hub (no pinned revision since 0.16.0): not listed, installed packages still recognized.
+        if (AgentModelPublications.IsPinnedRevision(AgentModelPublications.Revision))
+            yield return new(AgentModelPublications.Repository, null,
+                [new(AgentModelPublications.Folder, "Agente local (raciocínio e ferramentas), GPU DirectML experimental: FP16. Candidato não qualificado.", "remoteHintAgentDirectMlFp16")])
+            { Revision = AgentModelPublications.Revision };
+        foreach (var profile in new[] { AgentModelProfiles.StandardInt4, AgentModelProfiles.Lite, AgentModelProfiles.LiteB, AgentModelProfiles.Nano }.Where(profile => profile.IsPublished))
+            yield return new(profile.Repository, null, [new(profile.Folder, AgentProfileHint(profile), AgentProfileHintKey(profile))])
             { Revision = profile.Revision, VariantFolder = profile.Folder };
         // Kapi Ocean (agent-v4), pinned independently from Classic; also an unqualified candidate.
         if (AgentModelPublications.IsPinnedRevision(AgentModelPublications.OptionBRevision))
@@ -59,10 +61,14 @@ public sealed class HuggingFaceModelSource : IRemoteModelSource, IDisposable
 
     private static string AgentProfileHint(AgentModelProfile profile) => profile.Tier switch
     {
+        _ when profile == AgentModelProfiles.LiteB => "Agente local experimental (River-P, abaixo do River 1.3), GPU DirectML FP16; somente escolha manual. Candidato não qualificado.",
         AgentModelProfileTier.Nano => "Agente local (raciocínio curto opcional), GPU DirectML INT4 para GPUs de 2 GB. Candidato não qualificado.",
-        AgentModelProfileTier.Lite => "Agente local (raciocínio curto opcional), GPU DirectML INT4 para GPUs de 6 GB. Candidato não qualificado.",
+        AgentModelProfileTier.Lite => "Agente local (raciocínio curto opcional), GPU DirectML FP16; cerca de 12 GB de GPU em 4096 tokens. Candidato não qualificado.",
         _ => "Agente local Standard INT4 experimental, GPU DirectML. Candidato não qualificado."
     };
+
+    private static string AgentProfileHintKey(AgentModelProfile profile) =>
+        profile == AgentModelProfiles.LiteB ? "remoteHintAgentProfileLiteB" : "remoteHintAgentProfile" + profile.Tier;
 
     private static RemoteModelRepository SnapdragonRepository(KapiModel family, string revision) =>
         new(family.Repository, family.Source,

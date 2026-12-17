@@ -2,11 +2,20 @@
 
 Em 14/12/2026, os oito repositórios receberam a tag **v1.2.0**. A versão do Studio segue um ciclo independente. A mudança de identidade preserva os pesos e os tokenizers. A condição experimental e as limitações descritas nos cards continuam válidas.
 
+## Kapi River 1.3 e 1.3-b (17/12/2026)
+
+O River atual (agent-lite-v1) foi republicado como **Kapi River 1.3**, tag `v1.3.0`, só em `dml-fp16`. O River-P, Ocean podado para a forma do Qwen3-1.7B e curado por destilação, saiu como **Kapi River 1.3-b**, tag `v1.3.0-b`, em repositório próprio. Ele ficou abaixo do River 1.3 (92/135 contra 117/135 no bake-off FP16 em 4096, sem raciocínio) e entra no Studio só como perfil experimental `lite-b`, de escolha manual. Os checkpoints bf16 ficam nos repositórios `-Training` privados. A partir do Studio 0.16.0, Dew e Ocean Classic, cujos repositórios saíram do Hub, não aparecem mais no download. Pacotes já instalados continuam reconhecidos.
+
+| Modelo | Destino em esilva | Tag | SHA |
+|---|---|---|---|
+| Kapi River 1.3 | [KapiCoder-River-Mongo-ONNX](https://huggingface.co/esilva/KapiCoder-River-Mongo-ONNX) | `v1.3.0` | `2b892548488c9b3098d53cf626c0a305655c9c85` |
+| Kapi River 1.3-b | [KapiCoder-River-B-Mongo-ONNX](https://huggingface.co/esilva/KapiCoder-River-B-Mongo-ONNX) | `v1.3.0-b` | `90f0838cdb3d9e0a754ae9ae373961473e1643bd` |
+
 ## Como escolher
 
 - [Autocomplete](https://huggingface.co/collections/esilva/kapicoder-autocomplete-6b1ff2c3c112fa70ff1eca67) oferece Mist para uso leve e Stream para uma configuração maior. O primeiro download sugerido continua sendo Mist em CPU INT4.
-- [Agentes](https://huggingface.co/collections/esilva/kapicoder-agents-6b1ff2c44917b3312de99eb6) reúne Dew (Nano v3, raciocínio curto opcional inicialmente desligado), River, Ocean e Ocean Classic. O modo automático prefere Ocean entre os pacotes instalados que cabem na memória. A escolha manual é preservada.
-- Para baixar Ocean Classic, ative **Mostrar modelos legados**. O antigo Agent corresponde ao Classic. O Agent-B corresponde ao Ocean. Os nomes das pastas antigas continuam aceitos. As cópias em cache só são reaproveitadas quando conferem com os hashes da revisão solicitada.
+- [Agentes](https://huggingface.co/collections/esilva/kapicoder-agents-6b1ff2c44917b3312de99eb6) reúne River 1.3, River 1.3-b (experimental) e Ocean para download desde o Studio 0.16.0. O modo automático prefere Ocean entre os pacotes instalados que cabem na memória e nunca escolhe o River 1.3-b. A escolha manual é preservada.
+- Dew e Ocean Classic saíram do Hub e não aparecem mais no download, nem com **Mostrar modelos legados**; pacotes instalados continuam reconhecidos. O antigo Agent corresponde ao Classic. O Agent-B corresponde ao Ocean. Os nomes das pastas antigas continuam aceitos. As cópias em cache só são reaproveitadas quando conferem com os hashes da revisão solicitada.
 - Os quatro SlopCoder passaram a privados. Instalações locais continuam legíveis. O download anônimo dos pacotes SlopCoder foi encerrado. Abyss permanece reservado.
 
 ## Publicações

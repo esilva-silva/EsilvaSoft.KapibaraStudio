@@ -25,13 +25,34 @@ public sealed class KapiCatalogTests
     [Test]
     public void EveryPublicationHasAnImmutableReleaseAndAnUnambiguousAlias()
     {
+        // Dew and Ocean Classic left the hub: no pinned release, but installed packages are still recognized.
+        KapiModel[] retired = [KapiCatalog.Dew, KapiCatalog.Classic];
         foreach (var model in KapiCatalog.All)
         {
             Assert.That(KapiCatalog.Find(model.LegacyRepository), Is.SameAs(model));
             Assert.That(KapiCatalog.Find(model.Repository), Is.SameAs(model));
-            Assert.That(AgentModelPublications.IsPinnedRevision(model.Revision), Is.True);
+            Assert.That(AgentModelPublications.IsPinnedRevision(model.Revision), Is.EqualTo(!retired.Contains(model)), model.Id);
             Assert.That(KapiCatalog.Parse(model.Tag), Is.Not.Null);
         }
         Assert.That(KapiCatalog.Find("custom/KapiCoder-Mongo-Agent-ONNX"), Is.Null);
+    }
+
+    [TestCase("KapiCoder-River-Mongo-ONNX-dml-fp16", "kapi.river.mongo")]
+    [TestCase("KapiCoder-River-B-Mongo-ONNX-dml-fp16", "kapi.river-b.mongo")]
+    [TestCase("KapiCoder-Mongo-Agent-Lite-ONNX-dml-int4", "kapi.river.mongo")]
+    public void RiverAndRiverBFoldersDoNotCollide(string folder, string id) =>
+        Assert.That(KapiCatalog.Find(folder)?.Id, Is.EqualTo(id));
+
+    [Test]
+    public void AnInstalledRiverBPackageIsTheExperimentalLiteBProfile()
+    {
+        var metadata = new LocalModelMetadata { ModelId = "kapi.river-b.mongo", Version = "1.3.0-b", AgentProfile = new() { Id = "lite", MaxLength = 4096 } };
+        var profile = AgentModelProfiles.ForInstalledPackage("KapiCoder-River-B-Mongo-ONNX-dml-fp16", metadata);
+        Assert.Multiple(() =>
+        {
+            Assert.That(profile?.Id, Is.EqualTo("lite-b"), "O bloco do pacote diz lite, mas o id do modelo identifica o River B.");
+            Assert.That(profile?.IsExperimental, Is.True);
+            Assert.That(profile?.DisplayName, Is.EqualTo("Kapi River B 1.3"));
+        });
     }
 }
