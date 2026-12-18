@@ -42,9 +42,10 @@ public sealed class LocalAgentProvider : IAgentProvider
 
     /// <summary>
     /// Laboratory only (KapiLab evaluations): pins the tool-message contract, TOON permission and byte ceiling that the
-    /// session would otherwise take from the package and the profile plan. The product never sets it.
+    /// session would otherwise take from the package and the profile plan. The product never sets it. A session takes the
+    /// value current when it is created, so an evaluation may change it between cases.
     /// </summary>
-    internal LocalAgentToolResultOverride? ToolResultOverride { get; init; }
+    internal LocalAgentToolResultOverride? ToolResultOverride { get; set; }
 
     public AgentProviderDescriptor Describe() =>
         new(Id, "IA local", [AgentAuthenticationMethod.None], DeclaredCapabilities);

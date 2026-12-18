@@ -167,7 +167,7 @@ internal sealed class LocalAgentSession(ILocalAiModelService models, IAutocomple
             && announced.Contains(AgentProductToolNames.ProposeFileEdit, StringComparer.Ordinal)
             && request.Permissions is { DataSending.ActiveFile: true, EditProposals.ActiveFile: true }
             && AgentActiveFileAttachmentAttestation.MatchesCapturedBuffer(request);
-        var instructions = LocalAgentPromptBuilder.TurnInstructions(request, canEditBuffer);
+        var instructions = LocalAgentPromptBuilder.TurnInstructions(request, canEditBuffer, toolsV2 ? announced : null);
         using var cts = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
         if (!_turns.TryAdd(request.TurnId, cts)) throw new InvalidOperationException("Turno duplicado nesta sessão.");
         // Sessão de geração do turno: os passos pedem ao runtime que reaproveite o KV do prefixo comum em vez de
@@ -608,6 +608,7 @@ internal sealed class LocalAgentSession(ILocalAiModelService models, IAutocomple
             var rendered = LocalAgentToolResponseV2.BuildComposed(toolName, argumentsJson, outcome, options);
             diagnostics?.Record("agent.tool.format", FormattableString.Invariant(
                 $"{toolName} | {rendered.Format.ToString().ToLowerInvariant()} | {rendered.Reason} | json={rendered.JsonBytes} | out={rendered.Bytes}{(rendered.Cut ? " | cut" : "")}"));
+            ToolResultOverride?.ComposedObserver?.Invoke(toolName, argumentsJson, rendered);
             return rendered.Text;
         }
         catch (Exception exception) when (exception is JsonException or InvalidOperationException or ArgumentException or FormatException)

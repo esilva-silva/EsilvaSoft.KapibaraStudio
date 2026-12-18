@@ -77,7 +77,11 @@ TOON), sem MongoDB, modelo ou rede. Os dados vêm do domínio sintético `tools/
 do agente local no modo Agente. A resposta final é calculada sobre as linhas que a mensagem realmente carrega: com `cut`, ela
 é parcial e diz isso. Quando a pergunta depende de um item que ficou fora do corte, o exemplo segue o `next` da mensagem,
 com os argumentos exatos, até a página certa; há também trajetórias de recuperação de `InvalidArguments` (com `field` e
-`candidates`) e de nome de tool inventado (`UnknownTool`). Cada linha `kapilab-tool-format-dataset-v1` traz `messages` (a última é a resposta-alvo), `tools`,
+`candidates`) e de nome de tool inventado (`UnknownTool`). Os exemplos de metadados usam o catálogo `kapibara-tools-v2`
+(`describe_target`, `find_fields`, `list_names`, `get_indexes`): cada chamada passa pela composição do produto
+(`LocalAgentToolV2Run`), e as leituras v1 respondem sobre o domínio, com o schema inferido pelo `SchemaBuilder` do produto e um
+banco `kapi_sim_legado` de 240 coleções para a paginação de `list_names`. Os de consulta continuam no catálogo v1 até
+`get_results` existir. Cada linha `kapilab-tool-format-dataset-v2` traz `toolContract`, `messages` (a última é a resposta-alvo), `tools`,
 `format`, `reason`, `variant` (`automatic` é a escolha do seletor; `paired` é a mesma pergunta no outro formato), `pair`,
 `rows`, `visibleRows`, `cut`, `toolBytes`, `jsonBytes` e `expected` (`number`, `contains`, `all` ou `any`, que aceita uma das formas de dizer que o resultado veio vazio). Com `--profile lite` ou
 outro perfil sem TOON, tudo sai em JSON. A saída é determinística para o mesmo domínio. Tokens por exemplo ainda não são
@@ -248,7 +252,10 @@ O relatório `kapilab-agent-bench-report-v1` inclui média e p95 por posto mais 
 É medição manual, fora do CI. O turno passa pelo loop do produto: `LocalAgentProvider` e sua sessão montam o prompt, amostram,
 tratam raciocínio, interpretam a chamada, aplicam as correções e renderizam as mensagens de tool. Só o lado da tool é simulado:
 `get_query_results` e `get_query_diagnostics` respondem a partir da execução sintética do exemplo, com a mesma checagem de argumentos
-do handler. Não há MongoDB, grants nem dados do usuário.
+do handler, e as leituras v1 de uma chamada `kapibara-tools-v2` respondem sobre a aba e o domínio sintéticos do exemplo. Não há
+MongoDB, grants nem dados do usuário. Cada caso roda com o catálogo do seu exemplo. Uma chamada v2 entra no relatório como a chamada
+que o modelo fez (o observador `ComposedObserver` do override vê a resposta composta), nunca como as leituras v1. No v1 os exemplos de
+metadados não rodam.
 
 - `--contract package` segue o que o pacote declara (`agentContract`); `v1` e `v2` fixam o contrato. Assim, o Ocean 1.x pode ser medido
   no v1 (a linha de base do bake-off) e também no v2 sem treino. No v1 só rodam os exemplos `automatic`, porque não há TOON.

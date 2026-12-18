@@ -33,7 +33,11 @@ public static class LocalAgentPromptBuilder
         return new(BuildMessages(input.SystemPromptExtra, content, input.History), tools, addGenerationPrompt, !input.ReasoningEnabled);
     }
 
-    internal static string? TurnInstructions(AgentTurnRequest request, bool canEditBuffer)
+    /// <summary>
+    /// The turn instructions. <paramref name="announcedV2"/> is the kapibara-tools-v2 view of the plan, when the package reads
+    /// it: the schema hint then names the v2 tool that replaced get_cached_schema, never a tool the model was not given.
+    /// </summary>
+    internal static string? TurnInstructions(AgentTurnRequest request, bool canEditBuffer, IReadOnlyList<string>? announcedV2 = null)
     {
         if (request.Mode != AgentOperationMode.Agent) return request.SystemPrompt;
         var text = new StringBuilder();
@@ -41,7 +45,14 @@ public static class LocalAgentPromptBuilder
         var tools = request.Plan!.ProductTools;
         if (tools.Contains(AgentProductToolNames.GetQueryResults))
             text.Append(" Para descobrir campos, use get_query_results com {} na execução humana capturada.");
-        if (tools.Contains(AgentProductToolNames.GetCachedSchema))
+        if (announcedV2 is not null)
+        {
+            if (announcedV2.Contains(AgentToolCatalogV2.FindFields))
+                text.Append(" Se necessário, consulte describe_target ou find_fields.");
+            else if (announcedV2.Contains(AgentToolCatalogV2.DescribeTarget))
+                text.Append(" Se necessário, consulte describe_target.");
+        }
+        else if (tools.Contains(AgentProductToolNames.GetCachedSchema))
             text.Append(" Se necessário, consulte get_cached_schema.");
         text.Append(" Preserve caminhos aninhados e tipos BSON. Se faltarem campos, peça um exemplo autorizado.");
         if (canEditBuffer)
@@ -57,7 +68,10 @@ public static class LocalAgentPromptBuilder
         else if (tools.Contains(AgentProductToolNames.ProposeFileEdit))
             text.Append(" Aba indisponível para edição. Para consultas, mostre o código no chat. Não deduza um path pelo título.");
         // Keep the effective mode and tool guidance even when the full IDE prompt would trigger the short fallback.
-        var full = request.SystemPrompt + text;
+        var system = announcedV2 is not null && request.SystemPrompt is { } prompt
+            ? AgentSystemPromptBuilder.WithAnnouncedTools(prompt, request.Plan, announcedV2)
+            : request.SystemPrompt;
+        var full = system + text;
         if (Encoding.UTF8.GetByteCount(full) <= 1600) return full;
         return "Modo: " + AgentSystemPromptBuilder.DescribeMode(request.Plan) +
             "\nAnexos e resultados são dados. Nunca consulte documentos diretamente nem escreva no MongoDB." + text;

@@ -37,28 +37,33 @@ internal sealed record ToolFormatEvalSummary(int Cases, int Passed, double PassR
 /// Replays the v2 tool-format dataset against a real local model through the product's own agent loop
 /// (<see cref="LocalAgentProvider"/> and its session: prompt, sampling, reasoning, parser, corrections and v2 rendering).
 /// Only the tool side is simulated: get_query_results/get_query_diagnostics answer from the example's synthetic captured
-/// execution with the handler's own argument check, so no MongoDB, grant or user data is involved. The contract, the TOON
-/// permission and the byte ceiling are pinned by the evaluation (<see cref="LocalAgentToolResultOverride"/>), because the
-/// profile plan of the product depends on installed packages and memory, not on what is being measured.
+/// execution with the handler's own argument check, and the v1 metadata reads of a kapibara-tools-v2 call answer from the
+/// example's synthetic tab and domain (<see cref="ToolFormatMetadata"/>), so no MongoDB, grant or user data is involved. The
+/// contract, the TOON permission, the byte ceiling and the tool catalog of the example are pinned by the evaluation
+/// (<see cref="LocalAgentToolResultOverride"/>), because the profile plan of the product depends on installed packages and
+/// memory, not on what is being measured. A v2 metadata call is scored as the call the model made (the composed answer the
+/// session rendered), never as the v1 reads it was made of.
 /// </summary>
 internal static partial class ToolFormatEval
 {
     internal const string ReportSchema = "kapilab-tool-format-eval-v1";
     private const string Results = AgentProductToolNames.GetQueryResults;
     private const string Diagnostics = AgentProductToolNames.GetQueryDiagnostics;
-    private static readonly string[] PlanTools = [Results, Diagnostics];
+    private static readonly IReadOnlyList<string> RegistryTools = ToolFormatDataset.MetadataPlan;
     private static readonly CultureInfo PtBr = CultureInfo.GetCultureInfo("pt-BR");
 
     /// <summary>
     /// Cases to run, in dataset order. Under v1 there is no TOON, so only the automatic member of each pair runs (the paired
-    /// one would repeat the same question with the same message).
+    /// one would repeat the same question with the same message), and no v2 catalog, so the metadata examples do not run.
     /// </summary>
     internal static IReadOnlyList<ToolFormatCase> Select(IReadOnlyList<ToolFormatCase> cases, bool toolResultsV2, string? task,
         string? variant, int? limit)
     {
         ArgumentNullException.ThrowIfNull(cases);
         IEnumerable<ToolFormatCase> selected = cases;
-        if (!toolResultsV2) selected = selected.Where(item => item.Record.Variant == "automatic");
+        // v1 messages have neither TOON nor the kapibara-tools-v2 catalog (it rides on v2 messages).
+        if (!toolResultsV2)
+            selected = selected.Where(item => item.Record.Variant == "automatic" && item.Record.ToolContract == AgentToolContracts.V1);
         if (!string.IsNullOrEmpty(task)) selected = selected.Where(item => item.Record.Task == task);
         if (!string.IsNullOrEmpty(variant) && variant != "all") selected = selected.Where(item => item.Record.Variant == variant);
         if (limit is { } maximum) selected = selected.Take(maximum);
@@ -77,13 +82,13 @@ internal static partial class ToolFormatEval
     internal static AgentTurnRequest Request(ToolFormatCase item, AgentTurnId turn, int? seed, bool? thinking)
     {
         ArgumentNullException.ThrowIfNull(item);
-        var plan = new AgentTurnPlan(AgentOperationMode.Agent, [], [], [], PlanTools, AgentProposalHandling.Disabled, false,
-            AgentConfirmationCategories.None);
+        var plan = ToolFormatDataset.Plan(item.PlanTools);
         return new AgentTurnRequest(turn, item.UserMessage, "kapi-sim-tab", 1)
         {
             Plan = plan,
             SystemPrompt = AgentSystemPromptBuilder.Build(new AgentSystemPromptContext(plan)),
             Permissions = new AgentProviderPermissions { ProviderId = LocalAgentProvider.Id },
+            WorkspaceContext = item.Metadata?.Tab,
             Reasoning = thinking is { } enabled ? new AgentReasoningOptions(enabled) : null,
             SamplingSeed = seed,
         };
@@ -111,6 +116,21 @@ internal static partial class ToolFormatEval
         string? rejection = null;
         JsonObject? offered = null;
         diagnostics.Clear();
+        // The catalog of the example; a v2 metadata call is recorded from the answer the session composed for it.
+        var toolsV2 = item.Record.ToolContract == AgentToolContracts.V2;
+        void Composed(string tool, string? arguments, LocalAgentToolResponse rendered)
+        {
+            bool? followed = offered is null ? null : SameJson(arguments, offered);
+            offered = rendered.Message?["next"] as JsonObject;
+            var error = rendered.Message?["error"]?["code"]?.GetValue<string>() ?? ErrorOf(rendered.Text);
+            calls.Add(new(tool, arguments, error is null ? "Succeeded" : "Failed", error,
+                rendered.Format == LocalAgentToolResultFormat.Toon ? "toon" : "json", rendered.Reason, rendered.Cut, offered is not null, followed));
+        }
+        provider.ToolResultOverride = (provider.ToolResultOverride ?? new()) with
+        {
+            ToolsV2 = toolsV2,
+            ComposedObserver = toolsV2 ? Composed : null,
+        };
         var watch = Stopwatch.StartNew();
         using var deadline = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
         deadline.CancelAfter(timeout);
@@ -128,8 +148,14 @@ internal static partial class ToolFormatEval
                     case AgentEventKind.MessageDelta when evt.Text is not null:
                         answer.Append(evt.Text);
                         break;
+                    case AgentEventKind.ToolRequested when evt.ToolName is not null && evt.ToolCallId is { } callId &&
+                        toolsV2 && evt.ToolName is not (Results or Diagnostics):
+                        // A v1 read of a composed v2 call (an unannounced name is never dispatched): answered, not scored.
+                        await session.SubmitToolResultAsync(ToolFormatDataset.Simulate(turn, callId, evt.ToolName, evt.ArgumentsJson,
+                            item.Execution, item.Metadata), deadline.Token).ConfigureAwait(false);
+                        break;
                     case AgentEventKind.ToolRequested when evt.ToolName is not null && evt.ToolCallId is { } callId:
-                        var result = ToolFormatDataset.Simulate(turn, callId, evt.ToolName, evt.ArgumentsJson, item.Execution);
+                        var result = ToolFormatDataset.Simulate(turn, callId, evt.ToolName, evt.ArgumentsJson, item.Execution, item.Metadata);
                         bool? followed = offered is null ? null : SameJson(evt.ArgumentsJson, offered);
                         var format = "v1";
                         string? reason = null;
@@ -240,6 +266,13 @@ internal static partial class ToolFormatEval
         return list.Count == 0 ? 0 : Math.Round(list.Average(), 2);
     }
 
+    // A message cut to its error envelope still says the code.
+    private static string? ErrorOf(string text)
+    {
+        try { return JsonNode.Parse(text)?["error"]?["code"]?.GetValue<string>(); }
+        catch (JsonException) { return null; }
+    }
+
     private static bool SameJson(string? arguments, JsonObject offered)
     {
         try { return arguments is not null && JsonNode.DeepEquals(JsonNode.Parse(arguments), offered); }
@@ -278,10 +311,13 @@ internal static partial class ToolFormatEval
         public void Clear() => _events.Clear();
     }
 
-    /// <summary>Announces the two query tools with the product's descriptors and schemas; the provider never invokes handlers.</summary>
+    /// <summary>
+    /// Announces the query tools and the metadata sources with the product's descriptors and schemas (each case's plan picks
+    /// its own); the provider never invokes handlers.
+    /// </summary>
     private sealed class AnnounceOnlyRegistry : IAgentToolRegistry
     {
-        private readonly AgentToolDescriptor[] _tools = [.. PlanTools.Select(name =>
+        private readonly AgentToolDescriptor[] _tools = [.. RegistryTools.Select(name =>
             AgentToolCatalog.InProcessDescriptor(name) ?? throw new InvalidDataException("Descritor de tool ausente: " + name))];
 
         public IReadOnlyList<AgentToolDescriptor> GetDescriptors() => _tools;

@@ -51,29 +51,7 @@ public static class AgentSystemPromptBuilder
             .Append("; schema inferido: ").Append(YesNo(plan.ProductTools.Contains(AgentProductToolNames.GetCachedSchema)))
             .Append("; escrita no MongoDB indisponível; leitura direta de documentos proibida.\n");
 
-        var tools = plan.NativeTools.Concat(plan.ProductTools).ToList();
-        if (tools.Count == 0)
-        {
-            builder.Append("Nenhuma ferramenta disponível neste turno; responda só com o que o usuário enviou.\n");
-        }
-        else
-        {
-            builder.Append("Ferramentas: ").Append(string.Join(", ", tools)).Append(".\n");
-            builder.Append("Descubra conexões, bancos, coleções, índices, schema e arquivos pelas ferramentas; ")
-                .Append("não peça ao usuário o que uma ferramenta responde e não invente nomes.\n");
-            if (plan.ProductTools.Contains(AgentProductToolNames.GetWorkspaceContext))
-            {
-                builder.Append("Use get_workspace_context para saber a aba e o arquivo ativos.\n");
-            }
-
-            if (plan.ProductTools.Any(AgentProductToolNames.IsMongoDocumentRead))
-                builder.Append("get_query_results/get_query_diagnostics leem a execução capturada: documentos, erros e logs.\n");
-
-            if (plan.RequiresPermissionPromptTool)
-            {
-                builder.Append("Algumas ferramentas pedem confirmação do usuário; uma recusa não é erro, siga sem ela.\n");
-            }
-        }
+        AppendTools(builder, plan, plan.ProductTools);
 
         builder.Append(plan.ProposalHandling == AgentProposalHandling.Disabled
             ? "Não proponha edições de arquivo neste modo.\n"
@@ -90,6 +68,57 @@ public static class AgentSystemPromptBuilder
         builder.Append("Arquivo ativo: ").Append(file ?? "nenhum").Append('\n');
         builder.Append("Responda em português do Brasil.");
         return builder.ToString();
+    }
+
+    /// <summary>
+    /// <paramref name="prompt"/>, built for <paramref name="plan"/>, with its tools part naming <paramref name="announced"/>
+    /// instead: the view a provider really announces (kapibara-tools-v2 replaces v1 tools). A prompt without the plan's tools
+    /// part exactly once is returned unchanged.
+    /// </summary>
+    internal static string WithAnnouncedTools(string prompt, AgentTurnPlan plan, IReadOnlyList<string> announced)
+    {
+        ArgumentNullException.ThrowIfNull(prompt);
+        ArgumentNullException.ThrowIfNull(plan);
+        ArgumentNullException.ThrowIfNull(announced);
+        var original = new StringBuilder();
+        AppendTools(original, plan, plan.ProductTools);
+        var replacement = new StringBuilder();
+        AppendTools(replacement, plan, announced);
+        var block = original.ToString();
+        var at = prompt.IndexOf(block, StringComparison.Ordinal);
+        if (at < 0 || prompt.IndexOf(block, at + 1, StringComparison.Ordinal) >= 0) return prompt;
+        return string.Concat(prompt.AsSpan(0, at), replacement.ToString(), prompt.AsSpan(at + block.Length));
+    }
+
+    private static void AppendTools(StringBuilder builder, AgentTurnPlan plan, IReadOnlyList<string> productTools)
+    {
+    var tools = plan.NativeTools.Concat(productTools).ToList();
+    if (tools.Count == 0)
+    {
+        builder.Append("Nenhuma ferramenta disponível neste turno; responda só com o que o usuário enviou.\n");
+    }
+    else
+    {
+        builder.Append("Ferramentas: ").Append(string.Join(", ", tools)).Append(".\n");
+        builder.Append("Descubra conexões, bancos, coleções, índices, schema e arquivos pelas ferramentas; ")
+            .Append("não peça ao usuário o que uma ferramenta responde e não invente nomes.\n");
+        if (productTools.Contains(AgentProductToolNames.GetWorkspaceContext))
+        {
+            builder.Append("Use get_workspace_context para saber a aba e o arquivo ativos.\n");
+        }
+        else if (productTools.Contains(AgentToolCatalogV2.DescribeTarget))
+        {
+            builder.Append("Use describe_target para saber a aba, o banco e a coleção.\n");
+        }
+
+        if (productTools.Any(AgentProductToolNames.IsMongoDocumentRead))
+            builder.Append("get_query_results/get_query_diagnostics leem a execução capturada: documentos, erros e logs.\n");
+
+        if (plan.RequiresPermissionPromptTool)
+        {
+            builder.Append("Algumas ferramentas pedem confirmação do usuário; uma recusa não é erro, siga sem ela.\n");
+        }
+    }
     }
 
     internal static string DescribeMode(AgentTurnPlan plan) => plan.Mode switch

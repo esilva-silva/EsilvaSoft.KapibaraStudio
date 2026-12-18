@@ -8,4 +8,11 @@ namespace EsilvaSoft.KapibaraStudio.Application.Agents;
 /// before every handler lands.
 /// </summary>
 internal sealed record LocalAgentToolResultOverride(bool? ToolResultsV2 = null, bool? AllowsToon = null, int? MaximumBytes = null,
-    bool? ToolsV2 = null, IReadOnlySet<string>? ImplementedToolsV2 = null);
+    bool? ToolsV2 = null, IReadOnlySet<string>? ImplementedToolsV2 = null)
+{
+    /// <summary>
+    /// Sees each composed v2 answer (tool name, the model's arguments and the rendered message), so a laboratory can score
+    /// the call the model made instead of the v1 reads it was made of. Never set by the product.
+    /// </summary>
+    public Action<string, string?, LocalAgentToolResponse>? ComposedObserver { get; init; }
+}

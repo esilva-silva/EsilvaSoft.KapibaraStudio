@@ -173,4 +173,61 @@ public sealed class AgentSystemPromptBuilderTests
             Assert.That((context with { WorkspaceFolder = @"C:\privado" }).ToString(), Does.Not.Contain("privado"));
         });
     }
+
+    private static readonly string[] MetadataPlanTools =
+    [
+        AgentProductToolNames.GetWorkspaceContext, AgentProductToolNames.ListCollections, AgentProductToolNames.GetCachedSchema,
+        AgentProductToolNames.GetIndexes,
+    ];
+
+    private static readonly string[] MetadataAnnouncedV2 =
+        [AgentToolCatalogV2.DescribeTarget, AgentToolCatalogV2.FindFields, AgentToolCatalogV2.ListNames, AgentToolCatalogV2.GetIndexesV2];
+
+    private static AgentTurnPlan MetadataPlan() => new(AgentOperationMode.Agent, [], [], [], MetadataPlanTools,
+        AgentProposalHandling.Disabled, false, AgentConfirmationCategories.None);
+
+    [Test]
+    public void TheV2ViewNamesOnlyTheAnnouncedTools()
+    {
+        var plan = MetadataPlan();
+        var prompt = AgentSystemPromptBuilder.Build(new AgentSystemPromptContext(plan, @"F:\mongows", "clientes.json"));
+
+        var v2 = AgentSystemPromptBuilder.WithAnnouncedTools(prompt, plan, MetadataAnnouncedV2);
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(v2, Does.Contain("Ferramentas: describe_target, find_fields, list_names, get_indexes."));
+            Assert.That(v2, Does.Contain("Use describe_target para saber a aba, o banco e a coleção."));
+            Assert.That(v2, Does.Not.Contain(AgentProductToolNames.GetWorkspaceContext).And.Not.Contain(AgentProductToolNames.GetCachedSchema));
+            // Everything outside the tools part is kept: permissions, workspace and active file.
+            Assert.That(v2, Does.Contain("schema inferido: sim").And.Contain("Arquivo ativo: clientes.json"));
+            Assert.That(AgentSystemPromptBuilder.WithAnnouncedTools(prompt, plan, MetadataPlanTools), Is.EqualTo(prompt));
+        });
+    }
+
+    [Test]
+    public void APromptWithoutThePlanToolsPartIsKept() =>
+        Assert.That(AgentSystemPromptBuilder.WithAnnouncedTools("Prompt próprio do chamador.", MetadataPlan(), MetadataAnnouncedV2),
+            Is.EqualTo("Prompt próprio do chamador."));
+
+    [Test]
+    public void LocalV2TurnInstructionsPointToTheV2SchemaTools()
+    {
+        var plan = MetadataPlan();
+        var request = new AgentTurnRequest(AgentTurnId.New(), "campos?", "tab", 1)
+        {
+            Plan = plan,
+            SystemPrompt = AgentSystemPromptBuilder.Build(new AgentSystemPromptContext(plan)),
+        };
+
+        var v1 = LocalAgentPromptBuilder.TurnInstructions(request, canEditBuffer: false);
+        var v2 = LocalAgentPromptBuilder.TurnInstructions(request, canEditBuffer: false, MetadataAnnouncedV2);
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(v1, Does.Contain("Se necessário, consulte get_cached_schema."));
+            Assert.That(v2, Does.Contain("Se necessário, consulte describe_target ou find_fields."));
+            Assert.That(v2, Does.Not.Contain(AgentProductToolNames.GetCachedSchema));
+        });
+    }
 }

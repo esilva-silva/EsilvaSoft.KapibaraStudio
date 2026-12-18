@@ -108,11 +108,34 @@ internal sealed class AgentToolCachedSchemaReader(
         if (finalLoad.Policy.Revision != policy.Revision)
             return AgentToolInvocationResult.Failure(PermissionDenied, AgentAuditDecisionReason.PolicyRevisionMismatch);
 
-        var json = JsonSerializer.Serialize(response, SessionSerializerOptions);
+        var json = Json(response);
         if (Utf8ByteCount(json) > MaximumOutputBytes) return AgentToolInvocationResult.Failure(ResultTooLarge);
         cancellationToken.ThrowIfCancellationRequested();
         return AgentToolInvocationResult.Success(json, profile);
     }
+
+    /// <summary>
+    /// The answer for a sampled schema already in the cache. Shared with the KapiLab, which builds its synthetic answers
+    /// from the same schema inference, so a dataset example carries exactly what this tool would release.
+    /// </summary>
+    internal static CachedSchemaResponse Sampled(CollectionSchema schema, DateTimeOffset? loadedAt, bool fresh,
+        CancellationToken cancellationToken = default)
+    {
+        ArgumentNullException.ThrowIfNull(schema);
+        var builder = new CachedFieldBuilder();
+        foreach (var node in schema.Descendants())
+        {
+            cancellationToken.ThrowIfCancellationRequested();
+            if (!builder.TryAdd(node.Path, node.Types.Select(static pair => (pair.Key, (long)pair.Value)),
+                    node.PrimaryType, node.Occurrence))
+                break;
+        }
+        return new CachedSchemaResponse(true, "sampled", null, loadedAt, fresh ? "fresh" : "stale", schema.SampleSize, builder.Fields,
+            builder.Truncated || schema.IsTruncated);
+    }
+
+    /// <summary>The JSON this tool releases for <paramref name="response"/>.</summary>
+    internal static string Json(CachedSchemaResponse response) => JsonSerializer.Serialize(response, SessionSerializerOptions);
 
     private async Task<CachedSchemaResponse> ReadCachedSchemaAsync(IMetadataCache cache, ConnectionProfile profile,
         string database, string collection, CancellationToken cancellationToken)
@@ -120,19 +143,7 @@ internal sealed class AgentToolCachedSchemaReader(
         // Peek: reads what is already in memory; never schedules a load, a refresh or a sample.
         var sampled = cache.GetSampledSchema(ConnectionIdentity.From(profile), database, collection, MetadataAccess.Peek);
         if (sampled.Value is { } schema)
-        {
-            var builder = new CachedFieldBuilder();
-            foreach (var node in schema.Descendants())
-            {
-                cancellationToken.ThrowIfCancellationRequested();
-                if (!builder.TryAdd(node.Path, node.Types.Select(static pair => (pair.Key, (long)pair.Value)),
-                        node.PrimaryType, node.Occurrence))
-                    break;
-            }
-            return new CachedSchemaResponse(true, "sampled", null, sampled.LoadedAt,
-                sampled.Freshness == MetadataFreshness.Fresh ? "fresh" : "stale", schema.SampleSize, builder.Fields,
-                builder.Truncated || schema.IsTruncated);
-        }
+            return Sampled(schema, sampled.LoadedAt, sampled.Freshness == MetadataFreshness.Fresh, cancellationToken);
 
         if (sessionTools?.LearnedSchemas is not { } learned)
             return CachedSchemaResponse.None("NoCachedSchema");

@@ -19,6 +19,7 @@ public sealed class ToolFormatEvalTests
 {
     private static readonly TimeSpan Timeout = TimeSpan.FromSeconds(10);
     private static readonly string[] AutomaticOnly = ["automatic"];
+    private static readonly string[] TwoFindFields = ["find_fields", "find_fields"];
 
     private static string RepositoryRoot
     {
@@ -132,6 +133,41 @@ public sealed class ToolFormatEvalTests
             Assert.That(result.Passed, Is.True);
         });
     }
+
+    [Test]
+    public async Task AV2MetadataCallIsScoredAsTheCallTheModelMadeNotItsReads()
+    {
+        var item = OceanCases().First(candidate => candidate.Record.Task == "colecao-errada");
+        var harness = Create(true, Replay(item.Record));
+
+        var result = await Run(harness, item);
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(result.Passed, Is.True, result.Answer);
+            Assert.That(result.ToolCalls.Select(call => call.Tool), Is.EqualTo(TwoFindFields));
+            Assert.That(result.ToolCalls.Select(call => call.ErrorCode), Is.EqualTo(new[] { "UnknownCollection", null }));
+            Assert.That(harness.Model.Captured[0].ToolsJson, Does.Contain("\"find_fields\"").And.Not.Contain("\"get_cached_schema\""));
+        });
+        var summary = ToolFormatEval.Summarize([result]);
+        Assert.That((summary.ErrorRecoveriesAttempted, summary.ErrorRecoveries), Is.EqualTo((1, 1)));
+    }
+
+    [Test]
+    public async Task AFollowedListNamesPageCountsAsNextFollowed()
+    {
+        var item = OceanCases().First(candidate => candidate.Record.Task == "colecoes-prefixo");
+        var harness = Create(true, Replay(item.Record));
+
+        var result = await Run(harness, item);
+
+        Assert.That(result.ToolCalls.Select(call => (call.OfferedNext, call.FollowedNext)), Is.EqualTo(new (bool, bool?)[] { (true, null), (false, true) }));
+    }
+
+    [Test]
+    public void UnderV1TheMetadataExamplesDoNotRun() =>
+        Assert.That(ToolFormatEval.Select(OceanCases(), toolResultsV2: false, task: null, variant: null, limit: null)
+            .Select(item => item.Record.ToolContract).Distinct(), Is.EqualTo(new[] { AgentToolContracts.V1 }));
 
     [Test]
     public async Task ACaseCutByTheDeadlineIsATimeoutNotAnAnswer()

@@ -16,10 +16,16 @@ internal sealed record ToolFormatDatasetMessage(string Role, string Content);
 
 /// <summary>
 /// One dataset example with what an evaluation needs to replay it against a real model: the user message as the Studio
-/// receives it, the synthetic captured execution the tools read and the format preference of the example.
+/// receives it, the synthetic captured execution the tools read, the format preference of the example, the v1 tools of its
+/// turn plan and, for the kapibara-tools-v2 metadata examples, the synthetic tab and metadata the v1 reads answer from.
 /// </summary>
 internal sealed record ToolFormatCase(ToolFormatDatasetRecord Record, string UserMessage, AgentQueryExecutionSnapshot? Execution,
-    AgentToolResultFormat Preference);
+    AgentToolResultFormat Preference)
+{
+    public IReadOnlyList<string> PlanTools { get; init; } = ToolFormatDataset.QueryPlan;
+
+    public ToolFormatMetadata? Metadata { get; init; }
+}
 
 /// <summary>
 /// How an evaluator checks the answer: <c>number</c> (pt-BR or invariant decimal), <c>contains</c>, <c>all</c> (every
@@ -28,14 +34,15 @@ internal sealed record ToolFormatCase(ToolFormatDatasetRecord Record, string Use
 internal sealed record ToolFormatDatasetExpected(string Match, string Value);
 
 /// <summary>
-/// One training/evaluation example of the local-agent-qwen3-v2 tool messages. <see cref="Messages"/> ends with the
+/// One training/evaluation example of the local-agent-qwen3-v2 tool messages. <see cref="ToolContract"/> says which tool
+/// catalog the prompt announces: the query examples use v1 tool names, the metadata examples the kapibara-tools-v2 tools. <see cref="Messages"/> ends with the
 /// assistant answer (the target); everything before it is exactly the prompt of the last step the Studio would build, which
 /// repeats the user request after the last tool message. The prompt of an intermediate call k is the prefix up to it plus
 /// that same user message. <see cref="Format"/>,
 /// <see cref="Reason"/>, <see cref="Cut"/> and the byte counts describe the last tool message.
 /// </summary>
 internal sealed record ToolFormatDatasetRecord(
-    string Schema, string Id, string Pair, bool Synthetic, string Contract, string Profile, string Database, string Collection,
+    string Schema, string Id, string Pair, bool Synthetic, string Contract, string ToolContract, string Profile, string Database, string Collection,
     string Query, string Task, string Tool, int Rows, int VisibleRows, string Format, string Reason, string Variant, bool Cut,
     int ToolBytes, int JsonBytes, int ToolCalls, bool ReasoningEnabled, ToolFormatDatasetExpected Expected, JsonElement Tools,
     IReadOnlyList<ToolFormatDatasetMessage> Messages);
@@ -47,14 +54,18 @@ internal sealed record ToolFormatDatasetRecord(
 /// agent. Answers are computed from the rows the rendered message actually carries, so a cut message gets a partial answer.
 /// Requirements: section 18 of docs/Melhorias/estudo-formato-respostas-tools.md. No MongoDB, model or network access.
 /// </summary>
-internal static class ToolFormatDataset
+internal static partial class ToolFormatDataset
 {
-    internal const string Schema = "kapilab-tool-format-dataset-v1";
+    /// <summary>v2: <c>toolContract</c> per example and the kapibara-tools-v2 metadata examples.</summary>
+    internal const string Schema = "kapilab-tool-format-dataset-v2";
     internal const string DefaultDomain = "tools/KapiLab/Fixtures/kapi-sim/domains/catalogo.json";
     internal static readonly int[] Volumes = [0, 1, 2, 3, 5, 10, 20, 50];
 
     private const string Results = AgentProductToolNames.GetQueryResults;
     private const string Diagnostics = AgentProductToolNames.GetQueryDiagnostics;
+
+    /// <summary>The turn plan of the query examples: the two tools over the captured execution.</summary>
+    internal static readonly IReadOnlyList<string> QueryPlan = [Results, Diagnostics];
     private static readonly JsonWriterSettings CapturedJson = new() { OutputMode = JsonOutputMode.CanonicalExtendedJson, Indent = true };
     private static readonly DateTimeOffset CapturedAt = new(2026, 12, 17, 12, 0, 0, TimeSpan.Zero);
     private static readonly CultureInfo PtBr = CultureInfo.GetCultureInfo("pt-BR");
@@ -92,7 +103,7 @@ internal static class ToolFormatDataset
     {
         public KapiSimDomain Domain { get; } = domain;
         public AgentModelProfile Profile { get; } = profile;
-        public string SystemPrompt { get; } = BuildSystemPrompt();
+        public string SystemPrompt { get; } = BuildSystemPrompt(QueryPlan);
         public JsonElement Tools { get; } = BuildTools();
         public List<ToolFormatDatasetRecord> Records { get; } = [];
         public List<ToolFormatCase> Cases { get; } = [];
@@ -110,11 +121,12 @@ internal static class ToolFormatDataset
 
     /// <summary>
     /// The tool over a captured execution, as the handler answers after its gates: the handler's argument check, then the
-    /// snapshot data or its error code. Only get_query_results and get_query_diagnostics exist here.
+    /// snapshot data or its error code. The v1 metadata reads of a v2 call answer from <paramref name="metadata"/>.
     /// </summary>
     internal static AgentToolResult Simulate(AgentTurnId turn, AgentToolCallId call, string tool, string? argumentsJson,
-        AgentQueryExecutionSnapshot? execution)
+        AgentQueryExecutionSnapshot? execution, ToolFormatMetadata? metadata = null)
     {
+        if (metadata is not null && tool is not (Results or Diagnostics)) return metadata.Answer(turn, call, tool, argumentsJson);
         if (tool is not (Results or Diagnostics) ||
             !AgentToolSnapshotReader.TryParseQuerySnapshotArguments(tool, argumentsJson, out var resultIndex, out var skip, out var limit))
             return new(default, turn, call, AgentToolResultStatus.Failed, ErrorCode: "InvalidArguments");
@@ -140,6 +152,7 @@ internal static class ToolFormatDataset
         Pagination(context);
         InvalidArgument(context);
         InventedTool(context);
+        Metadata(context);
         return context;
     }
 
@@ -460,7 +473,7 @@ internal static class ToolFormatDataset
         var format = response!.Format == LocalAgentToolResultFormat.Toon ? "toon" : "json";
         var variant = preference == AgentToolResultFormat.Automatic ? "automatic" : "paired";
         var pair = $"{collection}-{task.Name}-r{rows}";
-        var record = new ToolFormatDatasetRecord(Schema, $"{pair}-{format}", pair, true, ContractId, context.Profile.Id,
+        var record = new ToolFormatDatasetRecord(Schema, $"{pair}-{format}", pair, true, ContractId, AgentToolContracts.V1, context.Profile.Id,
             context.Domain.Database, collection, query, task.Name, tool, rows, visible!.Count, format, response.Reason, variant,
             response.Cut, response.Bytes, response.JsonBytes, made, false, answer.Expected, context.Tools, messages);
         context.Records.Add(record);
@@ -488,10 +501,13 @@ internal static class ToolFormatDataset
 
     internal static string ContractId => AgentPromptFamilies.Qwen3.ToolResultsV2ContractId!;
 
-    private static string BuildSystemPrompt()
+    /// <summary>The plan of an example; the evaluation replays it with exactly this plan.</summary>
+    internal static AgentTurnPlan Plan(IReadOnlyList<string> tools) =>
+        new(AgentOperationMode.Agent, [], [], [], tools, AgentProposalHandling.Disabled, false, AgentConfirmationCategories.None);
+
+    private static string BuildSystemPrompt(IReadOnlyList<string> tools)
     {
-        var plan = new AgentTurnPlan(AgentOperationMode.Agent, [], [], [], [Results, Diagnostics], AgentProposalHandling.Disabled, false,
-            AgentConfirmationCategories.None);
+        var plan = Plan(tools);
         var request = new AgentTurnRequest(AgentTurnId.New(), "", "kapi-sim-tab", 1)
         {
             Plan = plan,
@@ -511,7 +527,7 @@ internal static class ToolFormatDataset
     private static AgentQueryOrigin Origin(Context context, string collection) =>
         new(Id("kapi-sim-connection"), null, context.Domain.Database, collection);
 
-    private static Guid Id(string seed) => new(SHA256.HashData(Encoding.UTF8.GetBytes(seed)).AsSpan(0, 16));
+    internal static Guid Id(string seed) => new(SHA256.HashData(Encoding.UTF8.GetBytes(seed)).AsSpan(0, 16));
 
     private static string Decimal(string invariant) => decimal.Parse(invariant, CultureInfo.InvariantCulture).ToString("0.00", PtBr);
 

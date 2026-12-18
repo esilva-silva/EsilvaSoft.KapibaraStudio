@@ -1,6 +1,6 @@
 # Especificação das tools v2 do agente local (Studio 0.16.0 + Kapi Ocean 2.0)
 
-> **Estado: catálogo fechado para a 0.16.0 em 18/12/2026 ([decisões](#decisões-da-0160)), com o envelope e o formato das respostas implementados (17/12/2026).** Já valem a redução estrutural de respostas do catálogo v1 ([Orçamento e redução](#orçamento-e-redução)) e, para pacotes que declaram `agentContract: "local-agent-qwen3-v2"`, o envelope e o formato descritos em [Envelope da mensagem `tool`](#envelope-da-mensagem-tool) e [Formato do `data`](#formato-do-data). O catálogo v2 de tools, as descrições v3, o orçamento em tokens e o protocolo ainda não estão implementados. O catálogo vigente continua em [tools-agentes.md](tools-agentes.md). Esta especificação é a referência para implementar o catálogo v2 e para gerar o dataset de treino do Kapi Ocean 2.0.
+> **Estado: catálogo fechado para a 0.16.0 em 18/12/2026 ([decisões](#decisões-da-0160)), com o envelope e o formato das respostas implementados (17/12/2026).** Já valem a redução estrutural de respostas do catálogo v1 ([Orçamento e redução](#orçamento-e-redução)) e, para pacotes que declaram `agentContract: "local-agent-qwen3-v2"`, o envelope e o formato descritos em [Envelope da mensagem `tool`](#envelope-da-mensagem-tool) e [Formato do `data`](#formato-do-data). Do catálogo v2 estão implementados a base (pacote 1) e a leitura do alvo (pacote 2); as tools de resultado, validação, arquivos, o protocolo e o orçamento em tokens ainda não ([ordem](#ordem-de-implementação)). O catálogo vigente continua em [tools-agentes.md](tools-agentes.md). Esta especificação é a referência para implementar o catálogo v2 e para gerar o dataset de treino do Kapi Ocean 2.0.
 
 ## Objetivo
 
@@ -46,11 +46,8 @@ O v2 muda formato e ergonomia, não autorização. Continuam valendo integralmen
 - **Custo visível.** O painel e a auditoria mostram as leituras v1 de fato feitas. Uma chamada consome uma ou mais leituras da cota de tools do turno (`MaximumToolCallsPerTurn`, 100 por padrão): `describe_target` faz até seis. Esse consumo aparece como `ToolCallLimitExceeded` quando o limite é baixo.
 - **Orçamento na própria tool.** Cada tool monta a resposta para o orçamento do turno, por itens inteiros. Em `describe_target` saem primeiro os campos menos frequentes, depois os índices. Em `list_names`, o `next` aponta logo depois do último nome mostrado.
 - **Tipos dos campos.** Seguem o vocabulário do `editor-context-v2` (`objectid`, `int64`, `decimal128`...), com `[]` depois de um array, os tipos observados unidos por `|` e `?` abaixo de 100% de ocorrência.
-- **Falta:**
-  - informar o tipo das coleções em `list_names` (`view`, `timeseries`), porque a fonte v1 só devolve nomes;
-  - exemplos dessas tools no dataset do KapiLab, que ficam para o pacote 7.
-
-  As fixtures v2 do contrato também ainda não existem.
+- **Prompt coerente com o catálogo.** Com o catálogo v2, o bloco de ferramentas do prompt de sistema da IDE e a instrução do turno nomeiam só as tools anunciadas (`describe_target`, `find_fields`...), e não as fontes v1 substituídas (`get_workspace_context`, `get_cached_schema`...). O v1 continua igual byte a byte.
+- **Falta:** informar o tipo das coleções em `list_names` (`view`, `timeseries`), porque a fonte v1 só devolve nomes. As fixtures v2 do contrato também ainda não existem.
 - **Medição:** coberto por testes unitários e de sessão, com respostas v1 simuladas. Não foi executado contra o registry real com MongoDB, nem avaliado com modelo.
 
 ## Envelope da mensagem `tool`
@@ -302,7 +299,15 @@ Com `next` e `hint`/`candidates` implementados (18/12/2026), o lote do Ocean pas
 - nome de tool inventado (`get_results`), com `UnknownTool` e `candidates`, seguido da tool certa;
 - `resultIndex` fora dos conjuntos, com o `hint`, seguido de `{}`.
 
-Ainda dependem dos handlers v2: várias chamadas num passo, o ciclo `validate_query` → `propose_file_edit`, a falta de consentimento, os `candidates` de nomes de banco, coleção e conexão (as tools v1 recebem UUID) e o trecho mais parecido em `EditNotApplicable`.
+Com o pacote 2 (18/12/2026), o lote do Ocean passou a 189 exemplos: os 167 de consulta, ainda no catálogo v1 (`toolContract` `kapibara-tools-v1`), e 22 de metadados no catálogo v2 (`kapibara-tools-v2`). Cada chamada v2 passa pela composição do produto (`LocalAgentToolV2Run`), com as leituras v1 respondidas sobre o domínio sintético: o schema sai do inferidor do próprio produto, e um segundo banco (`kapi_sim_legado`, 240 coleções) força a paginação de `list_names`. Os exemplos cobrem:
+
+- campos e tipos (`describe_target`) e índices (`get_indexes`) de cada coleção, tipo de um campo, campos array;
+- `find_fields` com acento e caixa trocados e campo inexistente (`UnknownField`);
+- `list_names` de coleções, de bancos e com prefixo, seguindo o `next` até a página que tem os nomes;
+- coleção e banco errados (`UnknownCollection`, `UnknownDatabase`), refeitos com o primeiro candidato;
+- aba sem alvo (`NoTarget`, a resposta pede o alvo ao usuário) e schema sem consentimento (`SchemaConsentOff`, a resposta usa só os índices e pede um exemplo).
+
+Ainda dependem dos handlers v2: várias chamadas num passo, o ciclo `validate_query` → `propose_file_edit`, a falta de consentimento nas tools de resultado, os `candidates` de conexão e o trecho mais parecido em `EditNotApplicable`.
 
 Métricas do bake-off, sempre comparadas ao Ocean 1.x no catálogo v1 com o mesmo conjunto de casos:
 
@@ -315,7 +320,7 @@ Métricas do bake-off, sempre comparadas ao Ocean 1.x no catálogo v1 com o mesm
 
 Os limiares de aceite são definidos antes da rodada, com pacote, equipamento e orçamento fixados ([fases](../fases/README.md)).
 
-**Já implementado (18/12/2026): avaliação no KapiLab.** `kapilab agent formats` ([KapiLab](../../../tools/KapiLab/README.md#avaliação-dos-formatos-de-tool-agent-formats)) roda os exemplos do dataset contra um pacote real, pelo loop de agente do produto, com as tools de consulta simuladas sobre a execução sintética. Mede acerto por formato e por tarefa, pares JSON/TOON, `next` seguido, recuperação de erros, chamadas por caso e tempo. `--contract v1` dá a linha de base do Ocean 1.x no catálogo v1 com os mesmos casos. O dataset também passou a reanexar o pedido do usuário depois da última mensagem de tool, como a sessão faz; um teste confere que cada passo de cada exemplo é exatamente o prompt que a sessão monta. Primeira linha de base (18/12/2026): Ocean 1.2 no v1 acertou 50 dos 91 casos `automatic` (55%), com 18 estouros de prazo; condições e erros mais comuns no [KapiLab](../../../tools/KapiLab/README.md#avaliação-dos-formatos-de-tool-agent-formats). O Ocean 1.2 ainda não foi medido no v2.
+**Já implementado (18/12/2026): avaliação no KapiLab.** `kapilab agent formats` ([KapiLab](../../../tools/KapiLab/README.md#avaliação-dos-formatos-de-tool-agent-formats)) roda os exemplos do dataset contra um pacote real, pelo loop de agente do produto, com as tools de consulta simuladas sobre a execução sintética. Mede acerto por formato e por tarefa, pares JSON/TOON, `next` seguido, recuperação de erros, chamadas por caso e tempo. `--contract v1` dá a linha de base do Ocean 1.x no catálogo v1 com os mesmos casos. O dataset também passou a reanexar o pedido do usuário depois da última mensagem de tool, como a sessão faz; um teste confere que cada passo de cada exemplo é exatamente o prompt que a sessão monta. Primeira linha de base (18/12/2026): Ocean 1.2 no v1 acertou 50 dos 91 casos `automatic` (55%), com 18 estouros de prazo; condições e erros mais comuns no [KapiLab](../../../tools/KapiLab/README.md#avaliação-dos-formatos-de-tool-agent-formats). O Ocean 1.2 ainda não foi medido no v2. Cada caso roda com o catálogo do seu exemplo; uma chamada v2 é pontuada como a chamada que o modelo fez, e não como as leituras v1 que a compõem. No v1 os exemplos de metadados não rodam.
 
 ## Ordem de implementação
 

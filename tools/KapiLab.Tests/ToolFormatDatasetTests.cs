@@ -2,6 +2,7 @@ using System.Globalization;
 using System.Text;
 using System.Text.Json;
 using EsilvaSoft.KapibaraStudio.Application.Agents;
+using EsilvaSoft.KapibaraStudio.Core.Agents;
 using EsilvaSoft.KapibaraStudio.KapiLab.Core;
 using EsilvaSoft.KapibaraStudio.LocalAi.Core;
 using NUnit.Framework;
@@ -21,7 +22,16 @@ public sealed class ToolFormatDatasetTests
     private static readonly string[] JsonOnly = ["json"];
     private static readonly string[] AutomaticOnly = ["automatic"];
     private static readonly string[] Trajectories = ["ultimo-sku", "argumento-invalido", "tool-inexistente"];
-    private static readonly string[] FollowedTasks = ["ultimo-sku", "preco"];
+    private static readonly string[] FollowedTasks = ["ultimo-sku", "preco", "colecoes-prefixo"];
+    private static readonly string[] MetadataTools =
+        ["describe_target", "find_fields", "list_names", "get_indexes"];
+    private static readonly string[] AnnouncedV2 =
+        [AgentProductToolNames.GetQueryResults, AgentProductToolNames.GetQueryDiagnostics, .. MetadataTools];
+    private static readonly string[] ReplacedV1 =
+        [AgentProductToolNames.GetWorkspaceContext, AgentProductToolNames.ListDatabases, AgentProductToolNames.ListCollections,
+         AgentProductToolNames.GetCachedSchema, AgentProductToolNames.GetSearchIndexes];
+    private static readonly string[] ProductFields = ["_id:objectid", "preco:decimal128", "vendidos:int64", "estoque:int32", "obs:string|null"];
+    private static readonly string[] OrderFields = ["itens:array", "itens[].sku:string", "cupom:string?"];
     private static string RepositoryRoot => FindRepository();
     private static string FindRepository()
     {
@@ -72,6 +82,8 @@ public sealed class ToolFormatDatasetTests
             Assert.That(records.Any(record => record.ToolCalls == 2 && record.Messages.Any(message =>
                 message.Role == "tool" && message.Content.Contains("\"code\":\"InvalidArguments\"", StringComparison.Ordinal))), Is.True);
             Assert.That(records.Select(record => record.Contract).Distinct(), Is.EqualTo(Contracts));
+            Assert.That(records.Where(record => record.ToolContract == AgentToolContracts.V1).Select(record => record.Tool).Distinct(),
+                Is.EquivalentTo(new[] { AgentProductToolNames.GetQueryResults, AgentProductToolNames.GetQueryDiagnostics }), "query examples keep the v1 catalog until get_results lands");
         });
     }
 
@@ -237,4 +249,104 @@ public sealed class ToolFormatDatasetTests
     [Test]
     public async Task AnUnknownProfileIsAUsageError() =>
         Assert.That(await ToolFormatDatasetCommand.RunAsync("ocean-9000", null, null, RepositoryRoot), Is.Not.Zero);
+
+    private static string[] Names(JsonElement tools) =>
+        [.. tools.EnumerateArray().Select(tool => (tool.TryGetProperty("function", out var function) ? function : tool).GetProperty("name").GetString()!)];
+
+    private static string CallName(ToolFormatDatasetMessage message) =>
+        JsonDocument.Parse(message.Content["<tool_call>".Length..^"</tool_call>".Length]).RootElement.GetProperty("name").GetString()!;
+
+    [Test]
+    public void MetadataExamplesSpeakTheV2CatalogOnly()
+    {
+        var metadata = Ocean().Where(record => record.ToolContract == AgentToolContracts.V2).ToList();
+
+        Assert.That(metadata.Select(record => record.Tool).Distinct(), Is.EquivalentTo(MetadataTools));
+        foreach (var record in metadata)
+        {
+            var announced = Names(record.Tools);
+            var calls = record.Messages.Where(message => message.Role == "assistant" && message.Content.StartsWith("<tool_call>", StringComparison.Ordinal))
+                .Select(CallName).ToList();
+            Assert.Multiple(() =>
+            {
+                Assert.That(announced, Is.SupersetOf(record.Task == "schema-sem-consentimento" ? AnnouncedV2.Except(["find_fields"]) : AnnouncedV2), record.Id);
+                Assert.That(announced, Has.None.AnyOf(ReplacedV1), record.Id);
+                Assert.That(calls.Distinct(), Is.SubsetOf(announced), record.Id);
+                // The turn instructions name the v2 schema tools, never the get_cached_schema the model was not given.
+                Assert.That(record.Messages[0].Content, Does.Not.Contain(AgentProductToolNames.GetCachedSchema), record.Id);
+                Assert.That(record.Messages[0].Content, Does.Contain("describe_target"), record.Id);
+                Assert.That(record.Tools.GetRawText(), Does.Not.Contain("\\u00"), record.Id + ": a v2 package reads accents unescaped");
+                Assert.That(record.Messages.Where(message => message.Role == "tool").Select(message => message.Content),
+                    Has.None.Contains("connectionId").And.None.Contains(ToolFormatMetadata.ConnectionId.ToString("D")), record.Id);
+            });
+        }
+    }
+
+    [Test]
+    public void TheSyntheticSchemaIsTheProductInference()
+    {
+        var records = Ocean();
+        string[] Fields(string id) => [.. JsonDocument.Parse(records.Single(record => record.Id == id).Messages.First(message => message.Role == "tool").Content)
+            .RootElement.GetProperty("data").GetProperty("fields").EnumerateArray().Select(item => item.GetString()!)];
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(Fields("meta-produtos-campos-json"), Is.SupersetOf(ProductFields));
+            Assert.That(Fields("meta-pedidos-campos-json"), Is.SupersetOf(OrderFields));
+        });
+    }
+
+    [Test]
+    public void MetadataErrorsAreRecoveredWithTheirCandidates()
+    {
+        var records = Ocean();
+        (JsonElement Error, string Retry) First(string task)
+        {
+            var record = records.Single(item => item.Task == task);
+            var tool = JsonDocument.Parse(record.Messages[3].Content).RootElement.GetProperty("error");
+            var retry = JsonDocument.Parse(record.Messages[4].Content["<tool_call>".Length..^"</tool_call>".Length]).RootElement.GetProperty("arguments").GetRawText();
+            return (tool, retry);
+        }
+
+        var collection = First("colecao-errada");
+        var database = First("banco-errado");
+        var noTarget = JsonDocument.Parse(records.Single(item => item.Task == "sem-alvo").Messages[3].Content).RootElement.GetProperty("error");
+        var consentOff = JsonDocument.Parse(records.Single(item => item.Task == "schema-sem-consentimento").Messages[3].Content).RootElement.GetProperty("data");
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(collection.Error.GetProperty("code").GetString(), Is.EqualTo("UnknownCollection"));
+            Assert.That(collection.Error.GetProperty("candidates")[0].GetString(), Is.EqualTo("pedidos"));
+            Assert.That(collection.Retry, Does.Contain("\"collection\":\"pedidos\""));
+            Assert.That(database.Error.GetProperty("code").GetString(), Is.EqualTo("UnknownDatabase"));
+            Assert.That(database.Error.GetProperty("candidates")[0].GetString(), Is.EqualTo(Domain().Database));
+            Assert.That(database.Retry, Does.Contain(Domain().Database));
+            Assert.That(noTarget.GetProperty("code").GetString(), Is.EqualTo("NoTarget"));
+            Assert.That(noTarget.GetProperty("hint").GetString(), Does.Not.Contain("connection"));
+            Assert.That(consentOff.GetProperty("fieldsReason").GetString(), Is.EqualTo("SchemaConsentOff"));
+            Assert.That(consentOff.GetProperty("indexes").GetArrayLength(), Is.EqualTo(3));
+        });
+    }
+
+    [Test]
+    public void TheSyntheticMetadataOnlyAnswersTheTabConnection()
+    {
+        var metadata = new ToolFormatMetadata(Domain(), "produtos");
+        var other = Guid.NewGuid().ToString("D");
+
+        var foreign = metadata.Answer(AgentTurnId.New(), AgentToolCallId.New(), AgentProductToolNames.ListCollections,
+            $"{{\"connectionId\":\"{other}\",\"database\":\"{Domain().Database}\"}}");
+        var unknown = metadata.Answer(AgentTurnId.New(), AgentToolCallId.New(), AgentProductToolNames.GetIndexes,
+            $"{{\"connectionId\":\"{ToolFormatMetadata.ConnectionId:D}\",\"database\":\"{Domain().Database}\",\"collection\":\"clientes\"}}");
+        var page = metadata.Answer(AgentTurnId.New(), AgentToolCallId.New(), AgentProductToolNames.ListCollections,
+            $"{{\"connectionId\":\"{ToolFormatMetadata.ConnectionId:D}\",\"database\":\"{ToolFormatMetadata.OtherDatabase}\"}}");
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(foreign.ErrorCode, Is.EqualTo("PermissionDenied"));
+            Assert.That(unknown.ErrorCode, Is.EqualTo("PermissionDenied"));
+            Assert.That(JsonDocument.Parse(page.Data!).RootElement.GetProperty("names").GetArrayLength(), Is.EqualTo(ToolFormatMetadata.NamesPage));
+            Assert.That(JsonDocument.Parse(page.Data!).RootElement.GetProperty("truncated").GetBoolean(), Is.True);
+        });
+    }
 }
