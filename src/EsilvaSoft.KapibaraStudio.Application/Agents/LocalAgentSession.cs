@@ -195,6 +195,7 @@ internal sealed class LocalAgentSession(ILocalAiModelService models, IAutocomple
             var allowsToon = profile?.AllowsToonToolResults == true;
             var toolCalls = 0;
             var invalidFormatRetries = 0;
+            var unknownToolRetries = 0;
             JsonElement? rejectedProposal = null;
             var answerOnly = false;
             var answerTokens = Math.Clamp(metadata?.AgentGeneration?.MaxAnswerTokensPerStep ?? DefaultTokens, 1, 2048);
@@ -448,6 +449,16 @@ internal sealed class LocalAgentSession(ILocalAiModelService models, IAutocomple
                     if (answerOnly || !request.Plan.ProductTools.Contains(requestedName, StringComparer.Ordinal) ||
                         !allowedTools.Any(tool => string.Equals(tool.Name, requestedName, StringComparison.Ordinal)))
                     {
+                        // v2: a name that exists nowhere (typically invented) gets one correction with the plan's closest
+                        // tools. A real tool outside the plan is refused as before, without candidates.
+                        if (toolResultsV2 && !answerOnly && unknownToolRetries++ == 0 && !AgentToolCatalog.IsCatalogName(requestedName))
+                        {
+                            _history.Add(new ModelChatMessage("assistant", assistantText + callText.ToString()));
+                            _history.Add(new ModelChatMessage("tool", LocalAgentToolResponseV2.UnknownTool(
+                                requestedName, allowedTools.Select(static tool => tool.Name), maxToolResultBytes)));
+                            diagnostics?.Record("agent.tool.format", "unknown-tool | json | error");
+                            continue;
+                        }
                         yield return ToolCallFailed(LocalToolCallRejection.OutsideTurnPlan);
                         yield break;
                     }
@@ -500,7 +511,7 @@ internal sealed class LocalAgentSession(ILocalAiModelService models, IAutocomple
                     }
                     var resultLimit = settings.DewRoute is null ? maxToolResultBytes : Math.Min(maxToolResultBytes, contextTokens / 2);
                     var response = toolResultsV2
-                        ? BuildToolResponseV2(requestedName, toolResult, new(resultLimit, allowsToon, settings.AgentToolResultFormat))
+                        ? BuildToolResponseV2(requestedName, parser.ArgumentsJson, toolResult, new(resultLimit, allowsToon, settings.AgentToolResultFormat))
                         : LocalAgentPromptBuilder.BuildToolResponse(toolResult, resultLimit);
                     _history.Add(new ModelChatMessage("tool", response));
                     if (toolResult.Status is AgentToolResultStatus.Cancelled) yield break;
@@ -536,11 +547,11 @@ internal sealed class LocalAgentSession(ILocalAiModelService models, IAutocomple
     /// v2 tool message with its format decision recorded (tool, format, reason and sizes; never content). Any failure of
     /// the optimization falls back to the v1 message, which every package can still read: the tool never fails because of it.
     /// </summary>
-    private string BuildToolResponseV2(string toolName, AgentToolResult result, LocalAgentToolResponseOptions options)
+    private string BuildToolResponseV2(string toolName, string? argumentsJson, AgentToolResult result, LocalAgentToolResponseOptions options)
     {
         try
         {
-            var rendered = LocalAgentToolResponseV2.Build(toolName, result, options);
+            var rendered = LocalAgentToolResponseV2.Build(toolName, argumentsJson, result, options);
             diagnostics?.Record("agent.tool.format", FormattableString.Invariant(
                 $"{toolName} | {rendered.Format.ToString().ToLowerInvariant()} | {rendered.Reason} | json={rendered.JsonBytes} | out={rendered.Bytes}{(rendered.Cut ? " | cut" : "")}"));
             return rendered.Text;

@@ -41,18 +41,30 @@ public static class LocalAgentToolResponseV2
 {
     private static readonly JsonSerializerOptions Compact = new() { Encoder = JavaScriptEncoder.UnsafeRelaxedJsonEscaping, MaxDepth = 256 };
 
+    /// <summary>Error details dropped in this order when an error message does not fit; the code always stays.</summary>
+    private static readonly string[] DroppableErrorFields = ["candidates", "expected", "field", "hint"];
+
     /// <summary>Top-level properties whose items are documents serialized as canonical Extended JSON strings.</summary>
     private static readonly Dictionary<string, string> EmbeddedDocuments = new Dictionary<string, string>(StringComparer.Ordinal)
     {
         [AgentProductToolNames.GetQueryResults] = "results",
     };
 
-    public static LocalAgentToolResponse Build(string toolName, AgentToolResult result, LocalAgentToolResponseOptions options)
+    public static LocalAgentToolResponse Build(string toolName, AgentToolResult result, LocalAgentToolResponseOptions options) =>
+        Build(toolName, null, result, options);
+
+    /// <summary>
+    /// The v2 message of one call. <paramref name="argumentsJson"/> (the call as the model wrote it) gives <c>next</c> its
+    /// ready-made arguments and lets a failure point at the argument outside the schema.
+    /// </summary>
+    public static LocalAgentToolResponse Build(string toolName, string? argumentsJson, AgentToolResult result, LocalAgentToolResponseOptions options)
     {
+        ArgumentNullException.ThrowIfNull(toolName);
         ArgumentNullException.ThrowIfNull(result);
         ArgumentNullException.ThrowIfNull(options);
         var limit = Math.Clamp(options.MaximumBytes, 1, 65_536);
-        if (result.Status != AgentToolResultStatus.Succeeded) return Failure(result, limit);
+        var call = new Call(toolName, argumentsJson);
+        if (result.Status != AgentToolResultStatus.Succeeded) return Failure(call, result, limit);
         if (Parse(result.Data) is not { } data)
         {
             // Not a JSON object: the text goes as a string, cut at a rune boundary only if it cannot fit.
@@ -61,36 +73,53 @@ public static class LocalAgentToolResponseV2
             if (Bytes(plain) <= limit) return new(plain, LocalAgentToolResultFormat.Json, "not-tabular", result.Truncated, Bytes(plain));
             var room = limit - Bytes(Json(Envelope(true, true, JsonValue.Create(""))));
             var bounded = Json(Envelope(true, true, JsonValue.Create(Prefix(text, room))));
-            return Bytes(bounded) <= limit ? new(bounded, LocalAgentToolResultFormat.Json, "not-tabular", true, Bytes(plain)) : TooLarge(limit);
+            return Bytes(bounded) <= limit ? new(bounded, LocalAgentToolResultFormat.Json, "not-tabular", true, Bytes(plain)) : TooLarge(call, limit);
         }
         ExpandDocuments(toolName, data);
-        var full = Render(data, result.Truncated, options);
+        var full = Render(call, data, result.Truncated, options);
         if (full.Bytes <= limit) return full;
-        if (ReduceArrays(data, result.Truncated, options, limit) is { } reduced) return reduced;
+        if (ReduceArrays(call, data, result.Truncated, options, limit) is { } reduced) return reduced;
         // Diagnostics text (messages/errors) and other shapes: the v1 structural fitter on the original data.
         if (LocalAgentToolResultFitter.Fit(result.Data!, limit, out var fitted) == LocalAgentToolResultFitter.Outcome.Reduced &&
             Parse(fitted) is { } fittedData)
         {
             ExpandDocuments(toolName, fittedData);
-            var rendered = Render(fittedData, true, options);
+            var rendered = Render(call, fittedData, true, options);
             if (rendered.Bytes <= limit) return rendered;
         }
-        return TooLarge(limit);
+        return TooLarge(call, limit);
     }
+
+    /// <summary>
+    /// Message for a call to a name that exists nowhere in the catalog (one correction per turn, decided by the session):
+    /// <c>UnknownTool</c> with the closest tools of the turn plan. Never dispatched, so nothing else is said about the name.
+    /// </summary>
+    public static string UnknownTool(string requestedName, IEnumerable<string> planTools, int maximumBytes)
+    {
+        ArgumentNullException.ThrowIfNull(requestedName);
+        ArgumentNullException.ThrowIfNull(planTools);
+        var envelope = Envelope(false, false, null);
+        envelope["error"] = LocalAgentToolGuidance.UnknownTool(requestedName, planTools);
+        return Fitted(envelope, Math.Clamp(maximumBytes, 1, 65_536)) ?? "{\"ok\":false}";
+    }
+
+    private sealed record Call(string ToolName, string? ArgumentsJson);
 
     /// <summary>True when the text cannot form a chat control token of the Qwen3 tokenizer.</summary>
     public static bool IsControlTokenSafe(string text) => !text.Contains('<') && !text.Contains('>');
 
-    private static LocalAgentToolResponse Render(JsonObject data, bool cut, LocalAgentToolResponseOptions options)
+    private static LocalAgentToolResponse Render(Call call, JsonObject data, bool cut, LocalAgentToolResponseOptions options)
     {
-        var message = Envelope(true, cut, data.DeepClone());
+        // next is derived from what this very page shows, so a reduced page points right after its last item.
+        var next = LocalAgentToolGuidance.Next(call.ToolName, call.ArgumentsJson, data);
+        var message = Envelope(true, cut, data.DeepClone(), next);
         var json = Json(message);
         var (format, reason) = Choose(data, options);
         if (format == LocalAgentToolResultFormat.Toon)
         {
             try
             {
-                var toon = LocalAgentToonEncoder.Encode(Envelope(true, cut, data.DeepClone()));
+                var toon = LocalAgentToonEncoder.Encode(message.DeepClone().AsObject());
                 if (reason == "selected" && Bytes(toon) >= Bytes(json))
                     return new(json, LocalAgentToolResultFormat.Json, "no-savings", cut, Bytes(json)) { Message = message };
                 if (IsControlTokenSafe(toon)) return new(toon, LocalAgentToolResultFormat.Toon, reason, cut, Bytes(json)) { Message = message };
@@ -130,7 +159,7 @@ public static class LocalAgentToolResponseV2
     };
 
     // Drops trailing whole items of the top-level arrays, largest first, keeping at least one item of each.
-    private static LocalAgentToolResponse? ReduceArrays(JsonObject data, bool cut, LocalAgentToolResponseOptions options, int limit)
+    private static LocalAgentToolResponse? ReduceArrays(Call call, JsonObject data, bool cut, LocalAgentToolResponseOptions options, int limit)
     {
         var arrays = data.Where(static entry => entry.Value is JsonArray { Count: > 1 })
             .OrderByDescending(static entry => entry.Value!.AsArray().Count).Select(static entry => entry.Key).ToList();
@@ -145,7 +174,7 @@ public static class LocalAgentToolResponseV2
             {
                 var keep = low + (high - low) / 2;
                 working[name] = new JsonArray([.. original.Take(keep).Select(static item => item?.DeepClone())]);
-                var rendered = Render(Marked(working), true, options);
+                var rendered = Render(call, Marked(working), true, options);
                 if (rendered.Bytes <= limit) { best = rendered; low = keep + 1; }
                 else high = keep - 1;
             }
@@ -180,34 +209,43 @@ public static class LocalAgentToolResponseV2
         data[property] = new JsonArray([.. documents]);
     }
 
-    private static LocalAgentToolResponse Failure(AgentToolResult result, int limit)
+    private static LocalAgentToolResponse Failure(Call call, AgentToolResult result, int limit)
     {
         var code = result.ErrorCode ?? result.Status.ToString();
-        var error = new JsonObject { ["code"] = code };
-        if (!string.IsNullOrWhiteSpace(result.SafeMessage)) error["hint"] = result.SafeMessage;
         var envelope = Envelope(false, result.Truncated, null);
-        envelope["error"] = error;
-        var text = Json(envelope);
-        if (Bytes(text) <= limit) return new(text, LocalAgentToolResultFormat.Json, "error", result.Truncated, Bytes(text));
-        error.Remove("hint");
-        var compact = Json(envelope);
-        return Bytes(compact) <= limit ? new(compact, LocalAgentToolResultFormat.Json, "error", result.Truncated, Bytes(text)) : TooLarge(limit);
+        envelope["error"] = LocalAgentToolGuidance.Error(call.ToolName, code, result.SafeMessage, call.ArgumentsJson);
+        var full = Json(envelope);
+        return Fitted(envelope, limit) is { } text
+            ? new(text, LocalAgentToolResultFormat.Json, "error", result.Truncated, Bytes(full))
+            : TooLarge(call, limit);
     }
 
-    private static LocalAgentToolResponse TooLarge(int limit)
+    private static LocalAgentToolResponse TooLarge(Call call, int limit)
     {
-        var text = Json(new JsonObject
-        {
-            ["ok"] = false, ["cut"] = true, ["next"] = null,
-            ["error"] = new JsonObject { ["code"] = LocalAgentToolResultFitter.ResultTooLargeCode },
-        });
+        var envelope = Envelope(false, true, null);
+        envelope["error"] = LocalAgentToolGuidance.Error(call.ToolName, LocalAgentToolResultFitter.ResultTooLargeCode, null, null);
+        var full = Json(envelope);
         // The envelope itself is the floor; a ceiling below it still gets the code rather than an empty message.
-        return new(Bytes(text) <= limit ? text : "{\"ok\":false}", LocalAgentToolResultFormat.Json, "too-large", true, Bytes(text));
+        return new(Fitted(envelope, limit) ?? "{\"ok\":false}", LocalAgentToolResultFormat.Json, "too-large", true, Bytes(full));
     }
 
-    private static JsonObject Envelope(bool ok, bool cut, JsonNode? data)
+    // An error that does not fit loses its details first (candidates, expected, field), then the hint; never the code.
+    private static string? Fitted(JsonObject envelope, int limit)
     {
-        var envelope = new JsonObject { ["ok"] = ok, ["cut"] = cut, ["next"] = null };
+        var error = envelope["error"]!.AsObject();
+        foreach (var optional in DroppableErrorFields)
+        {
+            var text = Json(envelope);
+            if (Bytes(text) <= limit) return text;
+            error.Remove(optional);
+        }
+        var minimal = Json(envelope);
+        return Bytes(minimal) <= limit ? minimal : null;
+    }
+
+    private static JsonObject Envelope(bool ok, bool cut, JsonNode? data, JsonObject? next = null)
+    {
+        var envelope = new JsonObject { ["ok"] = ok, ["cut"] = cut, ["next"] = next };
         if (ok) envelope["data"] = data;
         return envelope;
     }

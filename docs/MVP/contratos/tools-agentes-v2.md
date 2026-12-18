@@ -71,8 +71,12 @@ O [estudo de viabilidade de formatos](../../Melhorias/estudo-formato-respostas-t
 - TOON só é permitido no perfil `ocean-fp16` (`AgentModelProfile.AllowsToonToolResults`). Os demais perfis recebem JSON compacto.
 - Em **Automático**, TOON é escolhido quando algum array dos dados é tabular com pelo menos 3 linhas e a mensagem TOON fica menor que a JSON. **JSON compacto** nunca usa TOON. **TOON em dados tabulares** usa TOON a partir de 1 linha, ainda só para dados tabulares e no Ocean.
 - O TOON segue o subconjunto da spec v4.4 com vírgula como delimitador e sem instrução de formato no prompt: o Ocean 2.0 aprende o formato no treino.
-- Falhas sempre vão em JSON: `{"ok":false,"cut":false,"next":null,"error":{"code":"...","hint":"..."}}`, com `hint` igual à mensagem segura da tool. Texto que não é objeto JSON vai como string em `data`.
-- `next` ainda é sempre `null`: depende dos handlers v2.
+- Falhas sempre vão em JSON: `{"ok":false,"cut":false,"next":null,"error":{"code":"...","hint":"..."}}`. Texto que não é objeto JSON vai como string em `data`.
+- `next` traz os argumentos prontos da página seguinte, calculados sobre o que a mensagem de fato mostra (depois do corte, quando houver). Em `get_query_results` ele vale quando `hasMore` é verdadeiro: `{"resultIndex":0,"skip":N}`, mantendo `limit` se a chamada o trouxe. Em `list_databases` e `list_collections`, quando `truncated` é verdadeiro, repete `connectionId` e `database` com o novo `skip`. Nas demais tools e na última página é `null`. Fica `null` também quando o próximo `skip` sairia da faixa do schema.
+- `hint` sai de uma tabela por código e por tool, em pt-BR e com até 160 caracteres, dizendo o que fazer a seguir (ver [Erros](#erros)). A correção que a sessão já escreve para a chamada (por exemplo, `target=active_buffer` em `propose_file_edit`) tem precedência sobre a tabela.
+- Em `InvalidArguments`, os argumentos são conferidos contra o schema da tool: um campo inexistente volta em `field`, com os campos do schema em `candidates` (os mais parecidos primeiro); um valor fora do tipo ou da faixa volta em `field` e `expected` (por exemplo, `"inteiro de 1 a 100"`); um valor `const` ou `enum` vai em `candidates`. Quando o schema aceita os argumentos, o erro veio do handler (por exemplo, `resultIndex` além dos conjuntos capturados) e só o `hint` explica.
+- Um nome de tool que não existe em lugar nenhum do catálogo (inventado pelo modelo) recebe uma única correção por turno: `UnknownTool` com as tools do plano mais parecidas em `candidates`. A chamada não chega ao registry. Uma tool real fora do plano continua encerrando o turno, sem candidatos.
+- Quando o erro não cabe no orçamento, saem primeiro `candidates`, `expected` e `field`, depois `hint`; o `code` nunca sai.
 - Cada resposta registra o diagnóstico `agent.tool.format` com tool, formato, motivo (`not-allowed`, `user-json`, `not-tabular`, `below-threshold`, `no-savings`, `selected`, `user-toon`, `too-large`, `error` ou `fallback:<tipo>`) e tamanhos, sem conteúdo. Se a renderização v2 falhar, a sessão envia a mensagem v1 e registra o fallback; a tool nunca falha por causa da otimização.
 
 ## Orçamento e redução
@@ -259,7 +263,15 @@ Fixtures `local-agent-qwen3-v2`, geradas pelos handlers reais sobre os bancos si
 - comentários com tentativa de injeção, que chegam neutralizados e são tratados como dados;
 - `ResultTooLarge`, execução ausente, diagnóstico de consulta com erro e recuperação de `InvalidArguments`.
 
-Ainda dependem dos handlers v2: `next`, `hint`/`candidates`, várias chamadas num passo, o ciclo `validate_query` → `propose_file_edit` e a falta de consentimento.
+Com `next` e `hint`/`candidates` implementados (18/12/2026), o lote do Ocean passou a 167 exemplos e ganhou trajetórias de várias chamadas:
+
+- busca de um item que ficou fora do corte: o modelo segue o `next` da mensagem, com os argumentos exatos, até a página que tem o item. No par JSON/TOON a mesma pergunta pode precisar de duas chamadas em JSON e de uma em TOON;
+- leitura até o fim: `next` é seguido até ficar `null`;
+- argumento inexistente (`{"page":2}`), com `field` e `candidates`, seguido da chamada certa com `skip`;
+- nome de tool inventado (`get_results`), com `UnknownTool` e `candidates`, seguido da tool certa;
+- `resultIndex` fora dos conjuntos, com o `hint`, seguido de `{}`.
+
+Ainda dependem dos handlers v2: várias chamadas num passo, o ciclo `validate_query` → `propose_file_edit`, a falta de consentimento, os `candidates` de nomes de banco, coleção e conexão (as tools v1 recebem UUID) e o trecho mais parecido em `EditNotApplicable`.
 
 Métricas do bake-off, sempre comparadas ao Ocean 1.x no catálogo v1 com o mesmo conjunto de casos:
 

@@ -73,7 +73,9 @@ TOON), sem MongoDB, modelo ou rede. Os dados vêm do domínio sintético `tools/
 `data` de `get_query_results`/`get_query_diagnostics` sai de `AgentToolSnapshotReader`, a mensagem sai de
 `LocalAgentToolResponseV2` com o orçamento e a permissão de TOON do perfil, e o prompt de sistema e a lista de tools são os
 do agente local no modo Agente. A resposta final é calculada sobre as linhas que a mensagem realmente carrega: com `cut`, ela
-é parcial e diz isso. Cada linha `kapilab-tool-format-dataset-v1` traz `messages` (a última é a resposta-alvo), `tools`,
+é parcial e diz isso. Quando a pergunta depende de um item que ficou fora do corte, o exemplo segue o `next` da mensagem,
+com os argumentos exatos, até a página certa; há também trajetórias de recuperação de `InvalidArguments` (com `field` e
+`candidates`) e de nome de tool inventado (`UnknownTool`). Cada linha `kapilab-tool-format-dataset-v1` traz `messages` (a última é a resposta-alvo), `tools`,
 `format`, `reason`, `variant` (`automatic` é a escolha do seletor; `paired` é a mesma pergunta no outro formato), `pair`,
 `rows`, `visibleRows`, `cut`, `toolBytes`, `jsonBytes` e `expected` (`number`, `contains` ou `all`). Com `--profile lite` ou
 outro perfil sem TOON, tudo sai em JSON. A saída é determinística para o mesmo domínio. Tokens por exemplo ainda não são

@@ -265,6 +265,16 @@ internal sealed class AgentToolCatalog
             ? WithSchemaIdentity(descriptor, "input", CatalogInputSchemaJson(descriptor.Name))
             : null;
 
+    /// <summary>
+    /// True when the name belongs to any tool the product knows (in-process catalog or provider-native), whether or not this
+    /// turn allows it. A false answer means the model invented the name.
+    /// </summary>
+    internal static bool IsCatalogName(string? name) =>
+        name is not null && (Descriptors.Any(descriptor => string.Equals(name, descriptor.Name, StringComparison.Ordinal)) ||
+            name is AgentProductToolNames.NativeRead or AgentProductToolNames.NativeGlob or AgentProductToolNames.NativeGrep or
+                AgentProductToolNames.NativeBash or AgentProductToolNames.NativeEdit or AgentProductToolNames.NativeWrite or
+                AgentProductToolNames.NativeWebSearch or AgentProductToolNames.NativeWebFetch);
+
     /// <summary>Input schema as the in-process catalog exposes it, without the availability gate (KapiLab datasets).</summary>
     internal static string? InProcessInputSchemaJson(string name) =>
         Descriptors.FirstOrDefault(descriptor => string.Equals(name, descriptor.Name, StringComparison.Ordinal)) is { } descriptor

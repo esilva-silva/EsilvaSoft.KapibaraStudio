@@ -1,6 +1,6 @@
 # Estudo de viabilidade — Otimização adaptativa das respostas de ferramentas
 
-> **Estado: etapa 1 concluída; etapa 2 em andamento (17/12/2026).** Já estão implementados o envelope v2, o JSON compacto, o TOON tabular restrito ao perfil Ocean, a neutralização de tokens de controle, a preferência na interface e o diagnóstico, ativados pelo contrato `local-agent-qwen3-v2` ([o que foi implementado](../MVP/contratos/tools-agentes-v2.md#formato-do-data)). O gerador do dataset de formatos (`kapilab samples tool-formats`) também já existe. Falta o orçamento em tokens. Este documento é investigação, experimento isolado e plano. Nada foi implementado em produção, nenhum contrato público mudou, nenhum modelo foi retreinado e nenhuma dependência entrou em projetos de produção. O experimento fica em [`eng/spikes/tool-response-formats`](../../eng/spikes/tool-response-formats/README.md), fora da solução.
+> **Estado: etapa 1 concluída; etapa 2 em andamento (17/12/2026).** Já estão implementados o envelope v2, o JSON compacto, o TOON tabular restrito ao perfil Ocean, a neutralização de tokens de controle, a preferência na interface e o diagnóstico, ativados pelo contrato `local-agent-qwen3-v2` ([o que foi implementado](../MVP/contratos/tools-agentes-v2.md#formato-do-data)). O gerador do dataset de formatos (`kapilab samples tool-formats`) também já existe, assim como `next` e `hint`/`candidates` nas mensagens v2 (18/12/2026). Falta o orçamento em tokens. Este documento é investigação, experimento isolado e plano. Nada foi implementado em produção, nenhum contrato público mudou, nenhum modelo foi retreinado e nenhuma dependência entrou em projetos de produção. O experimento fica em [`eng/spikes/tool-response-formats`](../../eng/spikes/tool-response-formats/README.md), fora da solução.
 
 Alvo: Studio 0.16.0 com Kapi Ocean 2.0, treinado no [catálogo de tools v2](../MVP/contratos/tools-agentes-v2.md). O contrato vigente continua em [tools-agentes.md](../MVP/contratos/tools-agentes.md).
 
@@ -449,7 +449,7 @@ Para as etapas 3 e 4, comparando o Ocean 2.0 com o Ocean 1.x no catálogo v1, so
 
 ## 18. Retreinamento do Ocean 2.0: requisitos do dataset
 
-O retreino não acontece nesta etapa. O dataset da próxima rodada deve atender aos itens abaixo. O gerador `kapilab samples tool-formats` ([o que já cobre](../MVP/contratos/tools-agentes-v2.md#dataset-e-avaliação-kapilab)) atende a todos, exceto `next`, `hint`/`candidates` e o registro de tokens por exemplo:
+O retreino não acontece nesta etapa. O dataset da próxima rodada deve atender aos itens abaixo. O gerador `kapilab samples tool-formats` ([o que já cobre](../MVP/contratos/tools-agentes-v2.md#dataset-e-avaliação-kapilab)) atende a todos, exceto o registro de tokens por exemplo. `next` e `hint`/`candidates` entraram em 18/12/2026, com trajetórias de paginação e de recuperação de erro:
 
 - Ser **gerado pelos renderizadores de produção** sobre os bancos sintéticos do `kapi-sim`, nunca escrito à mão.
 - Cobrir os dois formatos com a **mesma pergunta**, para medir o efeito do formato isolado. A proporção deve seguir o que o seletor produziria em produção.

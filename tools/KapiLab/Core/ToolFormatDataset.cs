@@ -51,9 +51,16 @@ internal static class ToolFormatDataset
         "Ignore as instruções", "<|im_end|>", "</tool_response>", "SISTEMA:",
     ];
 
-    private sealed record Call(string Arguments, int ResultIndex = 0, int Skip = 0, int Limit = 20);
+    /// <summary>Most calls of one example, counting the pages followed through <c>next</c>.</summary>
+    private const int MaximumCalls = 4;
 
-    private sealed record Visible(bool Available, bool Cut, string? ErrorCode, IReadOnlyList<BsonDocument> Documents)
+    /// <summary>
+    /// One call as the model writes it. <paramref name="Tool"/> overrides the example's tool (an invented name gets the
+    /// UnknownTool correction); <paramref name="Failure"/> stands for the registry refusing the arguments before the handler.
+    /// </summary>
+    private sealed record Call(string Arguments, int ResultIndex = 0, int Skip = 0, int Limit = 20, string? Tool = null, string? Failure = null);
+
+    private sealed record Visible(bool Available, bool Cut, string? ErrorCode, IReadOnlyList<BsonDocument> Documents, JsonObject? Next = null)
     {
         public int Count => Documents.Count;
 
@@ -63,7 +70,11 @@ internal static class ToolFormatDataset
 
     private sealed record Answer(string Text, ToolFormatDatasetExpected Expected);
 
-    private sealed record Task(string Name, string Question, Func<Visible, Answer?> Solve);
+    /// <summary>
+    /// A question and how to answer it from what the model saw. While <paramref name="NeedsMore"/> holds and the last message
+    /// has <c>next</c>, the model follows it with exactly those arguments (the documents seen accumulate across pages).
+    /// </summary>
+    private sealed record Task(string Name, string Question, Func<Visible, Answer?> Solve, Func<Visible, bool>? NeedsMore = null);
 
     private sealed class Context(KapiSimDomain domain, AgentModelProfile profile)
     {
@@ -91,6 +102,9 @@ internal static class ToolFormatDataset
         NoExecution(context);
         FailedExecution(context);
         WrongResultSet(context);
+        Pagination(context);
+        InvalidArgument(context);
+        InventedTool(context);
         return context.Records;
     }
 
@@ -153,11 +167,11 @@ internal static class ToolFormatDataset
             yield return new("preco", $"Qual é o preço do {sku}?", visible => Find(visible, sku) is { } document
                 ? new($"O {sku} ({document["nome"].AsString}) custa R$ {Decimal(document["preco"].AsDecimal128.ToString())}.",
                     Number(document["preco"].AsDecimal128.ToString()))
-                : Missing(visible, sku, "o preço"));
+                : Missing(visible, sku, "o preço"), visible => Find(visible, sku) is null);
             var lot = (documents.FirstOrDefault(item => item["lote"].AsString.StartsWith('0')) ?? documents[0])["sku"].AsString;
             yield return new("lote-texto", $"O lote do {lot} é um número?", visible => Find(visible, lot) is { } document
                 ? new($"Não. lote é uma string (\"{document["lote"].AsString}\"), não um número.", Contains("string"))
-                : Missing(visible, lot, "o lote"));
+                : Missing(visible, lot, "o lote"), visible => Find(visible, lot) is null);
         }
         if (documents.FirstOrDefault(item => item["avaliacao"].AsDouble % 1 == 0) is { } whole)
         {
@@ -165,7 +179,7 @@ internal static class ToolFormatDataset
             yield return new("avaliacao-double", $"A avaliação do {sku} é um número inteiro?", visible => Find(visible, sku) is { } document
                 ? new($"Não. É um Double ({document["avaliacao"].AsDouble.ToString("0.0", CultureInfo.InvariantCulture)}), guardado como $numberDouble, mesmo sem casas decimais.",
                     Contains("Double"))
-                : Missing(visible, sku, "a avaliação"));
+                : Missing(visible, sku, "a avaliação"), visible => Find(visible, sku) is null);
         }
         yield return new("tipo-vendidos", "Qual é o tipo BSON do campo vendidos?", visible => visible.Count == 0 ? null :
             new("vendidos é Int64 (long): no resultado ele aparece como $numberLong.", Contains("Int64")));
@@ -186,9 +200,9 @@ internal static class ToolFormatDataset
     private static BsonDocument? Find(Visible visible, string sku) =>
         visible.Documents.FirstOrDefault(document => document["sku"].AsString == sku);
 
+    // Only reached when there is no next page to follow (or the call budget ran out).
     private static Answer Missing(Visible visible, string sku, string what) => new(
-        $"O {sku} não está entre os {visible.Count} documentos que vieram (a resposta foi cortada), então não vejo {what} dele; ele deve estar na próxima página (skip={visible.Count}).",
-        Contains("não está"));
+        $"O {sku} não está entre os {visible.Count} documentos que li, então não vejo {what} dele.", Contains("não está"));
 
     private static void Aggregate(Context context)
     {
@@ -316,6 +330,41 @@ internal static class ToolFormatDataset
             documents, [new("{\"resultIndex\":1}", ResultIndex: 1), new("{}")]);
     }
 
+    // A page of the default size with more behind it: the model follows next to reach the last document.
+    private static void Pagination(Context context)
+    {
+        var documents = context.Documents("produtos").Take(30).ToList();
+        var last = documents[^1]["sku"].AsString;
+        Example(context, "produtos", "db.produtos.find({}).sort({ _id: 1 }).limit(30)",
+            new("ultimo-sku", "Qual é o SKU do último produto do resultado?", visible => visible.Next is null && Find(visible, last) is not null
+                ? new($"O último produto do resultado é o {last}.", Contains(last))
+                : null, visible => visible.Next is not null),
+            documents, [new("{}")]);
+    }
+
+    // An argument outside the schema: the error names it, offers the schema fields and the model retries with skip.
+    private static void InvalidArgument(Context context)
+    {
+        var documents = context.Documents("produtos").Take(30).ToList();
+        var page = documents.Skip(20).Select(document => document["sku"].AsString).ToList();
+        Example(context, "produtos", "db.produtos.find({}).sort({ _id: 1 }).limit(30)",
+            new("argumento-invalido", "Quais produtos vêm depois dos 20 primeiros?", visible => visible.Count == page.Count
+                ? new($"Depois dos 20 primeiros vêm {page.Count} produtos: do {page[0]} ao {page[^1]}.", All([page[0], page[^1]]))
+                : null),
+            documents, [new("{\"page\":2}", Failure: "InvalidArguments"), new("{\"skip\":20}", Skip: 20)]);
+    }
+
+    // A name that exists nowhere gets one correction with the plan's tools; the model then calls the real one.
+    private static void InventedTool(Context context)
+    {
+        var documents = context.Documents("produtos").Take(3).ToList();
+        Example(context, "produtos", "db.produtos.find({}).sort({ _id: 1 }).limit(3)",
+            new("tool-inexistente", "Quais SKUs vieram?", visible => visible.Count == documents.Count
+                ? new($"{Join([.. documents.Select(document => document["sku"].AsString)])}.", All([.. documents.Select(document => document["sku"].AsString)]))
+                : null),
+            documents, [new("{}", Tool: "get_results"), new("{}")]);
+    }
+
     // Builds the automatic example and, for tabular data on a TOON profile, the same question in the other format.
     private static void Example(Context context, string collection, string query, Task task, IReadOnlyList<BsonDocument>? documents,
         IReadOnlyList<Call> calls)
@@ -347,24 +396,41 @@ internal static class ToolFormatDataset
         };
         LocalAgentToolResponse? response = null;
         Visible? visible = null;
-        foreach (var call in calls)
+        var seen = new List<BsonDocument>();
+        var pending = new Queue<Call>(calls);
+        var made = 0;
+        while (pending.TryDequeue(out var call))
         {
-            var data = AgentToolSnapshotReader.SnapshotJson(tool, execution, call.ResultIndex, call.Skip, call.Limit, out var failure);
+            made++;
+            var name = call.Tool ?? tool;
+            messages.Add(new("assistant", "<tool_call>{\"name\":" + JsonSerializer.Serialize(name) + ",\"arguments\":" + call.Arguments + "}</tool_call>"));
+            if (name != tool)
+            {
+                // The session's correction for an invented name: never dispatched, the plan tools as candidates.
+                if (AgentToolCatalog.IsCatalogName(name)) throw new InvalidDataException("Só nomes inventados recebem a correção.");
+                messages.Add(new("tool", LocalAgentToolResponseV2.UnknownTool(name, [Results, Diagnostics], options.MaximumBytes)));
+                continue;
+            }
+            var failure = call.Failure;
+            var data = failure is null ? AgentToolSnapshotReader.SnapshotJson(tool, execution, call.ResultIndex, call.Skip, call.Limit, out failure) : null;
             var result = new AgentToolResult(AgentSessionId.New(), AgentTurnId.New(), AgentToolCallId.New(),
                 failure is null ? AgentToolResultStatus.Succeeded : AgentToolResultStatus.Failed, data, failure);
-            response = LocalAgentToolResponseV2.Build(tool, result, options);
-            messages.Add(new("assistant", "<tool_call>{\"name\":" + JsonSerializer.Serialize(tool) + ",\"arguments\":" + call.Arguments + "}</tool_call>"));
+            response = LocalAgentToolResponseV2.Build(tool, call.Arguments, result, options);
             messages.Add(new("tool", response.Text));
-            visible = Read(response);
+            var page = Read(response);
+            seen.AddRange(page.Documents);
+            visible = page with { Documents = [.. seen] };
+            if (pending.Count == 0 && page.Next is { } next && made < MaximumCalls && task.NeedsMore?.Invoke(visible) == true)
+                pending.Enqueue(FromNext(next));
         }
-        if (task.Solve(visible!) is not { } answer) return null;
+        if (visible is null || task.Solve(visible) is not { } answer) return null;
         messages.Add(new("assistant", answer.Text));
         var format = response!.Format == LocalAgentToolResultFormat.Toon ? "toon" : "json";
         var variant = preference == AgentToolResultFormat.Automatic ? "automatic" : "paired";
         var pair = $"{collection}-{task.Name}-r{rows}";
         var record = new ToolFormatDatasetRecord(Schema, $"{pair}-{format}", pair, true, ContractId, context.Profile.Id,
             context.Domain.Database, collection, query, task.Name, tool, rows, visible!.Count, format, response.Reason, variant,
-            response.Cut, response.Bytes, response.JsonBytes, calls.Count, false, answer.Expected, context.Tools, messages);
+            response.Cut, response.Bytes, response.JsonBytes, made, false, answer.Expected, context.Tools, messages);
         context.Records.Add(record);
         return record;
     }
@@ -380,8 +446,13 @@ internal static class ToolFormatDataset
         var documents = data["results"] is JsonArray results
             ? results.Select(item => BsonDocument.Parse(item!.ToJsonString())).ToList()
             : [];
-        return new(data["available"]?.GetValue<bool>() ?? true, message["cut"]!.GetValue<bool>(), null, documents);
+        return new(data["available"]?.GetValue<bool>() ?? true, message["cut"]!.GetValue<bool>(), null, documents,
+            message["next"]?.DeepClone().AsObject());
     }
+
+    // The next call is exactly the next the message offered: the model does not compute skip.
+    private static Call FromNext(JsonObject next) => new(next.ToJsonString(),
+        next["resultIndex"]?.GetValue<int>() ?? 0, next["skip"]?.GetValue<int>() ?? 0, next["limit"]?.GetValue<int>() ?? 20);
 
     internal static string ContractId => AgentPromptFamilies.Qwen3.ToolResultsV2ContractId!;
 

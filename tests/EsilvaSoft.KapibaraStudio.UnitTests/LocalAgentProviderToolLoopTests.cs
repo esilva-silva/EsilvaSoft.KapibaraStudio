@@ -1,4 +1,5 @@
 using System.Text.Json;
+using System.Text.Json.Nodes;
 using EsilvaSoft.KapibaraStudio.Application;
 using EsilvaSoft.KapibaraStudio.Application.Agents;
 using EsilvaSoft.KapibaraStudio.Core;
@@ -853,6 +854,45 @@ public sealed class LocalAgentProviderToolLoopTests
         await RunAsync(session, request, call => Result(request, call, """{"databases":["cotações"]}"""));
 
         Assert.That(Messages(runtime.Requests[1]).Single(m => m.Role == "tool").Content, Is.EqualTo(expected));
+    }
+
+    [Test]
+    public async Task UnderV2AnInventedToolNameGetsOneCorrectionWithThePlanTools()
+    {
+        var runtime = new ScriptedRuntime().Then(Text(Call("listar_bancos"))).Then(Text(Call(ListDatabases))).Then(Text("Pronto."));
+        await using var harness = new LocalAgentProviderToolLoopTestHarness(runtime, AgentModel("local-agent-qwen3-v2", maxResultBytes: 1024));
+        await using var session = await harness.StartAsync();
+        var request = Turn();
+
+        var events = await RunAsync(session, request, call => Result(request, call, """{"databases":["loja"]}"""));
+
+        var correction = JsonNode.Parse(Messages(runtime.Requests[1]).Single(m => m.Role == "tool").Content)!;
+        Assert.Multiple(() =>
+        {
+            Assert.That(correction["error"]!["code"]!.GetValue<string>(), Is.EqualTo("UnknownTool"));
+            Assert.That(correction["error"]!["candidates"]!.AsArray().Select(item => item!.GetValue<string>()), Is.EqualTo(new[] { ListDatabases }));
+            Assert.That(events.Count(item => item.Kind == AgentEventKind.ToolRequested), Is.EqualTo(1), "O nome inventado nunca chega ao registry.");
+            Assert.That(events[^1].Kind, Is.EqualTo(AgentEventKind.MessageCompleted));
+        });
+    }
+
+    [TestCase("local-agent-qwen3-v2", "listar_bancos", "listar_colecoes", 2, Description = "Só uma correção por turno.")]
+    [TestCase("local-agent-qwen3-v2", GetIndexes, ListDatabases, 1, Description = "Tool real fora do plano continua recusada, sem candidatos.")]
+    [TestCase(LocalAgentPromptBuilder.ContractId, "listar_bancos", ListDatabases, 1, Description = "O v1 não muda.")]
+    public async Task ToolsOutsideThePlanStillEndTheTurn(string contract, string first, string second, int requests)
+    {
+        var runtime = new ScriptedRuntime().Then(Text(Call(first))).Then(Text(Call(second))).Then(Text("Pronto."));
+        await using var harness = new LocalAgentProviderToolLoopTestHarness(runtime, AgentModel(contract, maxResultBytes: 1024));
+        await using var session = await harness.StartAsync();
+
+        var events = await RunAsync(session, Turn());
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(events[^1], Is.EqualTo(new AgentProviderEvent(AgentEventKind.AgentError, "InvalidToolCallFormat")
+                { ToolCallRejection = LocalToolCallRejection.OutsideTurnPlan }));
+            Assert.That(runtime.Requests, Has.Count.EqualTo(requests));
+        });
     }
 
     [Test]

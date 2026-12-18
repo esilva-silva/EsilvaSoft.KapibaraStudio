@@ -20,6 +20,8 @@ public sealed class ToolFormatDatasetTests
     private static readonly string[] BothVariants = ["automatic", "paired"];
     private static readonly string[] JsonOnly = ["json"];
     private static readonly string[] AutomaticOnly = ["automatic"];
+    private static readonly string[] Trajectories = ["ultimo-sku", "argumento-invalido", "tool-inexistente"];
+    private static readonly string[] FollowedTasks = ["ultimo-sku", "preco"];
     private static string RepositoryRoot => FindRepository();
     private static string FindRepository()
     {
@@ -61,8 +63,8 @@ public sealed class ToolFormatDatasetTests
         Assert.Multiple(() =>
         {
             Assert.That(reasons, Is.SupersetOf(Reasons));
-            Assert.That(records.Where(record => record.Collection == "produtos" && record.Query.Contains(".find(", StringComparison.Ordinal))
-                .Select(record => record.Rows).Distinct(), Is.EquivalentTo(ToolFormatDataset.Volumes));
+            Assert.That(records.Where(record => record.Collection == "produtos" && record.Query.Contains(".find(", StringComparison.Ordinal) &&
+                    !Trajectories.Contains(record.Task)).Select(record => record.Rows).Distinct(), Is.EquivalentTo(ToolFormatDataset.Volumes));
             Assert.That(records.Where(record => record.Collection == "pedidos").Select(record => (record.Format, record.Reason)).Distinct(),
                 Is.EqualTo(new[] { ("json", "not-tabular") }), "heterogeneous documents with small tables inside stay JSON");
             Assert.That(records.Any(record => record.Cut && record.Format == "toon"), Is.True);
@@ -89,6 +91,54 @@ public sealed class ToolFormatDatasetTests
                 Assert.That(record.Messages[^1].Role, Is.EqualTo("assistant"), record.Id);
             });
         }
+    }
+
+    [Test]
+    public void PagesAreFollowedWithExactlyTheNextTheMessageOffered()
+    {
+        var followed = Ocean().Where(record => record.Format == "json" && record.ToolCalls > 1 &&
+            record.Messages.Any(message => message.Role == "tool" && message.Content.Contains("\"next\":{", StringComparison.Ordinal))).ToList();
+
+        Assert.That(followed.Select(record => record.Task), Is.SupersetOf(FollowedTasks));
+        foreach (var record in followed)
+        {
+            var steps = record.Messages.Skip(2).SkipLast(1).ToList();
+            for (var index = 1; index + 1 < steps.Count; index += 2)
+            {
+                var next = JsonDocument.Parse(steps[index].Content).RootElement.GetProperty("next");
+                if (next.ValueKind == JsonValueKind.Null) continue;
+                var call = steps[index + 1].Content;
+                var arguments = JsonDocument.Parse(call["<tool_call>".Length..^"</tool_call>".Length]).RootElement.GetProperty("arguments");
+                Assert.That(arguments.GetRawText(), Is.EqualTo(next.GetRawText()), record.Id);
+            }
+            // A lookup stops on the page that has the item; reading to the end stops only when there is no next page.
+            if (record.Task == "ultimo-sku")
+                Assert.That(JsonDocument.Parse(steps[^1].Content).RootElement.GetProperty("next").ValueKind, Is.EqualTo(JsonValueKind.Null), record.Id);
+        }
+    }
+
+    [Test]
+    public void ErrorsTellTheModelHowToRecover()
+    {
+        var records = Ocean();
+        string FirstTool(string task) => records.First(record => record.Task == task).Messages.First(message => message.Role == "tool").Content;
+
+        var invalid = JsonDocument.Parse(FirstTool("argumento-invalido")).RootElement.GetProperty("error");
+        var unknown = JsonDocument.Parse(FirstTool("tool-inexistente")).RootElement.GetProperty("error");
+        var wrongSet = JsonDocument.Parse(FirstTool("conjunto-inexistente")).RootElement.GetProperty("error");
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(invalid.GetProperty("field").GetString(), Is.EqualTo("page"));
+            Assert.That(invalid.GetProperty("candidates").EnumerateArray().Select(item => item.GetString()), Does.Contain("skip"));
+            Assert.That(unknown.GetProperty("code").GetString(), Is.EqualTo("UnknownTool"));
+            Assert.That(unknown.GetProperty("candidates")[0].GetString(), Is.EqualTo(AgentProductToolNames.GetQueryResults));
+            Assert.That(wrongSet.GetProperty("hint").GetString(), Does.StartWith("resultIndex"));
+            Assert.That(records.Where(record => record.Messages.Any(message => message.Role == "tool" && message.Content.StartsWith("{\"ok\":false", StringComparison.Ordinal)))
+                .SelectMany(record => record.Messages.Where(message => message.Role == "tool" && message.Content.StartsWith("{\"ok\":false", StringComparison.Ordinal)))
+                .Select(message => JsonDocument.Parse(message.Content).RootElement.GetProperty("error").TryGetProperty("hint", out _)), Has.All.True,
+                "todo erro do dataset traz hint");
+        });
     }
 
     [Test]

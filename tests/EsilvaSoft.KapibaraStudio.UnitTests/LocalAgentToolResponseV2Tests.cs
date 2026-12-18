@@ -210,6 +210,8 @@ public sealed class LocalAgentToolResponseV2Tests
             Assert.That(message["data"]!["hasMore"]!.GetValue<bool>(), Is.True);
             Assert.That(message["data"]!["truncated"]!.GetValue<bool>(), Is.True);
             Assert.That(kept, Is.InRange(1, 99));
+            Assert.That(message["next"]!.ToJsonString(), Is.EqualTo($$"""{"resultIndex":0,"skip":{{kept}}}"""),
+                "A página reduzida aponta para logo depois do último documento que coube.");
         });
         AssertDocuments(message, documents.Take(kept).ToList());
     }
@@ -232,7 +234,8 @@ public sealed class LocalAgentToolResponseV2Tests
 
         var response = LocalAgentToolResponseV2.Build(Results, Ok(Snapshot([document])), Ocean with { MaximumBytes = 1024 });
 
-        Assert.That(response.Text, Is.EqualTo("""{"ok":false,"cut":true,"next":null,"error":{"code":"ResultTooLarge"}}"""));
+        Assert.That(response.Text, Is.EqualTo("""{"ok":false,"cut":true,"next":null,"error":{"code":"ResultTooLarge",""" +
+            """ "hint":"Um documento sozinho passa do limite. Peça ao usuário uma projeção só com os campos necessários."}}""".TrimStart()));
         Assert.That(response.Reason, Is.EqualTo("too-large"));
     }
 
@@ -276,7 +279,8 @@ public sealed class LocalAgentToolResponseV2Tests
 
         var response = LocalAgentToolResponseV2.Build(Results, denied, Ocean);
 
-        Assert.That(response.Text, Is.EqualTo("""{"ok":false,"cut":false,"next":null,"error":{"code":"Denied"}}"""));
+        Assert.That(response.Text, Is.EqualTo("""{"ok":false,"cut":false,"next":null,"error":{"code":"Denied",""" +
+            """ "hint":"O usuário negou esta chamada. Não repita; responda com o que já tem ou explique o que falta."}}""".TrimStart()));
     }
 
     [Test]
@@ -307,5 +311,163 @@ public sealed class LocalAgentToolResponseV2Tests
             var response = LocalAgentToolResponseV2.Build(Results, Ok(data), options with { MaximumBytes = limit });
             Assert.That(Encoding.UTF8.GetByteCount(response.Text), Is.LessThanOrEqualTo(Math.Max(limit, 12)), $"{limit} {options.AllowsToon}");
         }
+    }
+
+    private static AgentToolResult Failed(string code, string? safeMessage = null) =>
+        new(AgentSessionId.New(), AgentTurnId.New(), AgentToolCallId.New(), AgentToolResultStatus.Failed, ErrorCode: code, SafeMessage: safeMessage);
+
+    private static JsonObject Error(LocalAgentToolResponse response) => JsonNode.Parse(response.Text)!["error"]!.AsObject();
+
+    private static readonly string[] QueryResultsArguments = ["resultIndex", "skip", "limit"];
+    private static readonly string[] ActiveBuffer = ["active_buffer"];
+
+    [TestCase(true)]
+    [TestCase(false)]
+    public void NextKeepsTheCallArgumentsAndAdvancesPastTheVisiblePage(bool allowsToon)
+    {
+        var options = Ocean with { MaximumBytes = 3000, AllowsToon = allowsToon };
+
+        var response = LocalAgentToolResponseV2.Build(Results, """{"skip":20,"limit":50}""", Ok(Snapshot(Products(50), hasMore: true)), options);
+        var message = Read(response);
+        var kept = message["data"]!["results"]!.AsArray().Count;
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(response.Format, Is.EqualTo(allowsToon ? LocalAgentToolResultFormat.Toon : LocalAgentToolResultFormat.Json));
+            Assert.That(kept, Is.InRange(1, 49));
+            Assert.That(message["next"]!.ToJsonString(), Is.EqualTo($$"""{"resultIndex":0,"skip":{{20 + kept}},"limit":50}"""));
+        });
+    }
+
+    [Test]
+    public void AWholePageWithMoreInTheSourcePointsToTheNextOne()
+    {
+        var response = LocalAgentToolResponseV2.Build(Results, "{}", Ok(Snapshot(Products(2), hasMore: true)), River);
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(response.Cut, Is.False);
+            Assert.That(JsonNode.Parse(response.Text)!["next"]!.ToJsonString(), Is.EqualTo("""{"resultIndex":0,"skip":2}"""));
+        });
+    }
+
+    [Test]
+    public void TheLastPageHasNoNext()
+    {
+        var response = LocalAgentToolResponseV2.Build(Results, """{"skip":40}""", Ok(Snapshot(Products(3))), Ocean);
+
+        Assert.That(Read(response)["next"], Is.Null);
+    }
+
+    [Test]
+    public void ANamesPageRepeatsItsScopeInNext()
+    {
+        const string arguments = """{"connectionId":"0d6f0bb9-6a0c-4c55-9f1e-7d1b9a52b1a4","database":"loja","skip":10}""";
+        var data = """{"names":["clientes","pedidos","produtos"],"truncated":true}""";
+
+        var response = LocalAgentToolResponseV2.Build(AgentProductToolNames.ListCollections, arguments, Ok(data), River);
+
+        Assert.That(JsonNode.Parse(response.Text)!["next"]!.ToJsonString(), Is.EqualTo(
+            """{"connectionId":"0d6f0bb9-6a0c-4c55-9f1e-7d1b9a52b1a4","database":"loja","skip":13}"""));
+    }
+
+    [Test]
+    public void AnUnknownArgumentGetsTheSchemaFieldsAsCandidates()
+    {
+        var response = LocalAgentToolResponseV2.Build(Results, """{"page":2}""", Failed("InvalidArguments"), Ocean);
+        var error = Error(response);
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(error["field"]!.GetValue<string>(), Is.EqualTo("page"));
+            Assert.That(error["candidates"]!.AsArray().Select(item => item!.GetValue<string>()), Is.EquivalentTo(QueryResultsArguments));
+            Assert.That(error["hint"]!.GetValue<string>(), Does.Contain("page").And.Contain("candidates"));
+        });
+    }
+
+    [Test]
+    public void AValueOutsideTheSchemaSaysWhatIsExpected()
+    {
+        var error = Error(LocalAgentToolResponseV2.Build(Results, """{"limit":500}""", Failed("InvalidArguments"), Ocean));
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(error["field"]!.GetValue<string>(), Is.EqualTo("limit"));
+            Assert.That(error["expected"]!.GetValue<string>(), Is.EqualTo("inteiro de 1 a 100"));
+            Assert.That(error.ContainsKey("candidates"), Is.False);
+        });
+    }
+
+    [Test]
+    public void AConstantArgumentOffersItsOnlyValueAndKeepsTheSessionHint()
+    {
+        const string hint = "Para a aba use target=active_buffer sem path.";
+        var error = Error(LocalAgentToolResponseV2.Build(AgentProductToolNames.ProposeFileEdit, """{"target":"aba","new_content":"x"}""",
+            Failed("InvalidArguments", hint), Ocean));
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(error["hint"]!.GetValue<string>(), Is.EqualTo(hint));
+            Assert.That(error["field"]!.GetValue<string>(), Is.EqualTo("target"));
+            Assert.That(error["candidates"]!.AsArray().Select(item => item!.GetValue<string>()), Is.EqualTo(ActiveBuffer));
+        });
+    }
+
+    [Test]
+    public void ArgumentsTheSchemaAcceptsGetTheHandlerHint()
+    {
+        var error = Error(LocalAgentToolResponseV2.Build(Results, """{"resultIndex":3}""", Failed("InvalidArguments"), Ocean));
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(error["hint"]!.GetValue<string>(), Does.StartWith("resultIndex não existe"));
+            Assert.That(error.ContainsKey("field"), Is.False);
+        });
+    }
+
+    [Test]
+    public void EveryHintIsShortSafeAndPortuguese()
+    {
+        string[] codes = ["InvalidArguments", "PermissionDenied", "Denied", "ResultTooLarge", "DeadlineExceeded", "Busy",
+            "ToolCallLimitExceeded", "NoWorkspace", "InvalidPath", "OutsideWorkspace", "Excluded", "TargetNotPermitted",
+            "ActiveFileNotAttached", "ActiveFileSnapshotMismatch", "NotFound", "FileTooLarge", "NotText", "EditNotApplicable",
+            "RedactionMarkerIntroduced", "TargetUnavailable", "BaseChanged", "ProposalRejected"];
+        string[] tools = [.. AgentProductToolNames.ReadTools, AgentProductToolNames.ProposeFileEdit, AgentProductToolNames.CreateWorkspaceFile];
+        foreach (var tool in tools)
+        foreach (var code in codes)
+        foreach (var arguments in new[] { null, "{}", """{"nome":"x"}""", """{"skip":-1}""", "[1]" })
+        {
+            var response = LocalAgentToolResponseV2.Build(tool, arguments, Failed(code), Ocean);
+            var hint = Error(response)["hint"]?.GetValue<string>();
+            Assert.That(hint, Is.Not.Null.And.Length.InRange(10, 160), $"{tool} {code} {arguments}");
+            Assert.That(LocalAgentToolResponseV2.IsControlTokenSafe(response.Text), Is.True, $"{tool} {code}");
+        }
+    }
+
+    [Test]
+    public void AnInventedToolNameGetsTheClosestPlanTools()
+    {
+        var text = LocalAgentToolResponseV2.UnknownTool("get_results", [AgentProductToolNames.ListDatabases, Results, AgentProductToolNames.GetQueryDiagnostics], 6144);
+        var error = JsonNode.Parse(text)!["error"]!;
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(error["code"]!.GetValue<string>(), Is.EqualTo("UnknownTool"));
+            Assert.That(error["candidates"]![0]!.GetValue<string>(), Is.EqualTo(Results));
+        });
+    }
+
+    [Test]
+    public void ErrorDetailsGiveWayBeforeTheCode()
+    {
+        var response = LocalAgentToolResponseV2.Build(Results, """{"page":2}""", Failed("InvalidArguments"), Ocean with { MaximumBytes = 120 });
+        var error = Error(response);
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(response.Bytes, Is.LessThanOrEqualTo(120));
+            Assert.That(error["code"]!.GetValue<string>(), Is.EqualTo("InvalidArguments"));
+            Assert.That(error.ContainsKey("candidates"), Is.False);
+        });
     }
 }
