@@ -138,19 +138,22 @@ internal static class LocalAgentToolGuidance
             ? "Um caminho de fields não aparece nos documentos. Use um caminho de candidates ou summarize_results."
             : "Nenhum campo do schema contém esse texto. Tente um caminho de candidates ou describe_target.",
         LocalAgentToolsV2.NoCapturedExecution => "Não há execução capturada na aba. Peça ao usuário que execute a consulta e tente de novo.",
+        LocalAgentToolsV2.UnknownName => "Esse nome não está na referência. Use um nome de candidates ou busque com query.",
         AgentToolValidation.PermissionDenied => toolName switch
         {
             AgentToolCatalogV2.GetResults or AgentToolCatalogV2.SummarizeResults or AgentToolCatalogV2.GetDiagnostics =>
                 "Envio de resultados de consultas desligado. Responda sem os dados ou peça ao usuário para habilitá-lo em Permissões.",
             AgentToolCatalogV2.DescribeTarget => "Envio de metadados da aba desligado. Pergunte o alvo ao usuário ou peça para habilitá-lo em Permissões.",
             AgentToolCatalogV2.FindFields => "Envio de schema desligado. Responda sem ele ou peça ao usuário para habilitá-lo em Permissões.",
+            AgentToolCatalogV2.ValidateQuery => "Validação indisponível neste turno. Revise a consulta você mesmo e responda.",
             _ => "Banco ou coleção fora do escopo do turno, ou leitura desligada em Permissões. Use list_names para ver os nomes autorizados.",
         },
         AgentToolValidation.ResultTooLarge => toolName switch
         {
             AgentToolCatalogV2.DescribeTarget or AgentToolCatalogV2.FindFields => "A resposta passa do limite. Use find_fields para buscar só os campos necessários.",
             AgentToolCatalogV2.GetResults => "Um documento sozinho passa do limite. Use fields com os caminhos necessários ou summarize_results.",
-            AgentToolCatalogV2.SummarizeResults or AgentToolCatalogV2.GetDiagnostics => "A resposta passa do limite. Responda com o que já tem.",
+            AgentToolCatalogV2.SummarizeResults or AgentToolCatalogV2.GetDiagnostics or AgentToolCatalogV2.MongoReference =>
+                "A resposta passa do limite. Responda com o que já tem.",
             _ => "A resposta passa do limite. Use prefix em list_names ou restrinja a coleção.",
         },
         _ => null,

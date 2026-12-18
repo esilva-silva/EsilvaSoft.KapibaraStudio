@@ -1,6 +1,6 @@
 # Especificação das tools v2 do agente local (Studio 0.16.0 + Kapi Ocean 2.0)
 
-> **Estado: catálogo fechado para a 0.16.0 em 18/12/2026 ([decisões](#decisões-da-0160)), com o envelope e o formato das respostas implementados (17/12/2026).** Já valem a redução estrutural de respostas do catálogo v1 ([Orçamento e redução](#orçamento-e-redução)) e, para pacotes que declaram `agentContract: "local-agent-qwen3-v2"`, o envelope e o formato descritos em [Envelope da mensagem `tool`](#envelope-da-mensagem-tool) e [Formato do `data`](#formato-do-data). Do catálogo v2 estão implementados a base (pacote 1), a leitura do alvo (pacote 2) e os resultados (pacote 3); validação, arquivos, o protocolo e o orçamento em tokens ainda não ([ordem](#ordem-de-implementação)). O catálogo vigente continua em [tools-agentes.md](tools-agentes.md). Esta especificação é a referência para implementar o catálogo v2 e para gerar o dataset de treino do Kapi Ocean 2.0.
+> **Estado: catálogo fechado para a 0.16.0 em 18/12/2026 ([decisões](#decisões-da-0160)), com o envelope e o formato das respostas implementados (17/12/2026).** Já valem a redução estrutural de respostas do catálogo v1 ([Orçamento e redução](#orçamento-e-redução)) e, para pacotes que declaram `agentContract: "local-agent-qwen3-v2"`, o envelope e o formato descritos em [Envelope da mensagem `tool`](#envelope-da-mensagem-tool) e [Formato do `data`](#formato-do-data). Do catálogo v2 estão implementados a base (pacote 1), a leitura do alvo (pacote 2), os resultados (pacote 3) e a consulta (pacote 4); arquivos, o protocolo e o orçamento em tokens ainda não ([ordem](#ordem-de-implementação)). O catálogo vigente continua em [tools-agentes.md](tools-agentes.md). Esta especificação é a referência para implementar o catálogo v2 e para gerar o dataset de treino do Kapi Ocean 2.0.
 
 ## Objetivo
 
@@ -155,6 +155,13 @@ Decididas em 18/12/2026. Elas definem o que o Kapi Ocean 2.0 aprende; mudar qual
 - **`get_diagnostics`.** Uma leitura. `error` é a primeira linha não vazia do erro, com até 500 caracteres. `tail` guarda as últimas linhas do log que cabem, informa as omitidas em `tailOmitted` e, se nem a última linha couber, mantém o fim dela com "…" no início.
 - **Erros.** Sem execução capturada, as três respondem `NoCapturedExecution`. Um `resultIndex` fora dos conjuntos mantém o `InvalidArguments` do handler, com a dica de chamar com `{}`. Os prompts de sistema e de turno citam `summarize_results` para descobrir campos e `get_results` para os documentos.
 
+**Já implementado (18/12/2026): pacote 4, consulta.** `validate_query` e `mongo_reference` entram em `AgentToolCatalogV2.Implemented`, compostas como as demais. Nenhuma das duas executa nada.
+
+- **`validate_query`.** A única leitura é `get_cached_schema` do alvo, e só quando o plano a tem. O alvo vem de `collection`, senão da coleção que o código nomeia (`db.pedidos`, `db.getCollection("pedidos")`, `db.getSiblingDB("x").eventos`, pelo `NamespaceTargetResolver` do autocomplete), senão da aba. Sem schema, a resposta diz por que em `fieldsReason` (`SchemaConsentOff`, `NoCollection` ou o motivo do cache) e confere só sintaxe, nomes e estrutura. Com schema, `target` diz qual coleção foi usada. As issues que não cabem no orçamento saem do fim, contadas em `issuesOmitted`, com `cut`.
+- **`mongo_reference`.** Não faz leitura nenhuma e aparece em todo plano v2 com alguma tool. Com `name` (com ou sem `$`), devolve cada uso do nome (`filtro`, `estágio`, `expressão`…), o resumo, as chaves ou a forma do argumento e um exemplo quando o catálogo tem snippet. Com `query`, devolve até 5 linhas `nome: resumo (uso)`. Nome desconhecido dá `UnknownName`, com os operadores e estágios mais parecidos em `candidates`. Sem `name` nem `query`, `InvalidArguments` com a dica do que mandar.
+- **Prompt.** Com `validate_query` anunciada, as instruções do turno pedem para conferir as consultas com ela; `mongo_reference` fica só com a descrição da tool. O texto é curto de propósito: acima de 1.600 bytes a sessão troca o prompt da IDE por um curto, sem workspace, arquivo ativo e lista de ferramentas, e o plano de metadados do v2 já chega perto disso (1.559 bytes no dataset). A linha do pacote 3 sobre as tools de resultado saiu do prompt da IDE pelo mesmo motivo; as instruções do turno já dizem isso. Um teste do KapiLab falha se algum exemplo cair no prompt curto.
+- **Limite medido do catálogo.** No `mongodb-language.v1.json`, 111 dos 119 operadores de expressão, 14 dos 23 acumuladores e os 11 operadores de janela não têm resumo. Por nome, eles só informam o uso; por `query`, só são achados quando a palavra aparece no próprio nome.
+
 - **Descrições v3 em pt-BR**, numa fonte única, alinhadas ao prompt e às respostas.
 - **EJSON canônico** no `data`, como o Studio captura.
 - **Orçamento em bytes** (`MaxToolResultBytes` do perfil). `MaxToolResultTokens` fica fora da 0.16.0; o KapiLab mede os tokens de cada exemplo com o tokenizer do pacote e descarta o que não cabe na janela.
@@ -209,20 +216,20 @@ Lê documentos da execução capturada, paginados só em memória:
 
 ### `validate_query`
 
-Validação local e determinística de um trecho de código, **sem executar nada**: não usa Jint, nem driver, nem `explain`. Fontes:
+Validação local e determinística de um trecho de código, **sem executar nada**: não usa Jint, nem driver, nem `explain`. Usa as mesmas peças do autocomplete (`LocalAgentQueryValidator`), então o agente e o editor leem uma posição do mesmo jeito. Aceita uma chamada completa (`db.pedidos.find(...)`, `aggregate([...])`), um pipeline solto (`[...]`) ou um filtro solto (`{...}`). Fontes e `kind` das issues:
 
-- **Sintaxe:** `MongoLexer` e `TolerantParser` do autocomplete. Os diagnósticos `MissingClose`, `Unterminated`, `SkippedTokens` e `DottedKeyRecovery` viram issues com linha e coluna.
-- **Operadores, estágios e acumuladores:** `mongodb-language.v1.json`. Um nome desconhecido ganha a sugestão mais próxima, como `$regexp` → `$regex`.
-- **Campos:** o schema em cache do alvo. Um caminho desconhecido só gera aviso quando o schema existe, com sugestões. Caminhos criados por estágios anteriores (`$addFields`, `$project`, `$group`, `$lookup ... as`) entram no escopo dos estágios seguintes.
-- **Estrutura:** regras simples de pipeline, como `$out`/`$merge` só no fim, `$geoNear` e `$search` só no início e `$group` com `_id`.
+- **Sintaxe:** `TolerantParser`. `MissingClose`, `Unterminated` e `SkippedTokens` viram issues. Uma chave pontuada sem aspas (`cliente.email: 1`) vira `UnquotedPath`, com o caminho entre aspas como `fix`. O `DottedKeyRecovery` do parser não é usado, porque ele marca também todo acesso a membro (`db.pedidos`).
+- **Operadores e estágios:** `ShapeWalker` diz o que uma chave pode ser na sua posição, e `mongodb-language.v1.json` diz se o nome existe. Um nome que o catálogo não conhece dá `UnknownOperator`; numa posição de estágio, um nome que não é estágio dá `UnknownStage`. O `fix` só aparece quando o nome mais próximo está a uma distância pequena, como `$regexp` → `$regex`. Wrappers de Extended JSON (`$oid`, `$date`, `$numberDecimal`…) dão `ExtendedJson`, com o construtor do shell como `fix`.
+- **Campos (`UnknownField`):** o schema em cache do alvo, só quando ele existe e a posição é de campo: chaves de filtro, `$sort` e chaves de índice, e referências `"$campo"` em expressões do pipeline. Cada estágio vê os campos que os anteriores deixaram (`PipelineStageReader` e `PipelineInfo`): depois de `$group`, só `_id` e os acumuladores. Campos dentro de `$lookup`, `$facet`, `$unionWith` e `$graphLookup` não são conferidos, porque podem ser de outra coleção. Um campo cujo pai não tem filhos conhecidos (calculado, ou um array vindo de `$lookup`) também não.
+- **Estrutura:** `OneKeyPerStage` (dois estágios no mesmo objeto), `StageOrder` (`$out`/`$merge` fora do fim; `$geoNear`, `$search`, `$searchMeta`, `$vectorSearch`, `$collStats`, `$indexStats`, `$documents` e `$changeStream` fora do início) e `GroupWithoutId`.
 
 ```json
-{"ok":true,"cut":false,"next":null,"data":{"valid":false,"issues":[
+{"ok":true,"cut":false,"next":null,"data":{"valid":false,"target":"loja.pedidos","issues":[
  {"at":"3:15","kind":"UnknownField","msg":"cliente.emial","fix":"cliente.email"},
  {"at":"5:9","kind":"UnknownOperator","msg":"$regexp","fix":"$regex"}]}}
 ```
 
-`valid:true` não afirma que a consulta está correta nem que é eficiente: só que não houve problema detectável localmente.
+`valid:true` não afirma que a consulta está correta nem que é eficiente: só que não houve problema detectável localmente. Sem `target`, os campos não foram conferidos (`fieldsReason`).
 
 ### `mongo_reference`
 
@@ -307,7 +314,7 @@ Com `next` e `hint`/`candidates` implementados (18/12/2026), o lote do Ocean pas
 - nome de tool inventado (`get_results`), com `UnknownTool` e `candidates`, seguido da tool certa;
 - `resultIndex` fora dos conjuntos, com o `hint`, seguido de `{}`.
 
-Com o pacote 3 (18/12/2026), todos os 196 exemplos do lote do Ocean usam o catálogo v2 (`toolContract` `kapibara-tools-v2`): 174 de resultados e 22 de metadados. Os de consulta passaram de `get_query_results` e `get_query_diagnostics` a `get_results` e `get_diagnostics`, e ganharam sete exemplos novos: dois de `summarize_results` (campos opcionais e tipo de um campo), `fields` que faz 50 produtos caberem numa mensagem, um caminho errado em `fields` refeito com o candidato e o fim do log de um script que falhou no meio. O `ResultTooLarge` de um anexo grande passou a ser um erro com dica, e não mais um corte. Cada chamada v2 passa pela composição do produto (`LocalAgentToolV2Run`), com as leituras v1 respondidas sobre o domínio sintético: o schema sai do inferidor do próprio produto, e um segundo banco (`kapi_sim_legado`, 240 coleções) força a paginação de `list_names`. Os exemplos cobrem:
+Com o pacote 4 (18/12/2026), o lote do Ocean tem 203 exemplos, todos no catálogo v2 (`toolContract` `kapibara-tools-v2`): 174 de resultados, 22 de metadados e 7 de consulta. Os de consulta cobrem um campo e um operador errados corrigidos pelo `fix` de `validate_query` (a segunda chamada aplica o `fix` e volta `valid:true`), uma consulta certa de primeira, uma conferência sem o consentimento de schema (a resposta avisa que os campos não foram conferidos) e `mongo_reference` por nome, por descrição e com um nome errado refeito pelo primeiro candidato. Com o pacote 3, todos os exemplos passaram ao catálogo v2. Os de consulta passaram de `get_query_results` e `get_query_diagnostics` a `get_results` e `get_diagnostics`, e ganharam sete exemplos novos: dois de `summarize_results` (campos opcionais e tipo de um campo), `fields` que faz 50 produtos caberem numa mensagem, um caminho errado em `fields` refeito com o candidato e o fim do log de um script que falhou no meio. O `ResultTooLarge` de um anexo grande passou a ser um erro com dica, e não mais um corte. Cada chamada v2 passa pela composição do produto (`LocalAgentToolV2Run`), com as leituras v1 respondidas sobre o domínio sintético: o schema sai do inferidor do próprio produto, e um segundo banco (`kapi_sim_legado`, 240 coleções) força a paginação de `list_names`. Os exemplos cobrem:
 
 - campos e tipos (`describe_target`) e índices (`get_indexes`) de cada coleção, tipo de um campo, campos array;
 - `find_fields` com acento e caixa trocados e campo inexistente (`UnknownField`);
@@ -337,7 +344,7 @@ Cada pacote fecha com handlers, testes, fixtures v2 e exemplos no dataset do Kap
 1. **Base:** negociação `toolContract: "kapibara-tools-v2"`, `ToolBudget` nos handlers, descrições v3 em pt-BR e permissões v2 derivadas do plano v1. O v1 continua intacto. Feito em 18/12/2026; veja [Versionamento e negociação](#versionamento-e-negociação).
 2. **Leitura do alvo:** `describe_target`, `get_indexes`, `list_names` e `find_fields`, com escopo implícito e `NoTarget`/`UnknownCollection`/`UnknownDatabase` com candidatos. Feito em 18/12/2026; veja [Versionamento e negociação](#versionamento-e-negociação).
 3. **Resultados:** `get_results` com `fields`, `summarize_results` e `get_diagnostics` com `tail`, e `NoCapturedExecution`. Feito em 18/12/2026; veja [Versionamento e negociação](#versionamento-e-negociação).
-4. **Consulta:** `validate_query` e `mongo_reference` sobre o lexer, o parser e o catálogo de linguagem do autocomplete.
+4. **Consulta:** `validate_query` e `mongo_reference` sobre o lexer, o parser e o catálogo de linguagem do autocomplete. Feito em 18/12/2026; veja [Versionamento e negociação](#versionamento-e-negociação).
 5. **Arquivos:** `read_file`, `propose_file_edit` com `target` padrão, `validate` e o trecho mais próximo em `EditNotApplicable`, e `create_workspace_file`.
 6. **Protocolo:** tolerância normalizada, resposta de formato inválido com exemplo e compactação do histórico.
 7. **Dados:** dataset com todas as tools, variação de frases, mais de um domínio, divisão treino/avaliação, contagem de tokens e exportação para o treino; linha de base do Ocean 1.2 no v2 e limiares do bake-off fixados antes do treino.

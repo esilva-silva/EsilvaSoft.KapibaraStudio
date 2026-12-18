@@ -51,12 +51,17 @@ public static class LocalAgentPromptBuilder
             text.Append(" Para descobrir campos, use summarize_results na execução humana capturada; get_results traz os documentos.");
         else if (readsResults)
             text.Append(" Para descobrir campos, use get_query_results com {} na execução humana capturada.");
+        // validate_query (package 4) checks code locally and never runs it. The sentence is short on purpose: past 1600
+        // bytes the turn falls back to the short prompt, and the v2 metadata plan is close to that already.
+        var validates = announcedV2?.Contains(AgentToolCatalogV2.ValidateQuery) == true;
         if (announcedV2 is not null)
         {
             if (announcedV2.Contains(AgentToolCatalogV2.FindFields))
-                text.Append(" Se necessário, consulte describe_target ou find_fields.");
+                text.Append(" Se necessário, consulte describe_target ou find_fields").Append(validates ? "; confira consultas com validate_query." : ".");
             else if (announcedV2.Contains(AgentToolCatalogV2.DescribeTarget))
-                text.Append(" Se necessário, consulte describe_target.");
+                text.Append(" Se necessário, consulte describe_target").Append(validates ? "; confira consultas com validate_query." : ".");
+            else if (validates)
+                text.Append(" Confira consultas com validate_query.");
         }
         else if (tools.Contains(AgentProductToolNames.GetCachedSchema))
             text.Append(" Se necessário, consulte get_cached_schema.");

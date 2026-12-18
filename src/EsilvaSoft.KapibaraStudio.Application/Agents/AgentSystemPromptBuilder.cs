@@ -113,9 +113,6 @@ public static class AgentSystemPromptBuilder
 
         if (productTools.Any(AgentProductToolNames.IsMongoDocumentRead))
             builder.Append("get_query_results/get_query_diagnostics leem a execução capturada: documentos, erros e logs.\n");
-        var resultsV2 = productTools.Where(static tool => LocalAgentToolsV2.Results.Contains(tool)).ToList();
-        if (resultsV2.Count > 0)
-            builder.Append(string.Join('/', resultsV2)).Append(" leem a execução capturada: documentos, resumo, erros e logs.\n");
 
         if (plan.RequiresPermissionPromptTool)
         {

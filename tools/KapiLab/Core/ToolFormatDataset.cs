@@ -156,6 +156,7 @@ internal static partial class ToolFormatDataset
         InventedTool(context);
         ResultsV2(context);
         Metadata(context);
+        Query(context);
         return context;
     }
 

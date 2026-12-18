@@ -47,6 +47,7 @@ internal static class LocalAgentToolsV2
     public const string UnknownDatabase = "UnknownDatabase";
     public const string UnknownField = "UnknownField";
     public const string NoCapturedExecution = "NoCapturedExecution";
+    public const string UnknownName = "UnknownName";
     public const string CancelledCode = "Cancelled";
 
     /// <summary>The tools of package 2: the target's metadata, composed over the v1 metadata reads.</summary>
@@ -61,8 +62,14 @@ internal static class LocalAgentToolsV2
         AgentToolCatalogV2.SummarizeResults, AgentToolCatalogV2.GetResults, AgentToolCatalogV2.GetDiagnostics,
     };
 
-    /// <summary>Every v2 tool the session composes over v1 reads.</summary>
-    public static readonly IReadOnlySet<string> Composed = new HashSet<string>(Metadata.Concat(Results), StringComparer.Ordinal);
+    /// <summary>The tools of package 4: a local check of code over the cached schema, and the offline language reference.</summary>
+    public static readonly IReadOnlySet<string> Query = new HashSet<string>(StringComparer.Ordinal)
+    {
+        AgentToolCatalogV2.ValidateQuery, AgentToolCatalogV2.MongoReference,
+    };
+
+    /// <summary>Every v2 tool the session composes over v1 reads (mongo_reference with none).</summary>
+    public static readonly IReadOnlySet<string> Composed = new HashSet<string>(Metadata.Concat(Results).Concat(Query), StringComparer.Ordinal);
 
     /// <summary>Bytes of <c>{"ok":true,"cut":true,"next":null,"data":}</c> plus slack: what the data leaves to the envelope.</summary>
     internal const int EnvelopeBytes = 48;
@@ -123,7 +130,9 @@ internal sealed partial class LocalAgentToolV2Run
             AgentToolCatalogV2.GetIndexesV2 => IndexesOfTarget(),
             AgentToolCatalogV2.SummarizeResults => SummarizeResults(),
             AgentToolCatalogV2.GetResults => GetResults(),
-            _ => GetDiagnostics(),
+            AgentToolCatalogV2.GetDiagnostics => GetDiagnostics(),
+            AgentToolCatalogV2.ValidateQuery => ValidateQuery(),
+            _ => MongoReference(),
         };
         foreach (var read in steps) yield return read;
         Outcome ??= Fail("ExecutionFailed");

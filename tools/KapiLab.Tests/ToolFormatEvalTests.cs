@@ -21,6 +21,7 @@ public sealed class ToolFormatEvalTests
     private static readonly string[] AutomaticOnly = ["automatic"];
     private static readonly string[] TwoFindFields = ["find_fields", "find_fields"];
     private static readonly string[] SummaryOnly = ["summarize_results"];
+    private static readonly string[] TwoValidations = ["validate_query", "validate_query"];
     private const string V1ResultsCall = "<tool_call>{\"name\":\"get_query_results\",\"arguments\":{}}</tool_call>";
 
     private static string RepositoryRoot
@@ -177,6 +178,23 @@ public sealed class ToolFormatEvalTests
         {
             Assert.That(cases.Select(item => item.Record.Task), Does.Contain("colecao-errada").And.Contain("resumo-opcionais"));
             Assert.That(cases.Select(item => item.Record.Pair), Is.Unique);
+        });
+    }
+
+    [Test]
+    public async Task AValidateQueryCycleIsScoredAsTheTwoChecksTheModelMade()
+    {
+        var item = OceanCases().First(candidate => candidate.Record.Task == "validar-corrigir-campo");
+        var harness = Create(true, Replay(item.Record));
+
+        var result = await Run(harness, item);
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(result.Passed, Is.True, result.Answer);
+            Assert.That(result.ToolCalls.Select(call => call.Tool), Is.EqualTo(TwoValidations));
+            Assert.That(harness.Model.Captured[1].Messages.Single(message => message.Role == "tool").Content,
+                Is.EqualTo(item.Record.Messages.First(message => message.Role == "tool").Content), "a avaliação manda a mensagem do dataset");
         });
     }
 

@@ -228,6 +228,23 @@ public sealed class AgentSystemPromptBuilderTests
             Assert.That(v1, Does.Contain("Se necessário, consulte get_cached_schema."));
             Assert.That(v2, Does.Contain("Se necessário, consulte describe_target ou find_fields."));
             Assert.That(v2, Does.Not.Contain(AgentProductToolNames.GetCachedSchema));
+            Assert.That(v1, Does.Not.Contain("validate_query").And.Not.Contain("mongo_reference"));
+        });
+    }
+
+    [Test]
+    public void LocalV2TurnInstructionsAskToValidateOnlyWhenTheToolsAreAnnounced()
+    {
+        var plan = MetadataPlan();
+        var request = new AgentTurnRequest(AgentTurnId.New(), "monte a consulta", "tab", 1) { Plan = plan };
+
+        var without = LocalAgentPromptBuilder.TurnInstructions(request, canEditBuffer: false, MetadataAnnouncedV2);
+        var with = LocalAgentPromptBuilder.TurnInstructions(request, canEditBuffer: false, [.. MetadataAnnouncedV2, "validate_query", "mongo_reference"]);
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(without, Does.Not.Contain("validate_query"));
+            Assert.That(with, Does.Contain("consulte describe_target ou find_fields; confira consultas com validate_query."));
         });
     }
 }

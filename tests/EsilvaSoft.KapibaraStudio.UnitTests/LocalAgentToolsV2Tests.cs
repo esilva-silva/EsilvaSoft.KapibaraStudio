@@ -44,7 +44,7 @@ public sealed class LocalAgentToolsV2Tests
         """;
 
     private static readonly string[] Candidates = ["pedidos", "produtos"];
-    private static readonly string[] WithoutTabMetadata = ["find_fields", "list_names", "get_indexes"];
+    private static readonly string[] WithoutTabMetadata = ["find_fields", "list_names", "get_indexes", "validate_query", "mongo_reference"];
     private static readonly string[] CollectionsOnly = [ListCollections];
     private static readonly string[] BothIndexReads = [GetIndexes, GetSearchIndexes];
     private static readonly string[] DescribeReads = [GetWorkspaceContext, GetCachedSchema, GetIndexes, GetSearchIndexes];

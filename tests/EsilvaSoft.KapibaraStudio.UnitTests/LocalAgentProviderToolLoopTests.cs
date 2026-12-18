@@ -895,7 +895,8 @@ public sealed class LocalAgentProviderToolLoopTests
         });
     }
 
-    private static readonly string[] ResultsV2 = ["summarize_results", "get_results"];
+    private static readonly string[] ResultsV2 = ["summarize_results", "get_results", "mongo_reference"];
+    private static readonly string[] IndexesV2 = ["get_indexes", "mongo_reference"];
 
     private static LocalModelDefinition WithToolContract(LocalModelDefinition model, string toolContract) =>
         model with { Metadata = model.Metadata! with { Agent = model.Metadata.Agent! with { ToolContract = toolContract } } };
@@ -971,7 +972,9 @@ public sealed class LocalAgentProviderToolLoopTests
         var arguments = JsonNode.Parse(read.ArgumentsJson!)!;
         Assert.Multiple(() =>
         {
-            Assert.That(tools.Single()!["function"]!["description"]!.GetValue<string>(),
+            Assert.That(tools.Select(tool => tool!["function"]!["name"]!.GetValue<string>()), Is.EqualTo(IndexesV2),
+                "mongo_reference não tem fonte: entra em todo plano com alguma tool");
+            Assert.That(tools[0]!["function"]!["description"]!.GetValue<string>(),
                 Is.EqualTo(AgentToolCatalogV2.Find("get_indexes")!.Description));
             Assert.That(runtime.Requests[0].ChatPrompt!.ToolsJson, Does.Not.Contain("connectionId"), "o modelo nunca vê a conexão");
             Assert.That(read.ToolName, Is.EqualTo(GetIndexes));
@@ -980,6 +983,27 @@ public sealed class LocalAgentProviderToolLoopTests
             Assert.That(read.ToolResultBudgetBytes, Is.Null, "a leitura v1 não recebe o orçamento; a resposta v2 é montada na sessão");
             Assert.That(Messages(runtime.Requests[1]).Single(message => message.Role == "tool").Content,
                 Is.EqualTo("""{"ok":true,"cut":false,"next":null,"data":{"target":"loja.pedidos","indexes":["_id_:{_id:1}"]}}"""));
+            Assert.That(events[^1].Kind, Is.EqualTo(AgentEventKind.MessageCompleted));
+        });
+    }
+
+    [Test]
+    public async Task MongoReferenceAnswersFromTheCatalogWithoutAnyRuntimeRead()
+    {
+        var runtime = new ScriptedRuntime().Then(Text(Call("mongo_reference", """{"name":"$unwind"}"""))).Then(Text("Pronto."));
+        await using var harness = new LocalAgentProviderToolLoopTestHarness(runtime,
+            WithToolContract(AgentModel("local-agent-qwen3-v2", maxResultBytes: 1024), AgentToolContracts.V2), AgentProductToolNames.GetQueryResults);
+        await using var session = await harness.StartAsync();
+        var request = Turn("como uso $unwind?", AgentProductToolNames.GetQueryResults);
+
+        var events = await RunAsync(session, request, call => Result(request, call, "{}"));
+
+        var tool = JsonNode.Parse(Messages(runtime.Requests[1]).Single(message => message.Role == "tool").Content)!;
+        Assert.Multiple(() =>
+        {
+            Assert.That(events.Where(item => item.Kind == AgentEventKind.ToolRequested), Is.Empty, "conteúdo estático: nada passa pelo runtime");
+            Assert.That(tool["data"]!["name"]!.GetValue<string>(), Is.EqualTo("$unwind"));
+            Assert.That(tool["data"]!["example"]!.GetValue<string>(), Is.EqualTo("{ $unwind: \"$campo\" }"));
             Assert.That(events[^1].Kind, Is.EqualTo(AgentEventKind.MessageCompleted));
         });
     }

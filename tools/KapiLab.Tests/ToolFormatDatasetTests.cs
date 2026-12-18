@@ -23,11 +23,15 @@ public sealed class ToolFormatDatasetTests
     private static readonly string[] BothVariants = ["automatic", "paired"];
     private static readonly string[] JsonOnly = ["json"];
     private static readonly string[] AutomaticOnly = ["automatic"];
+    private static readonly string[] QueryTasks =
+        ["validar-corrigir-campo", "validar-corrigir-operador", "validar-ok", "validar-sem-schema", "referencia-nome", "referencia-busca", "referencia-errada"];
     private static readonly string[] Trajectories = ["ultimo-sku", "argumento-invalido", "tool-inexistente"];
     private static readonly string[] FollowedTasks = ["ultimo-sku", "preco", "colecoes-prefixo"];
     private static readonly string[] MetadataTools =
         ["describe_target", "find_fields", "list_names", "get_indexes"];
     private static readonly string[] ResultTools = ["summarize_results", "get_results", "get_diagnostics"];
+    private static readonly string[] QueryTools = ["validate_query", "mongo_reference"];
+    private static readonly string[] QueryPlanTools = [.. ResultTools, "mongo_reference"];
     private static readonly string[] AnnouncedV2 = [.. ResultTools, .. MetadataTools];
     private static readonly string[] ReplacedV1 =
         [AgentProductToolNames.GetQueryResults, AgentProductToolNames.GetQueryDiagnostics, AgentProductToolNames.GetWorkspaceContext, AgentProductToolNames.ListDatabases, AgentProductToolNames.ListCollections,
@@ -85,7 +89,7 @@ public sealed class ToolFormatDatasetTests
                 message.Role == "tool" && message.Content.Contains("\"code\":\"InvalidArguments\"", StringComparison.Ordinal))), Is.True);
             Assert.That(records.Select(record => record.Contract).Distinct(), Is.EqualTo(Contracts));
             Assert.That(records.Select(record => record.ToolContract).Distinct(), Is.EqualTo(V2Only), "todo exemplo fala o catálogo v2");
-            Assert.That(records.Where(record => !MetadataTools.Contains(record.Tool)).Select(record => record.Tool).Distinct(), Is.EquivalentTo(ResultTools));
+            Assert.That(records.Select(record => record.Tool).Distinct(), Is.EquivalentTo(ResultTools.Concat(MetadataTools).Concat(QueryTools)));
         });
     }
 
@@ -311,7 +315,7 @@ public sealed class ToolFormatDatasetTests
             var announced = Names(record.Tools);
             Assert.Multiple(() =>
             {
-                Assert.That(announced, Is.EquivalentTo(ResultTools), record.Id + ": o plano das consultas só tem as fontes dos resultados");
+                Assert.That(announced, Is.EquivalentTo(QueryPlanTools), record.Id + ": o plano das consultas só tem as fontes dos resultados e a referência");
                 Assert.That(record.Messages[0].Content, Does.Contain("summarize_results").And.Not.Contain(AgentProductToolNames.GetQueryResults), record.Id);
             });
         }
@@ -327,6 +331,41 @@ public sealed class ToolFormatDatasetTests
                 "fields faz os 50 produtos caberem numa mensagem");
             Assert.That(JsonNode.Parse(Tool("produtos-diagnostico-lote-r0-json"))!["data"]!["tail"]!.AsArray()[^1]!.GetValue<string>(),
                 Is.EqualTo("lote 41: falhou"));
+        });
+    }
+
+    [Test]
+    public void EverySystemPromptIsTheFullIdePromptNotTheShortFallback() =>
+        // Past 1600 bytes the session drops the IDE prompt (workspace, active file, tool list) for a short one.
+        Assert.That(Ocean().Select(record => record.Messages[0].Content),
+            Has.All.Contains("Ferramentas: ").And.All.Matches<string>(prompt => Encoding.UTF8.GetByteCount(prompt) <= 1600));
+
+    [Test]
+    public void ValidateQueryAndReferenceExamplesRecoverFromWhatTheToolSaid()
+    {
+        var records = Ocean().Where(record => QueryTools.Contains(record.Tool)).ToList();
+        JsonNode Tool(string id, int index = 0) =>
+            JsonNode.Parse(records.Single(record => record.Id == id).Messages.Where(message => message.Role == "tool").ElementAt(index).Content)!;
+        string Call(string id, int index) =>
+            records.Single(record => record.Id == id).Messages.Where(message => message.Role == "assistant").ElementAt(index).Content;
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(records.Select(record => record.Task), Is.SupersetOf(QueryTasks));
+            foreach (var record in records)
+            {
+                Assert.That(Names(record.Tools), Is.SupersetOf(QueryTools), record.Id);
+                Assert.That(record.Messages.Where(message => message.Role == "assistant").Select(message => message.Content),
+                    Has.None.Contains("\\u00"), record.Id + ": argumentos como o modelo escreve, sem \\u0022");
+            }
+            var issue = Tool("meta-pedidos-validar-corrigir-campo-json")["data"]!["issues"]![0]!;
+            Assert.That((issue["msg"]!.GetValue<string>(), issue["fix"]!.GetValue<string>()), Is.EqualTo(("$entrega.cidde", "$entrega.cidade")));
+            Assert.That(Call("meta-pedidos-validar-corrigir-campo-json", 1), Does.Contain("$entrega.cidade").And.Not.Contain("cidde"),
+                "a segunda chamada aplica o fix");
+            Assert.That(Tool("meta-pedidos-validar-corrigir-campo-json", 1)["data"]!["valid"]!.GetValue<bool>(), Is.True);
+            Assert.That(Tool("meta-produtos-validar-sem-schema-json")["data"]!["fieldsReason"]!.GetValue<string>(), Is.EqualTo("SchemaConsentOff"));
+            Assert.That(Tool("meta-produtos-referencia-errada-json")["error"]!["candidates"]![0]!.GetValue<string>(), Is.EqualTo("$regex"));
+            Assert.That(Tool("meta-pedidos-referencia-nome-json")["data"]!["example"]!.GetValue<string>(), Does.StartWith("{ $lookup: { from:"));
         });
     }
 
