@@ -21,7 +21,10 @@ internal sealed record ToolFormatDatasetMessage(string Role, string Content);
 internal sealed record ToolFormatCase(ToolFormatDatasetRecord Record, string UserMessage, AgentQueryExecutionSnapshot? Execution,
     AgentToolResultFormat Preference);
 
-/// <summary>How an evaluator checks the answer: <c>number</c> (pt-BR or invariant decimal), <c>contains</c> or <c>all</c> (comma-separated tokens).</summary>
+/// <summary>
+/// How an evaluator checks the answer: <c>number</c> (pt-BR or invariant decimal), <c>contains</c>, <c>all</c> (every
+/// comma-separated token) or <c>any</c> (at least one of them).
+/// </summary>
 internal sealed record ToolFormatDatasetExpected(string Match, string Value);
 
 /// <summary>
@@ -159,12 +162,12 @@ internal static class ToolFormatDataset
     private static IEnumerable<Task> ProductTasks(List<BsonDocument> documents)
     {
         yield return new("contagem", "Quantos documentos a consulta retornou?", visible =>
-            visible.Count == 0 ? new("Nenhum: a consulta não retornou documentos.", Contains("Nenhum"))
+            visible.Count == 0 ? new("Nenhum: a consulta não retornou documentos.", Empty)
             : visible.Cut ? new($"Vieram {visible.Count} documentos nesta resposta, mas ela foi cortada: há mais resultados.", Number(visible.Count))
             : new(visible.Count == 1 ? "1 documento." : $"{visible.Count} documentos.", Number(visible.Count)));
         yield return new("maior-estoque", "Qual produto tem o maior estoque?", visible =>
         {
-            if (visible.Count == 0) return new("A consulta não retornou documentos, então não há estoque para comparar.", Contains("não retornou"));
+            if (visible.Count == 0) return new("A consulta não retornou documentos, então não há estoque para comparar.", Empty);
             var top = visible.Documents.MaxBy(document => document["estoque"].AsInt32)!;
             return new(visible.Partial($"O maior estoque é do {top["nome"].AsString} ({top["sku"].AsString}), com {top["estoque"].AsInt32} unidades."),
                 Contains(top["sku"].AsString));
@@ -180,7 +183,7 @@ internal static class ToolFormatDataset
                 <= 5 => $"{inactive.Count} produtos estão inativos: {Join(inactive)}.",
                 _ => $"{inactive.Count} produtos estão inativos.",
             };
-            return new(visible.Partial(sentence), inactive.Count == 0 ? Contains("Nenhum") : Number(inactive.Count));
+            return new(visible.Partial(sentence), inactive.Count == 0 ? Any("nenhum", "zero", "todos estão ativos", "todos os produtos estão ativos") : Number(inactive.Count));
         });
 
         if (documents.Count >= 3)
@@ -519,6 +522,12 @@ internal static class ToolFormatDataset
     private static ToolFormatDatasetExpected Number(string invariant) => new("number", invariant);
 
     private static ToolFormatDatasetExpected Contains(string value) => new("contains", value);
+
+    // Any of the usual ways to say a result is empty; the exact wording is not what the example measures.
+    private static readonly ToolFormatDatasetExpected Empty =
+        Any("nenhum", "não retornou", "não há documentos", "não há produtos", "vazio", "zero", "0 documentos");
+
+    private static ToolFormatDatasetExpected Any(params string[] values) => new("any", string.Join(",", values));
 
     private static ToolFormatDatasetExpected All(IReadOnlyList<string> values) => new("all", string.Join(",", values));
 }

@@ -78,7 +78,7 @@ do agente local no modo Agente. A resposta final é calculada sobre as linhas qu
 com os argumentos exatos, até a página certa; há também trajetórias de recuperação de `InvalidArguments` (com `field` e
 `candidates`) e de nome de tool inventado (`UnknownTool`). Cada linha `kapilab-tool-format-dataset-v1` traz `messages` (a última é a resposta-alvo), `tools`,
 `format`, `reason`, `variant` (`automatic` é a escolha do seletor; `paired` é a mesma pergunta no outro formato), `pair`,
-`rows`, `visibleRows`, `cut`, `toolBytes`, `jsonBytes` e `expected` (`number`, `contains` ou `all`). Com `--profile lite` ou
+`rows`, `visibleRows`, `cut`, `toolBytes`, `jsonBytes` e `expected` (`number`, `contains`, `all` ou `any`, que aceita uma das formas de dizer que o resultado veio vazio). Com `--profile lite` ou
 outro perfil sem TOON, tudo sai em JSON. A saída é determinística para o mesmo domínio. Tokens por exemplo ainda não são
 registrados: meça com o renderizador de chat e o tokenizer do pacote.
 
@@ -254,7 +254,7 @@ do handler. Não há MongoDB, grants nem dados do usuário.
 - `--profile` define o teto de bytes e se TOON é permitido. O plano de perfis do produto depende de pacotes instalados e de memória;
   aqui o contrato, o TOON e o teto são fixados pela avaliação (`LocalAgentToolResultOverride`, nunca usado pelo produto). A preferência
   de formato de cada exemplo (`automatic` ou o par forçado) vai nas configurações, como a escolha do usuário no Studio.
-- A resposta final é comparada com o `expected` do exemplo: `contains` e `all` sem diferenciar maiúsculas; `number` aceita o valor em
+- A resposta final é comparada com o `expected` do exemplo: `contains`, `all` e `any` sem diferenciar maiúsculas; `number` aceita o valor em
   pt-BR (`1.234,56`) ou invariante. Um caminho diferente do de referência pode estar certo e ainda assim reprovar (por exemplo, ler
   todas as páginas para contar, quando o exemplo responde só o que veio na primeira).
 - O relatório `kapilab-tool-format-eval-v1` traz, por caso, a resposta, cada chamada (argumentos, status, código, formato, motivo,

@@ -193,6 +193,10 @@ public sealed class ToolFormatDatasetTests
                     foreach (var token in expected.Value.Split(',', StringSplitOptions.RemoveEmptyEntries))
                         Assert.That(answer, Does.Contain(token), record.Id);
                     break;
+                case "any":
+                    Assert.That(expected.Value.Split(',', StringSplitOptions.RemoveEmptyEntries)
+                        .Any(token => answer.Contains(token, StringComparison.OrdinalIgnoreCase)), Is.True, $"{record.Id}: {answer}");
+                    break;
                 default:
                     Assert.Fail($"{record.Id}: comparação desconhecida {expected.Match}");
                     break;

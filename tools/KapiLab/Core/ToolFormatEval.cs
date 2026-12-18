@@ -164,7 +164,7 @@ internal static partial class ToolFormatEval
     }
 
     /// <summary>
-    /// The answer check of <see cref="ToolFormatDatasetExpected"/>: <c>contains</c> and <c>all</c> ignore case; <c>number</c>
+    /// The answer check of <see cref="ToolFormatDatasetExpected"/>: <c>contains</c>, <c>all</c> and <c>any</c> ignore case; <c>number</c>
     /// accepts the value written in pt-BR (<c>1.234,56</c>) or invariant (<c>1234.56</c>) anywhere in the answer.
     /// </summary>
     internal static bool Matches(ToolFormatDatasetExpected expected, string answer)
@@ -178,6 +178,9 @@ internal static partial class ToolFormatEval
             case "all":
                 return expected.Value.Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries)
                     .All(part => answer.Contains(part, StringComparison.OrdinalIgnoreCase));
+            case "any":
+                return expected.Value.Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries)
+                    .Any(part => answer.Contains(part, StringComparison.OrdinalIgnoreCase));
             case "number":
                 if (!decimal.TryParse(expected.Value, NumberStyles.Number, CultureInfo.InvariantCulture, out var target)) return false;
                 foreach (Match match in NumberPattern().Matches(answer))

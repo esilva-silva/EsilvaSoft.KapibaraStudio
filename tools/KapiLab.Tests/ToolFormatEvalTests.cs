@@ -141,6 +141,8 @@ public sealed class ToolFormatEvalTests
     [TestCase("contains", "string", "lote é uma String.", true)]
     [TestCase("all", "P-0001,P-0004", "P-0001 e P-0004.", true)]
     [TestCase("all", "P-0001,P-0004", "Só o P-0001.", false)]
+    [TestCase("any", "nenhum,não retornou", "Nenhum documento corresponde à consulta.", true)]
+    [TestCase("any", "nenhum,não retornou", "O maior estoque é do SKU-1001.", false)]
     public void AnswersAreScoredAsTheDatasetDocuments(string match, string value, string answer, bool expected) =>
         Assert.That(ToolFormatEval.Matches(new(match, value), answer), Is.EqualTo(expected));
 
