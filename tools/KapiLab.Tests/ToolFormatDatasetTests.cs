@@ -89,6 +89,7 @@ public sealed class ToolFormatDatasetTests
                 Assert.That(tools[^1].StartsWith('{'), Is.EqualTo(record.Format == "json"), record.Id);
                 Assert.That(record.Messages.Select(message => message.Role).ToArray()[..2], Is.EqualTo(PromptRoles), record.Id);
                 Assert.That(record.Messages[^1].Role, Is.EqualTo("assistant"), record.Id);
+                Assert.That(record.Messages[^2], Is.EqualTo(record.Messages[1]), record.Id + ": o pedido é reanexado depois da última tool");
             });
         }
     }
@@ -102,7 +103,8 @@ public sealed class ToolFormatDatasetTests
         Assert.That(followed.Select(record => record.Task), Is.SupersetOf(FollowedTasks));
         foreach (var record in followed)
         {
-            var steps = record.Messages.Skip(2).SkipLast(1).ToList();
+            // assistant/tool pairs, without the reattached user request and the final answer
+            var steps = record.Messages.Skip(2).SkipLast(2).ToList();
             for (var index = 1; index + 1 < steps.Count; index += 2)
             {
                 var next = JsonDocument.Parse(steps[index].Content).RootElement.GetProperty("next");

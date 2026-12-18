@@ -84,7 +84,8 @@ internal sealed class AgentToolSnapshotReader(AgentSessionToolPorts? sessionTool
         return json;
     }
 
-    private static bool TryParseQuerySnapshotArguments(string name, string? json, out int resultIndex,
+    /// <summary>The handler's own argument check (also used by KapiLab to simulate the tool over a synthetic execution).</summary>
+    internal static bool TryParseQuerySnapshotArguments(string name, string? json, out int resultIndex,
         out int skip, out int limit)
     {
         resultIndex = 0; skip = 0; limit = 20;

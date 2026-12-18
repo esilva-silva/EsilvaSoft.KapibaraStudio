@@ -82,7 +82,39 @@ internal static class KapiLabCommandLine
         agent.Subcommands.Add(replay);
         agent.Subcommands.Add(BuildAgentModelCommand(workspace, benchmark: false));
         agent.Subcommands.Add(BuildAgentModelCommand(workspace, benchmark: true));
+        agent.Subcommands.Add(BuildAgentFormatsCommand(workspace));
         return agent;
+    }
+
+    private static Command BuildAgentFormatsCommand(Option<string?> workspace)
+    {
+        var formats = new Command("formats",
+            "Avalia um pacote Qwen3 LOCAL real no dataset de formatos v2 (samples tool-formats), com tools simuladas e sem MongoDB.");
+        var package = new Option<string>("--package") { Description = "Pacote ONNX de agente Qwen3.", Required = true };
+        var profile = new Option<string>("--profile") { Description = "Perfil cujo orçamento e TOON valem na avaliação.", DefaultValueFactory = _ => "ocean-fp16" };
+        var contract = new Option<string>("--contract") { Description = "Mensagens de tool: package (o que o pacote declara), v1 ou v2.", DefaultValueFactory = _ => "package" };
+        var domain = new Option<string?>("--domain") { Description = "Domínio kapilab-kapi-sim-domain-v1; padrão " + ToolFormatDataset.DefaultDomain + "." };
+        var task = new Option<string?>("--task") { Description = "Só os casos desta tarefa do dataset (por exemplo preco ou ultimo-sku)." };
+        var variant = new Option<string?>("--variant") { Description = "all, automatic ou paired; no v1 só automatic roda." };
+        var limit = new Option<int?>("--limit") { Description = "Máximo de casos (1 a 1000), na ordem do dataset." };
+        var seed = new Option<int?>("--seed") { Description = "Semente de amostragem de todos os casos." };
+        var thinking = new Option<string?>("--thinking") { Description = "Raciocínio: default (pacote), on ou off." };
+        var device = new Option<string>("--device") { Description = "Hardware: auto, cpu, gpu ou npu.", DefaultValueFactory = _ => "auto" };
+        var viaQueue = new Option<bool>("--via-queue") { Description = "Autoriza GPU sob coordenação local da fila (exige KAPILAB_GPU_TOKEN)." };
+        var standaloneGpu = new Option<bool>("--standalone-gpu") { Description = "Executa GPU standalone, respeitando tmp/gpu.pause." };
+        var contextTokens = new Option<int?>("--context-tokens") { Description = "Janela por chamada; padrão: janela do pacote." };
+        var caseTimeout = new Option<int?>("--case-timeout") { Description = "Tempo limite de cada caso em segundos (10 a 3600); padrão 180." };
+        var output = new Option<string?>("--out") { Description = "Relatório em data/lab, reports/lab ou tmp; padrão stdout." };
+        foreach (var option in new Option[] { package, profile, contract, domain, task, variant, limit, seed, thinking, device, viaQueue,
+                     standaloneGpu, contextTokens, caseTimeout, output })
+            formats.Options.Add(option);
+        formats.SetAction(parseResult => ExecuteAsync("agent.formats", () => ToolFormatEvalCommand.RunAsync(
+            parseResult.GetValue(package) ?? "", parseResult.GetValue(profile)!, parseResult.GetValue(contract)!, parseResult.GetValue(domain),
+            parseResult.GetValue(task), parseResult.GetValue(variant), parseResult.GetValue(limit), parseResult.GetValue(seed),
+            parseResult.GetValue(thinking), parseResult.GetValue(device) ?? "auto", parseResult.GetValue(viaQueue),
+            parseResult.GetValue(standaloneGpu), parseResult.GetValue(contextTokens), parseResult.GetValue(caseTimeout),
+            parseResult.GetValue(output), parseResult.GetValue(workspace))));
+        return formats;
     }
 
     private static Command BuildAgentModelCommand(Option<string?> workspace, bool benchmark)

@@ -40,6 +40,12 @@ public sealed class LocalAgentProvider : IAgentProvider
     public string ProviderId => Id;
     public bool IsLocal => true;
 
+    /// <summary>
+    /// Laboratory only (KapiLab evaluations): pins the tool-message contract, TOON permission and byte ceiling that the
+    /// session would otherwise take from the package and the profile plan. The product never sets it.
+    /// </summary>
+    internal LocalAgentToolResultOverride? ToolResultOverride { get; init; }
+
     public AgentProviderDescriptor Describe() =>
         new(Id, "IA local", [AgentAuthenticationMethod.None], DeclaredCapabilities);
 
@@ -147,7 +153,10 @@ public sealed class LocalAgentProvider : IAgentProvider
             !string.Equals(options.ModelId, availability.Model?.Id, StringComparison.Ordinal) &&
             !string.Equals(options.ModelId, availability.Model?.Name, StringComparison.Ordinal))
             throw new ArgumentException("O modelo local é escolhido nas preferências de IA, não pela sessão.", nameof(options));
-        var session = new LocalAgentSession(_models, _autocomplete, _tools, availability.Model!, _profiles, _diagnostics);
+        var session = new LocalAgentSession(_models, _autocomplete, _tools, availability.Model!, _profiles, _diagnostics)
+        {
+            ToolResultOverride = ToolResultOverride,
+        };
         session.RestoreHistory(options.LocalHistory, availability.Plan.Selection.ContextTokens > 0
             ? availability.Plan.Selection.ContextTokens : _autocomplete.Settings.ContextTokens);
         return session;

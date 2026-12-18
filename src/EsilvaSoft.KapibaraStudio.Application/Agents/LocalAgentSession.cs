@@ -22,6 +22,9 @@ internal sealed class LocalAgentSession(ILocalAiModelService models, IAutocomple
     private readonly List<ModelChatMessage> _history = [];
     private int _disposed;
 
+    /// <summary>Laboratory pin of the tool-message policy; see <see cref="LocalAgentProvider.ToolResultOverride"/>.</summary>
+    internal LocalAgentToolResultOverride? ToolResultOverride { get; init; }
+
     public void RestoreHistory(IReadOnlyList<LocalAgentExchange> exchanges, int contextTokens)
     {
         // Keep only recent complete pairs. Leave room for the system prompt, tools and the next request.
@@ -187,12 +190,13 @@ internal sealed class LocalAgentSession(ILocalAiModelService models, IAutocomple
             var reasoningTokensUsed = 0;
             // Profile limits never raise what the package declares; they only lower it.
             var maxToolCalls = Math.Clamp(Math.Min(agentMetadata.MaxToolCallsPerTurn, profile?.MaxToolCallsPerTurn ?? int.MaxValue), 1, 100);
-            var maxToolResultBytes = Math.Min(agentMetadata.MaxToolResultBytes, profile?.MaxToolResultBytes ?? int.MaxValue);
+            var maxToolResultBytes = Math.Min(agentMetadata.MaxToolResultBytes,
+                ToolResultOverride?.MaximumBytes ?? profile?.MaxToolResultBytes ?? int.MaxValue);
             var contextTokens = profile is null ? settings.ContextTokens : plan.Selection.ContextTokens;
             // v2 tool results only for a package trained on them; TOON only where the profile's model was trained on it.
             var toolResultsV2 = promptFamily.ToolResultsV2ContractId is { } v2Contract &&
-                string.Equals(metadata?.AgentContract, v2Contract, StringComparison.Ordinal);
-            var allowsToon = profile?.AllowsToonToolResults == true;
+                (ToolResultOverride?.ToolResultsV2 ?? string.Equals(metadata?.AgentContract, v2Contract, StringComparison.Ordinal));
+            var allowsToon = ToolResultOverride?.AllowsToon ?? profile?.AllowsToonToolResults == true;
             var toolCalls = 0;
             var invalidFormatRetries = 0;
             var unknownToolRetries = 0;

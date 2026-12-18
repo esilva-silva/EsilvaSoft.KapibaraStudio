@@ -51,6 +51,7 @@ kapilab fixture seed --fixture <fixture.json>
 kapilab agent replay --in <replay-cases.json> [--out <report.json>]
 kapilab agent run --package <pacote-agente> --in <agent-tasks.json> [--out <report.json>] [--device auto|cpu|gpu|npu] [--standalone-gpu|--via-queue] [--context-tokens <n>] [--task-timeout <s>] [--session-mode] [--seeds <a,b,c>] [--thinking default|on|off] [--think-budget <n>]
 kapilab agent bench --allow-benchmark --package <pacote-agente> --in <agent-tasks.json> [--warmup <n>] [--iterations <n>] [mesmas opções de agent run]
+kapilab agent formats --package <pacote-agente> [--profile ocean-fp16] [--contract package|v1|v2] [--task <tarefa>] [--variant all|automatic|paired] [--limit <n>] [--seed <n>] [--thinking default|on|off] [--device auto|cpu|gpu|npu] [--standalone-gpu|--via-queue] [--context-tokens <n>] [--case-timeout <s>] [--out <report.json>]
 kapilab matrix run --in <process-matrix.json> [--out <report.json>]
 kapilab report evaluate --gates <gates.json> --evidence <run-evidence.json> --out reports/lab/report.json
 kapilab report merge <report.json> <report.json> [...] --out reports/lab/merged.json
@@ -239,6 +240,36 @@ dotnet tools/KapiLab/bin/Debug/net10.0/EsilvaSoft.KapibaraStudio.KapiLab.dll --w
 Cada repetição percorre todas as tarefas e sementes com sessão nova por turno. O padrão é descartar 1 repetição de aquecimento e medir 3; `--warmup` aceita 0 a 10 e `--iterations`, 1 a 20. O modelo pode permanecer carregado entre as repetições. Use `--session-mode` só para comparar a condição experimental de cache por turno em CPU; o relatório informa a condição solicitada, o provider/backend observado e os tokens de prefixo reutilizados quando o runtime os informou.
 
 O relatório `kapilab-agent-bench-report-v1` inclui média e p95 por posto mais próximo do tempo até a primeira resposta visível, contagem de tokens de raciocínio, turnos truncados pelo orçamento e contagens separadas para envelope inválido, ferramenta fora do plano e limite de chamadas. A taxa de tokens por segundo usa a contagem de saída observada em todos os passos e o tempo de parede do turno, que inclui espera por tools; fica ausente se não houve contagem observável. O pico de RAM é o maior working set do processo amostrado a cada 25 ms nas repetições medidas, sem incluir aquecimento ou medir VRAM. O relatório identifica tarefa, resposta, definição do modelo e fixture por SHA-256, sem exportar prompts, respostas brutas, argumentos ou raciocínio. O hash da definição não atesta os bytes de todos os pesos. Uma rodada sintética não aprova os gates de aceite do modelo.
+
+## Avaliação dos formatos de tool (`agent formats`)
+
+`agent formats` roda os exemplos de `samples tool-formats` contra um pacote de agente Qwen3 real e mede se o modelo responde certo.
+É medição manual, fora do CI. O turno passa pelo loop do produto: `LocalAgentProvider` e sua sessão montam o prompt, amostram,
+tratam raciocínio, interpretam a chamada, aplicam as correções e renderizam as mensagens de tool. Só o lado da tool é simulado:
+`get_query_results` e `get_query_diagnostics` respondem a partir da execução sintética do exemplo, com a mesma checagem de argumentos
+do handler. Não há MongoDB, grants nem dados do usuário.
+
+- `--contract package` segue o que o pacote declara (`agentContract`); `v1` e `v2` fixam o contrato. Assim, o Ocean 1.x pode ser medido
+  no v1 (a linha de base do bake-off) e também no v2 sem treino. No v1 só rodam os exemplos `automatic`, porque não há TOON.
+- `--profile` define o teto de bytes e se TOON é permitido. O plano de perfis do produto depende de pacotes instalados e de memória;
+  aqui o contrato, o TOON e o teto são fixados pela avaliação (`LocalAgentToolResultOverride`, nunca usado pelo produto). A preferência
+  de formato de cada exemplo (`automatic` ou o par forçado) vai nas configurações, como a escolha do usuário no Studio.
+- A resposta final é comparada com o `expected` do exemplo: `contains` e `all` sem diferenciar maiúsculas; `number` aceita o valor em
+  pt-BR (`1.234,56`) ou invariante. Um caminho diferente do de referência pode estar certo e ainda assim reprovar (por exemplo, ler
+  todas as páginas para contar, quando o exemplo responde só o que veio na primeira).
+- O relatório `kapilab-tool-format-eval-v1` traz, por caso, a resposta, cada chamada (argumentos, status, código, formato, motivo,
+  `cut`, se havia `next` e se a chamada seguinte usou exatamente esse `next`), as correções de tool inventada e o tempo. O resumo traz
+  a taxa de acerto geral, por formato e por tarefa; os pares JSON/TOON (os dois certos, só um, nenhum); `next` oferecido e seguido;
+  recuperação depois de erro; turnos com erro; chamadas por caso contra a referência; e o tempo médio.
+- Saída 0 sempre que a rodada termina: é medição, não gate. Os limiares do bake-off são fixados antes da rodada.
+- O teste `ToolFormatEvalTests` reproduz a trajetória de referência de cada exemplo pela sessão real com um modelo roteirizado e
+  confere que o prompt de cada passo é exatamente o do dataset.
+
+```powershell
+dotnet tools/KapiLab/bin/Debug/net10.0/EsilvaSoft.KapibaraStudio.KapiLab.dll --workspace . agent formats `
+  --package $env:LOCALAPPDATA/EsilvaSoft/KapibaraStudio/Models/KapiCoder-Ocean-Mongo-ONNX-dml-fp16 `
+  --contract package --seed 7 --device gpu --standalone-gpu --context-tokens 8192 --out reports/lab/agent-formats/ocean-1.2-v1.json
+```
 
 ## Contrato de agente local Qwen3
 

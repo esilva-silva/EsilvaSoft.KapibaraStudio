@@ -1,0 +1,195 @@
+using System.Text.Json;
+using System.Text.Json.Nodes;
+using EsilvaSoft.KapibaraStudio.Application.Agents;
+using EsilvaSoft.KapibaraStudio.Autocomplete.Core;
+using EsilvaSoft.KapibaraStudio.Core;
+using EsilvaSoft.KapibaraStudio.KapiLab.Cli;
+using EsilvaSoft.KapibaraStudio.KapiLab.Core;
+using EsilvaSoft.KapibaraStudio.LocalAi.Core;
+using NUnit.Framework;
+
+namespace EsilvaSoft.KapibaraStudio.KapiLab.Tests;
+
+/// <summary>
+/// Evaluation of the v2 tool-format dataset through the product's agent loop, with a scripted model: the dataset must be the
+/// very prompt the session builds, and the scoring must judge answers and trajectories as documented.
+/// </summary>
+[TestFixture]
+public sealed class ToolFormatEvalTests
+{
+    private static readonly TimeSpan Timeout = TimeSpan.FromSeconds(10);
+    private static readonly string[] AutomaticOnly = ["automatic"];
+
+    private static string RepositoryRoot
+    {
+        get
+        {
+            for (var directory = new DirectoryInfo(AppContext.BaseDirectory); directory is not null; directory = directory.Parent)
+                if (File.Exists(Path.Combine(directory.FullName, "AGENTS.md"))) return directory.FullName;
+            throw new DirectoryNotFoundException("Checkout não encontrado.");
+        }
+    }
+
+    private static IReadOnlyList<ToolFormatCase> OceanCases() => ToolFormatDataset.Cases(
+        KapiSimFixture.ReadDomains(RepositoryRoot, [ToolFormatDataset.DefaultDomain]).Single(), AgentModelProfiles.Ocean);
+
+    private static LocalModelDefinition Model() => new("fixture", "fixture", Path.GetFullPath("tmp/synthetic-formats-model"), "Qwen3")
+    {
+        PromptFormat = LocalModelPromptFormats.Qwen3ChatMlTools,
+        Capabilities = LocalModelCapabilities.Chat | LocalModelCapabilities.Agent | LocalModelCapabilities.Tools,
+        Metadata = new()
+        {
+            Agent = new(LocalModelPromptFormats.Qwen3ChatMlTools, "chat_template.jinja", "qwen-hermes-json", "kapibara-tools-2026-10", 12, 6144, null),
+        },
+    };
+
+    private sealed record Harness(LocalAgentPromptCaptureTestsRecordingModelService Model, LocalAgentProvider Provider,
+        ToolFormatEval.ToolFormatEvalSettings Settings, ToolFormatEval.FormatDiagnostics Diagnostics);
+
+    private static Harness Create(bool toolResultsV2, Func<int, IEnumerable<GeneratedChunk>> chunks)
+    {
+        var model = Model();
+        var recorder = new LocalAgentPromptCaptureTestsRecordingModelService(model) { Chunks = chunks };
+        var settings = new ToolFormatEval.ToolFormatEvalSettings(new() { ModelPath = model.Path, Mode = AutocompleteMode.Ai, ChatEnabled = true });
+        var diagnostics = new ToolFormatEval.FormatDiagnostics();
+        return new(recorder, ToolFormatEval.Provider(recorder, settings, toolResultsV2, AgentModelProfiles.Ocean, diagnostics), settings, diagnostics);
+    }
+
+    private static Task<ToolFormatEvalCaseResult> Run(Harness harness, ToolFormatCase item, bool toolResultsV2 = true) =>
+        ToolFormatEval.RunCaseAsync(harness.Provider, harness.Settings, harness.Diagnostics, item, toolResultsV2, AgentModelProfiles.Ocean,
+            seed: null, thinking: null, Timeout, CancellationToken.None);
+
+    // The model of the reference trajectory: each step says what the dataset's assistant says.
+    private static Func<int, IEnumerable<GeneratedChunk>> Replay(ToolFormatDatasetRecord record)
+    {
+        var steps = record.Messages.Where(message => message.Role == "assistant").Select(message => message.Content).ToList();
+        return index => [new(index < steps.Count ? steps[index] : "", 1, true)];
+    }
+
+    [Test]
+    public async Task EveryExampleIsExactlyThePromptTheSessionBuilds()
+    {
+        foreach (var item in OceanCases())
+        {
+            var record = item.Record;
+            var harness = Create(true, Replay(record));
+
+            var result = await Run(harness, item);
+
+            var calls = record.ToolCalls;
+            Assert.That(harness.Model.Captured, Has.Count.EqualTo(calls + 1), record.Id);
+            for (var step = 0; step <= calls; step++)
+            {
+                List<ToolFormatDatasetMessage> expected = [.. record.Messages.Take(2 + 2 * step)];
+                if (step > 0) expected.Add(record.Messages[1]);
+                var actual = harness.Model.Captured[step].Messages.Select(message => new ToolFormatDatasetMessage(message.Role, message.Content)).ToList();
+                Assert.That(actual, Is.EqualTo(expected), $"{record.Id} passo {step}");
+            }
+            Assert.That(JsonNode.DeepEquals(JsonNode.Parse(harness.Model.Captured[0].ToolsJson!), JsonNode.Parse(record.Tools.GetRawText())), Is.True, record.Id);
+            Assert.Multiple(() =>
+            {
+                Assert.That(result.Passed, Is.True, $"{record.Id}: {result.ErrorCode} {result.Answer}");
+                Assert.That(result.Answer, Is.EqualTo(record.Messages[^1].Content), record.Id);
+                Assert.That(result.ToolCalls.Count + result.UnknownToolCorrections, Is.EqualTo(calls), record.Id);
+                Assert.That(result.ToolCalls.Where(call => call.FollowedNext is not null), Has.All.Matches<ToolFormatEvalCall>(call => call.FollowedNext == true), record.Id);
+            });
+        }
+    }
+
+    [Test]
+    public async Task AModelThatStopsBeforeTheItemFailsAndDidNotFollowNext()
+    {
+        var item = OceanCases().First(candidate => candidate.Record.Id == "produtos-preco-r50-json");
+        var first = item.Record.Messages[2].Content;
+        var harness = Create(true, index => [new(index == 0 ? first : "Não sei o preço.", 1, true)]);
+
+        var result = await Run(harness, item);
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(result.Passed, Is.False);
+            Assert.That(result.ToolCalls, Has.Count.EqualTo(1));
+            Assert.That(result.ToolCalls[0].OfferedNext, Is.True);
+            Assert.That(result.ToolCalls[0].Format, Is.EqualTo("json"));
+            Assert.That(result.ToolCalls[0].Cut, Is.True);
+        });
+    }
+
+    [Test]
+    public async Task UnderV1TheSessionSendsV1MessagesAndOnlyAutomaticCasesRun()
+    {
+        var cases = ToolFormatEval.Select(OceanCases(), toolResultsV2: false, task: null, variant: null, limit: null);
+        var item = cases.First(candidate => candidate.Record.Task == "contagem" && candidate.Record.Rows == 3);
+        var harness = Create(false, Replay(item.Record));
+
+        var result = await Run(harness, item, toolResultsV2: false);
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(cases.Select(candidate => candidate.Record.Variant).Distinct(), Is.EqualTo(AutomaticOnly));
+            Assert.That(harness.Model.Captured[1].Messages.Single(message => message.Role == "tool").Content, Does.StartWith("{\"status\":\"Succeeded\""));
+            Assert.That(result.Format, Is.EqualTo("v1"));
+            Assert.That(result.Passed, Is.True);
+        });
+    }
+
+    [TestCase("number", "23.90", "O SKU-1025 custa R$ 23,90.", true)]
+    [TestCase("number", "1234.5", "Total de 1.234,50 unidades.", true)]
+    [TestCase("number", "14", "Vieram 14 documentos.", true)]
+    [TestCase("number", "14", "Vieram 140 documentos.", false)]
+    [TestCase("number", "3.67", "A média é 3.67.", true)]
+    [TestCase("contains", "string", "lote é uma String.", true)]
+    [TestCase("all", "P-0001,P-0004", "P-0001 e P-0004.", true)]
+    [TestCase("all", "P-0001,P-0004", "Só o P-0001.", false)]
+    public void AnswersAreScoredAsTheDatasetDocuments(string match, string value, string answer, bool expected) =>
+        Assert.That(ToolFormatEval.Matches(new(match, value), answer), Is.EqualTo(expected));
+
+    [Test]
+    public void TheSummaryComparesPairsAndCountsNextAndRecoveries()
+    {
+        static ToolFormatEvalCaseResult Result(string pair, string format, bool passed, params ToolFormatEvalCall[] calls) =>
+            new($"{pair}-{format}", pair, "t", "automatic", format, "automatic", passed, passed, null, null, "", new("contains", "x"), calls, 0, 1, 10);
+        var offered = new ToolFormatEvalCall(AgentProductToolNames.GetQueryResults, "{}", "Succeeded", null, "json", "selected", true, true, null);
+        var followed = offered with { OfferedNext = false, FollowedNext = true };
+        var failed = offered with { Status = "Failed", ErrorCode = "InvalidArguments", OfferedNext = false };
+
+        var summary = ToolFormatEval.Summarize(
+        [
+            Result("a", "json", true, offered, followed), Result("a", "toon", true, offered),
+            Result("b", "json", false, failed), Result("b", "toon", true, failed, offered),
+        ]);
+
+        Assert.Multiple(() =>
+        {
+            Assert.That((summary.Cases, summary.Passed, summary.PassRate), Is.EqualTo((4, 3, 0.75)));
+            Assert.That(summary.Pairs, Is.EqualTo(new ToolFormatEvalPairs(2, 1, 0, 1, 0)));
+            Assert.That((summary.NextOffered, summary.NextFollowed), Is.EqualTo((3, 1)));
+            Assert.That((summary.ErrorRecoveriesAttempted, summary.ErrorRecoveries), Is.EqualTo((2, 1)));
+            Assert.That(summary.ByFormat["toon"], Is.EqualTo(new ToolFormatEvalGroup(2, 2, 1)));
+        });
+    }
+
+    [Test]
+    public void ThePackageContractIsFollowedUnlessPinned()
+    {
+        var model = Model();
+        var v2 = model with { Metadata = model.Metadata! with { AgentContract = "local-agent-qwen3-v2" } };
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(ToolFormatEvalCommand.TryContract("package", model, out var packageV1) && !packageV1, Is.True);
+            Assert.That(ToolFormatEvalCommand.TryContract("package", v2, out var packageV2) && packageV2, Is.True);
+            Assert.That(ToolFormatEvalCommand.TryContract("v2", model, out var pinned) && pinned, Is.True);
+            Assert.That(ToolFormatEvalCommand.TryContract("v3", model, out _), Is.False);
+        });
+    }
+
+    [Test]
+    public async Task TheCommandRefusesUnknownOptionsBeforeLoadingAnything()
+    {
+        Assert.That(await ToolFormatEvalCommand.RunAsync("missing", "ocean-fp16", "v9", null, null, null, null, null, null, "auto", false, false,
+            null, null, null, RepositoryRoot), Is.EqualTo((int)ExitCode.Usage));
+        Assert.That(await ToolFormatEvalCommand.RunAsync("missing", "nope", "package", null, null, null, null, null, null, "auto", false, false,
+            null, null, null, RepositoryRoot), Is.EqualTo((int)ExitCode.Usage));
+    }
+}

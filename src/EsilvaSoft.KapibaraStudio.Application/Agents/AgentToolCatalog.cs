@@ -275,6 +275,10 @@ internal sealed class AgentToolCatalog
                 AgentProductToolNames.NativeBash or AgentProductToolNames.NativeEdit or AgentProductToolNames.NativeWrite or
                 AgentProductToolNames.NativeWebSearch or AgentProductToolNames.NativeWebFetch);
 
+    /// <summary>Descriptor of the in-process catalog, without the availability gate (KapiLab datasets and evaluations).</summary>
+    internal static AgentToolDescriptor? InProcessDescriptor(string name) =>
+        Descriptors.FirstOrDefault(descriptor => string.Equals(name, descriptor.Name, StringComparison.Ordinal));
+
     /// <summary>Input schema as the in-process catalog exposes it, without the availability gate (KapiLab datasets).</summary>
     internal static string? InProcessInputSchemaJson(string name) =>
         Descriptors.FirstOrDefault(descriptor => string.Equals(name, descriptor.Name, StringComparison.Ordinal)) is { } descriptor

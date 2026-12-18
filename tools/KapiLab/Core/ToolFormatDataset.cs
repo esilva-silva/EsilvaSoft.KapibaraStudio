@@ -14,12 +14,21 @@ namespace EsilvaSoft.KapibaraStudio.KapiLab.Core;
 
 internal sealed record ToolFormatDatasetMessage(string Role, string Content);
 
+/// <summary>
+/// One dataset example with what an evaluation needs to replay it against a real model: the user message as the Studio
+/// receives it, the synthetic captured execution the tools read and the format preference of the example.
+/// </summary>
+internal sealed record ToolFormatCase(ToolFormatDatasetRecord Record, string UserMessage, AgentQueryExecutionSnapshot? Execution,
+    AgentToolResultFormat Preference);
+
 /// <summary>How an evaluator checks the answer: <c>number</c> (pt-BR or invariant decimal), <c>contains</c> or <c>all</c> (comma-separated tokens).</summary>
 internal sealed record ToolFormatDatasetExpected(string Match, string Value);
 
 /// <summary>
 /// One training/evaluation example of the local-agent-qwen3-v2 tool messages. <see cref="Messages"/> ends with the
-/// assistant answer (the target); everything before it is the prompt the Studio would build. <see cref="Format"/>,
+/// assistant answer (the target); everything before it is exactly the prompt of the last step the Studio would build, which
+/// repeats the user request after the last tool message. The prompt of an intermediate call k is the prefix up to it plus
+/// that same user message. <see cref="Format"/>,
 /// <see cref="Reason"/>, <see cref="Cut"/> and the byte counts describe the last tool message.
 /// </summary>
 internal sealed record ToolFormatDatasetRecord(
@@ -55,10 +64,10 @@ internal static class ToolFormatDataset
     private const int MaximumCalls = 4;
 
     /// <summary>
-    /// One call as the model writes it. <paramref name="Tool"/> overrides the example's tool (an invented name gets the
-    /// UnknownTool correction); <paramref name="Failure"/> stands for the registry refusing the arguments before the handler.
+    /// One call as the model writes it; the handler's own argument check decides it. <paramref name="Tool"/> overrides the
+    /// example's tool (an invented name gets the UnknownTool correction).
     /// </summary>
-    private sealed record Call(string Arguments, int ResultIndex = 0, int Skip = 0, int Limit = 20, string? Tool = null, string? Failure = null);
+    private sealed record Call(string Arguments, string? Tool = null);
 
     private sealed record Visible(bool Available, bool Cut, string? ErrorCode, IReadOnlyList<BsonDocument> Documents, JsonObject? Next = null)
     {
@@ -83,13 +92,36 @@ internal static class ToolFormatDataset
         public string SystemPrompt { get; } = BuildSystemPrompt();
         public JsonElement Tools { get; } = BuildTools();
         public List<ToolFormatDatasetRecord> Records { get; } = [];
+        public List<ToolFormatCase> Cases { get; } = [];
 
         public IReadOnlyList<BsonDocument> Documents(string collection) =>
             [.. Domain.Collections.Single(item => item.Name == collection).Documents.Select(document => BsonDocument.Parse(document.GetRawText()))];
     }
 
     /// <summary>Builds every example for the profile; the order and the content are stable for the same domain.</summary>
-    internal static IReadOnlyList<ToolFormatDatasetRecord> Generate(KapiSimDomain domain, AgentModelProfile profile)
+    internal static IReadOnlyList<ToolFormatDatasetRecord> Generate(KapiSimDomain domain, AgentModelProfile profile) =>
+        Build(domain, profile).Records;
+
+    /// <summary>The same examples, in the same order, with the execution and preference to replay each one.</summary>
+    internal static IReadOnlyList<ToolFormatCase> Cases(KapiSimDomain domain, AgentModelProfile profile) => Build(domain, profile).Cases;
+
+    /// <summary>
+    /// The tool over a captured execution, as the handler answers after its gates: the handler's argument check, then the
+    /// snapshot data or its error code. Only get_query_results and get_query_diagnostics exist here.
+    /// </summary>
+    internal static AgentToolResult Simulate(AgentTurnId turn, AgentToolCallId call, string tool, string? argumentsJson,
+        AgentQueryExecutionSnapshot? execution)
+    {
+        if (tool is not (Results or Diagnostics) ||
+            !AgentToolSnapshotReader.TryParseQuerySnapshotArguments(tool, argumentsJson, out var resultIndex, out var skip, out var limit))
+            return new(default, turn, call, AgentToolResultStatus.Failed, ErrorCode: "InvalidArguments");
+        var data = AgentToolSnapshotReader.SnapshotJson(tool, execution, resultIndex, skip, limit, out var failure);
+        return failure is null
+            ? new(default, turn, call, AgentToolResultStatus.Succeeded, data)
+            : new(default, turn, call, AgentToolResultStatus.Failed, ErrorCode: failure);
+    }
+
+    private static Context Build(KapiSimDomain domain, AgentModelProfile profile)
     {
         ArgumentNullException.ThrowIfNull(domain);
         ArgumentNullException.ThrowIfNull(profile);
@@ -105,7 +137,7 @@ internal static class ToolFormatDataset
         Pagination(context);
         InvalidArgument(context);
         InventedTool(context);
-        return context.Records;
+        return context;
     }
 
     private static void Products(Context context)
@@ -117,7 +149,7 @@ internal static class ToolFormatDataset
             var query = volume == 0
                 ? "db.produtos.find({ categoria: \"congelados\" })"
                 : $"db.produtos.find({{}}).sort({{ _id: 1 }}).limit({volume})";
-            var call = volume <= 20 ? new Call("{}") : new Call($"{{\"limit\":{volume}}}", Limit: volume);
+            var call = volume <= 20 ? new Call("{}") : new Call($"{{\"limit\":{volume}}}");
             foreach (var task in ProductTasks(documents))
                 Example(context, "produtos", query, task, documents, [call]);
         }
@@ -327,7 +359,7 @@ internal static class ToolFormatDataset
             new("conjunto-inexistente", "Quantos documentos vieram no segundo conjunto de resultados?", visible => visible.Available
                 ? new($"A execução tem só um conjunto de resultados; nele vieram {visible.Count} documentos.", Number(visible.Count))
                 : null),
-            documents, [new("{\"resultIndex\":1}", ResultIndex: 1), new("{}")]);
+            documents, [new("{\"resultIndex\":1}"), new("{}")]);
     }
 
     // A page of the default size with more behind it: the model follows next to reach the last document.
@@ -351,7 +383,7 @@ internal static class ToolFormatDataset
             new("argumento-invalido", "Quais produtos vêm depois dos 20 primeiros?", visible => visible.Count == page.Count
                 ? new($"Depois dos 20 primeiros vêm {page.Count} produtos: do {page[0]} ao {page[^1]}.", All([page[0], page[^1]]))
                 : null),
-            documents, [new("{\"page\":2}", Failure: "InvalidArguments"), new("{\"skip\":20}", Skip: 20)]);
+            documents, [new("{\"page\":2}"), new("{\"skip\":20}")]);
     }
 
     // A name that exists nowhere gets one correction with the plan's tools; the model then calls the real one.
@@ -389,11 +421,8 @@ internal static class ToolFormatDataset
     {
         var options = new LocalAgentToolResponseOptions(context.Profile.MaxToolResultBytes, context.Profile.AllowsToonToolResults, preference);
         var user = query.Length == 0 ? task.Question : $"Rodei {query}. {task.Question}";
-        var messages = new List<ToolFormatDatasetMessage>
-        {
-            new("system", context.SystemPrompt),
-            new("user", LocalAgentPromptBuilder.BuildUserContent(user, "", []) ?? throw new InvalidDataException("Pergunta inválida.")),
-        };
+        var content = LocalAgentPromptBuilder.BuildUserContent(user, "", []) ?? throw new InvalidDataException("Pergunta inválida.");
+        var messages = new List<ToolFormatDatasetMessage> { new("system", context.SystemPrompt), new("user", content) };
         LocalAgentToolResponse? response = null;
         Visible? visible = null;
         var seen = new List<BsonDocument>();
@@ -411,10 +440,7 @@ internal static class ToolFormatDataset
                 messages.Add(new("tool", LocalAgentToolResponseV2.UnknownTool(name, [Results, Diagnostics], options.MaximumBytes)));
                 continue;
             }
-            var failure = call.Failure;
-            var data = failure is null ? AgentToolSnapshotReader.SnapshotJson(tool, execution, call.ResultIndex, call.Skip, call.Limit, out failure) : null;
-            var result = new AgentToolResult(AgentSessionId.New(), AgentTurnId.New(), AgentToolCallId.New(),
-                failure is null ? AgentToolResultStatus.Succeeded : AgentToolResultStatus.Failed, data, failure);
+            var result = Simulate(AgentTurnId.New(), AgentToolCallId.New(), tool, call.Arguments, execution);
             response = LocalAgentToolResponseV2.Build(tool, call.Arguments, result, options);
             messages.Add(new("tool", response.Text));
             var page = Read(response);
@@ -424,6 +450,8 @@ internal static class ToolFormatDataset
                 pending.Enqueue(FromNext(next));
         }
         if (visible is null || task.Solve(visible) is not { } answer) return null;
+        // As LocalAgentPromptBuilder.BuildMessages: after a tool message the step prompt ends with the user request again.
+        messages.Add(new("user", content));
         messages.Add(new("assistant", answer.Text));
         var format = response!.Format == LocalAgentToolResultFormat.Toon ? "toon" : "json";
         var variant = preference == AgentToolResultFormat.Automatic ? "automatic" : "paired";
@@ -432,6 +460,7 @@ internal static class ToolFormatDataset
             context.Domain.Database, collection, query, task.Name, tool, rows, visible!.Count, format, response.Reason, variant,
             response.Cut, response.Bytes, response.JsonBytes, made, false, answer.Expected, context.Tools, messages);
         context.Records.Add(record);
+        context.Cases.Add(new(record, user, execution, preference));
         return record;
     }
 
@@ -451,8 +480,7 @@ internal static class ToolFormatDataset
     }
 
     // The next call is exactly the next the message offered: the model does not compute skip.
-    private static Call FromNext(JsonObject next) => new(next.ToJsonString(),
-        next["resultIndex"]?.GetValue<int>() ?? 0, next["skip"]?.GetValue<int>() ?? 0, next["limit"]?.GetValue<int>() ?? 20);
+    private static Call FromNext(JsonObject next) => new(next.ToJsonString());
 
     internal static string ContractId => AgentPromptFamilies.Qwen3.ToolResultsV2ContractId!;
 

@@ -284,6 +284,8 @@ Métricas do bake-off, sempre comparadas ao Ocean 1.x no catálogo v1 com o mesm
 
 Os limiares de aceite são definidos antes da rodada, com pacote, equipamento e orçamento fixados ([fases](../fases/README.md)).
 
+**Já implementado (18/12/2026): avaliação no KapiLab.** `kapilab agent formats` ([KapiLab](../../../tools/KapiLab/README.md#avaliação-dos-formatos-de-tool-agent-formats)) roda os exemplos do dataset contra um pacote real, pelo loop de agente do produto, com as tools de consulta simuladas sobre a execução sintética. Mede acerto por formato e por tarefa, pares JSON/TOON, `next` seguido, recuperação de erros, chamadas por caso e tempo. `--contract v1` dá a linha de base do Ocean 1.x no catálogo v1 com os mesmos casos. O dataset também passou a reanexar o pedido do usuário depois da última mensagem de tool, como a sessão faz; um teste confere que cada passo de cada exemplo é exatamente o prompt que a sessão monta.
+
 ## Ordem de implementação sugerida
 
 1. Envelope v2, `ToolBudget` nos handlers e negociação `toolContract`, com o v1 intacto.
