@@ -205,7 +205,8 @@ internal static class ToolFormatEvalCommand
         var summary = report.Summary;
         Console.Error.WriteLine($"info {command} contract={report.Contract} cases={summary.Cases} passed={summary.Passed} " +
             $"rate={summary.PassRate.ToString("0.0000", CultureInfo.InvariantCulture)} " +
-            string.Join(" ", summary.ByFormat.Select(entry => $"{entry.Key}={entry.Value.Passed}/{entry.Value.Cases}")));
+            string.Join(" ", summary.ByFormat.Select(entry => $"{entry.Key}={entry.Value.Passed}/{entry.Value.Cases}")) +
+            $" normalized={summary.Normalizations} invalid-format={summary.InvalidFormatCorrections}");
     }
 
     private static string ReadArtifactPath(string path, string root) => KapiLabCommandLine.ReadArtifactPath(path, root);

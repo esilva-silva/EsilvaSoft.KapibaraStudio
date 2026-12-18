@@ -229,7 +229,8 @@ internal sealed class LocalAgentSession(ILocalAiModelService models, IAutocomple
                 if (profile is not null) maxTokensPerStep = Math.Min(maxTokensPerStep, profile.MaxNewTokens);
                 var stepMessages = LocalAgentPromptBuilder.BuildMessages(answerOnly
                     ? "Responda em pt-BR. A proposta falhou. Não chame ferramentas. Explique a falha e forneça o código no chat, sem afirmar que editou."
-                    : instructions, userContent, _history);
+                    // v2: results older than the last two are elided in the prompt, never in the history.
+                    : instructions, userContent, toolResultsV2 ? LocalAgentPromptBuilder.CompactToolHistory(_history) : _history);
                 var chatPrompt = new ModelChatPrompt(stepMessages, answerOnly ? "[]" : toolsJson, AddGenerationPrompt: true,
                     // A package declaring the think protocol gets the closed empty block whenever the step does not
                     // reason, also when it never reasons (supported=false): that is the prompt it was trained on.
@@ -256,7 +257,8 @@ internal sealed class LocalAgentSession(ILocalAiModelService models, IAutocomple
                     ChatPrompt = chatPrompt,
                     StopSequences = stopSequences,
                 };
-                var parser = new LocalAgentToolCallParser(Math.Clamp(maxToolResultBytes * 4, 1024, 65_536));
+                // The v2 prompt contract normalizes known envelope slips instead of refusing them.
+                var parser = new LocalAgentToolCallParser(Math.Clamp(maxToolResultBytes * 4, 1024, 65_536), tolerant: toolResultsV2);
                 var messageId = AgentMessageId.New();
                 var messageStarted = false;
                 var assistantText = new StringBuilder();
@@ -438,12 +440,17 @@ internal sealed class LocalAgentSession(ILocalAiModelService models, IAutocomple
                     reasoningEnabled = false;
                     continue;
                 }
+                if (parser.Normalizations.Count > 0)
+                    diagnostics?.Record("agent.tool.call", "normalized | " + string.Join(",", parser.Normalizations));
                 if (failure)
                 {
                     if (invalidFormatRetries++ == 0)
                     {
                         _history.Add(new ModelChatMessage("assistant", assistantText.ToString()));
-                        _history.Add(new ModelChatMessage("tool", LocalAgentPromptBuilder.InvalidToolCallResponse));
+                        _history.Add(new ModelChatMessage("tool", toolResultsV2
+                            ? LocalAgentToolResponseV2.InvalidToolCall(answerOnly ? "[]" : toolsJson, maxToolResultBytes)
+                            : LocalAgentPromptBuilder.InvalidToolCallResponse));
+                        diagnostics?.Record("agent.tool.call", "invalid-format | corrected");
                         continue;
                     }
                     yield return ToolCallFailed(LocalToolCallRejection.InvalidEnvelope);
@@ -464,7 +471,7 @@ internal sealed class LocalAgentSession(ILocalAiModelService models, IAutocomple
                         // tools. A real tool outside the plan is refused as before, without candidates.
                         if (toolResultsV2 && !answerOnly && unknownToolRetries++ == 0 && !AgentToolCatalog.IsCatalogName(requestedName))
                         {
-                            _history.Add(new ModelChatMessage("assistant", assistantText + callText.ToString()));
+                            _history.Add(new ModelChatMessage("assistant", WithCall(assistantText.ToString(), callText.ToString(), parser.TextBeforeCall)));
                             _history.Add(new ModelChatMessage("tool", LocalAgentToolResponseV2.UnknownTool(
                                 requestedName, announced, maxToolResultBytes)));
                             diagnostics?.Record("agent.tool.format", "unknown-tool | json | error");
@@ -488,7 +495,7 @@ internal sealed class LocalAgentSession(ILocalAiModelService models, IAutocomple
                     }
 
                     toolCalls++;
-                    _history.Add(new ModelChatMessage("assistant", assistantText + callText.ToString()));
+                    _history.Add(new ModelChatMessage("assistant", WithCall(assistantText.ToString(), callText.ToString(), parser.TextBeforeCall)));
                     var resultLimit = settings.DewRoute is null ? maxToolResultBytes : Math.Min(maxToolResultBytes, contextTokens / 2);
                     // A v2 metadata tool is composed here over reads of its v1 sources in the plan: each read goes through the
                     // runtime as its own v1 call (gates, quota, audit), and the model sees one v2 answer. The connection
@@ -624,6 +631,10 @@ internal sealed class LocalAgentSession(ILocalAiModelService models, IAutocomple
             return "{\"ok\":false,\"cut\":false,\"next\":null,\"error\":{\"code\":\"ExecutionFailed\"}}";
         }
     }
+
+    // Text the model wrote after the call (v2 tolerance) stays after it in the history.
+    private static string WithCall(string text, string call, int? before) =>
+        before is { } at && at < text.Length ? string.Concat(text.AsSpan(0, at), call, text.AsSpan(at)) : text + call;
 
     private static bool IsPathTargetError(string code) => code is ProposalErrors.NoWorkspace or ProposalErrors.NotFound or
         ProposalErrors.InvalidPath or ProposalErrors.OutsideWorkspace or ProposalErrors.Excluded or ProposalErrors.TargetNotPermitted;

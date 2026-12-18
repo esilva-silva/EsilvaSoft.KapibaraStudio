@@ -24,6 +24,62 @@ public static class LocalAgentPromptBuilder
         return messages;
     }
 
+    /// <summary>Tool messages kept whole by <see cref="CompactToolHistory"/>: the two most recent.</summary>
+    public const int KeptToolResults = 2;
+
+    /// <summary>
+    /// The history a v2 step sees: every tool message older than the last <see cref="KeptToolResults"/> becomes
+    /// <c>{"ok":…,"elided":true,"tool":…}</c>, keeping whether it was an error and, when the assistant message before it
+    /// holds the call, the tool's name. Deterministic: the same history always gives the same prompt. The history itself is
+    /// not changed, so every step decides again from the whole results.
+    /// </summary>
+    public static IReadOnlyList<ModelChatMessage> CompactToolHistory(IReadOnlyList<ModelChatMessage> history)
+    {
+        ArgumentNullException.ThrowIfNull(history);
+        var toolMessages = history.Count(static message => message.Role == "tool");
+        if (toolMessages <= KeptToolResults) return history;
+        var elide = toolMessages - KeptToolResults;
+        var compacted = new List<ModelChatMessage>(history.Count);
+        string? lastCall = null;
+        foreach (var message in history)
+        {
+            if (message.Role == "assistant") lastCall = CalledTool(message.Content);
+            if (message.Role == "tool" && elide > 0)
+            {
+                elide--;
+                compacted.Add(message with { Content = ElidedToolResult(message.Content, lastCall) });
+                lastCall = null;
+                continue;
+            }
+            if (message.Role == "tool") lastCall = null;
+            compacted.Add(message);
+        }
+        return compacted;
+    }
+
+    /// <summary>The compacted form of one tool message; <paramref name="tool"/> is left out when unknown.</summary>
+    public static string ElidedToolResult(string content, string? tool)
+    {
+        ArgumentNullException.ThrowIfNull(content);
+        var ok = content.StartsWith("{\"ok\":true", StringComparison.Ordinal) || content.StartsWith("ok: true", StringComparison.Ordinal);
+        var elided = new JsonObject { ["ok"] = ok, ["elided"] = true };
+        if (tool is not null) elided["tool"] = tool;
+        return elided.ToJsonString();
+    }
+
+    // The session writes every dispatched call in its canonical form, so the name is the first property.
+    private static string? CalledTool(string content)
+    {
+        const string marker = "<tool_call>{\"name\":\"";
+        var at = content.LastIndexOf(marker, StringComparison.Ordinal);
+        if (at < 0) return null;
+        var start = at + marker.Length;
+        var end = content.IndexOf('"', start);
+        if (end <= start) return null;
+        var name = content[start..end];
+        return name.All(static character => char.IsAsciiLetterLower(character) || char.IsAsciiDigit(character) || character == '_') ? name : null;
+    }
+
     public static ModelChatPrompt Build(LocalAgentPromptInput input, bool addGenerationPrompt = true)
     {
         ArgumentNullException.ThrowIfNull(input);

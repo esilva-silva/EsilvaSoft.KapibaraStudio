@@ -86,6 +86,9 @@ public sealed class ToolFormatEvalTests
             {
                 List<ToolFormatDatasetMessage> expected = [.. record.Messages.Take(2 + 2 * step)];
                 if (step > 0) expected.Add(record.Messages[1]);
+                // The session elides tool results older than the last two (package 6), in the prompt only.
+                expected = [.. LocalAgentPromptBuilder.CompactToolHistory([.. expected.Select(message => new ModelChatMessage(message.Role, message.Content))])
+                    .Select(message => new ToolFormatDatasetMessage(message.Role, message.Content))];
                 var actual = harness.Model.Captured[step].Messages.Select(message => new ToolFormatDatasetMessage(message.Role, message.Content)).ToList();
                 Assert.That(actual, Is.EqualTo(expected), $"{record.Id} passo {step}");
             }
@@ -95,10 +98,40 @@ public sealed class ToolFormatEvalTests
                 Assert.That(result.Passed, Is.True, $"{record.Id}: {result.ErrorCode} {result.Answer}");
                 Assert.That(result.Answer, Is.EqualTo(record.Messages[^1].Content), record.Id);
                 Assert.That(result.ToolCalls.Count + result.UnknownToolCorrections, Is.EqualTo(calls), record.Id);
+                Assert.That((result.Normalizations, result.InvalidFormatCorrections), Is.EqualTo((0, 0)), record.Id + ": o dataset escreve chamadas canônicas");
                 Assert.That(result.ToolCalls.Where(call => call.FollowedNext is not null), Has.All.Matches<ToolFormatEvalCall>(call => call.FollowedNext == true), record.Id);
             });
         }
     }
+
+    [Test]
+    public async Task EnvelopeSlipsAreNormalizedOrCorrectedAndCounted()
+    {
+        var item = OceanCases().First(candidate => candidate.Record.Id == "produtos-preco-r50-json");
+        var steps = item.Record.Messages.Where(message => message.Role == "assistant").Select(message => message.Content).ToList();
+        var slipped = steps[0].Replace("<tool_call>", "<tool_call>```json\n", StringComparison.Ordinal)
+            .Replace("</tool_call>", "\n```</tool_call> Vou conferir.", StringComparison.Ordinal)
+            .Replace("\"arguments\"", "\"parameters\"", StringComparison.Ordinal);
+        var normalized = Create(true, index => [new(index == 0 ? slipped : steps[Math.Min(index, steps.Count - 1)], 1, true)]);
+        var corrected = Create(true, index => [new(index == 0 ? "<tool_call>{\"name\":\"get_results\"</tool_call>" : steps[Math.Min(index - 1, steps.Count - 1)], 1, true)]);
+
+        var first = await Run(normalized, item);
+        var second = await Run(corrected, item);
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(first.Passed, Is.True, first.Answer);
+            Assert.That(first.Normalizations, Is.EqualTo(3), "cerca, parameters e texto depois da chamada");
+            Assert.That(second.Passed, Is.True, second.Answer);
+            Assert.That(second.InvalidFormatCorrections, Is.EqualTo(1));
+            Assert.That(ToolFormatEval.Summarize([first, second]) is { Normalizations: 3, InvalidFormatCorrections: 1 }, Is.True);
+            var answer = JsonNode.Parse(corrected.Model.Captured[1].Messages.Single(message => message.Role == "tool").Content)!["error"]!;
+            Assert.That(answer["expected"]!["name"]!.GetValue<string>(), Is.AnyOf(Names(item.Record.Tools)));
+        });
+    }
+
+    private static string[] Names(JsonElement tools) =>
+        [.. tools.EnumerateArray().Select(tool => tool.GetProperty("function").GetProperty("name").GetString()!)];
 
     [Test]
     public async Task AModelThatStopsBeforeTheItemFailsAndDidNotFollowNext()

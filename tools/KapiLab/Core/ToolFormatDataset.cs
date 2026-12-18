@@ -45,7 +45,17 @@ internal sealed record ToolFormatDatasetRecord(
     string Schema, string Id, string Pair, bool Synthetic, string Contract, string ToolContract, string Profile, string Database, string Collection,
     string Query, string Task, string Tool, int Rows, int VisibleRows, string Format, string Reason, string Variant, bool Cut,
     int ToolBytes, int JsonBytes, int ToolCalls, bool ReasoningEnabled, ToolFormatDatasetExpected Expected, JsonElement Tools,
-    IReadOnlyList<ToolFormatDatasetMessage> Messages);
+    IReadOnlyList<ToolFormatDatasetMessage> Messages)
+{
+    /// <summary>
+    /// The tool messages the session elides from the prompt of the final answer (package 6: only the last two stay whole),
+    /// with the text that prompt carries instead. <see cref="Messages"/> keeps every result whole, as each call saw it.
+    /// </summary>
+    public IReadOnlyList<ToolFormatDatasetElision> Elided => ToolFormatDataset.ElidedAtAnswer(Messages);
+}
+
+/// <summary>A tool message of <see cref="ToolFormatDatasetRecord.Messages"/> (by index) and its elided text.</summary>
+internal sealed record ToolFormatDatasetElision(int Index, string Content);
 
 /// <summary>
 /// Deterministic dataset of the v2 tool-message formats (JSON compact and TOON) over a kapi-sim synthetic domain, built
@@ -58,6 +68,16 @@ internal static partial class ToolFormatDataset
 {
     /// <summary>v2: <c>toolContract</c> per example and the kapibara-tools-v2 metadata examples.</summary>
     internal const string Schema = "kapilab-tool-format-dataset-v2";
+
+    /// <summary>What <see cref="LocalAgentPromptBuilder.CompactToolHistory"/> elides in the prompt of the final answer.</summary>
+    internal static IReadOnlyList<ToolFormatDatasetElision> ElidedAtAnswer(IReadOnlyList<ToolFormatDatasetMessage> messages)
+    {
+        ArgumentNullException.ThrowIfNull(messages);
+        var prompt = messages.Take(messages.Count - 1).Select(static message => new ModelChatMessage(message.Role, message.Content)).ToList();
+        var compacted = LocalAgentPromptBuilder.CompactToolHistory(prompt);
+        return [.. Enumerable.Range(0, prompt.Count).Where(index => compacted[index].Content != prompt[index].Content)
+            .Select(index => new ToolFormatDatasetElision(index, compacted[index].Content))];
+    }
     internal const string DefaultDomain = "tools/KapiLab/Fixtures/kapi-sim/domains/catalogo.json";
     internal static readonly int[] Volumes = [0, 1, 2, 3, 5, 10, 20, 50];
 

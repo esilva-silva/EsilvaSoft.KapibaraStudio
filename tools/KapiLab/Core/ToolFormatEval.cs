@@ -21,7 +21,14 @@ internal sealed record ToolFormatEvalCall(string Tool, string? Arguments, string
 /// <summary>Result of one dataset example replayed against a real model.</summary>
 internal sealed record ToolFormatEvalCaseResult(string Id, string Pair, string Task, string Variant, string Format, string Preference,
     bool Passed, bool AnswerMatched, string? ErrorCode, string? Rejection, string Answer, ToolFormatDatasetExpected Expected,
-    IReadOnlyList<ToolFormatEvalCall> ToolCalls, int UnknownToolCorrections, int ReferenceToolCalls, double DurationMs);
+    IReadOnlyList<ToolFormatEvalCall> ToolCalls, int UnknownToolCorrections, int ReferenceToolCalls, double DurationMs)
+{
+    /// <summary>Envelope slips the session normalized (package 6), one per slip.</summary>
+    public int Normalizations { get; init; }
+
+    /// <summary>Steps whose call could not be read and got the invalid-call answer with an example.</summary>
+    public int InvalidFormatCorrections { get; init; }
+}
 
 internal sealed record ToolFormatEvalGroup(int Cases, int Passed, double PassRate);
 
@@ -31,7 +38,14 @@ internal sealed record ToolFormatEvalPairs(int Evaluated, int Both, int OnlyJson
 internal sealed record ToolFormatEvalSummary(int Cases, int Passed, double PassRate, IReadOnlyDictionary<string, ToolFormatEvalGroup> ByFormat,
     IReadOnlyDictionary<string, ToolFormatEvalGroup> ByTask, ToolFormatEvalPairs Pairs, int NextOffered, int NextFollowed,
     int ErrorRecoveriesAttempted, int ErrorRecoveries, int UnknownToolCorrections, int FailedTurns, double MeanToolCalls,
-    double MeanReferenceToolCalls, double MeanDurationMs);
+    double MeanReferenceToolCalls, double MeanDurationMs)
+{
+    /// <summary>Envelope slips normalized in all cases.</summary>
+    public int Normalizations { get; init; }
+
+    /// <summary>Invalid calls answered with an example in all cases.</summary>
+    public int InvalidFormatCorrections { get; init; }
+}
 
 /// <summary>
 /// Replays the v2 tool-format dataset against a real local model through the product's own agent loop
@@ -188,7 +202,11 @@ internal static partial class ToolFormatEval
         var record = item.Record;
         return new(record.Id, record.Pair, record.Task, record.Variant, toolResultsV2 ? record.Format : "v1",
             preference.ToString().ToLowerInvariant(), matched, matched, errorCode, rejection, text, record.Expected, calls,
-            diagnostics.UnknownToolCorrections, record.ToolCalls, Math.Round(watch.Elapsed.TotalMilliseconds, 1));
+            diagnostics.UnknownToolCorrections, record.ToolCalls, Math.Round(watch.Elapsed.TotalMilliseconds, 1))
+        {
+            Normalizations = diagnostics.Normalizations,
+            InvalidFormatCorrections = diagnostics.InvalidFormatCorrections,
+        };
     }
 
     /// <summary>
@@ -252,7 +270,11 @@ internal static partial class ToolFormatEval
             calls.Count(call => call.OfferedNext), calls.Count(call => call.FollowedNext == true),
             attempted.Count, recovered, results.Sum(item => item.UnknownToolCorrections), results.Count(item => item.ErrorCode is not null),
             Mean(results.Select(item => (double)item.ToolCalls.Count)), Mean(results.Select(item => (double)item.ReferenceToolCalls)),
-            Mean(results.Select(item => item.DurationMs)));
+            Mean(results.Select(item => item.DurationMs)))
+        {
+            Normalizations = results.Sum(item => item.Normalizations),
+            InvalidFormatCorrections = results.Sum(item => item.InvalidFormatCorrections),
+        };
     }
 
     private static double Rate(int passed, int total) => total == 0 ? 0 : Math.Round((double)passed / total, 4);
@@ -293,19 +315,34 @@ internal static partial class ToolFormatEval
         public Task<LocalModelStatus> TestModelAsync(CancellationToken cancellationToken = default) => Task.FromResult(Status);
     }
 
-    /// <summary>Counts what the session records about tool messages (never content): the invented-name corrections.</summary>
+    /// <summary>
+    /// Counts what the session records about tool messages and calls (never content): the invented-name corrections, the
+    /// envelope slips it normalized and the invalid calls it answered with an example.
+    /// </summary>
     internal sealed class FormatDiagnostics : IAutocompleteDiagnostics
     {
         private readonly ConcurrentQueue<string> _events = new();
+        private readonly ConcurrentQueue<string> _calls = new();
 
         public int UnknownToolCorrections => _events.Count(item => item.StartsWith("unknown-tool", StringComparison.Ordinal));
 
+        public int Normalizations => _calls.Where(item => item.StartsWith("normalized | ", StringComparison.Ordinal))
+            .Sum(item => item["normalized | ".Length..].Split(',').Length);
+
+        public int InvalidFormatCorrections => _calls.Count(item => item.StartsWith("invalid-format", StringComparison.Ordinal));
+
         public void Record(string eventName, string? detail = null, TimeSpan? duration = null)
         {
-            if (eventName == "agent.tool.format" && detail is not null) _events.Enqueue(detail);
+            if (detail is null) return;
+            if (eventName == "agent.tool.format") _events.Enqueue(detail);
+            else if (eventName == "agent.tool.call") _calls.Enqueue(detail);
         }
 
-        public void Clear() => _events.Clear();
+        public void Clear()
+        {
+            _events.Clear();
+            _calls.Clear();
+        }
     }
 
     /// <summary>

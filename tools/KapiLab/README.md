@@ -81,7 +81,9 @@ com os argumentos exatos, até a página certa; há também trajetórias de recu
 usam o catálogo `kapibara-tools-v2`: os de consulta chamam `get_results`, `summarize_results` e `get_diagnostics`; os de
 metadados, `describe_target`, `find_fields`, `list_names` e `get_indexes`; os de validação, `validate_query` (com o ciclo
 issue → `fix` → `valid:true`) e `mongo_reference`; e os de arquivos, `read_file`, `propose_file_edit` e
-`create_workspace_file`, sobre um workspace sintético (`ToolFormatWorkspace`) que nunca grava nada. As leituras v1 dos metadados respondem sobre o
+`create_workspace_file`, sobre um workspace sintético (`ToolFormatWorkspace`) que nunca grava nada. Em `messages`, cada resultado de
+tool fica inteiro, como a chamada seguinte o viu; `elided` lista, por índice, os resultados que a sessão compacta no prompt da
+resposta final (só os dois últimos ficam inteiros) e o texto que entra no lugar. As leituras v1 dos metadados respondem sobre o
 domínio, com o schema inferido pelo `SchemaBuilder` do produto e um banco `kapi_sim_legado` de 240 coleções para a paginação
 de `list_names`. Cada linha `kapilab-tool-format-dataset-v2` traz `toolContract`, `messages` (a última é a resposta-alvo), `tools`,
 `format`, `reason`, `variant` (`automatic` é a escolha do seletor; `paired` é a mesma pergunta no outro formato), `pair`,
@@ -268,9 +270,11 @@ os exemplos rodam com o catálogo v1: o modelo chama as tools v1, respondidas so
   pt-BR (`1.234,56`) ou invariante. Um caminho diferente do de referência pode estar certo e ainda assim reprovar (por exemplo, ler
   todas as páginas para contar, quando o exemplo responde só o que veio na primeira).
 - O relatório `kapilab-tool-format-eval-v1` traz, por caso, a resposta, cada chamada (argumentos, status, código, formato, motivo,
-  `cut`, se havia `next` e se a chamada seguinte usou exatamente esse `next`), as correções de tool inventada e o tempo. O resumo traz
-  a taxa de acerto geral, por formato e por tarefa; os pares JSON/TOON (os dois certos, só um, nenhum); `next` oferecido e seguido;
-  recuperação depois de erro; turnos com erro; chamadas por caso contra a referência; e o tempo médio.
+  `cut`, se havia `next` e se a chamada seguinte usou exatamente esse `next`), as correções de tool inventada, os deslizes de envelope
+  que a sessão normalizou (`normalizations`: cerca de código, `parameters`, texto ou espaço depois da chamada, segundo bloco no
+  passo), as chamadas ilegíveis respondidas com exemplo (`invalidFormatCorrections`) e o tempo. O resumo traz a taxa de acerto geral,
+  por formato e por tarefa; os pares JSON/TOON (os dois certos, só um, nenhum); `next` oferecido e seguido; recuperação depois de
+  erro; turnos com erro; chamadas por caso contra a referência; o total de normalizações e de correções de formato; e o tempo médio.
 - Cada caso termina em `--case-timeout` (180 s por padrão); um caso cortado pelo prazo sai com `LabCaseTimeout` e reprovado, mesmo
   com texto parcial. Com `--out`, cada caso terminado também é anexado a `<out>.cases.jsonl`, e o log mostra `n/total`: uma rodada
   interrompida guarda o que já mediu.

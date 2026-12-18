@@ -345,6 +345,27 @@ public sealed class ToolFormatDatasetTests
         Assert.That(Ocean().Select(record => record.Messages[0].Content), Has.All.Contains("Ferramentas: "));
 
     [Test]
+    public void OnlyTheFinalAnswerOfALongTrajectorySeesAnElidedResult()
+    {
+        var records = Ocean().ToList();
+        var elided = records.Where(record => record.Elided.Count > 0).ToList();
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(elided, Is.Not.Empty);
+            Assert.That(elided, Has.All.Matches<ToolFormatDatasetRecord>(record => record.ToolCalls == 3));
+            Assert.That(records.Where(record => record.ToolCalls < 3), Has.All.Matches<ToolFormatDatasetRecord>(record => record.Elided.Count == 0));
+            foreach (var record in elided)
+            {
+                var only = record.Elided.Single();
+                Assert.That(record.Messages[only.Index].Role, Is.EqualTo("tool"), record.Id);
+                Assert.That(record.Messages[only.Index].Content, Does.Not.Contain("elided"), record.Id + ": messages guarda o resultado inteiro");
+                Assert.That(only.Content, Is.EqualTo("{\"ok\":true,\"elided\":true,\"tool\":\"get_results\"}"), record.Id);
+            }
+        });
+    }
+
+    [Test]
     public void FileExamplesProposeFromWhatTheToolsShowed()
     {
         var records = Ocean().Where(record => record.Id.StartsWith("arq-", StringComparison.Ordinal)).ToList();

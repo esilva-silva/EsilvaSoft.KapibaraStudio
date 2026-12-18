@@ -953,6 +953,66 @@ public sealed class LocalAgentProviderToolLoopTests
         });
     }
 
+    [Test]
+    public async Task UnderV2TextAfterTheCallIsShownAndTheCallStillRuns()
+    {
+        var runtime = new ScriptedRuntime().Then(Text(Call(ListDatabases) + " Já volto.")).Then(Text("Pronto."));
+        await using var harness = new LocalAgentProviderToolLoopTestHarness(runtime, AgentModel("local-agent-qwen3-v2", maxResultBytes: 1024));
+        await using var session = await harness.StartAsync();
+        var request = Turn();
+
+        var events = await RunAsync(session, request, call => Result(request, call, """{"databases":["loja"]}"""));
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(events.Count(item => item.Kind == AgentEventKind.ToolRequested), Is.EqualTo(1));
+            Assert.That(string.Concat(events.Where(item => item.Kind == AgentEventKind.MessageDelta).Select(item => item.Text)),
+                Is.EqualTo(" Já volto.Pronto."));
+            Assert.That(Messages(runtime.Requests[1]).Single(message => message.Role == "assistant").Content,
+                Is.EqualTo(Call(ListDatabases) + " Já volto."), "a chamada fica onde foi escrita");
+            Assert.That(events[^1].Kind, Is.EqualTo(AgentEventKind.MessageCompleted));
+        });
+    }
+
+    [Test]
+    public async Task UnderV2AnInvalidEnvelopeIsAnsweredWithAValidCallOfThePlan()
+    {
+        var runtime = new ScriptedRuntime().Then(Text("<tool_call>{\"name\":\"list_databases\"</tool_call>")).Then(Text("Pronto."));
+        await using var harness = new LocalAgentProviderToolLoopTestHarness(runtime, AgentModel("local-agent-qwen3-v2", maxResultBytes: 1024));
+        await using var session = await harness.StartAsync();
+
+        var events = await RunAsync(session, Turn());
+
+        var error = JsonNode.Parse(Messages(runtime.Requests[1]).Single(message => message.Role == "tool").Content)!["error"]!;
+        Assert.Multiple(() =>
+        {
+            Assert.That(error["code"]!.GetValue<string>(), Is.EqualTo("InvalidToolCallFormat"));
+            Assert.That(error["expected"]!.ToJsonString(), Is.EqualTo("{\"name\":\"list_databases\",\"arguments\":{}}"));
+            Assert.That(events[^1].Kind, Is.EqualTo(AgentEventKind.MessageCompleted));
+        });
+    }
+
+    [TestCase("local-agent-qwen3-v2", true)]
+    [TestCase(LocalAgentPromptBuilder.ContractId, false, Description = "O v1 não muda.")]
+    public async Task OnlyTheLastTwoToolResultsReachTheNextStepWhole(string contract, bool elided)
+    {
+        var runtime = new ScriptedRuntime().Then(Text(Call(ListDatabases))).Then(Text(Call(ListDatabases))).Then(Text(Call(ListDatabases)))
+            .Then(Text("Pronto."));
+        await using var harness = new LocalAgentProviderToolLoopTestHarness(runtime, AgentModel(contract, maxResultBytes: 1024, maxToolCalls: 6));
+        await using var session = await harness.StartAsync();
+        var request = Turn();
+
+        await RunAsync(session, request, call => Result(request, call, """{"databases":["loja"]}"""));
+
+        string[] Tools(int step) => [.. Messages(runtime.Requests[step]).Where(message => message.Role == "tool").Select(message => message.Content)];
+        Assert.Multiple(() =>
+        {
+            Assert.That(Tools(2), Has.None.Contains("elided"), "duas respostas ficam inteiras");
+            Assert.That(Tools(3)[0], elided ? Is.EqualTo("{\"ok\":true,\"elided\":true,\"tool\":\"list_databases\"}") : Is.EqualTo(Tools(3)[2]));
+            Assert.That(Tools(3)[1..], Is.EqualTo(Tools(2)));
+        });
+    }
+
     private static readonly string[] ResultsV2 = ["summarize_results", "get_results", "mongo_reference"];
     private static readonly string[] IndexesV2 = ["get_indexes", "mongo_reference"];
 

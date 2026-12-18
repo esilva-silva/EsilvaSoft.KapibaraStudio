@@ -132,6 +132,52 @@ public static class LocalAgentToolResponseV2
         return Fitted(envelope, Math.Clamp(maximumBytes, 1, 65_536)) ?? "{\"ok\":false}";
     }
 
+    /// <summary>
+    /// The answer to a step whose tool call could not be read: the error, a hint and, in <c>expected</c>, a minimal valid call
+    /// of a tool the turn announced (<paramref name="toolsJson"/>), so the model can correct the envelope in one step. The
+    /// example is a call body, never the tags themselves: a tool message must not form a chat control token.
+    /// </summary>
+    public static string InvalidToolCall(string? toolsJson, int maximumBytes)
+    {
+        var envelope = Envelope(false, false, null);
+        var error = new JsonObject { ["code"] = "InvalidToolCallFormat" };
+        if (Example(toolsJson) is { } example)
+        {
+            error["hint"] = "Para chamar uma ferramenta, escreva um único bloco tool_call com o JSON {\"name\",\"arguments\"}, " +
+                "como em expected, e nada depois dele. Para responder, escreva só o texto.";
+            error["expected"] = example;
+        }
+        else error["hint"] = "Não há ferramentas neste passo. Responda só com texto.";
+        envelope["error"] = error;
+        return Fitted(envelope, Math.Clamp(maximumBytes, 1, 65_536)) ?? "{\"ok\":false}";
+    }
+
+    // The first announced tool that needs no argument, else the first one with each required argument as a placeholder of
+    // its type. Deterministic for one catalog.
+    private static JsonObject? Example(string? toolsJson)
+    {
+        if (Parse("{\"tools\":" + (toolsJson ?? "[]") + "}")?["tools"] is not JsonArray tools) return null;
+        var functions = tools.OfType<JsonObject>().Select(static tool => tool["function"] as JsonObject ?? tool)
+            .Where(static function => function["name"] is JsonValue).ToList();
+        if (functions.Count == 0) return null;
+        var chosen = functions.FirstOrDefault(static function => function["parameters"]?["required"] is not JsonArray { Count: > 0 })
+            ?? functions[0];
+        var arguments = new JsonObject();
+        if (chosen["parameters"]?["required"] is JsonArray required)
+            foreach (var name in required.OfType<JsonValue>().Select(static value => value.GetValue<string>()))
+                arguments[name] = Placeholder(chosen["parameters"]?["properties"]?[name]?["type"]?.GetValue<string>());
+        return new JsonObject { ["name"] = chosen["name"]!.GetValue<string>(), ["arguments"] = arguments };
+    }
+
+    private static JsonNode Placeholder(string? type) => type switch
+    {
+        "integer" or "number" => 1,
+        "boolean" => true,
+        "array" => new JsonArray(),
+        "object" => new JsonObject(),
+        _ => "...",
+    };
+
     /// <summary>Bytes of the successful JSON message for <paramref name="data"/>: what a composed tool measures its fit with.</summary>
     internal static int MessageBytes(JsonObject data, bool cut, JsonObject? next) =>
         Bytes(Json(Envelope(true, cut, data.DeepClone(), next?.DeepClone().AsObject())));

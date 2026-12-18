@@ -84,4 +84,90 @@ public sealed class LocalAgentToolCallParserTests
         Assert.That(truncated.ErrorCode, Is.EqualTo("InvalidToolCallFormat"));
         Assert.That(oversized.ErrorCode, Is.EqualTo("InvalidToolCallFormat"));
     }
+
+    private const string IndexesCall = "{\"name\":\"get_indexes\",\"arguments\":{\"collection\":\"items\"}}";
+
+    [Test]
+    public void TolerantParserReadsAFencedCallWithParameters()
+    {
+        const string call = "<tool_call>```json\n{\"name\":\"get_indexes\",\"parameters\":{\"collection\":\"items\"}}\n```</tool_call>";
+        var tolerant = new LocalAgentToolCallParser(tolerant: true);
+        var strict = new LocalAgentToolCallParser();
+
+        Assert.That(tolerant.Append(call, final: true), Is.Empty);
+        strict.Append(call, final: true);
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(tolerant.ErrorCode, Is.Null);
+            Assert.That(tolerant.ToolName, Is.EqualTo("get_indexes"));
+            Assert.That(tolerant.ArgumentsJson, Is.EqualTo("{\"collection\":\"items\"}"));
+            Assert.That(tolerant.Normalizations, Is.EqualTo(new[] { LocalAgentToolCallParser.FenceNormalization, LocalAgentToolCallParser.ParametersNormalization }));
+            Assert.That(strict.ErrorCode, Is.EqualTo("InvalidToolCallFormat"), "o v1 não muda");
+        });
+    }
+
+    [TestCase("{\"name\":\"get_indexes\",\"arguments\":{},\"parameters\":{}}", Description = "Os dois nomes juntos continuam inválidos.")]
+    [TestCase("```python\n{\"name\":\"get_indexes\",\"arguments\":{}}\n```", Description = "Só cerca json ou sem linguagem.")]
+    [TestCase("```{\"name\":\"get_indexes\",\"arguments\":{}}```", Description = "A cerca ocupa a própria linha.")]
+    public void TolerantParserStillRefusesWhatItCannotReadSafely(string body)
+    {
+        var parser = new LocalAgentToolCallParser(tolerant: true);
+
+        parser.Append("<tool_call>" + body + "</tool_call>", final: true);
+
+        Assert.That(parser.ErrorCode, Is.EqualTo("InvalidToolCallFormat"));
+    }
+
+    [Test]
+    public void TolerantParserShowsTextAfterTheCallAndKeepsWhereTheCallSits()
+    {
+        var tolerant = new LocalAgentToolCallParser(tolerant: true);
+        var strict = new LocalAgentToolCallParser();
+
+        var first = tolerant.Append("Vou ver. <tool_call>" + IndexesCall + "</tool_call>\nPronto");
+        var second = tolerant.Append(" já.", final: true);
+        strict.Append("<tool_call>" + IndexesCall + "</tool_call>\nPronto", final: true);
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(first + second, Is.EqualTo("Vou ver. \nPronto já."));
+            Assert.That(tolerant.TextBeforeCall, Is.EqualTo("Vou ver. ".Length));
+            Assert.That(tolerant.ToolName, Is.EqualTo("get_indexes"));
+            Assert.That(tolerant.Normalizations, Is.EqualTo(new[] { LocalAgentToolCallParser.TrailingTextNormalization }));
+            Assert.That(strict.ErrorCode, Is.EqualTo("InvalidToolCallFormat"), "o v1 não muda");
+        });
+    }
+
+    [Test]
+    public void TolerantParserRecordsWhitespaceAfterTheCallWithoutShowingIt()
+    {
+        var parser = new LocalAgentToolCallParser(tolerant: true);
+
+        var text = parser.Append("<tool_call>" + IndexesCall + "</tool_call>\n\n") + parser.Append("", final: true);
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(text, Is.Empty);
+            Assert.That(parser.ToolName, Is.EqualTo("get_indexes"));
+            Assert.That(parser.Normalizations, Is.EqualTo(new[] { LocalAgentToolCallParser.WhitespaceNormalization }));
+        });
+    }
+
+    [Test]
+    public void TolerantParserRunsOnlyTheFirstCallOfAStep()
+    {
+        var parser = new LocalAgentToolCallParser(tolerant: true);
+
+        var text = parser.Append("<tool_call>" + IndexesCall + "</tool_call> e <tool_") +
+            parser.Append("call>{\"name\":\"list_databases\",\"arguments\":{}}</tool_call> fim", final: true);
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(text, Is.EqualTo(" e "), "o resto do passo, a partir do segundo bloco, é descartado");
+            Assert.That(parser.ToolName, Is.EqualTo("get_indexes"));
+            Assert.That(parser.ErrorCode, Is.Null);
+            Assert.That(parser.Normalizations, Is.EqualTo(new[] { LocalAgentToolCallParser.TrailingTextNormalization, LocalAgentToolCallParser.ExtraCallNormalization }));
+        });
+    }
 }
