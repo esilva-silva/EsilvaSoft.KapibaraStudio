@@ -932,8 +932,7 @@ public sealed class LocalAgentProviderToolLoopTests
 
     [TestCase(LocalAgentPromptBuilder.ContractId, null)]
     [TestCase("local-agent-qwen3-v2", null, Description = "Mensagens v2 com o catálogo v1: sem orçamento, como hoje.")]
-    [TestCase("local-agent-qwen3-v2", AgentToolContracts.V2, Description = "Sem handlers v2, o catálogo anunciado é o v1.")]
-    public async Task WithoutV2HandlersThePackageSeesTheV1Catalog(string contract, string? toolContract)
+    public async Task APackageWithoutTheV2CatalogKeepsTheV1Tools(string contract, string? toolContract)
     {
         var runtime = new ScriptedRuntime().Then(Text(Call(ListDatabases))).Then(Text("Pronto."));
         var model = AgentModel(contract, maxResultBytes: 1024);
@@ -949,6 +948,41 @@ public sealed class LocalAgentProviderToolLoopTests
             Assert.That(runtime.Requests[0].ChatPrompt!.ToolsJson, Does.Contain(AgentToolDescriptions.Get(ListDatabases)));
             Assert.That(requested.ToolName, Is.EqualTo(ListDatabases));
             Assert.That(requested.ToolResultBudgetBytes, Is.EqualTo(toolContract is null ? null : 1024));
+        });
+    }
+
+    [Test]
+    public async Task AV2MetadataToolIsComposedOverV1ReadsOfTheTabConnection()
+    {
+        var runtime = new ScriptedRuntime().Then(Text(Call("get_indexes"))).Then(Text("Pronto."));
+        await using var harness = new LocalAgentProviderToolLoopTestHarness(runtime,
+            WithToolContract(AgentModel("local-agent-qwen3-v2", maxResultBytes: 1024), AgentToolContracts.V2), GetIndexes);
+        await using var session = await harness.StartAsync();
+        var connection = Guid.NewGuid();
+        var request = Turn("quais índices?", GetIndexes) with
+        {
+            WorkspaceContext = new(DateTimeOffset.UtcNow, TabId: "tab-1", ConnectionId: connection.ToString("D"),
+                DatabaseName: "loja", CollectionName: "pedidos"),
+        };
+
+        var events = await RunAsync(session, request, call => Result(request, call,
+            """{"indexes":[{"name":"_id_","keyFields":["_id"],"keyDirections":["1"],"unique":false,"sparse":false,"hidden":false}],"truncated":false}"""));
+
+        var tools = JsonNode.Parse(runtime.Requests[0].ChatPrompt!.ToolsJson!)!.AsArray();
+        var read = events.Single(item => item.Kind == AgentEventKind.ToolRequested);
+        var arguments = JsonNode.Parse(read.ArgumentsJson!)!;
+        Assert.Multiple(() =>
+        {
+            Assert.That(tools.Single()!["function"]!["description"]!.GetValue<string>(),
+                Is.EqualTo(AgentToolCatalogV2.Find("get_indexes")!.Description));
+            Assert.That(runtime.Requests[0].ChatPrompt!.ToolsJson, Does.Not.Contain("connectionId"), "o modelo nunca vê a conexão");
+            Assert.That(read.ToolName, Is.EqualTo(GetIndexes));
+            Assert.That(arguments["connectionId"]!.GetValue<string>(), Is.EqualTo(connection.ToString("D")));
+            Assert.That((arguments["database"]!.GetValue<string>(), arguments["collection"]!.GetValue<string>()), Is.EqualTo(("loja", "pedidos")));
+            Assert.That(read.ToolResultBudgetBytes, Is.Null, "a leitura v1 não recebe o orçamento; a resposta v2 é montada na sessão");
+            Assert.That(Messages(runtime.Requests[1]).Single(message => message.Role == "tool").Content,
+                Is.EqualTo("""{"ok":true,"cut":false,"next":null,"data":{"target":"loja.pedidos","indexes":["_id_:{_id:1}"]}}"""));
+            Assert.That(events[^1].Kind, Is.EqualTo(AgentEventKind.MessageCompleted));
         });
     }
 

@@ -57,23 +57,32 @@ internal static class LocalAgentToolGuidance
         }
     }
 
-    /// <summary>The <c>error</c> object of a failed call: code, hint and, when the arguments explain it, field/expected/candidates.</summary>
-    internal static JsonObject Error(string toolName, string code, string? safeMessage, string? argumentsJson)
+    /// <summary>
+    /// The <c>error</c> object of a failed call: code, hint and, when the arguments explain it, field/expected/candidates.
+    /// <paramref name="catalogV2"/> reads the tool as the <c>kapibara-tools-v2</c> tool of that name (its schema and hints);
+    /// <paramref name="candidates"/> are the authorized names a composed v2 call found closest to the one it was given.
+    /// </summary>
+    internal static JsonObject Error(string toolName, string code, string? safeMessage, string? argumentsJson,
+        bool catalogV2 = false, IReadOnlyList<string>? candidates = null)
     {
         var error = new JsonObject { ["code"] = code };
         ArgumentIssue? issue = null;
-        try { if (code == AgentToolValidation.InvalidArguments) issue = CheckArguments(toolName, argumentsJson); }
+        var schemaJson = catalogV2 ? AgentToolCatalogV2.Find(toolName)?.InputSchemaJson : AgentToolCatalog.InProcessInputSchemaJson(toolName);
+        try { if (code == AgentToolValidation.InvalidArguments) issue = CheckArguments(schemaJson, argumentsJson); }
         // Duplicate keys or an unexpected schema shape: the hint table still applies, only the argument details are lost.
         catch (Exception exception) when (exception is ArgumentException or InvalidOperationException or FormatException) { issue = null; }
         // A message the session wrote for this very call (e.g. the propose_file_edit corrections) knows more than the table.
-        var hint = !string.IsNullOrWhiteSpace(safeMessage) ? safeMessage : Hint(toolName, code, issue);
+        var hint = !string.IsNullOrWhiteSpace(safeMessage) ? safeMessage
+            : (catalogV2 ? HintV2(toolName, code, issue) : null) ?? Hint(toolName, code, issue);
         if (hint is not null) error["hint"] = hint;
         if (issue is not null)
         {
             if (issue.Field is not null) error["field"] = issue.Field;
             if (issue.Expected is not null) error["expected"] = issue.Expected;
-            if (issue.Candidates is { Count: > 0 } candidates) error["candidates"] = new JsonArray([.. candidates.Select(static item => (JsonNode?)item)]);
+            if (issue.Candidates is { Count: > 0 } allowed) error["candidates"] = new JsonArray([.. allowed.Select(static item => (JsonNode?)item)]);
         }
+        else if (candidates is { Count: > 0 })
+            error["candidates"] = new JsonArray([.. candidates.Take(MaximumCandidates).Select(static item => (JsonNode?)item)]);
         return error;
     }
 
@@ -118,6 +127,26 @@ internal static class LocalAgentToolGuidance
         _ => null,
     };
 
+    // kapibara-tools-v2: the connection is the tab's and never an argument, so no hint points at list_connections or ids.
+    private static string? HintV2(string toolName, string code, ArgumentIssue? issue) => code switch
+    {
+        AgentToolValidation.InvalidArguments => issue?.Hint ?? "Argumentos fora do que a tool aceita. Revise-os pelo schema da tool.",
+        LocalAgentToolsV2.NoTarget => "Sem banco ou coleção na aba. Pergunte o alvo ao usuário ou use list_names para ver os nomes.",
+        LocalAgentToolsV2.UnknownCollection => "Coleção não encontrada nesse banco. Use um nome de candidates ou veja as coleções com list_names.",
+        LocalAgentToolsV2.UnknownDatabase => "Banco não encontrado na conexão da aba. Use um nome de candidates ou list_names com kind=databases.",
+        LocalAgentToolsV2.UnknownField => "Nenhum campo do schema contém esse texto. Tente um caminho de candidates ou describe_target.",
+        AgentToolValidation.PermissionDenied => toolName switch
+        {
+            AgentToolCatalogV2.DescribeTarget => "Envio de metadados da aba desligado. Pergunte o alvo ao usuário ou peça para habilitá-lo em Permissões.",
+            AgentToolCatalogV2.FindFields => "Envio de schema desligado. Responda sem ele ou peça ao usuário para habilitá-lo em Permissões.",
+            _ => "Banco ou coleção fora do escopo do turno, ou leitura desligada em Permissões. Use list_names para ver os nomes autorizados.",
+        },
+        AgentToolValidation.ResultTooLarge => toolName is AgentToolCatalogV2.DescribeTarget or AgentToolCatalogV2.FindFields
+            ? "A resposta passa do limite. Use find_fields para buscar só os campos necessários."
+            : "A resposta passa do limite. Use prefix em list_names ou restrinja a coleção.",
+        _ => null,
+    };
+
     private static string SemanticArgumentsHint(string toolName) => toolName switch
     {
         GetQueryResultsToolName => "resultIndex não existe na execução capturada. Chame com {} para o primeiro conjunto de resultados.",
@@ -151,11 +180,10 @@ internal static class LocalAgentToolGuidance
     /// First problem of the arguments against the tool's input schema (closed object of simple properties). Null when the
     /// schema is unknown or accepts them: the handler refused a value only it can judge (e.g. a result index out of range).
     /// </summary>
-    private static ArgumentIssue? CheckArguments(string toolName, string? argumentsJson)
+    private static ArgumentIssue? CheckArguments(string? schemaJson, string? argumentsJson)
     {
         // Without the call (a caller that does not pass it) there is nothing to point at.
-        if (argumentsJson is null || AgentToolCatalog.InProcessInputSchemaJson(toolName) is not { } schemaJson ||
-            ParseObject(schemaJson) is not { } schema)
+        if (argumentsJson is null || schemaJson is null || ParseObject(schemaJson) is not { } schema)
             return null;
         var properties = schema["properties"] as JsonObject ?? [];
         var names = properties.Select(static entry => entry.Key).ToArray();
@@ -183,6 +211,14 @@ internal static class LocalAgentToolGuidance
             return new(name, expected, allowed, Bounded($"Corrija {name}: esperado {expected}."));
         }
         return null;
+    }
+
+    /// <summary>True when the arguments are a JSON object the schema accepts (closed object of simple properties).</summary>
+    internal static bool Accepts(string schemaJson, string argumentsJson)
+    {
+        try { return ParseObject(argumentsJson) is { } arguments && arguments.Count >= 0 && CheckArguments(schemaJson, argumentsJson) is null; }
+        // Duplicate keys and other shapes the parser refuses are refused here too.
+        catch (Exception exception) when (exception is ArgumentException or InvalidOperationException or FormatException) { return false; }
     }
 
     private static string? Violation(JsonObject property, JsonNode? value)
@@ -228,7 +264,7 @@ internal static class LocalAgentToolGuidance
         [.. names.OrderBy(name => Distance(requested.ToLowerInvariant(), name.ToLowerInvariant()))
             .ThenBy(static name => name, StringComparer.Ordinal).Take(MaximumCandidates)];
 
-    private static int Distance(string left, string right)
+    internal static int Distance(string left, string right)
     {
         var previous = new int[right.Length + 1];
         var current = new int[right.Length + 1];
@@ -253,7 +289,7 @@ internal static class LocalAgentToolGuidance
     private static int IntegerOf(JsonNode? node) =>
         node is JsonValue value && value.GetValueKind() == JsonValueKind.Number && value.TryGetValue<int>(out var number) ? number : 0;
 
-    private static JsonObject? ParseObject(string? json)
+    internal static JsonObject? ParseObject(string? json)
     {
         if (string.IsNullOrWhiteSpace(json)) return null;
         try { return JsonNode.Parse(json, documentOptions: new JsonDocumentOptions { MaxDepth = 64 }) as JsonObject; }

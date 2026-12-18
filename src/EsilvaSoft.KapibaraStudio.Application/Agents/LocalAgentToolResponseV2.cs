@@ -91,6 +91,35 @@ public static class LocalAgentToolResponseV2
     }
 
     /// <summary>
+    /// The message of a <c>kapibara-tools-v2</c> call the session composed over v1 reads (<see cref="LocalAgentToolV2Run"/>).
+    /// The tool built its data for the budget and decided its own <c>next</c>; errors take the v2 hints and the candidates
+    /// it found. If the message still does not fit, arrays are reduced as for any tool and <c>next</c> is dropped.
+    /// </summary>
+    internal static LocalAgentToolResponse BuildComposed(string toolName, string? argumentsJson, LocalAgentToolV2Outcome outcome,
+        LocalAgentToolResponseOptions options)
+    {
+        ArgumentNullException.ThrowIfNull(toolName);
+        ArgumentNullException.ThrowIfNull(outcome);
+        ArgumentNullException.ThrowIfNull(options);
+        var limit = Math.Clamp(options.MaximumBytes, 1, 65_536);
+        var call = new Call(toolName, argumentsJson) { Composed = true, ComposedNext = outcome.Next };
+        if (outcome.ErrorCode is { } code || outcome.Data is null)
+        {
+            var envelope = Envelope(false, outcome.Cut, null);
+            envelope["error"] = LocalAgentToolGuidance.Error(toolName, outcome.ErrorCode ?? "ExecutionFailed", outcome.Hint, argumentsJson,
+                catalogV2: true, outcome.Candidates);
+            var full = Json(envelope);
+            return Fitted(envelope, limit) is { } text
+                ? new(text, LocalAgentToolResultFormat.Json, "error", outcome.Cut, Bytes(full))
+                : TooLarge(call, limit);
+        }
+        var data = outcome.Data.DeepClone().AsObject();
+        var rendered = Render(call, data, outcome.Cut, options);
+        if (rendered.Bytes <= limit) return rendered;
+        return ReduceArrays(call with { ComposedNext = null }, data, outcome.Cut, options, limit) ?? TooLarge(call, limit);
+    }
+
+    /// <summary>
     /// Message for a call to a name that exists nowhere in the catalog (one correction per turn, decided by the session):
     /// <c>UnknownTool</c> with the closest tools of the turn plan. Never dispatched, so nothing else is said about the name.
     /// </summary>
@@ -103,7 +132,13 @@ public static class LocalAgentToolResponseV2
         return Fitted(envelope, Math.Clamp(maximumBytes, 1, 65_536)) ?? "{\"ok\":false}";
     }
 
-    private sealed record Call(string ToolName, string? ArgumentsJson);
+    private sealed record Call(string ToolName, string? ArgumentsJson)
+    {
+        /// <summary>A v2 call composed by the session: v2 schema and hints, and the <c>next</c> the tool decided.</summary>
+        public bool Composed { get; init; }
+
+        public JsonObject? ComposedNext { get; init; }
+    }
 
     /// <summary>True when the text cannot form a chat control token of the Qwen3 tokenizer.</summary>
     public static bool IsControlTokenSafe(string text) => !text.Contains('<') && !text.Contains('>');
@@ -111,7 +146,7 @@ public static class LocalAgentToolResponseV2
     private static LocalAgentToolResponse Render(Call call, JsonObject data, bool cut, LocalAgentToolResponseOptions options)
     {
         // next is derived from what this very page shows, so a reduced page points right after its last item.
-        var next = LocalAgentToolGuidance.Next(call.ToolName, call.ArgumentsJson, data);
+        var next = call.Composed ? call.ComposedNext?.DeepClone().AsObject() : LocalAgentToolGuidance.Next(call.ToolName, call.ArgumentsJson, data);
         var message = Envelope(true, cut, data.DeepClone(), next);
         var json = Json(message);
         var (format, reason) = Choose(data, options);
@@ -223,7 +258,8 @@ public static class LocalAgentToolResponseV2
     private static LocalAgentToolResponse TooLarge(Call call, int limit)
     {
         var envelope = Envelope(false, true, null);
-        envelope["error"] = LocalAgentToolGuidance.Error(call.ToolName, LocalAgentToolResultFitter.ResultTooLargeCode, null, null);
+        envelope["error"] = LocalAgentToolGuidance.Error(call.ToolName, LocalAgentToolResultFitter.ResultTooLargeCode, null, null,
+            catalogV2: call.Composed);
         var full = Json(envelope);
         // The envelope itself is the floor; a ceiling below it still gets the code rather than an empty message.
         return new(Fitted(envelope, limit) ?? "{\"ok\":false}", LocalAgentToolResultFormat.Json, "too-large", true, Bytes(full));

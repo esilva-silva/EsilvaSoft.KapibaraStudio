@@ -130,7 +130,7 @@ internal static class AgentToolCatalogV2
     /// (get_indexes, propose_file_edit, create_workspace_file) with another schema: the registry knowing the name does not
     /// mean the v2 handler exists. Each implementation package adds its names here.
     /// </summary>
-    public static IReadOnlySet<string> Implemented { get; } = new HashSet<string>(StringComparer.Ordinal);
+    public static IReadOnlySet<string> Implemented { get; } = new HashSet<string>(LocalAgentToolsV2.Metadata, StringComparer.Ordinal);
 
     /// <summary>The twelve tools of the catalog, in the order they are announced.</summary>
     public static IReadOnlyList<AgentToolV2> Tools => All;
@@ -141,7 +141,9 @@ internal static class AgentToolCatalogV2
     /// The tool names announced to a <c>kapibara-tools-v2</c> package for a turn plan. A v2 tool is announced when its
     /// handler is registered (<paramref name="implemented"/>) and the plan holds one of its v1 sources (a tool without
     /// sources, the static reference, only alongside other product tools). A v1 tool of the plan stays announced until
-    /// an announced v2 tool replaces it. Nothing outside the plan's permissions is ever added.
+    /// an implemented v2 tool replaces it, announced or not: under v2 the model never sees connection ids, so a v1 tool that
+    /// needs one (get_cached_schema without describe_target, for example) could not be called anyway. Nothing outside the
+    /// plan's permissions is ever added.
     /// </summary>
     public static IReadOnlyList<string> Announced(IReadOnlyCollection<string> planTools, Func<string, bool> implemented)
     {
@@ -150,7 +152,7 @@ internal static class AgentToolCatalogV2
         var plan = planTools.ToHashSet(StringComparer.Ordinal);
         var v2 = All.Where(tool => implemented(tool.Name) &&
             (tool.Sources.Count == 0 ? plan.Count > 0 : tool.Sources.Any(plan.Contains))).ToList();
-        var replaced = v2.SelectMany(tool => tool.Replaces).ToHashSet(StringComparer.Ordinal);
+        var replaced = All.Where(tool => implemented(tool.Name)).SelectMany(static tool => tool.Replaces).ToHashSet(StringComparer.Ordinal);
         var names = v2.Select(tool => tool.Name).ToList();
         foreach (var tool in planTools)
             if (!replaced.Contains(tool) && !names.Contains(tool, StringComparer.Ordinal)) names.Add(tool);

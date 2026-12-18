@@ -488,21 +488,42 @@ internal sealed class LocalAgentSession(ILocalAiModelService models, IAutocomple
                     }
 
                     toolCalls++;
-                    var callId = AgentToolCallId.New();
-                    var pending = new TaskCompletionSource<AgentToolResult>(TaskCreationOptions.RunContinuationsAsynchronously);
-                    if (!_pendingResults.TryAdd(callId, pending)) throw new InvalidOperationException("Colisão de chamada de ferramenta.");
                     _history.Add(new ModelChatMessage("assistant", assistantText + callText.ToString()));
                     var resultLimit = settings.DewRoute is null ? maxToolResultBytes : Math.Min(maxToolResultBytes, contextTokens / 2);
-                    // v2 handlers build their answer for the budget instead of being cut afterwards (ToolBudget).
-                    yield return new(AgentEventKind.ToolRequested, ToolCallId: callId,
-                        ToolName: requestedName, ArgumentsJson: parser.ArgumentsJson)
+                    // A v2 metadata tool is composed here over reads of its v1 sources in the plan: each read goes through the
+                    // runtime as its own v1 call (gates, quota, audit), and the model sees one v2 answer. The connection
+                    // comes from the tab and never reaches the model.
+                    var composed = toolsV2 && implementedV2.Contains(requestedName) && LocalAgentToolsV2.Metadata.Contains(requestedName)
+                        ? LocalAgentToolV2Run.Start(requestedName, parser.ArgumentsJson, LocalAgentToolV2Scope.From(request,
+                            allowedTools.Select(static tool => tool.Name), canEditBuffer, resultLimit))
+                        : null;
+                    IEnumerable<LocalAgentV1Read> reads = composed?.Reads ?? [new(requestedName, parser.ArgumentsJson ?? "{}")];
+                    AgentToolResult? toolResult = null;
+                    foreach (var read in reads)
                     {
-                        ToolResultBudgetBytes = toolsV2 ? resultLimit : null,
-                    };
-                    AgentToolResult toolResult;
-                    try { toolResult = await pending.Task.WaitAsync(cts.Token).ConfigureAwait(false); }
-                    catch (OperationCanceledException) when (cts.IsCancellationRequested) { yield break; }
-                    finally { _pendingResults.TryRemove(callId, out _); }
+                        var callId = AgentToolCallId.New();
+                        var pending = new TaskCompletionSource<AgentToolResult>(TaskCreationOptions.RunContinuationsAsynchronously);
+                        if (!_pendingResults.TryAdd(callId, pending)) throw new InvalidOperationException("Colisão de chamada de ferramenta.");
+                        // v2 handlers build their answer for the budget instead of being cut afterwards (ToolBudget).
+                        yield return new(AgentEventKind.ToolRequested, ToolCallId: callId,
+                            ToolName: read.Name, ArgumentsJson: composed is null ? parser.ArgumentsJson : read.ArgumentsJson)
+                        {
+                            ToolResultBudgetBytes = toolsV2 && composed is null ? resultLimit : null,
+                        };
+                        try { toolResult = await pending.Task.WaitAsync(cts.Token).ConfigureAwait(false); }
+                        catch (OperationCanceledException) when (cts.IsCancellationRequested) { yield break; }
+                        finally { _pendingResults.TryRemove(callId, out _); }
+                        if (composed is not null) composed.Last = toolResult;
+                    }
+                    if (composed is not null)
+                    {
+                        var outcome = composed.Outcome!;
+                        if (outcome.Cancelled) yield break;
+                        _history.Add(new ModelChatMessage("tool", BuildComposedResponseV2(requestedName, parser.ArgumentsJson, outcome,
+                            new(resultLimit, allowsToon, settings.AgentToolResultFormat))));
+                        continue;
+                    }
+                    if (toolResult is null) throw new InvalidOperationException("Chamada de tool sem resultado.");
                     if (proposal && request.Mode == AgentOperationMode.Agent &&
                         toolResult.Status is AgentToolResultStatus.Failed or AgentToolResultStatus.Denied)
                     {
@@ -575,6 +596,25 @@ internal sealed class LocalAgentSession(ILocalAiModelService models, IAutocomple
         {
             diagnostics?.Record("agent.tool.format", toolName + " | v1 | fallback:" + exception.GetType().Name);
             return LocalAgentPromptBuilder.BuildToolResponse(result, options.MaximumBytes);
+        }
+    }
+
+    /// <summary>The message of a composed v2 call; like <see cref="BuildToolResponseV2"/>, a rendering failure never fails the tool.</summary>
+    private string BuildComposedResponseV2(string toolName, string? argumentsJson, LocalAgentToolV2Outcome outcome,
+        LocalAgentToolResponseOptions options)
+    {
+        try
+        {
+            var rendered = LocalAgentToolResponseV2.BuildComposed(toolName, argumentsJson, outcome, options);
+            diagnostics?.Record("agent.tool.format", FormattableString.Invariant(
+                $"{toolName} | {rendered.Format.ToString().ToLowerInvariant()} | {rendered.Reason} | json={rendered.JsonBytes} | out={rendered.Bytes}{(rendered.Cut ? " | cut" : "")}"));
+            return rendered.Text;
+        }
+        catch (Exception exception) when (exception is JsonException or InvalidOperationException or ArgumentException or FormatException)
+        {
+            // The v2 tool has no v1 message: the plain error is what every v2 package reads.
+            diagnostics?.Record("agent.tool.format", toolName + " | json | fallback:" + exception.GetType().Name);
+            return "{\"ok\":false,\"cut\":false,\"next\":null,\"error\":{\"code\":\"ExecutionFailed\"}}";
         }
     }
 
