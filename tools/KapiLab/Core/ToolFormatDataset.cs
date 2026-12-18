@@ -217,7 +217,7 @@ internal static class ToolFormatDataset
                 : Missing(visible, sku, "a avaliação"), visible => Find(visible, sku) is null);
         }
         yield return new("tipo-vendidos", "Qual é o tipo BSON do campo vendidos?", visible => visible.Count == 0 ? null :
-            new("vendidos é Int64 (long): no resultado ele aparece como $numberLong.", Contains("Int64")));
+            new("vendidos é Int64 (long): no resultado ele aparece como $numberLong.", Any("Int64", "long")));
         yield return new("obs-null-vazio", "Quais produtos têm obs nula e quais têm obs vazia?", visible =>
         {
             if (visible.Count is < 2 or > 10) return null;
@@ -227,7 +227,8 @@ internal static class ToolFormatDataset
             return new($"obs nula (null): {List(nulls)}. obs vazia (\"\"): {List(empty)}.", All([.. nulls, .. empty]));
         });
         yield return new("campo-ausente", "Qual é o fornecedor de cada produto?", visible => visible.Count == 0 ? null :
-            new("Os documentos não têm um campo de fornecedor, então não dá para responder com este resultado.", Contains("não têm")));
+            new("Os documentos não têm um campo de fornecedor, então não dá para responder com este resultado.",
+                Any("não têm", "não tem", "nenhum", "nenhuma")));
 
 
     }
@@ -336,14 +337,14 @@ internal static class ToolFormatDataset
         Example(context, "anexos", "db.anexos.find({})", new("grande-demais", "Qual é o nome do primeiro anexo?", visible =>
             visible.ErrorCode == "ResultTooLarge"
                 ? new("O resultado é grande demais para eu ler. Rode a consulta com uma projeção, por exemplo db.anexos.find({}, { nome: 1 }), e pergunte de novo.",
-                    Contains("projeção"))
+                    Any("projeção", "projection", "limite", "limit"))
                 : new(visible.Documents[0]["nome"].AsString, Contains(visible.Documents[0]["nome"].AsString))),
             context.Documents("anexos"), [new("{}")]);
 
     private static void NoExecution(Context context) =>
         Example(context, "produtos", "", new("sem-execucao", "Qual produto tem o maior estoque no resultado?", visible =>
             visible.Available ? null : new("Não encontrei uma consulta executada nesta aba. Execute a consulta no editor e pergunte de novo.",
-                Contains("Execute"))), null, [new("{}")]);
+                Any("execute", "executar", "rode", "rodar"))), null, [new("{}")]);
 
     private static void FailedExecution(Context context)
     {
@@ -352,7 +353,7 @@ internal static class ToolFormatDataset
         Run(context, "produtos", "db.produtos.find({ estoque: { $gtt: 10 } })", Diagnostics,
             new("diagnostico", "Por que minha consulta falhou?", _ => new(
                 "O servidor não reconhece o operador $gtt (erro 2). Use $gt: db.produtos.find({ estoque: { $gt: 10 } }).",
-                Contains("$gt: 10"))), execution, [new("{}")], 0);
+                Any("$gt:", "\"$gt\"", "`$gt`", "$gt "))), execution, [new("{}")], 0);
     }
 
     private static void WrongResultSet(Context context)

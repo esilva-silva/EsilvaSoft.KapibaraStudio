@@ -83,6 +83,7 @@ internal static class KapiLabCommandLine
         agent.Subcommands.Add(BuildAgentModelCommand(workspace, benchmark: false));
         agent.Subcommands.Add(BuildAgentModelCommand(workspace, benchmark: true));
         agent.Subcommands.Add(BuildAgentFormatsCommand(workspace));
+        agent.Subcommands.Add(BuildAgentFormatsRescoreCommand(workspace));
         return agent;
     }
 
@@ -115,6 +116,19 @@ internal static class KapiLabCommandLine
             parseResult.GetValue(standaloneGpu), parseResult.GetValue(contextTokens), parseResult.GetValue(caseTimeout),
             parseResult.GetValue(output), parseResult.GetValue(workspace))));
         return formats;
+    }
+
+    private static Command BuildAgentFormatsRescoreCommand(Option<string?> workspace)
+    {
+        var rescore = new Command("formats-rescore",
+            "Pontua de novo as respostas de um relatório de agent formats com as expectativas atuais do dataset, sem carregar modelo.");
+        var input = new Option<string>("--in") { Description = "Relatório kapilab-tool-format-eval-v1 no workspace.", Required = true };
+        var domain = new Option<string?>("--domain") { Description = "Domínio kapilab-kapi-sim-domain-v1; padrão " + ToolFormatDataset.DefaultDomain + "." };
+        var output = new Option<string?>("--out") { Description = "Relatório em data/lab, reports/lab ou tmp; padrão stdout." };
+        foreach (var option in new Option[] { input, domain, output }) rescore.Options.Add(option);
+        rescore.SetAction(parseResult => ExecuteAsync("agent.formats-rescore", () => ToolFormatEvalCommand.RescoreAsync(
+            parseResult.GetValue(input) ?? "", parseResult.GetValue(domain), parseResult.GetValue(output), parseResult.GetValue(workspace))));
+        return rescore;
     }
 
     private static Command BuildAgentModelCommand(Option<string?> workspace, bool benchmark)

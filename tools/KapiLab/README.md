@@ -52,6 +52,7 @@ kapilab agent replay --in <replay-cases.json> [--out <report.json>]
 kapilab agent run --package <pacote-agente> --in <agent-tasks.json> [--out <report.json>] [--device auto|cpu|gpu|npu] [--standalone-gpu|--via-queue] [--context-tokens <n>] [--task-timeout <s>] [--session-mode] [--seeds <a,b,c>] [--thinking default|on|off] [--think-budget <n>]
 kapilab agent bench --allow-benchmark --package <pacote-agente> --in <agent-tasks.json> [--warmup <n>] [--iterations <n>] [mesmas opções de agent run]
 kapilab agent formats --package <pacote-agente> [--profile ocean-fp16] [--contract package|v1|v2] [--task <tarefa>] [--variant all|automatic|paired] [--limit <n>] [--seed <n>] [--thinking default|on|off] [--device auto|cpu|gpu|npu] [--standalone-gpu|--via-queue] [--context-tokens <n>] [--case-timeout <s>] [--out <report.json>]
+kapilab agent formats-rescore --in <report.json> [--domain <dominio.json>] [--out <report.json>]
 kapilab matrix run --in <process-matrix.json> [--out <report.json>]
 kapilab report evaluate --gates <gates.json> --evidence <run-evidence.json> --out reports/lab/report.json
 kapilab report merge <report.json> <report.json> [...] --out reports/lab/merged.json
@@ -268,6 +269,18 @@ do handler. Não há MongoDB, grants nem dados do usuário.
   fp16) o processo crescia de 2,5 a 5 GB por caso até 48 GB, e os casos ficavam cada vez mais lentos até estourar o prazo: o runtime
   ONNX/DirectML retém memória entre gerações de tamanhos diferentes. Com a recarga, o processo volta a cerca de 11 GB depois de cada caso.
 - Saída 0 sempre que a rodada termina: é medição, não gate. Os limiares do bake-off são fixados antes da rodada.
+- `agent formats-rescore --in <relatório>` pontua de novo as respostas gravadas com as expectativas atuais do dataset, sem carregar
+  modelo. Serve para corrigir uma expectativa estreita demais sem repetir horas de GPU. Turnos com erro continuam reprovados, e um caso
+  que saiu do dataset mantém a pontuação.
+- Linha de base de 18/12/2026: Ocean 1.2 (`KapiCoder-Ocean-Mongo-ONNX-dml-fp16`), contrato v1, 91 casos `automatic`, semente 7,
+  DirectML, contexto 8192, 180 s por caso, com a recarga entre casos.
+  - Acertou 50 dos 91 (55%), depois de repontuar com as expectativas corrigidas; a pontuação original deu 36. As 14 diferenças eram
+    respostas certas com outra redação ("Long" em vez de "Int64", "Nenhum documento tem o campo" em vez de "não têm").
+  - 18 casos estouraram o prazo, quase todos com 10 linhas ou mais. Tempo médio de 77 s por caso, 2 h no total.
+  - 84 casos chamaram a tool uma vez e 6 responderam sem chamar; nenhuma chamada falhou.
+  - Erros mais comuns do modelo: recusar-se a apontar o maior estoque no que leu (6 de 8 erraram), não somar o estoque por categoria
+    (4 de 5) e não nomear os SKUs com `obs` nulo ou vazio (0 de 4).
+  - Com a mesma semente, o mesmo caso deu respostas diferentes entre rodadas; uma rodada só tem ruído. É uma medição, não um limiar.
 - O teste `ToolFormatEvalTests` reproduz a trajetória de referência de cada exemplo pela sessão real com um modelo roteirizado e
   confere que o prompt de cada passo é exatamente o do dataset.
 

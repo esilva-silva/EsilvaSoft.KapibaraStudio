@@ -139,6 +139,60 @@ internal static class ToolFormatEvalCommand
             toolResultsV2 ? AgentPromptFamilies.Qwen3.ToolResultsV2ContractId! : LocalAgentPromptBuilder.ContractId, profile.Id, provider, backend,
             thinking ?? "default", seed, KapiSimFixture.Hash(JsonSerializer.Serialize(domain, KapiSimFixture.JsonOptions)), summary, results,
             environment.IdeCommit ?? "", environment.GenAiVersion);
+        await WriteAsync(report, outputPath, "agent.formats", cancellationToken).ConfigureAwait(false);
+        // A measurement, not a gate: the thresholds of the bake-off are fixed before the round, outside the KapiLab.
+        return (int)ExitCode.Success;
+    }
+
+    /// <summary>
+    /// <c>agent formats-rescore</c>: scores the answers of an existing report again with the current dataset's expected values,
+    /// without loading any model. Turns that ended in error stay failed; only the answer check changes.
+    /// </summary>
+    internal static async Task<int> RescoreAsync(string input, string? domainPath, string? output, string? workspace,
+        CancellationToken cancellationToken = default)
+    {
+        var root = LabWorkspace.Resolve(workspace);
+        if (root is null) return Usage("informe --workspace ou KAPILAB_WORKSPACE para selecionar o laboratório.");
+        var inputPath = ReadArtifactPath(input, root);
+        ToolFormatEvalReport? previous;
+        try
+        {
+            previous = JsonSerializer.Deserialize<ToolFormatEvalReport>(await File.ReadAllTextAsync(inputPath, cancellationToken).ConfigureAwait(false),
+                ToolFormatDatasetCommand.JsonOptions);
+        }
+        catch (JsonException)
+        {
+            previous = null;
+        }
+        if (previous is null || previous.Schema != ToolFormatEval.ReportSchema) return Usage("--in não é um relatório " + ToolFormatEval.ReportSchema + ".");
+        if (AgentModelProfiles.FindById(previous.Profile) is not { } profile) return Usage("o relatório cita um perfil desconhecido.");
+        var outputPath = output is null ? null : LabWorkspace.ResolveOutput(root, output);
+        var domainRelative = domainPath ?? ToolFormatDataset.DefaultDomain;
+        var domain = KapiSimFixture.ReadDomains(root, [domainRelative]).Single();
+        if (outputPath is not null) LabWorkspace.RefuseInputOverwrite(root, outputPath, [inputPath, ReadArtifactPath(domainRelative, root)]);
+        var domainHash = KapiSimFixture.Hash(JsonSerializer.Serialize(domain, KapiSimFixture.JsonOptions));
+        if (domainHash != previous.DomainSha256) Console.Error.WriteLine("warning o domínio mudou desde a rodada; os casos são casados pelo id.");
+        var expected = ToolFormatDataset.Cases(domain, profile).ToDictionary(item => item.Record.Id, item => item.Record.Expected, StringComparer.Ordinal);
+        var changed = 0;
+        var results = previous.Cases.Select(result =>
+        {
+            if (!expected.TryGetValue(result.Id, out var current))
+            {
+                Console.Error.WriteLine($"warning caso {result.Id} não existe mais no dataset; pontuação mantida.");
+                return result;
+            }
+            var matched = result.ErrorCode is null && ToolFormatEval.Matches(current, result.Answer);
+            if (matched != result.Passed) changed++;
+            return result with { Expected = current, Passed = matched, AnswerMatched = matched };
+        }).ToList();
+        var report = previous with { Summary = ToolFormatEval.Summarize(results), Cases = results, DomainSha256 = domainHash };
+        Console.Error.WriteLine($"info agent.formats-rescore before={previous.Summary.Passed}/{previous.Summary.Cases} changed={changed}");
+        await WriteAsync(report, outputPath, "agent.formats-rescore", cancellationToken).ConfigureAwait(false);
+        return (int)ExitCode.Success;
+    }
+
+    private static async Task WriteAsync(ToolFormatEvalReport report, string? outputPath, string command, CancellationToken cancellationToken)
+    {
         var json = JsonSerializer.Serialize(report, ToolFormatDatasetCommand.JsonOptions);
         if (outputPath is null) await Console.Out.WriteLineAsync(json).ConfigureAwait(false);
         else
@@ -148,11 +202,10 @@ internal static class ToolFormatEvalCommand
             try { await File.WriteAllTextAsync(temporary, json, cancellationToken).ConfigureAwait(false); File.Move(temporary, outputPath, overwrite: true); }
             finally { if (File.Exists(temporary)) File.Delete(temporary); }
         }
-        Console.Error.WriteLine($"info agent.formats contract={report.Contract} cases={summary.Cases} passed={summary.Passed} " +
+        var summary = report.Summary;
+        Console.Error.WriteLine($"info {command} contract={report.Contract} cases={summary.Cases} passed={summary.Passed} " +
             $"rate={summary.PassRate.ToString("0.0000", CultureInfo.InvariantCulture)} " +
             string.Join(" ", summary.ByFormat.Select(entry => $"{entry.Key}={entry.Value.Passed}/{entry.Value.Cases}")));
-        // A measurement, not a gate: the thresholds of the bake-off are fixed before the round, outside the KapiLab.
-        return (int)ExitCode.Success;
     }
 
     private static string ReadArtifactPath(string path, string root) => KapiLabCommandLine.ReadArtifactPath(path, root);

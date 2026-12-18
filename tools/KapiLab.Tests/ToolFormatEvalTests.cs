@@ -190,6 +190,49 @@ public sealed class ToolFormatEvalTests
     }
 
     [Test]
+    public async Task RescoringJudgesTheSameAnswersWithTheCurrentExpectations()
+    {
+        var item = OceanCases().First(candidate => candidate.Record.Task == "tipo-vendidos");
+        var stale = new ToolFormatDatasetExpected("contains", "Int64");
+        var answer = "O campo vendidos é do tipo Long ($numberLong).";
+        ToolFormatEvalCaseResult[] cases =
+        [
+            new(item.Record.Id, item.Record.Pair, item.Record.Task, item.Record.Variant, "v1", "automatic", false, false, null, null, answer,
+                stale, [], 0, 1, 10),
+            new("caso-que-saiu-do-dataset", "x", "x", "automatic", "v1", "automatic", true, true, null, null, "x", new("contains", "x"), [], 0, 1, 10),
+            new(item.Record.Id + "-timeout", "x", "x", "automatic", "v1", "automatic", false, false, ToolFormatEval.TimeoutCode, null, answer,
+                stale, [], 0, 1, 10),
+        ];
+        var report = new ToolFormatEvalReport(ToolFormatEval.ReportSchema, "pkg", "model", "local-agent-qwen3-v1", "ocean-fp16", null, null,
+            "default", 7, "stale", ToolFormatEval.Summarize(cases), cases, "", "");
+        var name = "tmp/rescore-" + Guid.NewGuid().ToString("N");
+        var input = Path.Combine(RepositoryRoot, name + ".json");
+        var output = Path.Combine(RepositoryRoot, name + "-out.json");
+        Directory.CreateDirectory(Path.GetDirectoryName(input)!);
+        try
+        {
+            await File.WriteAllTextAsync(input, JsonSerializer.Serialize(report, ToolFormatDatasetCommand.JsonOptions));
+
+            Assert.That(await ToolFormatEvalCommand.RescoreAsync(name + ".json", null, name + "-out.json", RepositoryRoot), Is.EqualTo((int)ExitCode.Success));
+
+            var rescored = JsonSerializer.Deserialize<ToolFormatEvalReport>(await File.ReadAllTextAsync(output), ToolFormatDatasetCommand.JsonOptions)!;
+            Assert.Multiple(() =>
+            {
+                Assert.That(rescored.Cases[0].Passed, Is.True, "a resposta certa com outra redação passa com a expectativa atual");
+                Assert.That(rescored.Cases[0].Expected, Is.EqualTo(item.Record.Expected));
+                Assert.That(rescored.Cases[1].Passed, Is.True, "um caso que saiu do dataset mantém a pontuação");
+                Assert.That(rescored.Cases[2].Passed, Is.False, "um turno com erro continua reprovado");
+                Assert.That((rescored.Summary.Cases, rescored.Summary.Passed), Is.EqualTo((3, 2)));
+            });
+        }
+        finally
+        {
+            File.Delete(input);
+            File.Delete(output);
+        }
+    }
+
+    [Test]
     public void ThePackageContractIsFollowedUnlessPinned()
     {
         var model = Model();
