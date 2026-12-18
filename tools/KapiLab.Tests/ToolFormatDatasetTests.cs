@@ -31,6 +31,9 @@ public sealed class ToolFormatDatasetTests
         ["describe_target", "find_fields", "list_names", "get_indexes"];
     private static readonly string[] ResultTools = ["summarize_results", "get_results", "get_diagnostics"];
     private static readonly string[] QueryTools = ["validate_query", "mongo_reference"];
+    private static readonly string[] FileTools = ["read_file", "propose_file_edit", "create_workspace_file"];
+    private static readonly string[] FileTasks =
+        ["ler-e-editar", "aba-sem-target", "trecho-errado", "validar-e-propor", "criar-arquivo", "arquivo-existe", "arquivo-excluido"];
     private static readonly string[] QueryPlanTools = [.. ResultTools, "mongo_reference"];
     private static readonly string[] AnnouncedV2 = [.. ResultTools, .. MetadataTools];
     private static readonly string[] ReplacedV1 =
@@ -81,7 +84,8 @@ public sealed class ToolFormatDatasetTests
             Assert.That(reasons, Is.SupersetOf(Reasons));
             Assert.That(records.Where(record => record.Collection == "produtos" && record.Query.Contains(".find(", StringComparison.Ordinal) &&
                     !Trajectories.Contains(record.Task)).Select(record => record.Rows).Distinct(), Is.EquivalentTo(ToolFormatDataset.Volumes));
-            Assert.That(records.Where(record => record.Collection == "pedidos").Select(record => (record.Format, record.Reason)).Distinct(),
+            Assert.That(records.Where(record => record.Collection == "pedidos" && ResultTools.Contains(record.Tool))
+                    .Select(record => (record.Format, record.Reason)).Distinct(),
                 Is.EqualTo(new[] { ("json", "not-tabular") }), "heterogeneous documents with small tables inside stay JSON");
             Assert.That(records.Any(record => record.Cut && record.Format == "toon"), Is.True);
             Assert.That(records.Any(record => record.Cut && record.Format == "json"), Is.True);
@@ -89,7 +93,7 @@ public sealed class ToolFormatDatasetTests
                 message.Role == "tool" && message.Content.Contains("\"code\":\"InvalidArguments\"", StringComparison.Ordinal))), Is.True);
             Assert.That(records.Select(record => record.Contract).Distinct(), Is.EqualTo(Contracts));
             Assert.That(records.Select(record => record.ToolContract).Distinct(), Is.EqualTo(V2Only), "todo exemplo fala o catálogo v2");
-            Assert.That(records.Select(record => record.Tool).Distinct(), Is.EquivalentTo(ResultTools.Concat(MetadataTools).Concat(QueryTools)));
+            Assert.That(records.Select(record => record.Tool).Distinct(), Is.EquivalentTo(ResultTools.Concat(MetadataTools).Concat(QueryTools).Concat(FileTools)));
         });
     }
 
@@ -336,9 +340,38 @@ public sealed class ToolFormatDatasetTests
 
     [Test]
     public void EverySystemPromptIsTheFullIdePromptNotTheShortFallback() =>
-        // Past 1600 bytes the session drops the IDE prompt (workspace, active file, tool list) for a short one.
-        Assert.That(Ocean().Select(record => record.Messages[0].Content),
-            Has.All.Contains("Ferramentas: ").And.All.Matches<string>(prompt => Encoding.UTF8.GetByteCount(prompt) <= 1600));
+        // Past 1600 bytes (IDE prompt plus turn instructions) the session drops the IDE prompt for a short one, which has no
+        // tool list, workspace or active file.
+        Assert.That(Ocean().Select(record => record.Messages[0].Content), Has.All.Contains("Ferramentas: "));
+
+    [Test]
+    public void FileExamplesProposeFromWhatTheToolsShowed()
+    {
+        var records = Ocean().Where(record => record.Id.StartsWith("arq-", StringComparison.Ordinal)).ToList();
+        List<string> Tools(string task) => [.. records.Single(record => record.Task == task).Messages.Where(message => message.Role == "tool").Select(message => message.Content)];
+        List<string> Calls(string task) => [.. records.Single(record => record.Task == task).Messages.Where(message => message.Role == "assistant").Select(message => message.Content)];
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(records.Select(record => record.Task), Is.EquivalentTo(FileTasks));
+            foreach (var record in records)
+            {
+                Assert.That(Names(record.Tools), Is.SupersetOf(FileTools), record.Id);
+                Assert.That(Names(record.Tools), Does.Not.Contain("read_workspace_file"), record.Id + ": a leitura do runtime nunca é anunciada");
+                Assert.That(record.Messages.Where(message => message.Role == "assistant").Select(message => message.Content),
+                    Has.None.Contains("active_buffer"), record.Id + ": no v2 o destino padrão é a aba");
+            }
+            var read = JsonNode.Parse(Tools("ler-e-editar")[0])!["data"]!["lines"]!.AsArray().Select(line => line!.GetValue<string>());
+            Assert.That(read, Does.Contain("  .limit(10)"));
+            Assert.That(Calls("ler-e-editar")[1], Does.Contain("\"old_text\":\"  .limit(10)\""), "o old_text é a linha lida, sem número");
+            var refused = JsonNode.Parse(Tools("trecho-errado")[0])!["error"]!;
+            Assert.That(refused["code"]!.GetValue<string>(), Is.EqualTo("EditNotApplicable"));
+            Assert.That(Calls("trecho-errado")[1], Does.Contain(refused["candidates"]![0]!.GetValue<string>()), "a segunda chamada usa o trecho de candidates");
+            Assert.That(JsonNode.Parse(Tools("validar-e-propor")[1])!["data"]!["issues"]!.AsArray(), Is.Empty);
+            Assert.That(JsonNode.Parse(Tools("arquivo-existe")[0])!["error"]!["code"]!.GetValue<string>(), Is.EqualTo("FileAlreadyExists"));
+            Assert.That(Tools("arquivo-excluido")[0], Does.Contain("\"Excluded\"").And.Not.Contain("segredo"));
+        });
+    }
 
     [Test]
     public void ValidateQueryAndReferenceExamplesRecoverFromWhatTheToolSaid()

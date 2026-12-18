@@ -37,7 +37,7 @@ internal sealed class AgentToolReadPolicy(
                 ? null
                 : AgentToolInvocationResult.Failure(PermissionDenied, AgentAuditDecisionReason.ValidationRejected);
         }
-        if (name == ProposeFileEditToolName)
+        if (name is ProposeFileEditToolName or ReadWorkspaceFileToolName)
             return await session.RevalidateSessionReleaseAsync(principal, context, destination, outputScope, name, cancellationToken)
                 .ConfigureAwait(false);
         if (catalog.SessionScopeOf(principal) is { } sessionScope && !sessionScope.Exposes(name))

@@ -66,7 +66,16 @@ public static class LocalAgentPromptBuilder
         else if (tools.Contains(AgentProductToolNames.GetCachedSchema))
             text.Append(" Se necessário, consulte get_cached_schema.");
         text.Append(" Preserve caminhos aninhados e tipos BSON. Se faltarem campos, peça um exemplo autorizado.");
-        if (canEditBuffer)
+        // Under v2 propose_file_edit defaults to the attached tab: no target to teach, and a sentence short enough to keep
+        // the full prompt under the 1600 bytes of the short fallback.
+        var proposesV2 = announcedV2?.Contains(AgentProductToolNames.ProposeFileEdit) == true &&
+            AgentToolCatalogV2.Implemented.Contains(AgentProductToolNames.ProposeFileEdit);
+        if (canEditBuffer && proposesV2)
+        {
+            text.Append("\nAo pedir uma consulta, proponha o código completo na aba anexada com propose_file_edit, sem path. " +
+                "Para explicação, só responda.");
+        }
+        else if (canEditBuffer)
         {
             text.Append("\nAo pedir uma consulta, proponha o código na aba ActiveFile anexada para revisão. " +
                 "Use propose_file_edit com {\"target\":\"active_buffer\",\"new_content\":\"código completo\"}, sem path. " +

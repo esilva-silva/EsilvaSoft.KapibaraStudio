@@ -47,15 +47,31 @@ internal sealed class ToolFormatMetadata(KapiSimDomain domain, string? collectio
     /// <summary>Collection of the tab; null for a tab without a target (a new, unconnected editor).</summary>
     public string? Collection { get; } = collection;
 
-    /// <summary>The tab as the Studio captures it: the synthetic connection, the domain database and the collection.</summary>
+    /// <summary>The synthetic workspace of the file examples (package 5); null for the metadata examples.</summary>
+    public ToolFormatWorkspace? Workspace { get; init; }
+
+    /// <summary>
+    /// The tab as the Studio captures it: the synthetic connection, the domain database and the collection, and with a
+    /// workspace its folder and the tab's unsaved text (document version 1, as the turn request).
+    /// </summary>
     public AgentWorkspaceContext? Tab => Collection is null ? null : new(SampledAt, ActiveFileName: activeFile ? ActiveFileName : null,
         TabId: "kapi-sim-tab", ConnectionId: ConnectionId.ToString("D"), ConnectionName: ConnectionName, DatabaseName: Domain.Database,
-        CollectionName: Collection);
+        CollectionName: Collection)
+    {
+        WorkspaceFolder = Workspace is null ? null : FolderPath,
+        DocumentVersion = Workspace?.Buffer is null ? null : 1,
+        BufferText = Workspace?.Buffer,
+    };
+
+    /// <summary>A folder name only: the prompt shows its last segment, and no handler touches a disk here.</summary>
+    internal const string FolderPath = "C:/kapi-sim/workspace";
 
     public AgentToolResult Answer(AgentTurnId turn, AgentToolCallId call, string tool, string? argumentsJson)
     {
         var arguments = argumentsJson is null ? null : JsonNode.Parse(argumentsJson) as JsonObject;
         if (arguments is null) return Failed(turn, call, AgentToolValidation.InvalidArguments);
+        if (ToolFormatWorkspace.Handles(tool))
+            return Workspace?.Answer(turn, call, tool, arguments) ?? Failed(turn, call, AgentToolValidation.PermissionDenied);
         if (tool == GetWorkspaceContext)
         {
             var tab = Collection is null ? null : new WorkspaceTab(ConnectionId.ToString("D"), ConnectionName, Domain.Database, Collection, true);

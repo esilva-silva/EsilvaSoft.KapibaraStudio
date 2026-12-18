@@ -157,6 +157,7 @@ internal static partial class ToolFormatDataset
         ResultsV2(context);
         Metadata(context);
         Query(context);
+        Files(context);
         return context;
     }
 
@@ -513,12 +514,24 @@ internal static partial class ToolFormatDataset
     internal static string ContractId => AgentPromptFamilies.Qwen3.ToolResultsV2ContractId!;
 
     /// <summary>The plan of an example; the evaluation replays it with exactly this plan.</summary>
-    internal static AgentTurnPlan Plan(IReadOnlyList<string> tools) =>
-        new(AgentOperationMode.Agent, [], [], [], tools, AgentProposalHandling.Disabled, false, AgentConfirmationCategories.None);
+    internal static AgentTurnPlan Plan(IReadOnlyList<string> tools, AgentProposalHandling handling = AgentProposalHandling.Disabled) =>
+        new(AgentOperationMode.Agent, [], [], [], tools, handling, false, AgentConfirmationCategories.None);
 
     /// <summary>The system prompt the session builds for a plan under a v2 package: the v2 view of its tools.</summary>
     internal static string SystemPromptFor(IReadOnlyList<string> plan, IReadOnlyList<string> announced) =>
-        LocalAgentPromptBuilder.BuildSystemPrompt(LocalAgentPromptBuilder.TurnInstructions(MetadataRequest(plan, null, "-"), canEditBuffer: false, announced));
+        SystemPromptFor(MetadataRequest(plan, null, "-"), canEditBuffer: false, announced);
+
+    internal static string SystemPromptFor(AgentTurnRequest request, bool canEditBuffer, IReadOnlyList<string> announced) =>
+        LocalAgentPromptBuilder.BuildSystemPrompt(LocalAgentPromptBuilder.TurnInstructions(request, canEditBuffer, announced));
+
+    /// <summary>
+    /// Whether the session would let the model edit the attached tab, by the session's own rule: an Agent plan with review,
+    /// propose_file_edit announced, the tab's send and edit permissions, and the attachment matching the captured buffer.
+    /// </summary>
+    internal static bool CanEditBuffer(AgentTurnRequest request, IReadOnlyList<string> announced) =>
+        request.Plan is { Mode: AgentOperationMode.Agent, ProposalHandling: AgentProposalHandling.ReviewRequired } &&
+        announced.Contains(AgentProductToolNames.ProposeFileEdit) && request.Permissions is { DataSending.ActiveFile: true, EditProposals.ActiveFile: true } &&
+        AgentActiveFileAttachmentAttestation.MatchesCapturedBuffer(request);
 
     private static AgentQueryOrigin Origin(Context context, string collection) =>
         new(Id("kapi-sim-connection"), null, context.Domain.Database, collection);

@@ -24,7 +24,7 @@ internal sealed class AgentToolSessionGate(AgentToolCatalog catalog, AgentSessio
         if (principal is { IsSessionChannel: true } && scope is null) return false;
         if (IsSessionTool(name))
             return scope?.Exposes(name) == true ||
-                name is CreateWorkspaceFileToolName or GetWorkspaceContextToolName or GetCachedSchemaToolName or ProposeFileEditToolName or GetQueryResultsToolName or GetQueryDiagnosticsToolName &&
+                name is CreateWorkspaceFileToolName or GetWorkspaceContextToolName or GetCachedSchemaToolName or ProposeFileEditToolName or GetQueryResultsToolName or GetQueryDiagnosticsToolName or ReadWorkspaceFileToolName &&
                 IsSessionCallBound(principal, context, destination, outputScope, name, out _);
         if (principal?.Origin == AgentPrincipalOrigin.Internal && context?.SessionId is { } sessionId &&
             context.TurnId is { } turnId && sessionTools?.NativeChatTurnScopes?.Find(sessionId, turnId) is { } native)
@@ -93,7 +93,7 @@ internal sealed class AgentToolSessionGate(AgentToolCatalog catalog, AgentSessio
         }
 
         // Native chat receives only the explicitly planned session tools from its exact active runtime turn.
-        if (name is not (CreateWorkspaceFileToolName or GetWorkspaceContextToolName or GetCachedSchemaToolName or ProposeFileEditToolName or GetQueryResultsToolName or GetQueryDiagnosticsToolName) ||
+        if (name is not (CreateWorkspaceFileToolName or GetWorkspaceContextToolName or GetCachedSchemaToolName or ProposeFileEditToolName or GetQueryResultsToolName or GetQueryDiagnosticsToolName or ReadWorkspaceFileToolName) ||
             principal.Origin != AgentPrincipalOrigin.Internal ||
             !NativeDestinationMatches(destination, context!.ProviderId!) || context.SessionId is not { } sessionId ||
             context.TurnId is not { } turnId || sessionTools?.NativeChatTurnScopes?.Find(sessionId, turnId) is not { } native ||
@@ -113,6 +113,10 @@ internal sealed class AgentToolSessionGate(AgentToolCatalog catalog, AgentSessio
                 !native.Permissions.NativeFileWrite || native.Permissions.Workspace?.UseFilesFolder != true ||
                 native.Plan.Mode == AgentOperationMode.Planning ||
                 (native.Plan.ConfirmationCategories & AgentConfirmationCategories.NativeFileWrite) == 0)) ||
+            // The read behind read_file: only the local provider, and only with the send permission of workspace files
+            // and the folder of the turn; the handler checks the active file's own permission when the path is that file.
+            (name == ReadWorkspaceFileToolName && (native.ProviderId != "local" ||
+                native.Permissions.DataSending?.WorkspaceFiles != true || native.Permissions.Workspace?.UseFilesFolder != true)) ||
             (name == ProposeFileEditToolName && (native.ConversationId == Guid.Empty ||
                 native.Plan.ProposalHandling == AgentProposalHandling.Disabled || native.Plan.Mode == AgentOperationMode.Planning ||
                 !(native.Permissions.EditProposals?.ActiveFile == true && native.Permissions.DataSending?.ActiveFile == true ||

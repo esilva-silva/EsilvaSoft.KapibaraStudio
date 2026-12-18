@@ -114,7 +114,7 @@ internal static class AgentToolCatalogV2
         new(ReadFile,
             "Lê um arquivo de texto do workspace com linhas numeradas, a partir de startLine.",
             """{"type":"object","additionalProperties":false,"required":["path"],"properties":{"path":{"type":"string","minLength":1,"maxLength":1024},"startLine":{"type":"integer","minimum":1,"maximum":1000000,"default":1},"lines":{"type":"integer","minimum":1,"maximum":2000}}}""",
-            [ProposeFileEdit], [], [AgentPermission.ReadMetadata]),
+            [AgentProductToolNames.ReadWorkspaceFile], [], [AgentPermission.ReadMetadata]),
         new(ProposeFileEdit,
             "Propõe código para revisão. Sem path, vale a aba anexada. Use new_content ou edits com old_text e new_text.",
             """{"type":"object","additionalProperties":false,"properties":{"target":{"type":"string","const":"active_buffer"},"path":{"type":"string","minLength":1,"maxLength":1024},"edits":{"type":"array","minItems":1,"maxItems":50,"items":{"type":"object","additionalProperties":false,"required":["old_text","new_text"],"properties":{"old_text":{"type":"string","minLength":1,"maxLength":65536},"new_text":{"type":"string","maxLength":65536}}}},"new_content":{"type":"string","maxLength":65536},"validate":{"type":"boolean","default":true}},"not":{"required":["target","path"]},"oneOf":[{"required":["edits"]},{"required":["new_content"]}]}""",
@@ -155,7 +155,8 @@ internal static class AgentToolCatalogV2
         var replaced = All.Where(tool => implemented(tool.Name)).SelectMany(static tool => tool.Replaces).ToHashSet(StringComparer.Ordinal);
         var names = v2.Select(tool => tool.Name).ToList();
         foreach (var tool in planTools)
-            if (!replaced.Contains(tool) && !names.Contains(tool, StringComparer.Ordinal)) names.Add(tool);
+            if (!replaced.Contains(tool) && !AgentProductToolNames.IsSourceOnly(tool) && !names.Contains(tool, StringComparer.Ordinal))
+                names.Add(tool);
         return names;
     }
 }

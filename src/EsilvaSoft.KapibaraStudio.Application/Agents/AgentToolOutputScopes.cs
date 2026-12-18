@@ -19,7 +19,7 @@ public static class AgentToolOutputScopes
             AgentOutputDataScope.Schema,
         // Per-session tools without MongoDB data: workspace names, a proposal receipt, a confirmation answer.
         AgentToolRegistry.CreateWorkspaceFileToolName or AgentToolRegistry.GetWorkspaceContextToolName or AgentToolRegistry.ProposeFileEditToolName or
-            AgentToolRegistry.ApproveToolName => AgentOutputDataScope.Metadata,
+            AgentToolRegistry.ApproveToolName or AgentToolRegistry.ReadWorkspaceFileToolName => AgentOutputDataScope.Metadata,
         AgentToolRegistry.GetQueryResultsToolName or AgentToolRegistry.GetQueryDiagnosticsToolName =>
             AgentOutputDataScope.DocumentValues,
         _ => null

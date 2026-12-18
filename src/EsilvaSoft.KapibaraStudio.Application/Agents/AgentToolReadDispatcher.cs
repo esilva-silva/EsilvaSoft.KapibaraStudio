@@ -41,6 +41,9 @@ internal sealed class AgentToolReadDispatcher(
         if (name == GetWorkspaceContextToolName)
             return _snapshots.InvokeWorkspaceContext(principal, invocationContext, destination, outputDataScope, argumentsJson,
                 cancellationToken);
+        if (name == ReadWorkspaceFileToolName)
+            return await _proposal.InvokeReadWorkspaceFileAsync(principal, invocationContext, destination, outputDataScope,
+                argumentsJson, cancellationToken).ConfigureAwait(false);
         if (name == ProposeFileEditToolName)
             return await _proposal.InvokeProposeFileEditAsync(principal, invocationContext, destination, outputDataScope,
                 argumentsJson, cancellationToken).ConfigureAwait(false);

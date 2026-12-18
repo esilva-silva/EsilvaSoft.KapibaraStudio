@@ -35,6 +35,12 @@ public static class AgentProductToolNames
     public const string CreateWorkspaceFile = AgentToolRegistry.CreateWorkspaceFileToolName;
     public const string ProposeFileEdit = "propose_file_edit";
 
+    /// <summary>Runtime read behind the v2 <c>read_file</c>; planned but never announced to a model by itself.</summary>
+    public const string ReadWorkspaceFile = AgentToolRegistry.ReadWorkspaceFileToolName;
+
+    /// <summary>Plan tools that only serve as sources of a v2 tool: never listed to a model nor callable by that name.</summary>
+    public static bool IsSourceOnly(string toolName) => toolName is ReadWorkspaceFile;
+
     public const string NativeRead = "Read";
     public const string NativeGlob = "Glob";
     public const string NativeGrep = "Grep";
@@ -72,7 +78,7 @@ public static class AgentProductToolNames
         GetWorkspaceContext => AgentConfirmationCategories.WorkspaceContextRead,
         CreateWorkspaceFile => AgentConfirmationCategories.NativeFileWrite,
         ProposeFileEdit => AgentConfirmationCategories.EditProposal,
-        NativeRead or NativeGlob or NativeGrep => AgentConfirmationCategories.NativeFileRead,
+        ReadWorkspaceFile or NativeRead or NativeGlob or NativeGrep => AgentConfirmationCategories.NativeFileRead,
         NativeBash => AgentConfirmationCategories.NativeCommand,
         NativeEdit or NativeWrite => AgentConfirmationCategories.NativeFileWrite,
         NativeWebSearch or NativeWebFetch => AgentConfirmationCategories.NativeNetwork,

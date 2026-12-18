@@ -1,3 +1,5 @@
+using System.Security.Cryptography;
+using System.Text;
 using System.Text.Json;
 using System.Text.Json.Nodes;
 using EsilvaSoft.KapibaraStudio.Application.Agents;
@@ -34,7 +36,14 @@ internal static partial class ToolFormatDataset
     /// tab's collection (null: a tab without a target).
     /// </summary>
     private sealed record MetadataTask(string Name, string? Collection, string Question, IReadOnlyList<MetadataCall> Calls,
-        Func<IReadOnlyList<JsonObject>, Answer?> Solve, bool Schema = true, bool FollowNext = false);
+        Func<IReadOnlyList<JsonObject>, Answer?> Solve, bool Schema = true, bool FollowNext = false)
+    {
+        /// <summary>The plan of a file example; null for the metadata plans.</summary>
+        public IReadOnlyList<string>? Plan { get; init; }
+
+        /// <summary>The synthetic workspace a file example reads and proposes in.</summary>
+        public ToolFormatWorkspace? Workspace { get; init; }
+    }
 
     private static void Metadata(Context context)
     {
@@ -88,14 +97,15 @@ internal static partial class ToolFormatDataset
 
     private static void Metadata(Context context, MetadataTask task)
     {
-        var plan = task.Schema ? MetadataPlan : MetadataPlanWithoutSchema;
-        var metadata = new ToolFormatMetadata(context.Domain, task.Collection);
+        var plan = task.Plan ?? (task.Schema ? MetadataPlan : MetadataPlanWithoutSchema);
+        var metadata = new ToolFormatMetadata(context.Domain, task.Collection) { Workspace = task.Workspace };
         var request = MetadataRequest(plan, metadata, task.Question);
         var announced = AgentToolCatalogV2.Announced([.. plan], AgentToolCatalogV2.Implemented.Contains);
         var options = new LocalAgentToolResponseOptions(context.Profile.MaxToolResultBytes, context.Profile.AllowsToonToolResults,
             AgentToolResultFormat.Automatic);
-        var content = LocalAgentPromptBuilder.BuildUserContent(task.Question, "", []) ?? throw new InvalidDataException("Pergunta inválida.");
-        var system = SystemPromptFor(plan, announced);
+        var content = LocalAgentPromptBuilder.BuildUserContent(task.Question, "", request.Attachments) ?? throw new InvalidDataException("Pergunta inválida.");
+        var canEdit = CanEditBuffer(request, announced);
+        var system = SystemPromptFor(request, canEdit, announced);
         var messages = new List<ToolFormatDatasetMessage> { new("system", system), new("user", content) };
         var seen = new List<JsonObject>();
         var pending = new Queue<MetadataCall>(task.Calls);
@@ -107,7 +117,7 @@ internal static partial class ToolFormatDataset
             if (!announced.Contains(call.Tool)) throw new InvalidDataException("Exemplo chama tool não anunciada: " + call.Tool);
             messages.Add(new("assistant", "<tool_call>{\"name\":" + JsonSerializer.Serialize(call.Tool) + ",\"arguments\":" + call.Arguments + "}</tool_call>"));
             var run = LocalAgentToolV2Run.Start(call.Tool, call.Arguments,
-                LocalAgentToolV2Scope.From(request, plan, canEditBuffer: false, options.MaximumBytes));
+                LocalAgentToolV2Scope.From(request, plan, canEdit, options.MaximumBytes));
             foreach (var read in run.Reads)
                 run.Last = metadata.Answer(AgentTurnId.New(), AgentToolCallId.New(), read.Name, read.ArgumentsJson);
             response = LocalAgentToolResponseV2.BuildComposed(call.Tool, call.Arguments, run.Outcome!, options);
@@ -122,7 +132,7 @@ internal static partial class ToolFormatDataset
         messages.Add(new("user", content));
         messages.Add(new("assistant", answer.Text));
         var format = response.Format == LocalAgentToolResultFormat.Toon ? "toon" : "json";
-        var pair = $"meta-{task.Collection ?? "sem-aba"}-{task.Name}";
+        var pair = $"{(task.Workspace is null ? "meta" : "arq")}-{task.Collection ?? "sem-aba"}-{task.Name}";
         var record = new ToolFormatDatasetRecord(Schema, $"{pair}-{format}", pair, true, ContractId, AgentToolContracts.V2, context.Profile.Id,
             context.Domain.Database, task.Collection ?? "", "", task.Name, task.Calls[0].Tool, 0, 0, format, response.Reason, "automatic",
             response.Cut, response.Bytes, response.JsonBytes, made, false, answer.Expected, MetadataTools(announced), messages);
@@ -133,13 +143,29 @@ internal static partial class ToolFormatDataset
     /// <summary>The turn request of a metadata example, also replayed by the evaluation: the tab and the default permissions.</summary>
     internal static AgentTurnRequest MetadataRequest(IReadOnlyList<string> plan, ToolFormatMetadata? metadata, string question)
     {
-        var turnPlan = Plan(plan);
+        // A file example (a synthetic workspace) proposes for review, with the send and edit permissions of the tab and of
+        // the workspace files, and the tab's text attached as the Studio attaches it (redacted).
+        var workspace = metadata?.Workspace;
+        var turnPlan = Plan(plan, workspace is null ? AgentProposalHandling.Disabled : AgentProposalHandling.ReviewRequired);
+        var permissions = new AgentProviderPermissions { ProviderId = LocalAgentProvider.Id };
+        if (workspace is not null)
+            permissions = permissions with
+            {
+                DataSending = permissions.DataSending with { ActiveFile = true, WorkspaceFiles = true },
+                EditProposals = new AgentEditProposalPermissions { ActiveFile = true, OtherWorkspaceFiles = true },
+                Workspace = permissions.Workspace with { UseFilesFolder = true },
+            };
+        var attached = workspace?.Buffer is { } buffer ? AgentSecretRedaction.Redact(buffer) ?? "" : null;
         return new AgentTurnRequest(AgentTurnId.New(), question, "kapi-sim-tab", 1)
         {
             Plan = turnPlan,
-            SystemPrompt = AgentSystemPromptBuilder.Build(new AgentSystemPromptContext(turnPlan)),
-            Permissions = new AgentProviderPermissions { ProviderId = LocalAgentProvider.Id },
+            SystemPrompt = AgentSystemPromptBuilder.Build(workspace is null ? new AgentSystemPromptContext(turnPlan)
+                : new AgentSystemPromptContext(turnPlan, ToolFormatMetadata.FolderPath, workspace.Buffer is null ? null : ToolFormatMetadata.ActiveFileName)),
+            Permissions = permissions,
             WorkspaceContext = metadata?.Tab,
+            Attachments = attached is null ? [] :
+                [new(AgentAttachmentKind.ActiveFile, ToolFormatMetadata.ActiveFileName, null, attached, Encoding.UTF8.GetByteCount(attached),
+                    Convert.ToHexStringLower(SHA256.HashData(Encoding.UTF8.GetBytes(attached))))],
         };
     }
 

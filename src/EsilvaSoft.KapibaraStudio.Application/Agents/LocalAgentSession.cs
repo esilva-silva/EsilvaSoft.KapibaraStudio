@@ -155,7 +155,7 @@ internal sealed class LocalAgentSession(ILocalAiModelService models, IAutocomple
         var implementedV2 = ToolResultOverride?.ImplementedToolsV2 ?? AgentToolCatalogV2.Implemented;
         IReadOnlyList<string> announced = toolsV2
             ? AgentToolCatalogV2.Announced([.. allowedTools.Select(static tool => tool.Name)], implementedV2.Contains)
-            : [.. allowedTools.Select(static tool => tool.Name)];
+            : [.. allowedTools.Select(static tool => tool.Name).Where(static name => !AgentProductToolNames.IsSourceOnly(name))];
         var toolsJson = BuildToolsJson(registry, announced, toolsV2 ? implementedV2 : null);
         if (toolsJson is null)
         {
@@ -519,6 +519,12 @@ internal sealed class LocalAgentSession(ILocalAiModelService models, IAutocomple
                     {
                         var outcome = composed.Outcome!;
                         if (outcome.Cancelled) yield break;
+                        // A refused v2 proposal gets its hint and one more try; a second refusal ends the tool loop, as in v1.
+                        if (proposal && outcome.ErrorCode is not null)
+                        {
+                            if (rejectedProposal is null) rejectedProposal = JsonSerializer.Deserialize<JsonElement>(parser.ArgumentsJson!);
+                            else answerOnly = true;
+                        }
                         _history.Add(new ModelChatMessage("tool", BuildComposedResponseV2(requestedName, parser.ArgumentsJson, outcome,
                             new(resultLimit, allowsToon, settings.AgentToolResultFormat))));
                         continue;

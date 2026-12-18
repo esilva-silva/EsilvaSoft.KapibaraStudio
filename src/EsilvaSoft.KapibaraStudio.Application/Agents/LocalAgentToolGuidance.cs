@@ -139,6 +139,22 @@ internal static class LocalAgentToolGuidance
             : "Nenhum campo do schema contém esse texto. Tente um caminho de candidates ou describe_target.",
         LocalAgentToolsV2.NoCapturedExecution => "Não há execução capturada na aba. Peça ao usuário que execute a consulta e tente de novo.",
         LocalAgentToolsV2.UnknownName => "Esse nome não está na referência. Use um nome de candidates ou busque com query.",
+        // Package 5: the target of propose_file_edit is optional (the attached tab), and read_file reads a workspace file.
+        ProposalErrors.NoWorkspace when toolName == AgentProductToolNames.ProposeFileEdit =>
+            "Não há workspace aberto. Para a aba anexada, omita path; senão mostre o código na resposta.",
+        ProposalErrors.NoWorkspace => "Não há workspace aberto para ler arquivos. Peça ao usuário para anexar o arquivo.",
+        ProposalErrors.NotFound when toolName == AgentToolCatalogV2.ReadFile =>
+            "Arquivo não encontrado. Confira o path relativo ao workspace; não invente caminhos.",
+        ProposalErrors.NotFound when toolName == AgentProductToolNames.ProposeFileEdit =>
+            "Arquivo não encontrado. Confira o path; para criar um arquivo novo use create_workspace_file.",
+        ProposalErrors.TargetNotPermitted when toolName == AgentToolCatalogV2.ReadFile =>
+            "Envio desse arquivo desligado em Permissões. Peça ao usuário para anexá-lo.",
+        ProposalErrors.TargetNotPermitted => "Destino não permitido neste turno. Para a aba anexada, omita path e target.",
+        ProposalErrors.FileTooLarge when toolName == AgentToolCatalogV2.ReadFile =>
+            "Arquivo grande demais para ler. Peça ao usuário só o trecho necessário.",
+        ProposalErrors.EditNotApplicable => "old_text não aparece exatamente uma vez. Copie o trecho exato com read_file e tente de novo.",
+        "FileAlreadyExists" => "O arquivo já existe e create_workspace_file nunca sobrescreve. Para alterá-lo use propose_file_edit com path.",
+        "ParentDirectoryNotFound" => "A pasta do path não existe. Use uma pasta que já exista no workspace.",
         AgentToolValidation.PermissionDenied => toolName switch
         {
             AgentToolCatalogV2.GetResults or AgentToolCatalogV2.SummarizeResults or AgentToolCatalogV2.GetDiagnostics =>
@@ -146,12 +162,16 @@ internal static class LocalAgentToolGuidance
             AgentToolCatalogV2.DescribeTarget => "Envio de metadados da aba desligado. Pergunte o alvo ao usuário ou peça para habilitá-lo em Permissões.",
             AgentToolCatalogV2.FindFields => "Envio de schema desligado. Responda sem ele ou peça ao usuário para habilitá-lo em Permissões.",
             AgentToolCatalogV2.ValidateQuery => "Validação indisponível neste turno. Revise a consulta você mesmo e responda.",
+            AgentToolCatalogV2.ReadFile => "Leitura de arquivos indisponível neste turno. Peça ao usuário para anexar o arquivo.",
+            AgentProductToolNames.ProposeFileEdit or AgentProductToolNames.CreateWorkspaceFile =>
+                "Propostas desligadas neste turno. Mostre o código na resposta.",
             _ => "Banco ou coleção fora do escopo do turno, ou leitura desligada em Permissões. Use list_names para ver os nomes autorizados.",
         },
         AgentToolValidation.ResultTooLarge => toolName switch
         {
             AgentToolCatalogV2.DescribeTarget or AgentToolCatalogV2.FindFields => "A resposta passa do limite. Use find_fields para buscar só os campos necessários.",
             AgentToolCatalogV2.GetResults => "Um documento sozinho passa do limite. Use fields com os caminhos necessários ou summarize_results.",
+            AgentToolCatalogV2.ReadFile => "Uma linha sozinha passa do limite. Peça ao usuário o trecho necessário.",
             AgentToolCatalogV2.SummarizeResults or AgentToolCatalogV2.GetDiagnostics or AgentToolCatalogV2.MongoReference =>
                 "A resposta passa do limite. Responda com o que já tem.",
             _ => "A resposta passa do limite. Use prefix em list_names ou restrinja a coleção.",

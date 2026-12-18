@@ -49,7 +49,8 @@ public sealed class AgentToolExposure
             AgentToolRegistry.GetSearchIndexesToolName or AgentToolRegistry.GetQueryResultsToolName or
             AgentToolRegistry.GetQueryDiagnosticsToolName or
             AgentToolRegistry.GetCachedSchemaToolName or AgentToolRegistry.GetWorkspaceContextToolName or
-            AgentToolRegistry.CreateWorkspaceFileToolName or AgentToolRegistry.ProposeFileEditToolName or AgentToolRegistry.ApproveToolName => AgentToolExposureStage.Metadata,
+            AgentToolRegistry.CreateWorkspaceFileToolName or AgentToolRegistry.ProposeFileEditToolName or AgentToolRegistry.ApproveToolName or
+            AgentToolRegistry.ReadWorkspaceFileToolName => AgentToolExposureStage.Metadata,
         _ => null
     };
 

@@ -37,6 +37,13 @@ public sealed class AgentToolRegistry : IAgentToolRegistry
     public const string ProposeFileEditToolName = "propose_file_edit";
 
     /// <summary>
+    /// Reads one workspace text file for the local agent, redacted and by line window. Planned only for the local
+    /// provider next to <c>propose_file_edit</c> with workspace-file permissions, and never announced: it is the
+    /// runtime read behind <c>read_file</c> of the v2 catalog.
+    /// </summary>
+    public const string ReadWorkspaceFileToolName = "read_workspace_file";
+
+    /// <summary>
     /// Per-session permission-prompt tool of the Claude Code CLI (<c>--permission-prompt-tool mcp__kapibarastudio__approve</c>).
     /// Answers only from a human decision; never "always".
     /// </summary>
@@ -406,7 +413,7 @@ public sealed class AgentToolRegistry : IAgentToolRegistry
             {
                 outputBytes = Encoding.UTF8.GetByteCount(json);
                 using var document = JsonDocument.Parse(json);
-                itemCount = intent.ToolName is GetQueryDiagnosticsToolName or GetWorkspaceContextToolName or ProposeFileEditToolName ? 1 :
+                itemCount = intent.ToolName is GetQueryDiagnosticsToolName or GetWorkspaceContextToolName or ProposeFileEditToolName or ReadWorkspaceFileToolName ? 1 :
                     document.RootElement.GetProperty(intent.ToolName switch
                     {
                         ListConnectionsToolName => "connections",

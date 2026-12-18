@@ -68,6 +68,14 @@ internal sealed class AgentToolCatalog
         {"type":"object","additionalProperties":false,"properties":{"target":{"type":"string","const":"active_buffer"},"path":{"type":"string","minLength":1,"maxLength":1024},"edits":{"type":"array","minItems":1,"maxItems":50,"items":{"type":"object","additionalProperties":false,"required":["old_text","new_text"],"properties":{"old_text":{"type":"string","minLength":1,"maxLength":65536},"new_text":{"type":"string","maxLength":65536}}}},"new_content":{"type":"string","maxLength":65536}},"oneOf":[{"required":["path"],"not":{"required":["target"]}},{"required":["target"],"properties":{"target":{"const":"active_buffer"}},"not":{"required":["path"]}}],"allOf":[{"oneOf":[{"required":["edits"]},{"required":["new_content"]}]}]}
         """;
 
+    private const string ReadWorkspaceFileInputSchema = """
+        {"type":"object","additionalProperties":false,"required":["path"],"properties":{"path":{"type":"string","minLength":1,"maxLength":1024},"startLine":{"type":"integer","minimum":1,"maximum":1000000},"lines":{"type":"integer","minimum":1,"maximum":2000}}}
+        """;
+
+    private const string ReadWorkspaceFileOutputSchema = """
+        {"type":"object","additionalProperties":false,"required":["path","startLine","lines","totalLines","active"],"properties":{"path":{"type":"string"},"startLine":{"type":"integer","minimum":1},"lines":{"type":"array","items":{"type":"string"}},"totalLines":{"type":"integer","minimum":0},"active":{"type":"boolean"}}}
+        """;
+
     private const string ProposeFileEditOutputSchema = """
         {"type":"object","additionalProperties":false,"required":["status","proposalId","added","removed","hunks"],"properties":{"status":{"type":"string","const":"registered"},"proposalId":{"type":"string","format":"uuid"},"added":{"type":"integer","minimum":0},"removed":{"type":"integer","minimum":0},"hunks":{"type":"integer","minimum":1}}}
         """;
@@ -92,6 +100,7 @@ internal sealed class AgentToolCatalog
          new AgentToolDescriptor(GetCachedSchemaToolName, 1, AgentToolRisk.ReadOnly, [AgentPermission.ReadSchema]),
          new AgentToolDescriptor(GetWorkspaceContextToolName, 1, AgentToolRisk.ReadOnly, [AgentPermission.ReadMetadata]),
          new AgentToolDescriptor(ProposeFileEditToolName, 1, AgentToolRisk.ReadOnly, [AgentPermission.ReadMetadata]),
+         new AgentToolDescriptor(ReadWorkspaceFileToolName, 1, AgentToolRisk.ReadOnly, [AgentPermission.ReadMetadata]),
          new AgentToolDescriptor(ApproveToolName, 1, AgentToolRisk.ReadOnly, [AgentPermission.ReadMetadata]),
          new AgentToolDescriptor(CreateWorkspaceFileToolName, 1, AgentToolRisk.Write, [AgentPermission.CreateWorkspaceFiles]),
          new AgentToolDescriptor(GetQueryResultsToolName, 1, AgentToolRisk.ReadOnly, [AgentPermission.ReadDocuments]),
@@ -158,7 +167,7 @@ internal sealed class AgentToolCatalog
 
     /// <summary>Tools that exist only for the principal of a per-session channel.</summary>
     internal static bool IsSessionTool(string? name) =>
-        name is CreateWorkspaceFileToolName or GetCachedSchemaToolName or GetWorkspaceContextToolName or ProposeFileEditToolName or ApproveToolName or GetQueryResultsToolName or GetQueryDiagnosticsToolName;
+        name is CreateWorkspaceFileToolName or GetCachedSchemaToolName or GetWorkspaceContextToolName or ProposeFileEditToolName or ApproveToolName or GetQueryResultsToolName or GetQueryDiagnosticsToolName or ReadWorkspaceFileToolName;
 
     internal AgentToolDescriptor? FindDescriptor(string? name) =>
         IsAvailable(name)
@@ -225,7 +234,7 @@ internal sealed class AgentToolCatalog
     private static bool IsProductInProcessTool(string? name) =>
         name is not null && name != GetCollectionSchemaToolName && name != ApproveToolName &&
             (AgentProductToolNames.ReadTools.Contains(name, StringComparer.Ordinal) ||
-            name is ProposeFileEditToolName or CreateWorkspaceFileToolName);
+            name is ProposeFileEditToolName or CreateWorkspaceFileToolName or ReadWorkspaceFileToolName);
 
     internal AgentToolExposure? InProcessExposureFor(string providerId) => providerId switch
     {
@@ -249,6 +258,7 @@ internal sealed class AgentToolCatalog
         GetWorkspaceContextToolName => _sessionTools?.WorkspaceContext is not null,
         CreateWorkspaceFileToolName => _sessionTools is { WorkspaceContext: not null, FileCreator: not null },
         ProposeFileEditToolName => _sessionTools is { WorkspaceContext: not null, ProposalSink: not null },
+        ReadWorkspaceFileToolName => _sessionTools is { WorkspaceContext: not null, FileReader: not null },
         // Available with the session scopes alone: a missing confirmation port answers deny; it never hides the tool
         // the CLI was told to call.
         ApproveToolName => _sessionTools is not null,
@@ -317,6 +327,7 @@ internal sealed class AgentToolCatalog
             GetCachedSchemaToolName => GetIndexesInputSchema,
             GetWorkspaceContextToolName => ListConnectionsInputSchema,
             ProposeFileEditToolName => ProposeFileEditInputSchema,
+            ReadWorkspaceFileToolName => ReadWorkspaceFileInputSchema,
             ApproveToolName => ApproveInputSchema,
             _ => null
         };
@@ -334,6 +345,7 @@ internal sealed class AgentToolCatalog
             GetCachedSchemaToolName => GetCachedSchemaOutputSchema,
             GetWorkspaceContextToolName => GetWorkspaceContextOutputSchema,
             ProposeFileEditToolName => ProposeFileEditOutputSchema,
+            ReadWorkspaceFileToolName => ReadWorkspaceFileOutputSchema,
             ApproveToolName => ApproveOutputSchema,
             _ => null
         };

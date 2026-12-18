@@ -79,8 +79,9 @@ do agente local no modo Agente. A resposta final é calculada sobre as linhas qu
 com os argumentos exatos, até a página certa; há também trajetórias de recuperação de `InvalidArguments` (com `field` e
 `candidates`), de nome de tool inventado (`UnknownTool`) e de caminho errado em `fields` (`UnknownField`). Todos os exemplos
 usam o catálogo `kapibara-tools-v2`: os de consulta chamam `get_results`, `summarize_results` e `get_diagnostics`; os de
-metadados, `describe_target`, `find_fields`, `list_names` e `get_indexes`; e os de validação, `validate_query` (com o ciclo
-issue → `fix` → `valid:true`) e `mongo_reference`. As leituras v1 dos metadados respondem sobre o
+metadados, `describe_target`, `find_fields`, `list_names` e `get_indexes`; os de validação, `validate_query` (com o ciclo
+issue → `fix` → `valid:true`) e `mongo_reference`; e os de arquivos, `read_file`, `propose_file_edit` e
+`create_workspace_file`, sobre um workspace sintético (`ToolFormatWorkspace`) que nunca grava nada. As leituras v1 dos metadados respondem sobre o
 domínio, com o schema inferido pelo `SchemaBuilder` do produto e um banco `kapi_sim_legado` de 240 coleções para a paginação
 de `list_names`. Cada linha `kapilab-tool-format-dataset-v2` traz `toolContract`, `messages` (a última é a resposta-alvo), `tools`,
 `format`, `reason`, `variant` (`automatic` é a escolha do seletor; `paired` é a mesma pergunta no outro formato), `pair`,

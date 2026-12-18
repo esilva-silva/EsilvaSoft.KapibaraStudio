@@ -106,6 +106,64 @@ public sealed class LocalAgentProviderToolLoopTests
     }
 
     [Test]
+    public async Task AV2ProposalWithoutTargetIsRegisteredOnTheAttachedTabAndChecked()
+    {
+        const string aggregate = """db.Products.aggregate([{ $project: { _id: 0, nome: "$ProductData.Name" } }, { $sortt: { nome: 1 } }])""";
+        using var rig = new AgentSessionToolsTestRig();
+        var request = AttachedQuery();
+        rig.Workspace.Context = request.WorkspaceContext!;
+        rig.BindPlan(AgentModePolicy.Plan(AgentOperationMode.Agent, rig.Permissions, new AgentPlatformFacts(true, true)));
+        var runtime = new ScriptedRuntime().Then(Text(Call(Edit, JsonSerializer.Serialize(new { new_content = aggregate }))))
+            .Then(Text("Confira a proposta."));
+        await using var harness = new LocalAgentProviderToolLoopTestHarness(runtime,
+            WithToolContract(AgentModel("local-agent-qwen3-v2", maxResultBytes: 1024), AgentToolContracts.V2), Edit);
+        await using var session = await harness.StartAsync();
+        var requested = new List<string>();
+        await foreach (var item in session.RunTurnAsync(request, CancellationToken.None))
+        {
+            Assert.That(item.Kind, Is.Not.EqualTo(AgentEventKind.AgentError));
+            if (item.Kind != AgentEventKind.ToolRequested) continue;
+            requested.Add(item.ArgumentsJson!);
+            var result = await rig.CallRawAsync(item.ToolName!, item.ArgumentsJson!);
+            await session.SubmitToolResultAsync(new(AgentSessionId.New(), request.TurnId, item.ToolCallId!.Value,
+                result.Succeeded ? AgentToolResultStatus.Succeeded : AgentToolResultStatus.Failed,
+                result.StructuredContentJson, result.ErrorCode), CancellationToken.None);
+        }
+
+        var tool = JsonNode.Parse(Messages(runtime.Requests[1]).Single(message => message.Role == "tool").Content)!;
+        Assert.Multiple(() =>
+        {
+            Assert.That(JsonNode.Parse(requested.Single())!["target"]!.GetValue<string>(), Is.EqualTo("active_buffer"));
+            Assert.That(rig.Sink.Proposals.Single().ProposedText, Is.EqualTo(aggregate));
+            Assert.That(tool["data"]!["status"]!.GetValue<string>(), Is.EqualTo("registered"));
+            Assert.That(tool["data"]!["issues"]![0]!["fix"]!.GetValue<string>(), Is.EqualTo("$sort"));
+        });
+    }
+
+    [Test]
+    public async Task ASecondRefusedV2ProposalEndsTheToolLoop()
+    {
+        var bad = JsonSerializer.Serialize(new { edits = new[] { new { old_text = "nada disso", new_text = "x" } } });
+        var runtime = new ScriptedRuntime().Then(Text(Call(Edit, bad))).Then(Text(Call(Edit, bad.Replace("x", "y", StringComparison.Ordinal))))
+            .Then(Text("Não consegui aplicar; segue o código."));
+        await using var harness = new LocalAgentProviderToolLoopTestHarness(runtime,
+            WithToolContract(AgentModel("local-agent-qwen3-v2", maxResultBytes: 1024, maxToolCalls: 6), AgentToolContracts.V2), Edit);
+        await using var session = await harness.StartAsync();
+        var request = AttachedQuery();
+
+        var events = await RunAsync(session, request, call => Result(request, call, "{}") with
+        {
+            Status = AgentToolResultStatus.Failed, Data = null, ErrorCode = ProposalErrors.EditNotApplicable,
+        });
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(events.Count(item => item.Kind == AgentEventKind.ToolRequested), Is.EqualTo(2));
+            Assert.That(events[^1].Kind, Is.EqualTo(AgentEventKind.MessageCompleted));
+        });
+    }
+
+    [Test]
     public async Task FullDesktopPromptStillGivesTheModelTheActiveBufferContract()
     {
         var runtime = new ScriptedRuntime().Then(Text("ok"));

@@ -27,7 +27,8 @@ public sealed class AgentSessionToolsTests
     private static readonly string[] ConfirmationDecisions = ["Rejected", "ApprovedOnce", "ApprovedThisSession"];
 
     private static readonly string[] SessionTools =
-        ["get_cached_schema", "get_workspace_context", "propose_file_edit", "approve", "get_query_results", "get_query_diagnostics"];
+        ["get_cached_schema", "get_workspace_context", "propose_file_edit", "approve", "get_query_results", "get_query_diagnostics",
+            "read_workspace_file"];
 
     [Test]
     public void MetadataStageReleasesMetadataAndSessionToolsButNoDocumentOrWriteTool()

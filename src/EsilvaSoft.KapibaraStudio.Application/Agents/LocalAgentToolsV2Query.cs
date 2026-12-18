@@ -20,37 +20,51 @@ internal sealed partial class LocalAgentToolV2Run
             yield break;
         }
         var code = Text("code")!;
-        var argument = Text("collection");
-        var (codeDatabase, codeCollection) = LocalAgentQueryValidator.Target(code, _scope.Database);
-        _collection = argument ?? codeCollection ?? _scope.Collection;
-        _database = (argument is null ? codeDatabase : null) ?? _scope.Database;
-
-        CollectionSchema? schema = null;
-        string? fieldsReason;
-        if (_scope.ConnectionId is null || _database is null || _collection is null) fieldsReason = "NoCollection";
-        else if (!Has(GetCachedSchema)) fieldsReason = "SchemaConsentOff";
-        else
-        {
-            yield return Read(GetCachedSchema, Namespace());
-            if (Interrupted()) yield break;
-            var cached = Succeeded();
-            schema = SchemaOf(cached);
-            fieldsReason = schema is null ? ReadSchema(cached, Last!.ErrorCode, []).Reason ?? "NoSchema" : null;
-        }
-
-        var issues = LocalAgentQueryValidator.Validate(code, schema);
+        foreach (var read in CheckCode(code, Text("collection"))) yield return read;
+        if (Done) yield break;
+        var issues = _issues!;
         JsonObject Build(int count)
         {
             var data = new JsonObject { ["valid"] = issues.Count == 0 };
-            if (schema is not null) data["target"] = Target();
-            else data["fieldsReason"] = fieldsReason;
-            data["issues"] = new JsonArray([.. issues.Take(count).Select(issue => (JsonNode?)Issue(code, issue))]);
+            if (_checkedSchema) data["target"] = Target();
+            else data["fieldsReason"] = _fieldsReason;
+            data["issues"] = Issues(code, issues, count);
             if (count < issues.Count) data["issuesOmitted"] = issues.Count - count;
             return data;
         }
         var kept = Largest(issues.Count, count => LocalAgentToolResponseV2.MessageBytes(Build(count), count < issues.Count, null) <= _scope.MaximumBytes);
         Outcome = new(Build(kept), Cut: kept < issues.Count);
     }
+
+    private IReadOnlyList<LocalAgentQueryIssue>? _issues;
+    private bool _checkedSchema;
+    private string? _fieldsReason;
+
+    // The check of validate_query, shared with propose_file_edit: the target from the argument, the code or the tab, its
+    // cached schema when the plan has it, then the local validator. Sets _issues, _checkedSchema and _fieldsReason.
+    private IEnumerable<LocalAgentV1Read> CheckCode(string code, string? argument)
+    {
+        var (codeDatabase, codeCollection) = LocalAgentQueryValidator.Target(code, _scope.Database);
+        _collection = argument ?? codeCollection ?? _scope.Collection;
+        _database = (argument is null ? codeDatabase : null) ?? _scope.Database;
+
+        CollectionSchema? schema = null;
+        if (_scope.ConnectionId is null || _database is null || _collection is null) _fieldsReason = "NoCollection";
+        else if (!Has(GetCachedSchema)) _fieldsReason = "SchemaConsentOff";
+        else
+        {
+            yield return Read(GetCachedSchema, Namespace());
+            if (Interrupted()) yield break;
+            var cached = Succeeded();
+            schema = SchemaOf(cached);
+            _fieldsReason = schema is null ? ReadSchema(cached, Last!.ErrorCode, []).Reason ?? "NoSchema" : null;
+        }
+        _checkedSchema = schema is not null;
+        _issues = LocalAgentQueryValidator.Validate(code, schema);
+    }
+
+    private static JsonArray Issues(string code, IReadOnlyList<LocalAgentQueryIssue> issues, int count) =>
+        new([.. issues.Take(count).Select(issue => (JsonNode?)Issue(code, issue))]);
 
     private IEnumerable<LocalAgentV1Read> MongoReference()
     {

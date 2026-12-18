@@ -28,10 +28,11 @@ public static class AgentToolCatalogSnapshot
             _ => throw new ArgumentException("A superfície deve ser in-process ou session-channel.", nameof(surface))
         };
 
-        // approve is tied to the active turn's confirmation plan, so it cannot be represented in a provider maximum.
+        // approve is tied to the active turn's confirmation plan, so it cannot be represented in a provider maximum; a
+        // source-only read (read_workspace_file, behind the v2 read_file) is never offered to a model by its own name.
         var permitted = mode is { } selectedMode ? MaximumPlan(providerId, selectedMode).ProductTools : null;
         var tools = descriptors
-            .Where(static descriptor => descriptor.Name != AgentToolRegistry.ApproveToolName)
+            .Where(static descriptor => descriptor.Name != AgentToolRegistry.ApproveToolName && !AgentProductToolNames.IsSourceOnly(descriptor.Name))
             .Where(descriptor => permitted is null || permitted.Contains(descriptor.Name, StringComparer.Ordinal))
             .OrderBy(static descriptor => descriptor.Name, StringComparer.Ordinal)
             .Select(descriptor =>
@@ -55,7 +56,7 @@ public static class AgentToolCatalogSnapshot
             }).ToArray();
 
         var expectedNames = (permitted ?? MaximumPlan(providerId, AgentOperationMode.Agent).ProductTools)
-            .Where(name => name != AgentToolRegistry.ApproveToolName).Order(StringComparer.Ordinal);
+            .Where(name => name != AgentToolRegistry.ApproveToolName && !AgentProductToolNames.IsSourceOnly(name)).Order(StringComparer.Ordinal);
         var complete = providerId == LocalAgentProvider.Id && surface == "in-process" && tools.Length > 0 &&
             tools.Select(tool => tool.Name).SequenceEqual(expectedNames, StringComparer.Ordinal) &&
             tools.All(tool => tool.Description != tool.Name && tool.InputSchemaJson is not null && tool.OutputSchemaJson is not null);
@@ -175,7 +176,8 @@ public static class AgentToolCatalogSnapshot
         if (snapshot.Tools.Any(tool => tool is null)) return false;
         var mode = snapshot.Mode is null ? AgentOperationMode.Agent : Enum.Parse<AgentOperationMode>(snapshot.Mode);
         return snapshot.Tools.Select(tool => tool.Name).Order(StringComparer.Ordinal)
-            .SequenceEqual(MaximumPlan(snapshot.ProviderId, mode).ProductTools.Order(StringComparer.Ordinal), StringComparer.Ordinal);
+            .SequenceEqual(MaximumPlan(snapshot.ProviderId, mode).ProductTools.Where(static name => !AgentProductToolNames.IsSourceOnly(name))
+                .Order(StringComparer.Ordinal), StringComparer.Ordinal);
     }
 
     private static string? Hash(string? value) => value is null ? null : Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(value))).ToLowerInvariant();

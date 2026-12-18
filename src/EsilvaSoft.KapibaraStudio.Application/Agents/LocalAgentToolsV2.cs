@@ -15,7 +15,8 @@ internal sealed record LocalAgentV1Read(string Name, string ArgumentsJson);
 /// and collection are the implicit scope only when the user sends the tab metadata; otherwise the model names them.
 /// </summary>
 internal sealed record LocalAgentToolV2Scope(
-    Guid? ConnectionId, string? Database, string? Collection, IReadOnlySet<string> PlanTools, bool CanEditBuffer, int MaximumBytes)
+    Guid? ConnectionId, string? Database, string? Collection, IReadOnlySet<string> PlanTools, bool CanEditBuffer, int MaximumBytes,
+    string? Buffer = null)
 {
     public static LocalAgentToolV2Scope From(AgentTurnRequest request, IEnumerable<string> planTools, bool canEditBuffer, int maximumBytes)
     {
@@ -25,7 +26,7 @@ internal sealed record LocalAgentToolV2Scope(
         var tabMetadata = request.Permissions?.DataSending.TabMetadata == true;
         Guid? connection = Guid.TryParse(tab?.ConnectionId, out var id) && id != Guid.Empty ? id : null;
         return new(connection, tabMetadata ? NameOrNull(tab?.DatabaseName) : null, tabMetadata ? NameOrNull(tab?.CollectionName) : null,
-            planTools.ToHashSet(StringComparer.Ordinal), canEditBuffer, maximumBytes);
+            planTools.ToHashSet(StringComparer.Ordinal), canEditBuffer, maximumBytes, canEditBuffer ? tab?.BufferText : null);
     }
 
     private static string? NameOrNull(string? name) => string.IsNullOrWhiteSpace(name) ? null : name;
@@ -68,8 +69,15 @@ internal static class LocalAgentToolsV2
         AgentToolCatalogV2.ValidateQuery, AgentToolCatalogV2.MongoReference,
     };
 
+    /// <summary>The tools of package 5: workspace files, over read_workspace_file, propose_file_edit and create_workspace_file.</summary>
+    public static readonly IReadOnlySet<string> Files = new HashSet<string>(StringComparer.Ordinal)
+    {
+        AgentToolCatalogV2.ReadFile, ProposeFileEdit, CreateWorkspaceFile,
+    };
+
     /// <summary>Every v2 tool the session composes over v1 reads (mongo_reference with none).</summary>
-    public static readonly IReadOnlySet<string> Composed = new HashSet<string>(Metadata.Concat(Results).Concat(Query), StringComparer.Ordinal);
+    public static readonly IReadOnlySet<string> Composed =
+        new HashSet<string>(Metadata.Concat(Results).Concat(Query).Concat(Files), StringComparer.Ordinal);
 
     /// <summary>Bytes of <c>{"ok":true,"cut":true,"next":null,"data":}</c> plus slack: what the data leaves to the envelope.</summary>
     internal const int EnvelopeBytes = 48;
@@ -132,6 +140,9 @@ internal sealed partial class LocalAgentToolV2Run
             AgentToolCatalogV2.GetResults => GetResults(),
             AgentToolCatalogV2.GetDiagnostics => GetDiagnostics(),
             AgentToolCatalogV2.ValidateQuery => ValidateQuery(),
+            AgentToolCatalogV2.ReadFile => ReadFile(),
+            ProposeFileEdit => ProposeFileEditV2(),
+            CreateWorkspaceFile => CreateWorkspaceFileV2(),
             _ => MongoReference(),
         };
         foreach (var read in steps) yield return read;

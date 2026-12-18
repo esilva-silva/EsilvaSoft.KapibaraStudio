@@ -104,6 +104,9 @@ public static class AgentModePolicy
                 (CanProposeToActiveFile(permissions) || CanProposeToWorkspaceFiles(permissions, facts)))
             {
                 product.Add(AgentProductToolNames.ProposeFileEdit);
+                // read_file of the v2 catalog: the local agent reads the file it will edit, with the same permissions.
+                if (permissions.ProviderId == LocalAgentProvider.Id && CanProposeToWorkspaceFiles(permissions, facts))
+                    product.Add(AgentProductToolNames.ReadWorkspaceFile);
             }
         }
 

@@ -49,7 +49,7 @@ internal static partial class ToolFormatEval
     internal const string ReportSchema = "kapilab-tool-format-eval-v1";
     private const string Results = AgentProductToolNames.GetQueryResults;
     private const string Diagnostics = AgentProductToolNames.GetQueryDiagnostics;
-    private static readonly IReadOnlyList<string> RegistryTools = ToolFormatDataset.MetadataPlan;
+    private static readonly IReadOnlyList<string> RegistryTools = [.. ToolFormatDataset.MetadataPlan, .. ToolFormatDataset.FileSources];
     private static readonly CultureInfo PtBr = CultureInfo.GetCultureInfo("pt-BR");
 
     /// <summary>
@@ -82,13 +82,10 @@ internal static partial class ToolFormatEval
     internal static AgentTurnRequest Request(ToolFormatCase item, AgentTurnId turn, int? seed, bool? thinking)
     {
         ArgumentNullException.ThrowIfNull(item);
-        var plan = ToolFormatDataset.Plan(item.PlanTools);
-        return new AgentTurnRequest(turn, item.UserMessage, "kapi-sim-tab", 1)
+        // The very request the dataset was rendered with (plan, permissions, tab and attachment), for this turn.
+        return ToolFormatDataset.MetadataRequest(item.PlanTools, item.Metadata, item.UserMessage) with
         {
-            Plan = plan,
-            SystemPrompt = AgentSystemPromptBuilder.Build(new AgentSystemPromptContext(plan)),
-            Permissions = new AgentProviderPermissions { ProviderId = LocalAgentProvider.Id },
-            WorkspaceContext = item.Metadata?.Tab,
+            TurnId = turn,
             Reasoning = thinking is { } enabled ? new AgentReasoningOptions(enabled) : null,
             SamplingSeed = seed,
         };

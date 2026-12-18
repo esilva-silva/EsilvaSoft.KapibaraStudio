@@ -163,6 +163,129 @@ internal sealed class AgentToolFileProposal(AgentSessionToolPorts? sessionTools,
         return AgentToolInvocationResult.Success(json);
     }
 
+    /// <summary>
+    /// <c>read_workspace_file</c>, the runtime read behind the v2 <c>read_file</c>: one window of lines of a workspace
+    /// text file, as the model would see it in a proposal. Same path rules, permissions and limits as
+    /// <c>propose_file_edit</c> with <c>path</c> (folder of the turn, exclusions, send permission of workspace files,
+    /// 256 KB, text only); the active file is its buffer (unsaved text included) and needs its own send permission and
+    /// the attachment of the turn. The text is redacted before any line leaves, so it matches what a later
+    /// <c>old_text</c> is compared with. Never writes.
+    /// </summary>
+    internal async Task<AgentToolInvocationResult> InvokeReadWorkspaceFileAsync(
+        AgentPrincipal? principal, AgentInvocationContext? context, AgentOutputDestination? destination,
+        AgentOutputDataScope? outputScope, string? argumentsJson, CancellationToken cancellationToken)
+    {
+        if (!TryParseReadArguments(argumentsJson, out var path, out var startLine, out var lineLimit))
+            return AgentToolInvocationResult.Failure(InvalidArguments);
+        if (!session.IsSessionCallBound(principal, context, destination, outputScope, ReadWorkspaceFileToolName, out var scope) ||
+            scope.WorkspaceContext is not { } snapshot)
+            return AgentToolInvocationResult.Failure(PermissionDenied);
+        var permissions = scope.Permissions!;
+        var sending = permissions.DataSending ?? new AgentDataSendingPermissions();
+        if (permissions.Workspace?.UseFilesFolder != true ||
+            !AgentWorkspacePaths.TryGetWorkspaceRoot(snapshot.WorkspaceFolder, out var workspace, sessionTools?.PathProbe))
+            return Refuse(ProposalErrors.NoWorkspace);
+        var exclusions = (permissions.Workspace?.Exclusions ?? []).ToArray();
+        if (!AgentWorkspacePaths.TryResolveInside(workspace, path, exclusions, out var fullPath, out _, out var pathError, sessionTools?.PathProbe))
+            return Refuse(MapProposalPathError(pathError));
+        var comparison = OperatingSystem.IsWindows() || OperatingSystem.IsMacOS() ? StringComparison.OrdinalIgnoreCase : StringComparison.Ordinal;
+        var isActive = snapshot.BufferText is not null && snapshot.ActiveFilePath is { } activePath &&
+            AgentWorkspacePaths.TryResolveInside(workspace, activePath, exclusions, out var activeFull, out _, out _, sessionTools?.PathProbe) &&
+            string.Equals(activeFull, fullPath, comparison);
+
+        string original;
+        if (isActive)
+        {
+            // The buffer is the active file: its own permission, and only when the user kept it attached to this turn.
+            if (!sending.ActiveFile) return Refuse(ProposalErrors.TargetNotPermitted);
+            if (scope.ActiveFileAttachmentResolved is false) return Refuse(ProposalErrors.ActiveFileNotAttached);
+            if (scope.ActiveFileAttachmentResolved is not null && scope.ActiveFileAttachmentMatchesSnapshot is not true)
+                return Refuse(ProposalErrors.ActiveFileSnapshotMismatch);
+            original = snapshot.BufferText!;
+        }
+        else
+        {
+            if (!sending.WorkspaceFiles) return Refuse(ProposalErrors.TargetNotPermitted);
+            var read = await ReadProposalBaseAsync(fullPath, sessionTools?.FileReader, cancellationToken).ConfigureAwait(false);
+            if (read.Error is { } readError) return Refuse(readError);
+            original = read.Text!;
+            // Links and exclusions can change while the read awaits: the target must still be the one resolved before.
+            if (!AgentWorkspacePaths.TryResolveInside(snapshot.WorkspaceFolder, path, exclusions,
+                    out var currentFullPath, out _, out var currentPathError, sessionTools?.PathProbe))
+                return Refuse(MapProposalPathError(currentPathError));
+            if (!string.Equals(currentFullPath, fullPath, comparison)) return Refuse(ProposalErrors.OutsideWorkspace);
+        }
+        if (Encoding.UTF8.GetByteCount(original) > MaximumProposalTextBytes) return Refuse(ProposalErrors.FileTooLarge);
+
+        string redacted;
+        try
+        {
+            redacted = AgentSecretRedaction.Redact(original) ?? string.Empty;
+        }
+        catch (AgentRuntimeException)
+        {
+            return Refuse(ProposalErrors.NotText);
+        }
+        cancellationToken.ThrowIfCancellationRequested();
+
+        // A trailing line break does not make an extra line for the reader.
+        var all = SplitWithTerminators(redacted).Lines;
+        if (all.Count > 1 && all[^1].Length == 0) all.RemoveAt(all.Count - 1);
+        if (redacted.Length == 0) all.Clear();
+        var window = new List<string>();
+        var bytes = 512 + Encoding.UTF8.GetByteCount(path) * 2;
+        for (var index = startLine - 1; index < all.Count && window.Count < lineLimit; index++)
+        {
+            bytes += JsonSerializer.Serialize(all[index], SerializerOptions).Length * 3 + 1;
+            if (bytes > MaximumOutputBytes && window.Count > 0) break;
+            window.Add(all[index]);
+        }
+        var display = Path.GetRelativePath(workspace, fullPath).Replace('\\', '/');
+        var json = JsonSerializer.Serialize(new FileWindow(display, startLine, window, all.Count, isActive), SerializerOptions);
+        return Utf8ByteCount(json) > MaximumOutputBytes
+            ? Refuse(ProposalErrors.FileTooLarge)
+            : AgentToolInvocationResult.Success(json);
+    }
+
+    private sealed record FileWindow(string Path, int StartLine, IReadOnlyList<string> Lines, int TotalLines, bool Active);
+
+    private const int MaximumReadLines = 2000;
+
+    private static bool TryParseReadArguments(string? json, out string path, out int startLine, out int lines)
+    {
+        path = "";
+        startLine = 1;
+        lines = MaximumReadLines;
+        if (json is null || Utf8ByteCount(json) > MaximumInputBytes) return false;
+        try
+        {
+            using var document = JsonDocument.Parse(json, new JsonDocumentOptions { MaxDepth = 4 });
+            if (document.RootElement.ValueKind != JsonValueKind.Object) return false;
+            var seen = new HashSet<string>(StringComparer.Ordinal);
+            foreach (var property in document.RootElement.EnumerateObject())
+            {
+                if (!seen.Add(property.Name)) return false;
+                switch (property.Name)
+                {
+                    case "path" when property.Value.ValueKind == JsonValueKind.String &&
+                        property.Value.GetString() is { Length: > 0 and <= 1024 } value:
+                        path = value;
+                        break;
+                    case "startLine" when property.Value.ValueKind == JsonValueKind.Number && property.Value.TryGetInt32(out var first) && first is >= 1 and <= 1_000_000:
+                        startLine = first;
+                        break;
+                    case "lines" when property.Value.ValueKind == JsonValueKind.Number && property.Value.TryGetInt32(out var count) && count is >= 1 and <= MaximumReadLines:
+                        lines = count;
+                        break;
+                    default:
+                        return false;
+                }
+            }
+            return path.Length > 0;
+        }
+        catch (JsonException) { return false; }
+    }
+
     internal static AgentToolInvocationResult Refuse(string code) =>
         AgentToolInvocationResult.Failure(code, AgentAuditDecisionReason.ValidationRejected);
 
