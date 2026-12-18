@@ -1,6 +1,6 @@
 # Especificação das tools v2 do agente local (Studio 0.16.0 + Kapi Ocean 2.0)
 
-> **Estado: proposta, com o envelope e o formato das respostas implementados (17/12/2026).** Já valem a redução estrutural de respostas do catálogo v1 ([Orçamento e redução](#orçamento-e-redução)) e, para pacotes que declaram `agentContract: "local-agent-qwen3-v2"`, o envelope e o formato descritos em [Envelope da mensagem `tool`](#envelope-da-mensagem-tool) e [Formato do `data`](#formato-do-data). O catálogo v2 de tools, as descrições v3, o orçamento em tokens e o protocolo ainda não estão implementados. O catálogo vigente continua em [tools-agentes.md](tools-agentes.md). Esta especificação é a referência para implementar o catálogo v2 e para gerar o dataset de treino do Kapi Ocean 2.0.
+> **Estado: catálogo fechado para a 0.16.0 em 18/12/2026 ([decisões](#decisões-da-0160)), com o envelope e o formato das respostas implementados (17/12/2026).** Já valem a redução estrutural de respostas do catálogo v1 ([Orçamento e redução](#orçamento-e-redução)) e, para pacotes que declaram `agentContract: "local-agent-qwen3-v2"`, o envelope e o formato descritos em [Envelope da mensagem `tool`](#envelope-da-mensagem-tool) e [Formato do `data`](#formato-do-data). O catálogo v2 de tools, as descrições v3, o orçamento em tokens e o protocolo ainda não estão implementados. O catálogo vigente continua em [tools-agentes.md](tools-agentes.md). Esta especificação é a referência para implementar o catálogo v2 e para gerar o dataset de treino do Kapi Ocean 2.0.
 
 ## Objetivo
 
@@ -90,7 +90,7 @@ O [estudo de viabilidade de formatos](../../Melhorias/estudo-formato-respostas-t
 ## Escopo implícito
 
 - Sem argumentos de escopo, toda tool de metadados usa a conexão, o banco e a coleção da aba capturada no turno. O contexto do turno já informa esse alvo em texto (por exemplo, `alvo: loja.pedidos`).
-- `collection` e `database` são nomes, opcionais. `connection` é o **nome** do perfil, resolvido só entre os perfis autorizados no turno. O UUID deixa de aparecer para o modelo no v2. Nome ambíguo ou desconhecido gera um erro com `candidates`.
+- `collection` e `database` são nomes, opcionais, resolvidos na conexão da aba. A conexão não é argumento no v2: o UUID e o nome do perfil não aparecem para o modelo. Nome desconhecido gera um erro com `candidates`.
 - Sem aba capturada e sem argumento, a resposta é `NoTarget`, com dica de pedir o alvo ao usuário ou usar `list_names`.
 
 ## Formato compacto de campos e índices
@@ -114,9 +114,9 @@ A ordem é por ocorrência decrescente, depois por caminho. Caminhos sensíveis 
 | --- | --- | --- | --- |
 | `describe_target` | `get_workspace_context` + `get_cached_schema` + `get_indexes` + `get_search_indexes` | `{collection?, database?}` | `ReadMetadata`; campos exigem `ReadSchema` e consentimento de schema inferido |
 | `find_fields` | — (novo) | `{query, collection?, limit?}` | `ReadSchema` |
-| `list_names` | `list_connections` + `list_databases` + `list_collections` | `{kind?: "collections"\|"databases"\|"connections", database?, connection?, prefix?}` | `ReadMetadata` |
+| `list_names` | `list_databases` + `list_collections` | `{kind?: "collections"\|"databases", database?, prefix?}` | `ReadMetadata` |
 | `get_indexes` | `get_indexes` + `get_search_indexes` | `{collection?, kind?: "regular"\|"search"\|"all"}` | `ReadMetadata` |
-| `summarize_results` | — (novo) | `{resultIndex?, examples?: boolean}` | as mesmas de `get_query_results` |
+| `summarize_results` | — (novo) | `{resultIndex?}` | as mesmas de `get_query_results` |
 | `get_results` | `get_query_results` | `{resultIndex?, skip?, limit?, fields?: string[]}` | as mesmas de `get_query_results` |
 | `get_diagnostics` | `get_query_diagnostics` | `{}` | as mesmas de `get_query_diagnostics` |
 | `validate_query` | — (novo) | `{code, collection?}` | `ReadMetadata`; checagem de campos exige `ReadSchema` |
@@ -124,6 +124,19 @@ A ordem é por ocorrência decrescente, depois por caminho. Caminhos sensíveis 
 | `read_file` | — (novo) | `{path, startLine?, lines?}` | consentimento de envio de arquivos do workspace |
 | `propose_file_edit` | `propose_file_edit` | v1 + `validate?: boolean` (padrão `true`) | igual ao v1 |
 | `create_workspace_file` | `create_workspace_file` | igual ao v1 | igual ao v1 |
+
+### Decisões da 0.16.0
+
+Decididas em 18/12/2026. Elas definem o que o Kapi Ocean 2.0 aprende; mudar qualquer uma depois exige gerar o dataset de novo.
+
+- **Catálogo:** as 12 tools da tabela acima formam o `kapibara-tools-v2`. `get_indexes` continua avulsa para quem precisa só dos índices, e `describe_target` também os traz.
+- **Uma chamada por passo**, como no v1. O Studio executa só o primeiro bloco `<tool_call>` do passo. `describe_target` cobre o caso que antes exigia várias chamadas.
+- **Conexão só da aba capturada.** Nenhuma tool v2 recebe conexão, e nenhum nome ou UUID de perfil vai para o modelo. `list_names` lista bancos e coleções da conexão da aba. Trocar de conexão continua sendo uma ação do usuário.
+- **`summarize_results` sem exemplos de valores:** só caminhos, tipos e frequências. Quando o modelo precisa de valores, usa `get_results`, com as permissões de resultados.
+- **Descrições v3 em pt-BR**, numa fonte única, alinhadas ao prompt e às respostas.
+- **EJSON canônico** no `data`, como o Studio captura.
+- **Orçamento em bytes** (`MaxToolResultBytes` do perfil). `MaxToolResultTokens` fica fora da 0.16.0; o KapiLab mede os tokens de cada exemplo com o tokenizer do pacote e descarta o que não cabe na janela.
+- **Entram também no protocolo:** a tolerância normalizada, a resposta de formato inválido com exemplo mínimo e a compactação do histórico, porque mudam o prompt que o modelo vê. A geração restrita fica fora da 0.16.0.
 
 ### `describe_target`
 
@@ -144,7 +157,7 @@ Busca aproximada por segmento de caminho no schema em cache, sem acentos e sem d
 
 ### `list_names`
 
-Uma tool, três listas. O padrão é `kind:"collections"` do banco da aba. Paginação por `next` e filtro opcional por `prefix`. Coleções informam o tipo só quando não é a padrão (`view`, `timeseries`).
+Uma tool, duas listas, sempre na conexão da aba. O padrão é `kind:"collections"` do banco da aba. Paginação por `next` e filtro opcional por `prefix`. Coleções informam o tipo só quando não é a padrão (`view`, `timeseries`).
 
 ### `summarize_results`
 
@@ -152,11 +165,11 @@ Resume a execução humana capturada sem mandar os documentos:
 
 ```json
 {"ok":true,"cut":false,"next":null,"data":{"docs":37,"sourceCut":false,
- "fields":["status:string 100% ex=\"pago\"","total:decimal 100%","cupom:string? 12%"]}}
+ "fields":["status:string 100%","total:decimal 100%","cupom:string? 12%"]}}
 ```
 
 - Atende ao objetivo real da instrução atual ("descobrir os caminhos exatos") com muito menos bytes que `get_results`.
-- Exemplos (`ex=`) só aparecem com `examples:true`, nunca para caminhos sensíveis, e cortados em 24 caracteres. Sem exemplos, a tool envia só nomes, tipos e frequências derivados dos documentos. Ela continua exigindo o consentimento `MongoDocuments`, porque a fonte são documentos.
+- Na 0.16.0 a tool não envia exemplos de valores (`ex=`): só nomes, tipos e frequências derivados dos documentos. Ela continua exigindo o consentimento `MongoDocuments`, porque a fonte são documentos.
 - Sem execução capturada, a resposta é `NoCapturedExecution` (no v1 é `available:false`), com dica de pedir ao usuário que execute a consulta.
 
 ### `get_results`
@@ -210,7 +223,7 @@ Semântica do v1, com três ajustes:
 | Código | Quando | `hint` / `candidates` |
 | --- | --- | --- |
 | `NoTarget` | sem aba capturada nem argumento de escopo | pedir o alvo ou usar `list_names` |
-| `UnknownCollection`, `UnknownDatabase`, `UnknownConnection` | nome fora do escopo autorizado ou inexistente | nomes autorizados mais próximos |
+| `UnknownCollection`, `UnknownDatabase` | nome fora do escopo autorizado ou inexistente | nomes autorizados mais próximos |
 | `UnknownField` | `fields`/`find_fields` sem correspondência | caminhos mais próximos |
 | `NoCapturedExecution` | nenhuma execução humana concluída na aba | pedir que o usuário execute a consulta |
 | `ResultTooLarge` | nem um item cabe no orçamento | usar `fields`, `summarize_results` ou `find_fields` |
@@ -224,9 +237,9 @@ Os códigos de proposta e de criação de arquivo do v1 (`ProposalErrors`, contr
 ## Protocolo de chamadas
 
 - **Envelope:** Hermes `<tool_call>{"name":...,"arguments":{...}}</tool_call>`, como no v1.
-- **Várias chamadas por passo:** o Ocean 2.0 é treinado para emitir até 3 blocos `<tool_call>` independentes num mesmo passo, por exemplo `describe_target` + `summarize_results`. O Studio executa em ordem, cada uma conta no limite do turno, e as respostas voltam como mensagens `tool` na mesma ordem.
+- **Uma chamada por passo** ([decisões](#decisões-da-0160)): o Studio executa o primeiro bloco `<tool_call>` do passo, como no v1. Várias chamadas por passo ficam para depois da 0.16.0.
 - **Tolerância normalizada e auditável:** cerca de código ```` ```json ```` dentro do envelope, `parameters` no lugar de `arguments` e espaço em branco depois do fechamento são aceitos e registrados como normalização. Texto depois de `</tool_call>` passa a ser texto visível, e não erro.
-- **Geração restrita (spike):** verificar se a versão do ONNX Runtime GenAI usada pelo Studio oferece geração guiada por JSON Schema/gramática nos provedores DirectML e CPU. Se oferecer, o envelope e os argumentos passam a ser restritos ao catálogo do turno, e `InvalidToolCallFormat` deixa de ocorrer por construção. Sem esse suporte, vale a tolerância acima.
+- **Geração restrita (spike, fora da 0.16.0):** verificar se a versão do ONNX Runtime GenAI usada pelo Studio oferece geração guiada por JSON Schema/gramática nos provedores DirectML e CPU. Se oferecer, o envelope e os argumentos passam a ser restritos ao catálogo do turno, e `InvalidToolCallFormat` deixa de ocorrer por construção. Sem esse suporte, vale a tolerância acima.
 - **Resposta de formato inválido:** passa a incluir um exemplo mínimo válido com uma tool do plano, em vez de só `{"error":"InvalidToolCallFormat"}`.
 
 ## Contexto e histórico
@@ -286,20 +299,22 @@ Os limiares de aceite são definidos antes da rodada, com pacote, equipamento e 
 
 **Já implementado (18/12/2026): avaliação no KapiLab.** `kapilab agent formats` ([KapiLab](../../../tools/KapiLab/README.md#avaliação-dos-formatos-de-tool-agent-formats)) roda os exemplos do dataset contra um pacote real, pelo loop de agente do produto, com as tools de consulta simuladas sobre a execução sintética. Mede acerto por formato e por tarefa, pares JSON/TOON, `next` seguido, recuperação de erros, chamadas por caso e tempo. `--contract v1` dá a linha de base do Ocean 1.x no catálogo v1 com os mesmos casos. O dataset também passou a reanexar o pedido do usuário depois da última mensagem de tool, como a sessão faz; um teste confere que cada passo de cada exemplo é exatamente o prompt que a sessão monta. Primeira linha de base (18/12/2026): Ocean 1.2 no v1 acertou 50 dos 91 casos `automatic` (55%), com 18 estouros de prazo; condições e erros mais comuns no [KapiLab](../../../tools/KapiLab/README.md#avaliação-dos-formatos-de-tool-agent-formats). O Ocean 1.2 ainda não foi medido no v2.
 
-## Ordem de implementação sugerida
+## Ordem de implementação
 
-1. Envelope v2, `ToolBudget` nos handlers e negociação `toolContract`, com o v1 intacto.
-2. `describe_target`, `summarize_results`, `get_results` com `fields` e erros com `hint`/`candidates`.
-3. `validate_query` e `mongo_reference` sobre o lexer, o parser e o catálogo de linguagem do autocomplete.
-4. `read_file`, `propose_file_edit` com `target` padrão e `validate`, e `list_names`/`find_fields`.
-5. Protocolo: várias chamadas por passo, tolerância normalizada, spike de geração restrita e compactação do histórico.
-6. Fixtures v2, geração do dataset e bake-off do Ocean 2.0.
+Cada pacote fecha com handlers, testes, fixtures v2 e exemplos no dataset do KapiLab:
+
+1. **Base:** negociação `toolContract: "kapibara-tools-v2"`, `ToolBudget` nos handlers, descrições v3 em pt-BR e permissões v2 (`EnabledReadTools`, migração das tools v1 habilitadas). O v1 continua intacto.
+2. **Leitura do alvo:** `describe_target`, `get_indexes`, `list_names` e `find_fields`, com escopo implícito e `NoTarget`/`UnknownCollection`/`UnknownDatabase` com candidatos.
+3. **Resultados:** `get_results` com `fields`, `summarize_results` e `get_diagnostics` com `tail`, e `NoCapturedExecution`.
+4. **Consulta:** `validate_query` e `mongo_reference` sobre o lexer, o parser e o catálogo de linguagem do autocomplete.
+5. **Arquivos:** `read_file`, `propose_file_edit` com `target` padrão, `validate` e o trecho mais próximo em `EditNotApplicable`, e `create_workspace_file`.
+6. **Protocolo:** tolerância normalizada, resposta de formato inválido com exemplo e compactação do histórico.
+7. **Dados:** dataset com todas as tools, variação de frases, mais de um domínio, divisão treino/avaliação, contagem de tokens e exportação para o treino; linha de base do Ocean 1.2 no v2 e limiares do bake-off fixados antes do treino.
 
 ## Questões em aberto
 
-- Idioma das descrições v3. A proposta é pt-BR, numa fonte única para todos os providers, alinhada ao prompt e às respostas. O v1 local usa inglês, e o Copilot usa pt-BR.
-- Expor nomes de conexão ao modelo (em vez de UUIDs) exige confirmar que nomes de perfis não carregam dados sensíveis no uso real. A alternativa é aliases gerados por turno (`conn1`, `conn2`).
-- `summarize_results` com `examples:true` precisa de uma decisão de privacidade: se o padrão fica desligado e se o opt-in é por turno ou por conexão.
-- Disponibilidade de geração guiada no ONNX Runtime GenAI com DirectML (spike).
-- EJSON canônico ou relaxado sem perda no `data`. O canônico custa de 1% a 26% a mais em JSON compacto, mas é exato e já é o que o Studio captura.
+Idioma das descrições, conexão, exemplos em `summarize_results`, EJSON e orçamento em tokens foram decididos para a 0.16.0 ([decisões](#decisões-da-0160)). Continuam em aberto:
+
+- Disponibilidade de geração guiada no ONNX Runtime GenAI com DirectML (spike, depois da 0.16.0).
+- Várias chamadas por passo, conexão escolhida pelo modelo e exemplos de valores com opt-in, depois da 0.16.0.
 - Limiar de linhas para TOON, `MaxToolResultTokens` do Ocean 2.0 e margem de não inferioridade do bake-off por formato.
