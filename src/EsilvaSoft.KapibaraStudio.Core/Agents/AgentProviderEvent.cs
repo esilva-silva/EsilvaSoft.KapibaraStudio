@@ -18,6 +18,13 @@ public sealed record AgentProviderEvent(
     public AgentUsageMetrics? Usage { get; init; }
     [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
     public LocalToolCallRejection? ToolCallRejection { get; init; }
+    /// <summary>
+    /// Byte budget the provider asks of a tool's answer (<c>ToolBudget</c> of the v2 catalog). Untrusted like every
+    /// field: the runtime only passes it on when it lies within the accepted range, and a handler never answers above
+    /// its own limits because of it.
+    /// </summary>
+    [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
+    public int? ToolResultBudgetBytes { get; init; }
     public int? ReasoningTokens { get; init; }
     public long? ReasoningDurationMs { get; init; }
     public bool? ReasoningTruncatedByBudget { get; init; }

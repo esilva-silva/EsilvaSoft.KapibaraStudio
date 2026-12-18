@@ -895,6 +895,80 @@ public sealed class LocalAgentProviderToolLoopTests
         });
     }
 
+    private static readonly string[] GetResultsOnly = ["get_results"];
+
+    private static LocalModelDefinition WithToolContract(LocalModelDefinition model, string toolContract) =>
+        model with { Metadata = model.Metadata! with { Agent = model.Metadata.Agent! with { ToolContract = toolContract } } };
+
+    [Test]
+    public async Task AToolsV2PackageGetsTheV2ToolsWhoseHandlersExistAndAsksForABudget()
+    {
+        var runtime = new ScriptedRuntime().Then(Text(Call("get_results"))).Then(Text("Pronto."));
+        await using var harness = new LocalAgentProviderToolLoopTestHarness(runtime,
+            WithToolContract(AgentModel("local-agent-qwen3-v2", maxResultBytes: 1024), AgentToolContracts.V2), AgentProductToolNames.GetQueryResults);
+        // Until package 3 lands get_results has no handler; the override plays that part.
+        var provider = new LocalAgentProvider(harness.Models, harness.Autocomplete, harness.Registry)
+        {
+            ToolResultOverride = new(ImplementedToolsV2: new HashSet<string>(["get_results"], StringComparer.Ordinal)),
+        };
+        await harness.Autocomplete.ConfigureAsync(Selected);
+        await using var session = await provider.CreateSessionAsync(new(LocalAgentProvider.Id), CancellationToken.None);
+        var request = Turn("o que veio?", AgentProductToolNames.GetQueryResults);
+
+        var events = await RunAsync(session, request, call => Result(request, call, "{\"results\":[]}"));
+
+        var tools = JsonNode.Parse(runtime.Requests[0].ChatPrompt!.ToolsJson!)!.AsArray();
+        var requested = events.Single(item => item.Kind == AgentEventKind.ToolRequested);
+        Assert.Multiple(() =>
+        {
+            Assert.That(tools.Select(tool => tool!["function"]!["name"]!.GetValue<string>()), Is.EqualTo(GetResultsOnly),
+                "get_results substitui get_query_results no que o modelo vê");
+            Assert.That(tools[0]!["function"]!["description"]!.GetValue<string>(), Is.EqualTo(AgentToolCatalogV2.Find("get_results")!.Description));
+            Assert.That(requested.ToolName, Is.EqualTo("get_results"));
+            Assert.That(requested.ToolResultBudgetBytes, Is.EqualTo(1024));
+            Assert.That(events[^1].Kind, Is.EqualTo(AgentEventKind.MessageCompleted));
+        });
+    }
+
+    [TestCase(LocalAgentPromptBuilder.ContractId, null)]
+    [TestCase("local-agent-qwen3-v2", null, Description = "Mensagens v2 com o catálogo v1: sem orçamento, como hoje.")]
+    [TestCase("local-agent-qwen3-v2", AgentToolContracts.V2, Description = "Sem handlers v2, o catálogo anunciado é o v1.")]
+    public async Task WithoutV2HandlersThePackageSeesTheV1Catalog(string contract, string? toolContract)
+    {
+        var runtime = new ScriptedRuntime().Then(Text(Call(ListDatabases))).Then(Text("Pronto."));
+        var model = AgentModel(contract, maxResultBytes: 1024);
+        await using var harness = new LocalAgentProviderToolLoopTestHarness(runtime, toolContract is null ? model : WithToolContract(model, toolContract));
+        await using var session = await harness.StartAsync();
+        var request = Turn();
+
+        var events = await RunAsync(session, request, call => Result(request, call, "{\"databases\":[]}"));
+
+        var requested = events.Single(item => item.Kind == AgentEventKind.ToolRequested);
+        Assert.Multiple(() =>
+        {
+            Assert.That(runtime.Requests[0].ChatPrompt!.ToolsJson, Does.Contain(AgentToolDescriptions.Get(ListDatabases)));
+            Assert.That(requested.ToolName, Is.EqualTo(ListDatabases));
+            Assert.That(requested.ToolResultBudgetBytes, Is.EqualTo(toolContract is null ? null : 1024));
+        });
+    }
+
+    [TestCase("kapibara-tools-v9", "local-agent-qwen3-v2")]
+    [TestCase(AgentToolContracts.V2, LocalAgentPromptBuilder.ContractId)]
+    public async Task AnUnsupportedToolCatalogIsNotServedAsAnAgent(string toolContract, string contract)
+    {
+        await using var harness = new LocalAgentProviderToolLoopTestHarness(new ScriptedRuntime(),
+            WithToolContract(AgentModel(contract), toolContract));
+        await harness.Autocomplete.ConfigureAsync(Selected);
+
+        var availability = await harness.Provider.GetAvailabilityAsync();
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(availability.IsAvailable, Is.False);
+            Assert.That(availability.Reason, Is.EqualTo(LocalAgentUnavailableReason.AgentContractUnsupported));
+        });
+    }
+
     [Test]
     public void OnlyTheOceanProfileAcceptsToonToolResults() =>
         Assert.That(AgentModelProfiles.All.Where(profile => profile.AllowsToonToolResults).Select(profile => profile.Id),

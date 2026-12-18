@@ -137,6 +137,25 @@ public sealed class StrictKapiModelValidationTests
             Does.Contain("metadata.agent_contract_unsupported"));
         package.Write("kapibarastudio-model.json", MetadataWithBudget(512, Hash(template)));
 
+        // Tool catalog: a v2 agent contract (Ocean 2.0 onward) declares it, and only a catalog this version serves.
+        void ToolCatalog(string agentContract, string? toolContract, string? expectedIssue)
+        {
+            var metadata = System.Text.Json.Nodes.JsonNode.Parse(MetadataWithBudget(512, Hash(template)))!.AsObject();
+            metadata["agentContract"] = agentContract;
+            if (toolContract is not null) metadata["agent"]!["toolContract"] = toolContract;
+            package.Write("kapibarastudio-model.json", metadata.ToJsonString());
+            var issues = StrictKapiModelValidation.ValidateMetadata(package.Root, package.Files).Issues;
+            if (expectedIssue is null) Assert.That(issues.Where(issue => issue.Contains("tool_contract", StringComparison.Ordinal)), Is.Empty, toolContract);
+            else Assert.That(issues, Does.Contain(expectedIssue), toolContract);
+        }
+        ToolCatalog("local-agent-qwen3-v1", null, null);
+        ToolCatalog("local-agent-qwen3-v1", "kapibara-tools-v1", null);
+        ToolCatalog("local-agent-qwen3-v1", "kapibara-tools-v2", "metadata.agent.tool_contract_unsupported");
+        ToolCatalog("local-agent-qwen3-v2", null, "metadata.agent.tool_contract_missing");
+        ToolCatalog("local-agent-qwen3-v2", "kapibara-tools-v2", null);
+        ToolCatalog("local-agent-qwen3-v2", "kapibara-tools-v9", "metadata.agent.tool_contract_unsupported");
+        package.Write("kapibarastudio-model.json", MetadataWithBudget(512, Hash(template)));
+
         package.Write("chat_template.jinja", "changed");
         Assert.That(StrictKapiModelValidation.ValidateMetadata(package.Root, package.Files).Issues,
             Does.Contain("metadata.reasoning.template_hash_mismatch"));

@@ -138,6 +138,11 @@ internal sealed class LocalAgentSession(ILocalAiModelService models, IAutocomple
             yield break;
         }
 
+        // v2 tool results only for a package trained on them; the v2 catalog (kapibara-tools-v2) only on top of them.
+        var toolResultsV2 = promptFamily.ToolResultsV2ContractId is { } v2Contract &&
+            (ToolResultOverride?.ToolResultsV2 ?? string.Equals(metadata?.AgentContract, v2Contract, StringComparison.Ordinal));
+        var toolsV2 = toolResultsV2 && (ToolResultOverride?.ToolsV2 ??
+            string.Equals(AgentToolContracts.Of(metadata), AgentToolContracts.V2, StringComparison.Ordinal));
         var declaredTools = registry?.GetInProcessDescriptors(LocalAgentProvider.Id) ?? [];
         var allowedTools = declaredTools.Where(tool => request.Plan.ProductTools.Contains(tool.Name, StringComparer.Ordinal)).ToArray();
         if (request.Plan.ProductTools.Count > 0 && allowedTools.Length == 0)
@@ -146,7 +151,12 @@ internal sealed class LocalAgentSession(ILocalAiModelService models, IAutocomple
             yield break;
         }
 
-        var toolsJson = BuildToolsJson(registry, allowedTools);
+        // Under v2 the catalog is a view of the plan: a v2 tool replaces its v1 sources once its handler exists.
+        var implementedV2 = ToolResultOverride?.ImplementedToolsV2 ?? AgentToolCatalogV2.Implemented;
+        IReadOnlyList<string> announced = toolsV2
+            ? AgentToolCatalogV2.Announced([.. allowedTools.Select(static tool => tool.Name)], implementedV2.Contains)
+            : [.. allowedTools.Select(static tool => tool.Name)];
+        var toolsJson = BuildToolsJson(registry, announced, toolsV2 ? implementedV2 : null);
         if (toolsJson is null)
         {
             yield return new(AgentEventKind.AgentError, "LocalToolsUnavailable");
@@ -154,7 +164,7 @@ internal sealed class LocalAgentSession(ILocalAiModelService models, IAutocomple
         }
 
         var canEditBuffer = request.Plan is { Mode: AgentOperationMode.Agent, ProposalHandling: AgentProposalHandling.ReviewRequired }
-            && allowedTools.Any(tool => tool.Name == AgentProductToolNames.ProposeFileEdit)
+            && announced.Contains(AgentProductToolNames.ProposeFileEdit, StringComparer.Ordinal)
             && request.Permissions is { DataSending.ActiveFile: true, EditProposals.ActiveFile: true }
             && AgentActiveFileAttachmentAttestation.MatchesCapturedBuffer(request);
         var instructions = LocalAgentPromptBuilder.TurnInstructions(request, canEditBuffer);
@@ -193,9 +203,7 @@ internal sealed class LocalAgentSession(ILocalAiModelService models, IAutocomple
             var maxToolResultBytes = Math.Min(agentMetadata.MaxToolResultBytes,
                 ToolResultOverride?.MaximumBytes ?? profile?.MaxToolResultBytes ?? int.MaxValue);
             var contextTokens = profile is null ? settings.ContextTokens : plan.Selection.ContextTokens;
-            // v2 tool results only for a package trained on them; TOON only where the profile's model was trained on it.
-            var toolResultsV2 = promptFamily.ToolResultsV2ContractId is { } v2Contract &&
-                (ToolResultOverride?.ToolResultsV2 ?? string.Equals(metadata?.AgentContract, v2Contract, StringComparison.Ordinal));
+            // TOON only where the profile's model was trained on it.
             var allowsToon = ToolResultOverride?.AllowsToon ?? profile?.AllowsToonToolResults == true;
             var toolCalls = 0;
             var invalidFormatRetries = 0;
@@ -450,8 +458,7 @@ internal sealed class LocalAgentSession(ILocalAiModelService models, IAutocomple
                 yield return new(AgentEventKind.MessageCompleted, MessageId: messageId);
                 if (parser.ToolName is { } requestedName)
                 {
-                    if (answerOnly || !request.Plan.ProductTools.Contains(requestedName, StringComparer.Ordinal) ||
-                        !allowedTools.Any(tool => string.Equals(tool.Name, requestedName, StringComparison.Ordinal)))
+                    if (answerOnly || !announced.Contains(requestedName, StringComparer.Ordinal))
                     {
                         // v2: a name that exists nowhere (typically invented) gets one correction with the plan's closest
                         // tools. A real tool outside the plan is refused as before, without candidates.
@@ -459,7 +466,7 @@ internal sealed class LocalAgentSession(ILocalAiModelService models, IAutocomple
                         {
                             _history.Add(new ModelChatMessage("assistant", assistantText + callText.ToString()));
                             _history.Add(new ModelChatMessage("tool", LocalAgentToolResponseV2.UnknownTool(
-                                requestedName, allowedTools.Select(static tool => tool.Name), maxToolResultBytes)));
+                                requestedName, announced, maxToolResultBytes)));
                             diagnostics?.Record("agent.tool.format", "unknown-tool | json | error");
                             continue;
                         }
@@ -485,8 +492,13 @@ internal sealed class LocalAgentSession(ILocalAiModelService models, IAutocomple
                     var pending = new TaskCompletionSource<AgentToolResult>(TaskCreationOptions.RunContinuationsAsynchronously);
                     if (!_pendingResults.TryAdd(callId, pending)) throw new InvalidOperationException("Colisão de chamada de ferramenta.");
                     _history.Add(new ModelChatMessage("assistant", assistantText + callText.ToString()));
+                    var resultLimit = settings.DewRoute is null ? maxToolResultBytes : Math.Min(maxToolResultBytes, contextTokens / 2);
+                    // v2 handlers build their answer for the budget instead of being cut afterwards (ToolBudget).
                     yield return new(AgentEventKind.ToolRequested, ToolCallId: callId,
-                        ToolName: requestedName, ArgumentsJson: parser.ArgumentsJson);
+                        ToolName: requestedName, ArgumentsJson: parser.ArgumentsJson)
+                    {
+                        ToolResultBudgetBytes = toolsV2 ? resultLimit : null,
+                    };
                     AgentToolResult toolResult;
                     try { toolResult = await pending.Task.WaitAsync(cts.Token).ConfigureAwait(false); }
                     catch (OperationCanceledException) when (cts.IsCancellationRequested) { yield break; }
@@ -513,7 +525,6 @@ internal sealed class LocalAgentSession(ILocalAiModelService models, IAutocomple
                         }
                         else answerOnly = true;
                     }
-                    var resultLimit = settings.DewRoute is null ? maxToolResultBytes : Math.Min(maxToolResultBytes, contextTokens / 2);
                     var response = toolResultsV2
                         ? BuildToolResponseV2(requestedName, parser.ArgumentsJson, toolResult, new(resultLimit, allowsToon, settings.AgentToolResultFormat))
                         : LocalAgentPromptBuilder.BuildToolResponse(toolResult, resultLimit);
@@ -702,17 +713,26 @@ internal sealed class LocalAgentSession(ILocalAiModelService models, IAutocomple
         return ValueTask.CompletedTask;
     }
 
-    private static string? BuildToolsJson(IAgentToolRegistry? registry, AgentToolDescriptor[] tools)
+    /// <summary>
+    /// The tools JSON of the turn. A v2 tool whose handler exists (<paramref name="implementedV2"/>) is described by the
+    /// v2 catalog (v3 description, compact v2 schema); every other tool by the registry and the v1 descriptions.
+    /// </summary>
+    private static string? BuildToolsJson(IAgentToolRegistry? registry, IReadOnlyList<string> tools, IReadOnlySet<string>? implementedV2)
     {
-        if (registry is null) return tools.Length == 0 ? "[]" : null;
+        if (registry is null) return tools.Count == 0 ? "[]" : null;
         var definitions = new List<LocalAgentToolDefinition>();
-        foreach (var tool in tools)
+        foreach (var name in tools)
         {
-            var schema = registry.GetInProcessInputSchemaJson(LocalAgentProvider.Id, tool.Name);
+            if (implementedV2?.Contains(name) == true && AgentToolCatalogV2.Find(name) is { } v2)
+            {
+                definitions.Add(new(v2.Name, v2.Description, v2.PromptSchemaJson));
+                continue;
+            }
+            var schema = registry.GetInProcessInputSchemaJson(LocalAgentProvider.Id, name);
             if (schema is null) return null;
-            definitions.Add(new(tool.Name, AgentToolDescriptions.Get(tool.Name), schema));
+            definitions.Add(new(name, AgentToolDescriptions.Get(name), schema));
         }
-        return LocalAgentPromptBuilder.BuildToolsJson(definitions);
+        return LocalAgentPromptBuilder.BuildToolsJson(definitions, keepUnicode: implementedV2 is not null);
     }
 
     private static int EffectiveReasoningBudget(AgentTurnRequest request, LocalModelReasoningMetadata? metadata,

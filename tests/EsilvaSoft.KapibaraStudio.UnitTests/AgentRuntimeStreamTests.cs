@@ -158,6 +158,38 @@ public sealed class AgentRuntimeStreamTests
         }
     }
 
+    [TestCase(1024, 1024)]
+    [TestCase(null, null)]
+    [TestCase(100, null, Description = "Fora da faixa: descartado, nunca ajustado para cima.")]
+    [TestCase(1_000_000, null)]
+    public async Task TheToolBudgetAskedByTheProviderReachesTheHandler(int? asked, int? delivered)
+    {
+        var registry = new RuntimeStreamTestRegistry();
+        registry.Release.TrySetResult();
+        var bindings = new RuntimeStreamTestFakeBindings();
+        var call = AgentToolCallId.New();
+        var message = AgentMessageId.New();
+        var provider = new RuntimeStreamTestScriptedProvider((session, _, token) => Script(session, token));
+        await using var runtime = AgentRuntimeTestFactory.Dispatch([provider], registry, bindings, new TestAgentPrincipalAuthority());
+        var sessionId = await runtime.StartSessionAsync(new("scripted"), CancellationToken.None);
+
+        await CollectAsync(runtime.RunTurnAsync(sessionId, Request(AgentTurnId.New()), CancellationToken.None)).WaitAsync(Wait);
+
+        Assert.That(registry.Calls.Single().Context.ResultBudgetBytes, Is.EqualTo(delivered));
+
+        async IAsyncEnumerable<AgentProviderEvent> Script(RuntimeStreamTestScriptedSession session, [EnumeratorCancellation] CancellationToken token)
+        {
+            await Task.Yield();
+            yield return new(AgentEventKind.MessageStarted, MessageId: message);
+            yield return new(AgentEventKind.ToolRequested, ToolCallId: call, ToolName: ToolName, ArgumentsJson: "{}")
+            {
+                ToolResultBudgetBytes = asked,
+            };
+            await session.NextResultAsync(token);
+            yield return new(AgentEventKind.MessageCompleted, MessageId: message);
+        }
+    }
+
     [Test]
     public async Task BrokerResultSubmittedFromInsideConsumerLoopWithFullQueueDoesNotDeadlock()
     {

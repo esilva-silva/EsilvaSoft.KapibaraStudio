@@ -95,7 +95,12 @@ public static class LocalAgentPromptBuilder
         }
     }
 
-    public static string? BuildToolsJson(IReadOnlyList<LocalAgentToolDefinition> tools)
+    /// <param name="tools">The tools of the turn.</param>
+    /// <param name="keepUnicode">
+    /// Leaves letters outside ASCII unescaped (the kapibara-tools-v2 catalog, whose descriptions are pt-BR). The v1 bytes
+    /// are frozen with the default escaping that its packages were trained on.
+    /// </param>
+    public static string? BuildToolsJson(IReadOnlyList<LocalAgentToolDefinition> tools, bool keepUnicode = false)
     {
         var definitions = new JsonArray();
         foreach (var tool in tools)
@@ -122,8 +127,15 @@ public static class LocalAgentPromptBuilder
             catch (JsonException) { return null; }
             catch (InvalidOperationException) { return null; }
         }
-        return definitions.ToJsonString();
+        return keepUnicode ? definitions.ToJsonString(UnicodeToolsJsonOptions) : definitions.ToJsonString();
     }
+
+    // v2: accented letters stay as they are, because "\u00E7" costs the model several tokens where "ç" costs one.
+    // HTML-sensitive characters (<, >, &, quotes) are still escaped.
+    private static readonly JsonSerializerOptions UnicodeToolsJsonOptions = new()
+    {
+        Encoder = System.Text.Encodings.Web.JavaScriptEncoder.Create(System.Text.Unicode.UnicodeRanges.All),
+    };
 
     public static string BuildToolResponse(AgentToolResult result, int maximumBytes)
     {

@@ -33,9 +33,11 @@ O v2 muda formato e ergonomia, não autorização. Continuam valendo integralmen
 | Fixtures | `tools/KapiLab.Tests/Fixtures/local-agent-qwen3-v1` | `.../local-agent-qwen3-v2` |
 
 - O Studio escolhe o catálogo pelo pacote carregado. Um pacote sem `toolContract` usa o v1, e o River 1.3 e o Ocean 1.x continuam assim. Um `toolContract` desconhecido torna o pacote indisponível como agente, com motivo `AgentContractUnsupported`, como já acontece com `agentContract`.
-- `model validate --strict-kapi` passa a exigir `toolContract` conhecido em pacotes novos.
+- `model validate --strict-kapi` exige `toolContract` conhecido nos pacotes com `agentContract` v2 (`metadata.agent.tool_contract_missing`). Também recusa `kapibara-tools-v2` com mensagens v1 e catálogos desconhecidos (`metadata.agent.tool_contract_unsupported`). O catálogo v2 exige o `agentContract` v2 da família; no produto, a combinação inválida também dá `AgentContractUnsupported`.
 - Copilot, Claude e o MCP externo permanecem no v1 no 0.16.0. Adotar o v2 nesses canais é uma decisão separada.
 - O catálogo v2 é uma *visão* sobre os mesmos handlers e portas: nenhuma fonte de dados nova é composta em DI.
+
+**Já implementado (18/12/2026): pacote 1, base.** O pacote declara `agent.toolContract` (`AgentToolContracts`, lido por `LocalModelMetadataReader`). `AgentToolCatalogV2` guarda as 12 tools, com descrições v3 em pt-BR e schemas de entrada fechados. Cada tool tem as tools v1 de onde vem (`Sources`) e as que substitui (`Replaces`). Ao modelo vai um schema compacto, sem os limites que só a validação usa. O JSON de tools v2 mantém os acentos sem escape. Com isso, o catálogo inteiro mede 4.272 bytes contra 5.387 do schema completo. A meta de cerca de 1.200 tokens é uma **estimativa** (3,5 a 4 bytes por token), ainda não medida com o tokenizer do Ocean 2.0. Uma tool v2 só é anunciada quando o handler dela existe (`AgentToolCatalogV2.Implemented`, vazio neste pacote) e o plano do turno tem uma das suas fontes. Ela então sai no lugar das tools v1 que substitui. Assim, um pacote `kapibara-tools-v2` hoje vê o catálogo v1 com as mensagens v2. Quando o pacote é v2, a sessão envia o orçamento da resposta (`ToolResultBudgetBytes`, o `MaxToolResultBytes` efetivo do turno). O runtime o repassa ao handler em `AgentInvocationContext.ResultBudgetBytes` e descarta valores fora de 256 a 65.536 bytes. Até o pacote 3 nenhum handler o usa, e o `LocalAgentToolResultFitter` continua como rede de segurança. `list_names` ganhou `skip` para paginar com o `next`.
 
 ## Envelope da mensagem `tool`
 
@@ -114,7 +116,7 @@ A ordem é por ocorrência decrescente, depois por caminho. Caminhos sensíveis 
 | --- | --- | --- | --- |
 | `describe_target` | `get_workspace_context` + `get_cached_schema` + `get_indexes` + `get_search_indexes` | `{collection?, database?}` | `ReadMetadata`; campos exigem `ReadSchema` e consentimento de schema inferido |
 | `find_fields` | — (novo) | `{query, collection?, limit?}` | `ReadSchema` |
-| `list_names` | `list_databases` + `list_collections` | `{kind?: "collections"\|"databases", database?, prefix?}` | `ReadMetadata` |
+| `list_names` | `list_databases` + `list_collections` (e `list_connections`, que sai do v2) | `{kind?: "collections"\|"databases", database?, prefix?, skip?}` | `ReadMetadata` |
 | `get_indexes` | `get_indexes` + `get_search_indexes` | `{collection?, kind?: "regular"\|"search"\|"all"}` | `ReadMetadata` |
 | `summarize_results` | — (novo) | `{resultIndex?}` | as mesmas de `get_query_results` |
 | `get_results` | `get_query_results` | `{resultIndex?, skip?, limit?, fields?: string[]}` | as mesmas de `get_query_results` |
@@ -251,7 +253,8 @@ Os códigos de proposta e de criação de arquivo do v1 (`ProposalErrors`, contr
 ## Permissões e auditoria
 
 - A janela de permissões lista as tools v2 quando o pacote carregado declara `kapibara-tools-v2`. A disponibilidade usa a mesma política do turno.
-- `EnabledReadTools` ganha os nomes v2. Na leitura de configurações antigas, cada tool v1 habilitada habilita as tools v2 que a substituem com o **mesmo conjunto** de permissões. Por exemplo, `get_query_results` habilita `get_results` e `summarize_results`. Nada novo é habilitado por padrão, e resultados e diagnósticos continuam começando desmarcados.
+- **Permissões derivadas (decidido no pacote 1, 18/12/2026):** `EnabledReadTools` continua com os nomes v1 e não há migração de configurações. Uma tool v2 só é anunciada quando o plano do turno, montado pela mesma `AgentModePolicy` dos outros canais, já tem uma das suas tools v1 de origem. Por exemplo, `get_results` e `summarize_results` dependem de `get_query_results`. Sem fonte, só `mongo_reference` aparece, e apenas em um plano com alguma tool. Assim nada novo é habilitado, e resultados e diagnósticos continuam começando desmarcados. Isso substitui a proposta anterior de gravar os nomes v2 em `EnabledReadTools`. Um único conjunto de chaves serve os três canais e evita duas listas a sincronizar. A janela de permissões continua mostrando as chaves v1.
+- **Falta (pacote 2):** os gates do runtime (`AgentToolCatalog`, `AgentToolSessionGate`) e o despacho precisam resolver um nome v2 para as permissões das fontes antes do primeiro handler v2. Hoje uma chamada v2 não chega a um handler, porque nenhuma é anunciada.
 - `validate_query`, `mongo_reference` e `find_fields` não trazem dados novos em relação às fontes que já usam. Mesmo assim, entram na auditoria com a classificação da fonte mais sensível consultada.
 
 ## Dataset e avaliação (KapiLab)
@@ -303,7 +306,7 @@ Os limiares de aceite são definidos antes da rodada, com pacote, equipamento e 
 
 Cada pacote fecha com handlers, testes, fixtures v2 e exemplos no dataset do KapiLab:
 
-1. **Base:** negociação `toolContract: "kapibara-tools-v2"`, `ToolBudget` nos handlers, descrições v3 em pt-BR e permissões v2 (`EnabledReadTools`, migração das tools v1 habilitadas). O v1 continua intacto.
+1. **Base:** negociação `toolContract: "kapibara-tools-v2"`, `ToolBudget` nos handlers, descrições v3 em pt-BR e permissões v2 derivadas do plano v1. O v1 continua intacto. Feito em 18/12/2026; veja [Versionamento e negociação](#versionamento-e-negociação).
 2. **Leitura do alvo:** `describe_target`, `get_indexes`, `list_names` e `find_fields`, com escopo implícito e `NoTarget`/`UnknownCollection`/`UnknownDatabase` com candidatos.
 3. **Resultados:** `get_results` com `fields`, `summarize_results` e `get_diagnostics` com `tail`, e `NoCapturedExecution`.
 4. **Consulta:** `validate_query` e `mongo_reference` sobre o lexer, o parser e o catálogo de linguagem do autocomplete.

@@ -39,6 +39,15 @@ public sealed class AgentProfilePackageMetadataTests
 
     private static LocalModelMetadata? Read(string json) => LocalModelMetadataReader.Read(Root, new OneFile(json));
 
+    [TestCase("", null)]
+    [TestCase(",\"toolContract\":\"kapibara-tools-v2\"", "kapibara-tools-v2")]
+    [TestCase(",\"toolContract\":\"kapibara-tools-v9\"", "kapibara-tools-v9", Description = "Desconhecido continua legível; a disponibilidade o recusa.")]
+    public void TheAgentBlockCarriesTheDeclaredToolCatalog(string field, string? expected)
+    {
+        var metadata = Read(Package(NanoProfile).Replace("\"maxToolResultBytes\":768}", "\"maxToolResultBytes\":768" + field + "}", StringComparison.Ordinal))!;
+        Assert.That(metadata.Agent!.ToolContract, Is.EqualTo(expected));
+    }
+
     [Test]
     public void TheNanoProfileBlockIsReadWithItsLimitsAndWithoutReasoning()
     {

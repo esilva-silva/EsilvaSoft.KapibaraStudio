@@ -127,11 +127,12 @@ public sealed class LocalAgentProvider : IAgentProvider
     {
         ArgumentNullException.ThrowIfNull(model);
         var capabilities = model.Capabilities;
-        // Um contrato declarado e desconhecido significa que o pacote espera outro prompt: não é servido como agente.
+        // Um contrato declarado e desconhecido (de prompt ou de catálogo de tools) significa que o pacote espera outro
+        // prompt: não é servido como agente.
         // Ausência do campo mantém pacotes anteriores carregáveis (só o gate estrito do laboratório o exige).
         var family = AgentPromptFamilies.ForPromptFormat(model.PromptFormat);
-        contractSupported = model.Metadata?.AgentContract is not { } contract ||
-            family is not null && family.SupportsContract(contract);
+        contractSupported = (model.Metadata?.AgentContract is not { } contract ||
+            family is not null && family.SupportsContract(contract)) && AgentToolContracts.IsSupported(model.Metadata, family);
         var proposals = capabilities.HasFlag(LocalModelCapabilities.Fim) && capabilities.HasFlag(LocalModelCapabilities.Chat);
         var agent = capabilities.HasFlag(LocalModelCapabilities.Agent) && capabilities.HasFlag(LocalModelCapabilities.Tools) &&
             capabilities.HasFlag(LocalModelCapabilities.Chat) && model.Metadata?.Agent is not null &&

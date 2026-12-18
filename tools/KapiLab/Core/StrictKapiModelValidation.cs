@@ -68,6 +68,16 @@ internal static class StrictKapiModelValidation
                     (decoding.ValueKind != JsonValueKind.String || decoding.GetString() != "lark_grammar"))
                     issues.Add("metadata.agent.constrained_decoding_invalid");
                 if (agentGeneration is null) issues.Add("metadata.generation.agent_missing");
+                // Packages of the v2 agent contract (Ocean 2.0 onward) declare the tool catalog they were trained on; a
+                // declared catalog must be one this version serves with the declared agent contract.
+                var v2Agent = family?.ToolResultsV2ContractId is { } v2Contract && agentContract == v2Contract;
+                if (agentObject.TryGetProperty("toolContract", out var toolContract))
+                {
+                    if (toolContract.ValueKind != JsonValueKind.String || toolContract.GetString() is not { } declared ||
+                        declared is not (AgentToolContracts.V1 or AgentToolContracts.V2) || declared == AgentToolContracts.V2 && !v2Agent)
+                        issues.Add("metadata.agent.tool_contract_unsupported");
+                }
+                else if (v2Agent) issues.Add("metadata.agent.tool_contract_missing");
             }
             else if (capabilities.Contains("agent") || capabilities.Contains("tools") || agentGeneration is not null)
                 issues.Add("metadata.agent.block_missing");

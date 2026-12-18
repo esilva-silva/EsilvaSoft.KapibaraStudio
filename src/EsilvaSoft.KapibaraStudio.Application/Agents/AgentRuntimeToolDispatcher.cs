@@ -192,8 +192,11 @@ internal sealed class AgentRuntimeToolDispatcher(
         {
             var name = item.ToolName!;
             var arguments = item.ArgumentsJson;
+            // A budget only lowers what a handler sends; one outside the accepted range is dropped, never clamped up.
+            var budget = item.ToolResultBudgetBytes is >= AgentInvocationContext.MinimumResultBudgetBytes
+                and <= AgentInvocationContext.MaximumResultBudgetBytes ? item.ToolResultBudgetBytes : null;
             // Dispatch runs off the stream: the pump keeps reading while the registry executes.
-            _ = turn.TryStartTracked(() => DispatchToolAsync(session, turn, callId, tool, name, arguments, globalToolSlots));
+            _ = turn.TryStartTracked(() => DispatchToolAsync(session, turn, callId, tool, name, arguments, globalToolSlots, budget));
         }
 
         return true;
@@ -209,7 +212,7 @@ internal sealed class AgentRuntimeToolDispatcher(
 
     private async Task DispatchToolAsync(
         AgentRuntimeSessionState session, AgentRuntimeTurnState turn, AgentToolCallId callId, AgentRuntimeToolCallState tool,
-        string name, string? arguments, SemaphoreSlim globalToolSlots)
+        string name, string? arguments, SemaphoreSlim globalToolSlots, int? resultBudgetBytes = null)
     {
         AgentToolResult result;
         var started = false;
@@ -250,7 +253,7 @@ internal sealed class AgentRuntimeToolDispatcher(
 
                 var binding = await toolBindings!.ResolveAsync(turn.SessionId, turn.TurnId, session.ProviderId,
                     tool.DescriptorName, deadline.Token).ConfigureAwait(false);
-                var context = binding is null ? null : CreateInvocationContext(session, turn, binding);
+                var context = binding is null ? null : CreateInvocationContext(session, turn, binding, resultBudgetBytes);
                 if (binding is null || context is null)
                 {
                     result = ToolFailure(turn, callId, AgentToolResultStatus.Denied, PermissionDeniedCode);
@@ -370,7 +373,8 @@ internal sealed class AgentRuntimeToolDispatcher(
         }
     }
 
-    private static AgentInvocationContext? CreateInvocationContext(AgentRuntimeSessionState session, AgentRuntimeTurnState turn, AgentToolBinding binding)
+    private static AgentInvocationContext? CreateInvocationContext(AgentRuntimeSessionState session, AgentRuntimeTurnState turn,
+        AgentToolBinding binding, int? resultBudgetBytes = null)
     {
         if (!MatchesSession(session, binding))
         {
@@ -380,7 +384,10 @@ internal sealed class AgentRuntimeToolDispatcher(
         try
         {
             return new AgentInvocationContext(session.ProviderId, null,
-                Guid.ParseExact(turn.SessionId.Value, "N"), Guid.ParseExact(turn.TurnId.Value, "N"));
+                Guid.ParseExact(turn.SessionId.Value, "N"), Guid.ParseExact(turn.TurnId.Value, "N"))
+            {
+                ResultBudgetBytes = resultBudgetBytes,
+            };
         }
         catch (Exception)
         {

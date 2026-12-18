@@ -101,7 +101,8 @@ internal static class LocalModelMetadataReader
         return new(prompt, template, call, schema,
             Integer(value, "maxToolCallsPerTurn", 1, 12) ?? 12,
             Integer(value, "maxToolResultBytes", 1, 6144) ?? 6144,
-            decoding);
+            // An unknown catalog keeps the package valid; availability refuses it as AgentContractUnsupported.
+            decoding, Text(value, "toolContract", 64));
     }
 
     /// <summary>
