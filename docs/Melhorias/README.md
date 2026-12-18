@@ -10,4 +10,8 @@ A prioridade atual de IA local, incluindo o caminho CPU e a infraestrutura de av
 
 ## Conceitos
 
-Veja [conceitos.md](conceitos.md) para os dez itens e seus limites. As referências oficiais de estado e decisão são o [catálogo MVP](../MVP/02-requisitos-e-estado.md) e as [decisões vigentes](../MVP/08-decisoes-vigentes.md). Os conceitos e limites estão descritos integralmente aqui, sem depender do acervo removido.
+Veja [conceitos.md](conceitos.md) para os dez itens e seus limites.
+
+## Estudos
+
+- [Formato das respostas de tools](estudo-formato-respostas-tools.md): viabilidade de JSON compacto, TOON e outros formatos no agente local (Studio 0.16.0 + Kapi Ocean 2.0), com medições, arquitetura recomendada e requisitos do dataset. As referências oficiais de estado e decisão são o [catálogo MVP](../MVP/02-requisitos-e-estado.md) e as [decisões vigentes](../MVP/08-decisoes-vigentes.md). Os conceitos e limites estão descritos integralmente aqui, sem depender do acervo removido.

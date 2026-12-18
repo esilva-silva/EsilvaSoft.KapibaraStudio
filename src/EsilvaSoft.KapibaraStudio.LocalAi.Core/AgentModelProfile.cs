@@ -64,6 +64,12 @@ public sealed record AgentModelProfile
     public int ReasoningBudgetTokens { get; init; }
 
     /// <summary>
+    /// Whether tabular tool results may be rendered as TOON for a package declaring the v2 tool-result contract. Only
+    /// profiles whose model is trained on that format enable it; every other profile receives compact JSON.
+    /// </summary>
+    public bool AllowsToonToolResults { get; init; }
+
+    /// <summary>
     /// Installed folder of a package that declared this profile in its metadata, when it differs from
     /// <see cref="InstallFolderName"/> (for example a local export); null for the catalog entry.
     /// </summary>

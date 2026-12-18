@@ -55,6 +55,7 @@ kapilab matrix run --in <process-matrix.json> [--out <report.json>]
 kapilab report evaluate --gates <gates.json> --evidence <run-evidence.json> --out reports/lab/report.json
 kapilab report merge <report.json> <report.json> [...] --out reports/lab/merged.json
 kapilab --workspace <workspace> samples generate --seed <inteiro> [--count 100] [--index <índice>] [--out data/lab/samples.jsonl]
+kapilab --workspace <workspace> samples tool-formats [--profile ocean-fp16] [--domain <domínio kapi-sim>] [--out tmp/tool-formats.jsonl]
 ```
 
 `samples generate` constrói apenas exemplos sintéticos a partir de seed e índice; não aceita arquivo/dataset de entrada,
@@ -65,6 +66,18 @@ com `MongoCodeValidator` e classificação pelo parser/contexto/cursor da IDE. E
 não compatibilidade semântica com um servidor MongoDB. `--index N --count 1` reproduz exatamente a linha N do lote com a
 mesma seed. Lotes aceitam 1–10000 registros e no máximo 64 MiB; a escrita em arquivo é atômica e limitada a `data/lab`,
 `reports/lab` ou `tmp`. Essas amostras não constituem dataset de treinamento.
+
+`samples tool-formats` gera o dataset de formatos das mensagens de tool do contrato `local-agent-qwen3-v2` (JSON compacto e
+TOON), sem MongoDB, modelo ou rede. Os dados vêm do domínio sintético `tools/KapiLab/Fixtures/kapi-sim/domains/catalogo.json`
+(`kapi_sim_catalogo`, que também pode ser semeado com `fixture seed`). Cada exemplo passa pelas mesmas peças do app: o
+`data` de `get_query_results`/`get_query_diagnostics` sai de `AgentToolSnapshotReader`, a mensagem sai de
+`LocalAgentToolResponseV2` com o orçamento e a permissão de TOON do perfil, e o prompt de sistema e a lista de tools são os
+do agente local no modo Agente. A resposta final é calculada sobre as linhas que a mensagem realmente carrega: com `cut`, ela
+é parcial e diz isso. Cada linha `kapilab-tool-format-dataset-v1` traz `messages` (a última é a resposta-alvo), `tools`,
+`format`, `reason`, `variant` (`automatic` é a escolha do seletor; `paired` é a mesma pergunta no outro formato), `pair`,
+`rows`, `visibleRows`, `cut`, `toolBytes`, `jsonBytes` e `expected` (`number`, `contains` ou `all`). Com `--profile lite` ou
+outro perfil sem TOON, tudo sai em JSON. A saída é determinística para o mesmo domínio. Tokens por exemplo ainda não são
+registrados: meça com o renderizador de chat e o tokenizer do pacote.
 
 O schema de amostras publicado aqui é local e versionado como `kapilab-synthetic-samples-v1`: a especificação externa
 referenciada pela meta (§5.4) não está disponível neste checkout para verificar equivalência campo a campo.

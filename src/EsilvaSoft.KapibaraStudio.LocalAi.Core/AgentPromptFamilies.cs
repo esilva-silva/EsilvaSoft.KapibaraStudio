@@ -7,7 +7,10 @@ public static class AgentPromptFamilies
     /// <summary>Qwen3 ChatML (contrato <c>local-agent-qwen3-v1</c>), a família de referência.</summary>
     public static readonly AgentPromptFamily Qwen3 = new(
         LocalModelPromptFormats.Qwen3ChatMlTools, "local-agent-qwen3-v1", "qwen3", "Qwen3", "Qwen3 ChatML (qwen3)",
-        ["<|im_start|>", "<|im_end|>"], ["<|im_end|>", "<|endoftext|>"]);
+        ["<|im_start|>", "<|im_end|>"], ["<|im_end|>", "<|endoftext|>"])
+    {
+        ToolResultsV2ContractId = "local-agent-qwen3-v2",
+    };
 
     /// <summary>DeepSeek-R1-0528-Qwen3-8B: arquitetura qwen3 com os papéis do DeepSeek e o protocolo de tools do Qwen3.</summary>
     public static readonly AgentPromptFamily DeepSeekR1Qwen3 = new(
@@ -25,7 +28,7 @@ public static class AgentPromptFamilies
         All.FirstOrDefault(family => string.Equals(family.PromptFormat, promptFormat, StringComparison.Ordinal));
 
     public static AgentPromptFamily? ForContract(string? contractId) =>
-        All.FirstOrDefault(family => string.Equals(family.ContractId, contractId, StringComparison.Ordinal));
+        All.FirstOrDefault(family => family.SupportsContract(contractId));
 
     /// <summary>True quando algum pacote de agente pode declarar este <c>model.type</c> do genai_config.</summary>
     public static bool IsAgentModelType(string? modelType) =>

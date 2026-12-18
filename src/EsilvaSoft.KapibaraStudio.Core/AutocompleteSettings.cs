@@ -61,6 +61,12 @@ public sealed record AutocompleteSettings
     /// </summary>
     public string AgentProfile { get; init; } = "";
     public string DewDevice { get; init; } = "";
+
+    /// <summary>
+    /// Additive to version 1: format of local agent tool results for packages declaring <c>local-agent-qwen3-v2</c>.
+    /// Automatic leaves the choice to the data shape and the profile; v1 packages ignore it.
+    /// </summary>
+    public AgentToolResultFormat AgentToolResultFormat { get; init; }
     [System.Text.Json.Serialization.JsonIgnore]
     public DewExecution? DewRoute { get; init; }
 
@@ -181,7 +187,8 @@ public sealed record AutocompleteSettings
             || MaximumCompletionTokens is < 1 or > AbsoluteCompletionMaximum || DelayMilliseconds is < 50 or > 2000
             || AiTimeoutMilliseconds is < 1000 or > 60_000 || !Enum.IsDefined(PrefixCacheMode)
             || PrefixCacheMaxSessions is < 1 or > 4 || ModelIdleTimeoutMinutes is < 1 or > 1440
-            || AgentModelIdleTimeoutMinutes is < 1 or > 1440 || !IsProfileId(AgentProfile) || DewDevice is null or { Length: > 32 })
+            || AgentModelIdleTimeoutMinutes is < 1 or > 1440 || !IsProfileId(AgentProfile) || DewDevice is null or { Length: > 32 }
+            || !Enum.IsDefined(AgentToolResultFormat))
             throw new ArgumentException("Configuração de autocomplete inválida ou de versão não suportada.");
         return this;
     }

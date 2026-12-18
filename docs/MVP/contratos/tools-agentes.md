@@ -22,6 +22,10 @@ Quando a composição fornece a porta de turnos nativos, chamadas internas do ag
 
 `get_query_results` retorna identidade de execução/aba, índice e quantidade de conjuntos, `results`, `hasMore`, `truncated` e `sourceTruncated`. Conserva BSON por Extended JSON. Diagnósticos preservam código MongoDB quando fornecido; cancelamento/timeout têm códigos próprios, outras falhas têm categoria tipada.
 
+No agente local, cada resposta de tool respeita o teto de bytes do perfil (`MaxToolResultBytes`, por exemplo 768 no Nano e 4096 no Lite). A resposta que cabe vai inalterada. A que excede nunca é cortada no meio do JSON: o Studio remove itens inteiros do fim dos arrays de primeiro nível e corta só `messages`/`errors` dos diagnósticos em fronteira de caractere. Também marca `truncated=true` e, quando o campo existe, `hasMore=true`, para que a página seguinte venha por `skip`. Se nem o primeiro item cabe, ou se o resultado não tem campo `truncated`, o modelo recebe `Failed`/`ResultTooLarge` com `result` vazio, nunca uma lista vazia que pareça completa. Texto que não é JSON continua cortado em fronteira de caractere.
+
+O catálogo otimizado para o agente local, previsto para o Studio 0.16.0 com o Kapi Ocean 2.0, está especificado como proposta em [tools-agentes-v2.md](tools-agentes-v2.md). Até ser implementado, este documento continua sendo o contrato vigente.
+
 ## Isolamento, revogação e persistência
 
 A aba produz snapshot imutável ao concluir execução humana. Nova execução ou mudança de destino limpa sua referência atual; turnos em andamento permanecem vinculados à captura anterior. Resultados parciais não são publicados como concluídos. Sem execução concluída, retornar `available=false` e saídas vazias, sem consulta adicional.

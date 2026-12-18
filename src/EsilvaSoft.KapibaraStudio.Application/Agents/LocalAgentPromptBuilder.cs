@@ -128,12 +128,35 @@ public static class LocalAgentPromptBuilder
     public static string BuildToolResponse(AgentToolResult result, int maximumBytes)
     {
         var data = result.Data ?? result.SafeMessage ?? result.ErrorCode ?? "";
-        var bounded = BoundedUtf8(data, Math.Clamp(maximumBytes, 1, 65_536), out var truncated);
+        var limit = Math.Clamp(maximumBytes, 1, 65_536);
+        var status = result.Status;
+        var error = result.ErrorCode;
+        string bounded;
+        bool truncated;
+        // A JSON result is reduced by whole items, never cut in the middle: a cut document and lost hasMore/truncated
+        // flags would make a small model read partial values as complete.
+        switch (LocalAgentToolResultFitter.Fit(data, limit, out var fitted))
+        {
+            case LocalAgentToolResultFitter.Outcome.Unchanged:
+                (bounded, truncated) = (data, false);
+                break;
+            case LocalAgentToolResultFitter.Outcome.Reduced:
+                (bounded, truncated) = (fitted, true);
+                break;
+            case LocalAgentToolResultFitter.Outcome.TooLarge:
+                (bounded, truncated) = ("", true);
+                if (status == AgentToolResultStatus.Succeeded)
+                    (status, error) = (AgentToolResultStatus.Failed, LocalAgentToolResultFitter.ResultTooLargeCode);
+                break;
+            default:
+                bounded = BoundedUtf8(data, limit, out truncated);
+                break;
+        }
         return JsonSerializer.Serialize(new
         {
-            status = result.Status.ToString(),
+            status = status.ToString(),
             result = bounded,
-            error = result.ErrorCode,
+            error,
             truncated = result.Truncated || truncated,
         });
     }

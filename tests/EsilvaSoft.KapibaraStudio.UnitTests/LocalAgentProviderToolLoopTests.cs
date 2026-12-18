@@ -823,6 +823,7 @@ public sealed class LocalAgentProviderToolLoopTests
     }
 
     [TestCase(LocalAgentPromptBuilder.ContractId)]
+    [TestCase("local-agent-qwen3-v2", Description = "Mesmo prompt, respostas de tools v2.")]
     [TestCase(null, Description = "Pacote anterior ao campo continua carregável como agente.")]
     public async Task AKnownOrUndeclaredAgentContractKeepsTheAgentAvailable(string? contract)
     {
@@ -838,4 +839,24 @@ public sealed class LocalAgentProviderToolLoopTests
                 Is.EqualTo((true, true, true)));
         });
     }
+
+    [TestCase(LocalAgentPromptBuilder.ContractId, """{"status":"Succeeded","result":"{\u0022databases\u0022:[\u0022cota\u00E7\u00F5es\u0022]}","error":null,"truncated":false}""")]
+    [TestCase(null, """{"status":"Succeeded","result":"{\u0022databases\u0022:[\u0022cota\u00E7\u00F5es\u0022]}","error":null,"truncated":false}""")]
+    [TestCase("local-agent-qwen3-v2", """{"ok":true,"cut":false,"next":null,"data":{"databases":["cotações"]}}""")]
+    public async Task TheToolMessageFollowsTheContractThePackageDeclares(string? contract, string expected)
+    {
+        var runtime = new ScriptedRuntime().Then(Text(Call(ListDatabases))).Then(Text("Pronto."));
+        await using var harness = new LocalAgentProviderToolLoopTestHarness(runtime, AgentModel(contract, maxResultBytes: 1024));
+        await using var session = await harness.StartAsync();
+        var request = Turn();
+
+        await RunAsync(session, request, call => Result(request, call, """{"databases":["cotações"]}"""));
+
+        Assert.That(Messages(runtime.Requests[1]).Single(m => m.Role == "tool").Content, Is.EqualTo(expected));
+    }
+
+    [Test]
+    public void OnlyTheOceanProfileAcceptsToonToolResults() =>
+        Assert.That(AgentModelProfiles.All.Where(profile => profile.AllowsToonToolResults).Select(profile => profile.Id),
+            Is.EqualTo(new[] { AgentModelProfiles.Ocean.Id }));
 }

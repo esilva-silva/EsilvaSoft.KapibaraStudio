@@ -39,6 +39,9 @@
     <TextBlock Text="{Binding DewStatus}" Classes="metadata" TextWrapping="Wrap" IsVisible="{Binding ShowDewDevice}"/>
     <TextBlock Text="{Binding AgentProfileDetail}" Classes="metadata" TextWrapping="Wrap" IsVisible="{Binding ChatEnabled}"/>
     <TextBlock Text="{Binding AgentProfileWarning}" Classes="warning" TextWrapping="Wrap" IsVisible="{Binding HasAgentProfileWarning}" AutomationProperties.Name="{local:Loc Key=agentProfile}"/>
+    <local:PreferenceRow Tag="agentToolResultFormat" Label="{local:Loc Key=agentToolResultFormat}" Hint="{local:Loc Key=agentToolResultFormatHint}" IsVisible="{Binding ChatEnabled}">
+      <ComboBox x:Name="AgentToolResultFormatBox" Width="320" ItemsSource="{Binding ToolResultFormats}" SelectedItem="{Binding SelectedToolResultFormat}" AutomationProperties.Name="{local:Loc Key=agentToolResultFormat}"/>
+    </local:PreferenceRow>
     <local:PreferenceRow Tag="agentModelIdleTimeout" Label="{local:Loc Key=agentModelIdleTimeout}" Hint="{local:Loc Key=agentModelIdleTimeoutHint}" IsVisible="{Binding ChatEnabled}">
       <NumericUpDown x:Name="AgentModelIdleTimeoutBox" Value="{Binding AgentModelIdleTimeoutMinutes}" Minimum="1" Maximum="1440" Increment="1" FormatString="0" HorizontalAlignment="Left" MinWidth="160" IsVisible="{Binding ChatEnabled}" AutomationProperties.Name="{local:Loc Key=agentModelIdleTimeout}"/>
     </local:PreferenceRow>

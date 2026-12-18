@@ -11,7 +11,8 @@ using EsilvaSoft.KapibaraStudio.LocalAi.Core;
 namespace EsilvaSoft.KapibaraStudio.Application.Agents;
 
 internal sealed class LocalAgentSession(ILocalAiModelService models, IAutocompleteService autocomplete,
-    IAgentToolRegistry? registry, LocalModelDefinition selectedModel, LocalAgentProfileCoordinator? profiles) : IAgentSession
+    IAgentToolRegistry? registry, LocalModelDefinition selectedModel, LocalAgentProfileCoordinator? profiles,
+    IAutocompleteDiagnostics? diagnostics = null) : IAgentSession
 {
     private const int DefaultTokens = 256;
     private const int MaximumContextChars = 65_536;
@@ -188,6 +189,10 @@ internal sealed class LocalAgentSession(ILocalAiModelService models, IAutocomple
             var maxToolCalls = Math.Clamp(Math.Min(agentMetadata.MaxToolCallsPerTurn, profile?.MaxToolCallsPerTurn ?? int.MaxValue), 1, 100);
             var maxToolResultBytes = Math.Min(agentMetadata.MaxToolResultBytes, profile?.MaxToolResultBytes ?? int.MaxValue);
             var contextTokens = profile is null ? settings.ContextTokens : plan.Selection.ContextTokens;
+            // v2 tool results only for a package trained on them; TOON only where the profile's model was trained on it.
+            var toolResultsV2 = promptFamily.ToolResultsV2ContractId is { } v2Contract &&
+                string.Equals(metadata?.AgentContract, v2Contract, StringComparison.Ordinal);
+            var allowsToon = profile?.AllowsToonToolResults == true;
             var toolCalls = 0;
             var invalidFormatRetries = 0;
             JsonElement? rejectedProposal = null;
@@ -494,7 +499,9 @@ internal sealed class LocalAgentSession(ILocalAiModelService models, IAutocomple
                         else answerOnly = true;
                     }
                     var resultLimit = settings.DewRoute is null ? maxToolResultBytes : Math.Min(maxToolResultBytes, contextTokens / 2);
-                    var response = LocalAgentPromptBuilder.BuildToolResponse(toolResult, resultLimit);
+                    var response = toolResultsV2
+                        ? BuildToolResponseV2(requestedName, toolResult, new(resultLimit, allowsToon, settings.AgentToolResultFormat))
+                        : LocalAgentPromptBuilder.BuildToolResponse(toolResult, resultLimit);
                     _history.Add(new ModelChatMessage("tool", response));
                     if (toolResult.Status is AgentToolResultStatus.Cancelled) yield break;
                     continue;
@@ -522,6 +529,26 @@ internal sealed class LocalAgentSession(ILocalAiModelService models, IAutocomple
             // Fim do turno, por qualquer caminho: o runtime libera o gerador desta sessão.
             await generationSession.CancelAsync().ConfigureAwait(false);
             if (gateAcquired) _conversationGate.Release();
+        }
+    }
+
+    /// <summary>
+    /// v2 tool message with its format decision recorded (tool, format, reason and sizes; never content). Any failure of
+    /// the optimization falls back to the v1 message, which every package can still read: the tool never fails because of it.
+    /// </summary>
+    private string BuildToolResponseV2(string toolName, AgentToolResult result, LocalAgentToolResponseOptions options)
+    {
+        try
+        {
+            var rendered = LocalAgentToolResponseV2.Build(toolName, result, options);
+            diagnostics?.Record("agent.tool.format", FormattableString.Invariant(
+                $"{toolName} | {rendered.Format.ToString().ToLowerInvariant()} | {rendered.Reason} | json={rendered.JsonBytes} | out={rendered.Bytes}{(rendered.Cut ? " | cut" : "")}"));
+            return rendered.Text;
+        }
+        catch (Exception exception) when (exception is JsonException or InvalidOperationException or ArgumentException or FormatException)
+        {
+            diagnostics?.Record("agent.tool.format", toolName + " | v1 | fallback:" + exception.GetType().Name);
+            return LocalAgentPromptBuilder.BuildToolResponse(result, options.MaximumBytes);
         }
     }
 

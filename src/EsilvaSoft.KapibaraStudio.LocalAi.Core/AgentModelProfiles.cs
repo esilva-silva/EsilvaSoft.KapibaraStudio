@@ -95,6 +95,8 @@ public static class AgentModelProfiles
         Id = "ocean-fp16", DisplayName = KapiCatalog.Ocean.DisplayName,
         Repository = AgentModelPublications.OptionBRepository, Folder = AgentModelPublications.OptionBFolder,
         Revision = AgentModelPublications.OptionBRevision, Tag = AgentModelPublications.OptionBTag,
+        // Ocean 2.0 is trained on TOON for tabular results; it only takes effect with the v2 tool-result contract.
+        AllowsToonToolResults = true,
     };
 
     /// <summary>Every profile, from the smallest to the largest; the selector walks it backwards.</summary>

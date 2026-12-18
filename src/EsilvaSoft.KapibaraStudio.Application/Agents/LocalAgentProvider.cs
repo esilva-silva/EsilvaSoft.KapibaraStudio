@@ -25,14 +25,16 @@ public sealed class LocalAgentProvider : IAgentProvider
     private readonly IAutocompleteService _autocomplete;
     private readonly IAgentToolRegistry? _tools;
     private readonly LocalAgentProfileCoordinator? _profiles;
+    private readonly IAutocompleteDiagnostics? _diagnostics;
 
     public LocalAgentProvider(ILocalAiModelService models, IAutocompleteService autocomplete, IAgentToolRegistry? tools = null,
-        LocalAgentProfileCoordinator? profiles = null)
+        LocalAgentProfileCoordinator? profiles = null, IAutocompleteDiagnostics? diagnostics = null)
     {
         _models = models ?? throw new ArgumentNullException(nameof(models));
         _autocomplete = autocomplete ?? throw new ArgumentNullException(nameof(autocomplete));
         _tools = tools;
         _profiles = profiles;
+        _diagnostics = diagnostics;
     }
 
     public string ProviderId => Id;
@@ -123,7 +125,7 @@ public sealed class LocalAgentProvider : IAgentProvider
         // Ausência do campo mantém pacotes anteriores carregáveis (só o gate estrito do laboratório o exige).
         var family = AgentPromptFamilies.ForPromptFormat(model.PromptFormat);
         contractSupported = model.Metadata?.AgentContract is not { } contract ||
-            family is not null && string.Equals(contract, family.ContractId, StringComparison.Ordinal);
+            family is not null && family.SupportsContract(contract);
         var proposals = capabilities.HasFlag(LocalModelCapabilities.Fim) && capabilities.HasFlag(LocalModelCapabilities.Chat);
         var agent = capabilities.HasFlag(LocalModelCapabilities.Agent) && capabilities.HasFlag(LocalModelCapabilities.Tools) &&
             capabilities.HasFlag(LocalModelCapabilities.Chat) && model.Metadata?.Agent is not null &&
@@ -145,7 +147,7 @@ public sealed class LocalAgentProvider : IAgentProvider
             !string.Equals(options.ModelId, availability.Model?.Id, StringComparison.Ordinal) &&
             !string.Equals(options.ModelId, availability.Model?.Name, StringComparison.Ordinal))
             throw new ArgumentException("O modelo local é escolhido nas preferências de IA, não pela sessão.", nameof(options));
-        var session = new LocalAgentSession(_models, _autocomplete, _tools, availability.Model!, _profiles);
+        var session = new LocalAgentSession(_models, _autocomplete, _tools, availability.Model!, _profiles, _diagnostics);
         session.RestoreHistory(options.LocalHistory, availability.Plan.Selection.ContextTokens > 0
             ? availability.Plan.Selection.ContextTokens : _autocomplete.Settings.ContextTokens);
         return session;

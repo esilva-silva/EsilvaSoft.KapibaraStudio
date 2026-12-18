@@ -1,0 +1,243 @@
+using System.Text;
+using System.Text.Encodings.Web;
+using System.Text.Json;
+using System.Text.Json.Nodes;
+using EsilvaSoft.KapibaraStudio.Core;
+using EsilvaSoft.KapibaraStudio.Core.Agents;
+
+namespace EsilvaSoft.KapibaraStudio.Application.Agents;
+
+/// <summary>Format chosen for one v2 tool response.</summary>
+public enum LocalAgentToolResultFormat { Json, Toon }
+
+/// <summary>Inputs of a v2 tool response: byte ceiling, whether the profile accepts TOON and the user's preference.</summary>
+public sealed record LocalAgentToolResponseOptions(int MaximumBytes, bool AllowsToon, AgentToolResultFormat Preference)
+{
+    /// <summary>Smallest tabular array that makes TOON worth it in Automatic (study of 17/12/2026: break-even of 2–3 rows).</summary>
+    public int ToonMinimumRows { get; init; } = 3;
+}
+
+/// <summary>
+/// One rendered v2 tool message plus what the diagnostics may record about it (never its content).
+/// <see cref="Reason"/> is one of: <c>error</c>, <c>user-json</c>, <c>not-allowed</c>, <c>not-tabular</c>,
+/// <c>below-threshold</c>, <c>no-savings</c>, <c>selected</c>, <c>user-toon</c>, <c>too-large</c> or <c>fallback:&lt;type&gt;</c>.
+/// </summary>
+public sealed record LocalAgentToolResponse(string Text, LocalAgentToolResultFormat Format, string Reason, bool Cut, int JsonBytes)
+{
+    public int Bytes => Encoding.UTF8.GetByteCount(Text);
+
+    /// <summary>The message as a JSON tree, whatever the text format; set when the tool succeeded with object data (KapiLab datasets).</summary>
+    internal JsonObject? Message { get; init; }
+}
+
+/// <summary>
+/// Tool messages of the <c>local-agent-qwen3-v2</c> contract (see <c>docs/MVP/contratos/tools-agentes-v2.md</c>):
+/// control fields first (<c>ok</c>, <c>cut</c>, <c>next</c>), then <c>data</c> or <c>error</c>; compact JSON by default and
+/// TOON only for tabular data on profiles that accept it. Captured documents (canonical Extended JSON strings) become
+/// objects, so the model never reads nested escapes. No output contains <c>&lt;</c> or <c>&gt;</c>: the tokenizer
+/// would turn data such as <c>&lt;|im_end|&gt;</c> or <c>&lt;/tool_response&gt;</c> into control tokens.
+/// </summary>
+public static class LocalAgentToolResponseV2
+{
+    private static readonly JsonSerializerOptions Compact = new() { Encoder = JavaScriptEncoder.UnsafeRelaxedJsonEscaping, MaxDepth = 256 };
+
+    /// <summary>Top-level properties whose items are documents serialized as canonical Extended JSON strings.</summary>
+    private static readonly Dictionary<string, string> EmbeddedDocuments = new Dictionary<string, string>(StringComparer.Ordinal)
+    {
+        [AgentProductToolNames.GetQueryResults] = "results",
+    };
+
+    public static LocalAgentToolResponse Build(string toolName, AgentToolResult result, LocalAgentToolResponseOptions options)
+    {
+        ArgumentNullException.ThrowIfNull(result);
+        ArgumentNullException.ThrowIfNull(options);
+        var limit = Math.Clamp(options.MaximumBytes, 1, 65_536);
+        if (result.Status != AgentToolResultStatus.Succeeded) return Failure(result, limit);
+        if (Parse(result.Data) is not { } data)
+        {
+            // Not a JSON object: the text goes as a string, cut at a rune boundary only if it cannot fit.
+            var text = result.Data ?? "";
+            var plain = Json(Envelope(true, result.Truncated, JsonValue.Create(text)));
+            if (Bytes(plain) <= limit) return new(plain, LocalAgentToolResultFormat.Json, "not-tabular", result.Truncated, Bytes(plain));
+            var room = limit - Bytes(Json(Envelope(true, true, JsonValue.Create(""))));
+            var bounded = Json(Envelope(true, true, JsonValue.Create(Prefix(text, room))));
+            return Bytes(bounded) <= limit ? new(bounded, LocalAgentToolResultFormat.Json, "not-tabular", true, Bytes(plain)) : TooLarge(limit);
+        }
+        ExpandDocuments(toolName, data);
+        var full = Render(data, result.Truncated, options);
+        if (full.Bytes <= limit) return full;
+        if (ReduceArrays(data, result.Truncated, options, limit) is { } reduced) return reduced;
+        // Diagnostics text (messages/errors) and other shapes: the v1 structural fitter on the original data.
+        if (LocalAgentToolResultFitter.Fit(result.Data!, limit, out var fitted) == LocalAgentToolResultFitter.Outcome.Reduced &&
+            Parse(fitted) is { } fittedData)
+        {
+            ExpandDocuments(toolName, fittedData);
+            var rendered = Render(fittedData, true, options);
+            if (rendered.Bytes <= limit) return rendered;
+        }
+        return TooLarge(limit);
+    }
+
+    /// <summary>True when the text cannot form a chat control token of the Qwen3 tokenizer.</summary>
+    public static bool IsControlTokenSafe(string text) => !text.Contains('<') && !text.Contains('>');
+
+    private static LocalAgentToolResponse Render(JsonObject data, bool cut, LocalAgentToolResponseOptions options)
+    {
+        var message = Envelope(true, cut, data.DeepClone());
+        var json = Json(message);
+        var (format, reason) = Choose(data, options);
+        if (format == LocalAgentToolResultFormat.Toon)
+        {
+            try
+            {
+                var toon = LocalAgentToonEncoder.Encode(Envelope(true, cut, data.DeepClone()));
+                if (reason == "selected" && Bytes(toon) >= Bytes(json))
+                    return new(json, LocalAgentToolResultFormat.Json, "no-savings", cut, Bytes(json)) { Message = message };
+                if (IsControlTokenSafe(toon)) return new(toon, LocalAgentToolResultFormat.Toon, reason, cut, Bytes(json)) { Message = message };
+                reason = "fallback:control-token";
+            }
+            catch (Exception exception) when (exception is InvalidOperationException or ArgumentException or FormatException)
+            {
+                reason = "fallback:" + exception.GetType().Name;
+            }
+        }
+        return new(json, LocalAgentToolResultFormat.Json, reason, cut, Bytes(json)) { Message = message };
+    }
+
+    private static (LocalAgentToolResultFormat Format, string Reason) Choose(JsonObject data, LocalAgentToolResponseOptions options)
+    {
+        if (options.Preference == AgentToolResultFormat.Json) return (LocalAgentToolResultFormat.Json, "user-json");
+        if (!options.AllowsToon) return (LocalAgentToolResultFormat.Json, "not-allowed");
+        var rows = LargestTabularArray(data);
+        if (rows == 0) return (LocalAgentToolResultFormat.Json, "not-tabular");
+        if (options.Preference == AgentToolResultFormat.Toon) return (LocalAgentToolResultFormat.Toon, "user-toon");
+        return rows < options.ToonMinimumRows
+            ? (LocalAgentToolResultFormat.Json, "below-threshold")
+            : (LocalAgentToolResultFormat.Toon, "selected");
+    }
+
+    /// <summary>
+    /// Rows of the largest uniform array of objects reached through objects only; zero when there is none. A list that is not
+    /// a table stays JSON even when its items hold small tables (heterogeneous documents with uniform <c>items</c>).
+    /// </summary>
+    internal static int LargestTabularArray(JsonNode? node) => node switch
+    {
+        JsonArray array when array.Count > 0 && array.All(static item => item is JsonObject { Count: > 0 }) &&
+            LocalAgentToonEncoder.TabularColumns([.. array.Select(static item => item!.AsObject())]) is not null => array.Count,
+        JsonArray => 0,
+        JsonObject obj => obj.Select(entry => LargestTabularArray(entry.Value)).DefaultIfEmpty(0).Max(),
+        _ => 0,
+    };
+
+    // Drops trailing whole items of the top-level arrays, largest first, keeping at least one item of each.
+    private static LocalAgentToolResponse? ReduceArrays(JsonObject data, bool cut, LocalAgentToolResponseOptions options, int limit)
+    {
+        var arrays = data.Where(static entry => entry.Value is JsonArray { Count: > 1 })
+            .OrderByDescending(static entry => entry.Value!.AsArray().Count).Select(static entry => entry.Key).ToList();
+        var working = data.DeepClone().AsObject();
+        foreach (var name in arrays)
+        {
+            var original = data[name]!.AsArray();
+            var low = 1;
+            var high = original.Count - 1;
+            LocalAgentToolResponse? best = null;
+            while (low <= high)
+            {
+                var keep = low + (high - low) / 2;
+                working[name] = new JsonArray([.. original.Take(keep).Select(static item => item?.DeepClone())]);
+                var rendered = Render(Marked(working), true, options);
+                if (rendered.Bytes <= limit) { best = rendered; low = keep + 1; }
+                else high = keep - 1;
+            }
+            if (best is not null) return best;
+            working[name] = new JsonArray(original[0]?.DeepClone());
+        }
+        return null;
+    }
+
+    // A reduced page says so in the tool's own flags too, when the tool has them.
+    private static JsonObject Marked(JsonObject data)
+    {
+        var marked = data.DeepClone().AsObject();
+        if (marked["hasMore"] is JsonValue hasMore && hasMore.GetValueKind() is JsonValueKind.True or JsonValueKind.False)
+            marked["hasMore"] = true;
+        if (marked["truncated"] is JsonValue truncated && truncated.GetValueKind() is JsonValueKind.True or JsonValueKind.False)
+            marked["truncated"] = true;
+        return marked;
+    }
+
+    private static void ExpandDocuments(string toolName, JsonObject data)
+    {
+        if (!EmbeddedDocuments.TryGetValue(toolName, out var property) || data[property] is not JsonArray items) return;
+        var documents = new List<JsonNode?>(items.Count);
+        foreach (var item in items)
+        {
+            // Every item or none: a mixed array would make the model read two representations of the same field.
+            if (item is not JsonValue value || value.GetValueKind() != JsonValueKind.String || Parse(value.GetValue<string>()) is not { } document)
+                return;
+            documents.Add(document);
+        }
+        data[property] = new JsonArray([.. documents]);
+    }
+
+    private static LocalAgentToolResponse Failure(AgentToolResult result, int limit)
+    {
+        var code = result.ErrorCode ?? result.Status.ToString();
+        var error = new JsonObject { ["code"] = code };
+        if (!string.IsNullOrWhiteSpace(result.SafeMessage)) error["hint"] = result.SafeMessage;
+        var envelope = Envelope(false, result.Truncated, null);
+        envelope["error"] = error;
+        var text = Json(envelope);
+        if (Bytes(text) <= limit) return new(text, LocalAgentToolResultFormat.Json, "error", result.Truncated, Bytes(text));
+        error.Remove("hint");
+        var compact = Json(envelope);
+        return Bytes(compact) <= limit ? new(compact, LocalAgentToolResultFormat.Json, "error", result.Truncated, Bytes(text)) : TooLarge(limit);
+    }
+
+    private static LocalAgentToolResponse TooLarge(int limit)
+    {
+        var text = Json(new JsonObject
+        {
+            ["ok"] = false, ["cut"] = true, ["next"] = null,
+            ["error"] = new JsonObject { ["code"] = LocalAgentToolResultFitter.ResultTooLargeCode },
+        });
+        // The envelope itself is the floor; a ceiling below it still gets the code rather than an empty message.
+        return new(Bytes(text) <= limit ? text : "{\"ok\":false}", LocalAgentToolResultFormat.Json, "too-large", true, Bytes(text));
+    }
+
+    private static JsonObject Envelope(bool ok, bool cut, JsonNode? data)
+    {
+        var envelope = new JsonObject { ["ok"] = ok, ["cut"] = cut, ["next"] = null };
+        if (ok) envelope["data"] = data;
+        return envelope;
+    }
+
+    private static JsonObject? Parse(string? text)
+    {
+        if (string.IsNullOrEmpty(text)) return null;
+        try { return JsonNode.Parse(text, documentOptions: new JsonDocumentOptions { MaxDepth = 128 }) as JsonObject; }
+        catch (JsonException) { return null; }
+    }
+
+    // Relaxed escaping keeps accents and quotes readable; '<' and '>' can only occur inside JSON strings, where their
+    // \u escapes mean the same value.
+    private static string Json(JsonNode node) =>
+        node.ToJsonString(Compact).Replace("<", "\\u003C", StringComparison.Ordinal).Replace(">", "\\u003E", StringComparison.Ordinal);
+
+    private static int Bytes(string text) => Encoding.UTF8.GetByteCount(text);
+
+    private static string Prefix(string text, int maximumBytes)
+    {
+        var output = new StringBuilder();
+        var bytes = 0;
+        foreach (var rune in text.EnumerateRunes())
+        {
+            // Worst case after escaping: '<'/'>' take 6 bytes, a quote or backslash 2.
+            var cost = rune.Value is '<' or '>' ? 6 : rune.Value is '"' or '\\' ? 2 : rune.Value < 0x20 ? 6 : rune.Utf8SequenceLength;
+            if (bytes + cost > maximumBytes) break;
+            output.Append(rune.ToString());
+            bytes += cost;
+        }
+        return output.ToString();
+    }
+}

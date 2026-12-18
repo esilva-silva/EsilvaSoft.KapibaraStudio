@@ -1,0 +1,291 @@
+# Especificação das tools v2 do agente local (Studio 0.16.0 + Kapi Ocean 2.0)
+
+> **Estado: proposta, com o envelope e o formato das respostas implementados (17/12/2026).** Já valem a redução estrutural de respostas do catálogo v1 ([Orçamento e redução](#orçamento-e-redução)) e, para pacotes que declaram `agentContract: "local-agent-qwen3-v2"`, o envelope e o formato descritos em [Envelope da mensagem `tool`](#envelope-da-mensagem-tool) e [Formato do `data`](#formato-do-data). O catálogo v2 de tools, as descrições v3, o orçamento em tokens e o protocolo ainda não estão implementados. O catálogo vigente continua em [tools-agentes.md](tools-agentes.md). Esta especificação é a referência para implementar o catálogo v2 e para gerar o dataset de treino do Kapi Ocean 2.0.
+
+## Objetivo
+
+O catálogo v1 foi desenhado para o canal MCP e para o Copilot: saídas de até 256 KiB, escopo explícito por `connectionId` e cadeias de várias chamadas. O agente local tem outra escala, de 3 a 12 chamadas por turno e de 768 a 6.144 bytes por resposta ([perfis](ia-local.md)). Nessa escala, o catálogo v1 gasta chamadas para descobrir o escopo, gasta contexto com escape e campos de controle e não ensina o modelo a se corrigir.
+
+O v2 é treinado junto com o Kapi Ocean 2.0 e otimiza o catálogo para modelos pequenos:
+
+1. **Uma chamada resolve o caso comum.** O escopo padrão é a aba capturada, e uma tool descreve o alvo inteiro.
+2. **A saída cabe no orçamento por construção.** O handler recebe o teto de bytes e monta a resposta para ele, sem corte posterior.
+3. **A saída é compacta e não tem escape aninhado.** Campos usam o formato `caminho:tipo` do `editor-context-v2`, e documentos são objetos JSON.
+4. **Todo erro ensina a correção:** código, dica curta e candidatos válidos.
+5. **O modelo pode validar antes de propor.** A validação é local e determinística e nunca executa nada.
+
+## Invariantes preservadas
+
+O v2 muda formato e ergonomia, não autorização. Continuam valendo integralmente:
+
+- Nenhuma tool consulta documentos nem escreve no MongoDB, mesmo com aprovação ([ADR-066](../03-arquitetura-e-invariantes.md)). Documentos, erros e logs vêm só de execuções humanas já capturadas.
+- Os [nomes permanentemente recusados](tools-agentes.md#nomes-permanentemente-recusados) continuam sem descriptor, schema ou handler e retornam `UnknownTool` antes de qualquer política ou fonte.
+- Permissões, consentimentos, opt-ins individuais, geração do escopo, revalidação após auditoria e a natureza transitória de resultados e diagnósticos seguem o contrato v1. Cada tool v2 declara as permissões que exige (ver [Permissões](#permissões-e-auditoria)).
+- Propostas continuam revisáveis, com conflito e Undo. A criação de arquivo continua exigindo opt-in e confirmação por chamada ([arquivos-agentes.md](arquivos-agentes.md)).
+
+## Versionamento e negociação
+
+| Item | v1 (vigente) | v2 (proposto) |
+| --- | --- | --- |
+| Contrato de prompt | `local-agent-qwen3-v1` | `local-agent-qwen3-v2` (ou o equivalente da família do Ocean 2.0) |
+| Catálogo de tools | implícito no contrato | `toolContract: "kapibara-tools-v2"` no bloco `agent` do pacote |
+| Descrições | `kapibara-tool-descriptions-v2` | `kapibara-tool-descriptions-v3` |
+| Fixtures | `tools/KapiLab.Tests/Fixtures/local-agent-qwen3-v1` | `.../local-agent-qwen3-v2` |
+
+- O Studio escolhe o catálogo pelo pacote carregado. Um pacote sem `toolContract` usa o v1, e o River 1.3 e o Ocean 1.x continuam assim. Um `toolContract` desconhecido torna o pacote indisponível como agente, com motivo `AgentContractUnsupported`, como já acontece com `agentContract`.
+- `model validate --strict-kapi` passa a exigir `toolContract` conhecido em pacotes novos.
+- Copilot, Claude e o MCP externo permanecem no v1 no 0.16.0. Adotar o v2 nesses canais é uma decisão separada.
+- O catálogo v2 é uma *visão* sobre os mesmos handlers e portas: nenhuma fonte de dados nova é composta em DI.
+
+## Envelope da mensagem `tool`
+
+No v1 o resultado vai como *string* dentro de `result`, e cada documento é outra string de Extended JSON. O modelo acaba vendo `\\\"` em cada aspa. No v2 a mensagem `tool` é um único objeto JSON, com os campos de controle **primeiro**:
+
+```json
+{"ok":true,"cut":false,"next":null,"data":{ ... }}
+```
+
+```json
+{"ok":false,"error":{"code":"UnknownField","hint":"Campo inexistente em loja.pedidos.","candidates":["cliente.email","cliente.emailSecundario"]}}
+```
+
+- `ok`: sucesso da tool. `Denied` e `Cancelled` aparecem como `ok:false` com códigos próprios.
+- `cut`: `true` quando o handler omitiu itens ou texto para caber no orçamento.
+- `next`: argumentos prontos para a página seguinte (por exemplo `{"skip":20}`), ou `null`. O modelo não precisa calcular `skip`.
+- `data`: objeto específico da tool. Documentos BSON vão como objetos, sem serializar duas vezes. Tipos sem equivalente JSON (`$oid`, `$date`, `$numberDecimal`, `$binary` etc.) mantêm a forma EJSON. O invariante de preservar BSON vale para o conteúdo, não para o escape. O EJSON relaxado puro perde tipo (`Int64(5)` volta como `Int32`), por isso o `data` usa EJSON canônico ou um relaxado sem perda; a escolha está em aberto (ver [Formato do `data`](#formato-do-data)).
+- `error.hint`: no máximo 160 caracteres em pt-BR, dizendo o que fazer a seguir. `error.candidates`: até 5 valores válidos, ordenados por similaridade, sempre dentro do escopo autorizado.
+
+### Formato do `data`
+
+O [estudo de viabilidade de formatos](../../Melhorias/estudo-formato-respostas-tools.md) mediu as alternativas com o tokenizer Qwen3 e recomenda estas regras, já implementadas em `LocalAgentToolResponseV2`:
+
+- **JSON compacto é o padrão:** sem indentação, sem escape de caracteres não ASCII e com documentos como objetos. Só isso reduz de 32% a 76% dos tokens em relação ao v1.
+- **Tokens de controle são neutralizados:** `<` e `>` continuam escapados (`\u003C`, `\u003E`), porque o tokenizer transforma `<|im_end|>`, `</tool_response>`, `<tool_call>` e `<think>` escritos nos dados em tokens de controle. A neutralização é explícita e testada, independente do formato.
+- **TOON tabular é opcional:** só para dados tabulares (array de objetos com as mesmas chaves e folhas primitivas), acima de um limiar de linhas e com economia maior que o custo da instrução. Só vale para pacotes que declarem o formato depois do bake-off. Qualquer falha cai em JSON compacto.
+- CSV, TSV, YAML e Markdown não são usados como formato de dados.
+
+**Como está implementado (17/12/2026):**
+
+- O contrato `local-agent-qwen3-v2` da família Qwen3 usa o mesmo prompt do v1 e só troca as mensagens `tool`. Pacotes v1 recebem as mensagens v1 byte a byte.
+- Em `get_query_results`, os documentos capturados (strings de EJSON canônico) viram objetos EJSON canônico. A escolha entre canônico e relaxado sem perda continua em aberto; o canônico é exato e é o que o Studio captura.
+- TOON só é permitido no perfil `ocean-fp16` (`AgentModelProfile.AllowsToonToolResults`). Os demais perfis recebem JSON compacto.
+- Em **Automático**, TOON é escolhido quando algum array dos dados é tabular com pelo menos 3 linhas e a mensagem TOON fica menor que a JSON. **JSON compacto** nunca usa TOON. **TOON em dados tabulares** usa TOON a partir de 1 linha, ainda só para dados tabulares e no Ocean.
+- O TOON segue o subconjunto da spec v4.4 com vírgula como delimitador e sem instrução de formato no prompt: o Ocean 2.0 aprende o formato no treino.
+- Falhas sempre vão em JSON: `{"ok":false,"cut":false,"next":null,"error":{"code":"...","hint":"..."}}`, com `hint` igual à mensagem segura da tool. Texto que não é objeto JSON vai como string em `data`.
+- `next` ainda é sempre `null`: depende dos handlers v2.
+- Cada resposta registra o diagnóstico `agent.tool.format` com tool, formato, motivo (`not-allowed`, `user-json`, `not-tabular`, `below-threshold`, `no-savings`, `selected`, `user-toon`, `too-large`, `error` ou `fallback:<tipo>`) e tamanhos, sem conteúdo. Se a renderização v2 falhar, a sessão envia a mensagem v1 e registra o fallback; a tool nunca falha por causa da otimização.
+
+## Orçamento e redução
+
+- **Implementado para o envelope v2:** a mensagem inteira respeita o teto de bytes do perfil. Quando não cabe, o Studio remove itens inteiros do fim dos arrays (o maior primeiro, mantendo ao menos um), marca `cut`, `hasMore` e `truncated`, e escolhe o formato de novo sobre o que sobrou. Se ainda não couber, aplica a redução estrutural do v1 (por exemplo, texto de diagnósticos) e, por fim, devolve `ResultTooLarge`. O orçamento em tokens abaixo ainda não está implementado.
+- O handler recebe `ToolBudget { MaxBytes, MaxTokens }` do perfil (`MaxToolResultBytes` e o novo `MaxToolResultTokens`, contado pelo tokenizer do pacote). A resposta, já com envelope, nunca passa desses tetos. Bytes medem mal o custo para o modelo: o mesmo teto de 6.144 bytes vale de cerca de 2.800 a 4.600 tokens conforme o formato.
+- A redução acontece no handler, que conhece a semântica da tool: ele escolhe quantos itens cabem, prioriza os campos mais frequentes, encurta exemplos. Itens nunca são cortados ao meio.
+- Quando nem o primeiro item cabe, a resposta é `ResultTooLarge`, com `hint` apontando a alternativa (por exemplo, `fields` em `get_results` ou `summarize_results`).
+- **Já implementado para o v1 (17/12/2026):** `LocalAgentToolResultFitter` reduz respostas JSON por itens inteiros, marca `truncated`/`hasMore` e devolve `ResultTooLarge` em vez de JSON cortado. No v2 essa rede de segurança continua, mas o handler já entrega a resposta no tamanho certo.
+
+## Escopo implícito
+
+- Sem argumentos de escopo, toda tool de metadados usa a conexão, o banco e a coleção da aba capturada no turno. O contexto do turno já informa esse alvo em texto (por exemplo, `alvo: loja.pedidos`).
+- `collection` e `database` são nomes, opcionais. `connection` é o **nome** do perfil, resolvido só entre os perfis autorizados no turno. O UUID deixa de aparecer para o modelo no v2. Nome ambíguo ou desconhecido gera um erro com `candidates`.
+- Sem aba capturada e sem argumento, a resposta é `NoTarget`, com dica de pedir o alvo ao usuário ou usar `list_names`.
+
+## Formato compacto de campos e índices
+
+Campos seguem a linha `TARGET FIELDS` do `editor-context-v2`, com três marcas a mais:
+
+```
+cliente.email:string
+itens[].sku:string          ← [] marca elemento de array
+total:decimal|double        ← | lista tipos observados, o principal primeiro
+cancelamento.motivo:string? ← ? ocorrência < 100%
+```
+
+A ordem é por ocorrência decrescente, depois por caminho. Caminhos sensíveis seguem a mesma redação do contexto do agente. `_id` entra, por ser relevante para consultas.
+
+Índices: `nome:{chave:1,chave2:-1} unique sparse ttl=3600 partial(campo1,campo2)`. Índices Atlas Search: `search nome:status queryable [caminhos]`. Valores de filtros parciais e definições completas continuam fora.
+
+## Catálogo v2
+
+| Tool | Substitui no local | Entrada | Permissões |
+| --- | --- | --- | --- |
+| `describe_target` | `get_workspace_context` + `get_cached_schema` + `get_indexes` + `get_search_indexes` | `{collection?, database?}` | `ReadMetadata`; campos exigem `ReadSchema` e consentimento de schema inferido |
+| `find_fields` | — (novo) | `{query, collection?, limit?}` | `ReadSchema` |
+| `list_names` | `list_connections` + `list_databases` + `list_collections` | `{kind?: "collections"\|"databases"\|"connections", database?, connection?, prefix?}` | `ReadMetadata` |
+| `get_indexes` | `get_indexes` + `get_search_indexes` | `{collection?, kind?: "regular"\|"search"\|"all"}` | `ReadMetadata` |
+| `summarize_results` | — (novo) | `{resultIndex?, examples?: boolean}` | as mesmas de `get_query_results` |
+| `get_results` | `get_query_results` | `{resultIndex?, skip?, limit?, fields?: string[]}` | as mesmas de `get_query_results` |
+| `get_diagnostics` | `get_query_diagnostics` | `{}` | as mesmas de `get_query_diagnostics` |
+| `validate_query` | — (novo) | `{code, collection?}` | `ReadMetadata`; checagem de campos exige `ReadSchema` |
+| `mongo_reference` | — (novo) | `{name?, query?}` | nenhuma (conteúdo estático) |
+| `read_file` | — (novo) | `{path, startLine?, lines?}` | consentimento de envio de arquivos do workspace |
+| `propose_file_edit` | `propose_file_edit` | v1 + `validate?: boolean` (padrão `true`) | igual ao v1 |
+| `create_workspace_file` | `create_workspace_file` | igual ao v1 | igual ao v1 |
+
+### `describe_target`
+
+Responde em uma chamada a pergunta mais comum: "que coleção é esta e como ela é?". Lê só o snapshot da aba, o cache de schema (modo Peek, sem amostragem) e os índices.
+
+```json
+{"ok":true,"cut":true,"next":null,"data":{"target":"loja.pedidos","schema":"sampled","stale":false,"sample":200,
+ "fields":["_id:objectId","cliente.email:string","status:string","itens[].sku:string","total:decimal","criadoEm:date"],
+ "fieldsOmitted":41,"indexes":["_id_:{_id:1}","cliente.email_1:{cliente.email:1} unique"],
+ "activeFile":{"name":"pedidos.js","editable":true}}}
+```
+
+Sem consentimento de schema, `fields` vem `null`, com `fieldsReason:"SchemaConsentOff"`. O modelo deve pedir um exemplo autorizado, e não inventar campos. A redução por orçamento corta primeiro os campos de menor ocorrência e depois os índices, informando `fieldsOmitted` e `indexesOmitted`.
+
+### `find_fields`
+
+Busca aproximada por segmento de caminho no schema em cache, sem acentos e sem diferenciar maiúsculas: "email" encontra `cliente.email` e `contato.emailAlternativo`. Devolve até `limit` campos (padrão 10) no formato compacto. É bem mais barata que trazer o schema inteiro quando a coleção tem centenas de campos.
+
+### `list_names`
+
+Uma tool, três listas. O padrão é `kind:"collections"` do banco da aba. Paginação por `next` e filtro opcional por `prefix`. Coleções informam o tipo só quando não é a padrão (`view`, `timeseries`).
+
+### `summarize_results`
+
+Resume a execução humana capturada sem mandar os documentos:
+
+```json
+{"ok":true,"cut":false,"next":null,"data":{"docs":37,"sourceCut":false,
+ "fields":["status:string 100% ex=\"pago\"","total:decimal 100%","cupom:string? 12%"]}}
+```
+
+- Atende ao objetivo real da instrução atual ("descobrir os caminhos exatos") com muito menos bytes que `get_results`.
+- Exemplos (`ex=`) só aparecem com `examples:true`, nunca para caminhos sensíveis, e cortados em 24 caracteres. Sem exemplos, a tool envia só nomes, tipos e frequências derivados dos documentos. Ela continua exigindo o consentimento `MongoDocuments`, porque a fonte são documentos.
+- Sem execução capturada, a resposta é `NoCapturedExecution` (no v1 é `available:false`), com dica de pedir ao usuário que execute a consulta.
+
+### `get_results`
+
+Lê documentos da execução capturada, paginados só em memória:
+
+- `fields` projeta caminhos em memória antes de medir o orçamento, de modo que um documento grande ainda cabe quando o modelo pede só o que precisa.
+- Sem `limit`, o handler escolhe quantos documentos cabem. Com `limit`, o valor vale como teto.
+- `next` traz `{"resultIndex":0,"skip":N}` quando há mais documentos.
+- `executionId` e `tabId` saem da resposta ao modelo. Continuam na auditoria e na revalidação.
+
+### `get_diagnostics`
+
+`{status, code, error, tail}`: `error` traz a primeira linha da mensagem de erro, e `tail` as últimas linhas de mensagens dentro do orçamento, porque o erro costuma estar no fim. A sanitização e o teto por campo do v1 se mantêm.
+
+### `validate_query`
+
+Validação local e determinística de um trecho de código, **sem executar nada**: não usa Jint, nem driver, nem `explain`. Fontes:
+
+- **Sintaxe:** `MongoLexer` e `TolerantParser` do autocomplete. Os diagnósticos `MissingClose`, `Unterminated`, `SkippedTokens` e `DottedKeyRecovery` viram issues com linha e coluna.
+- **Operadores, estágios e acumuladores:** `mongodb-language.v1.json`. Um nome desconhecido ganha a sugestão mais próxima, como `$regexp` → `$regex`.
+- **Campos:** o schema em cache do alvo. Um caminho desconhecido só gera aviso quando o schema existe, com sugestões. Caminhos criados por estágios anteriores (`$addFields`, `$project`, `$group`, `$lookup ... as`) entram no escopo dos estágios seguintes.
+- **Estrutura:** regras simples de pipeline, como `$out`/`$merge` só no fim, `$geoNear` e `$search` só no início e `$group` com `_id`.
+
+```json
+{"ok":true,"cut":false,"next":null,"data":{"valid":false,"issues":[
+ {"at":"3:15","kind":"UnknownField","msg":"cliente.emial","fix":"cliente.email"},
+ {"at":"5:9","kind":"UnknownOperator","msg":"$regexp","fix":"$regex"}]}}
+```
+
+`valid:true` não afirma que a consulta está correta nem que é eficiente: só que não houve problema detectável localmente.
+
+### `mongo_reference`
+
+Referência offline extraída do catálogo de linguagem: com `name` (`"$lookup"`), devolve resumo, parâmetros e snippet; com `query` (`"agrupar por mês"`), devolve até 5 nomes com uma linha cada. O conteúdo é estático e não toca dados. Serve para reduzir operadores inventados.
+
+### `read_file`
+
+Lê um arquivo de texto do workspace, com linhas numeradas, dentro do orçamento. Respeita `AgentWorkspaceExclusions`, o consentimento de envio de arquivos do workspace, a pasta capturada no turno e os limites `FileTooLarge`/`NotText` do contrato de propostas. Resolve uma lacuna do v1: `propose_file_edit` com `path` exige um `old_text` exato, mas o modelo não tinha como ler o arquivo se ele não estivesse anexado.
+
+### `propose_file_edit`
+
+Semântica do v1, com três ajustes:
+
+- `target` passa a ser opcional: quando a aba está anexada e editável e não há `path`, o padrão é `active_buffer`. Isso elimina o erro mais comum dos modelos pequenos, hoje corrigido por dica em `LocalAgentSession`.
+- Com `validate:true` (padrão), o resultado inclui as `issues` de `validate_query` aplicadas ao conteúdo proposto. A proposta é registrada mesmo assim: a revisão continua sendo humana.
+- Em `EditNotApplicable`, a dica traz o trecho mais parecido com `old_text` (até 200 caracteres) para o modelo corrigir em uma chamada.
+
+## Erros
+
+| Código | Quando | `hint` / `candidates` |
+| --- | --- | --- |
+| `NoTarget` | sem aba capturada nem argumento de escopo | pedir o alvo ou usar `list_names` |
+| `UnknownCollection`, `UnknownDatabase`, `UnknownConnection` | nome fora do escopo autorizado ou inexistente | nomes autorizados mais próximos |
+| `UnknownField` | `fields`/`find_fields` sem correspondência | caminhos mais próximos |
+| `NoCapturedExecution` | nenhuma execução humana concluída na aba | pedir que o usuário execute a consulta |
+| `ResultTooLarge` | nem um item cabe no orçamento | usar `fields`, `summarize_results` ou `find_fields` |
+| `InvalidArguments` | argumento fora do schema | `field` com o argumento inválido e `expected` com a forma correta |
+| `EditNotApplicable` | `old_text` não encontrado | trecho mais parecido |
+| `PermissionDenied` | permissão ou consentimento desligado | nome da opção em **Permissões** que o usuário precisa habilitar |
+| `UnknownTool` | nome fora do catálogo ou recusado | sem candidatos para nomes recusados |
+
+Os códigos de proposta e de criação de arquivo do v1 (`ProposalErrors`, contrato de arquivos) continuam valendo, agora com `hint`.
+
+## Protocolo de chamadas
+
+- **Envelope:** Hermes `<tool_call>{"name":...,"arguments":{...}}</tool_call>`, como no v1.
+- **Várias chamadas por passo:** o Ocean 2.0 é treinado para emitir até 3 blocos `<tool_call>` independentes num mesmo passo, por exemplo `describe_target` + `summarize_results`. O Studio executa em ordem, cada uma conta no limite do turno, e as respostas voltam como mensagens `tool` na mesma ordem.
+- **Tolerância normalizada e auditável:** cerca de código ```` ```json ```` dentro do envelope, `parameters` no lugar de `arguments` e espaço em branco depois do fechamento são aceitos e registrados como normalização. Texto depois de `</tool_call>` passa a ser texto visível, e não erro.
+- **Geração restrita (spike):** verificar se a versão do ONNX Runtime GenAI usada pelo Studio oferece geração guiada por JSON Schema/gramática nos provedores DirectML e CPU. Se oferecer, o envelope e os argumentos passam a ser restritos ao catálogo do turno, e `InvalidToolCallFormat` deixa de ocorrer por construção. Sem esse suporte, vale a tolerância acima.
+- **Resposta de formato inválido:** passa a incluir um exemplo mínimo válido com uma tool do plano, em vez de só `{"error":"InvalidToolCallFormat"}`.
+
+## Contexto e histórico
+
+- Os schemas do catálogo v2 inteiro devem custar no máximo cerca de 1.200 tokens, medidos com o tokenizer do Ocean 2.0 e verificados no KapiLab.
+- Perfis com janela menor recebem um subconjunto por intenção do turno: explicar, escrever consulta ou editar arquivo. O plano do turno já limita as tools, e a seleção por intenção só estreita esse plano.
+- Resultados de tools mais antigos que as duas últimas respostas são compactados no histórico do turno para `{"ok":true,"elided":true,"tool":"get_results"}`, liberando contexto para os passos seguintes. A compactação é determinística e fica nas fixtures.
+
+## Permissões e auditoria
+
+- A janela de permissões lista as tools v2 quando o pacote carregado declara `kapibara-tools-v2`. A disponibilidade usa a mesma política do turno.
+- `EnabledReadTools` ganha os nomes v2. Na leitura de configurações antigas, cada tool v1 habilitada habilita as tools v2 que a substituem com o **mesmo conjunto** de permissões. Por exemplo, `get_query_results` habilita `get_results` e `summarize_results`. Nada novo é habilitado por padrão, e resultados e diagnósticos continuam começando desmarcados.
+- `validate_query`, `mongo_reference` e `find_fields` não trazem dados novos em relação às fontes que já usam. Mesmo assim, entram na auditoria com a classificação da fonte mais sensível consultada.
+
+## Dataset e avaliação (KapiLab)
+
+Fixtures `local-agent-qwen3-v2`, geradas pelos handlers reais sobre os bancos sintéticos do `kapi-sim`, nunca escritas à mão. Cobertura mínima por tool:
+
+- sucesso com escopo implícito e com escopo explícito;
+- redução por orçamento (`cut:true`), seguida de `next`;
+- cada código de erro, com uma trajetória de recuperação que use `hint`/`candidates`;
+- ciclo `validate_query` → correção → `propose_file_edit` sem issues;
+- várias chamadas num passo;
+- recusa de nomes permanentemente recusados e de conteúdo de dados que tente dar instruções;
+- a mesma pergunta respondida com o `data` em JSON compacto e em TOON, nos volumes em torno do limiar, com tipos BSON variados e perguntas que exigem raciocínio sobre a tabela (requisitos completos no [estudo](../../Melhorias/estudo-formato-respostas-tools.md#18-retreinamento-do-ocean-20-requisitos-do-dataset));
+- falta de consentimento, em que o modelo pede ao usuário em vez de contornar.
+
+**Já implementado (17/12/2026): dataset de formatos.** `kapilab samples tool-formats` ([KapiLab](../../../tools/KapiLab/README.md)) gera, sobre o domínio sintético `kapi_sim_catalogo`, exemplos de `get_query_results` e `get_query_diagnostics` com o leitor de snapshot e o renderizador v2 de produção, no orçamento do perfil escolhido. No Ocean, o lote atual tem 161 exemplos:
+
+- 57 tabulares que o seletor manda em TOON, cada um com o par em JSON, e 16 abaixo do limiar em JSON, cada um com o par em TOON;
+- volumes 0, 1, 2, 3, 5, 10, 20 e 50, com corte (`cut:true`) e resposta parcial quando a página não cabe;
+- tipos BSON (`Decimal128`, `Int64`, `Double` inteiro, `null` contra `""` contra ausente, strings com cara de número ou booleano, datas, `ObjectId`, binário e UUID);
+- pedidos heterogêneos e aninhados só em JSON;
+- comentários com tentativa de injeção, que chegam neutralizados e são tratados como dados;
+- `ResultTooLarge`, execução ausente, diagnóstico de consulta com erro e recuperação de `InvalidArguments`.
+
+Ainda dependem dos handlers v2: `next`, `hint`/`candidates`, várias chamadas num passo, o ciclo `validate_query` → `propose_file_edit` e a falta de consentimento.
+
+Métricas do bake-off, sempre comparadas ao Ocean 1.x no catálogo v1 com o mesmo conjunto de casos:
+
+- taxa de sucesso da tarefa;
+- chamadas por tarefa;
+- taxa de `InvalidToolCallFormat`;
+- taxa de erros recuperados;
+- bytes de tool por turno;
+- latência por turno.
+
+Os limiares de aceite são definidos antes da rodada, com pacote, equipamento e orçamento fixados ([fases](../fases/README.md)).
+
+## Ordem de implementação sugerida
+
+1. Envelope v2, `ToolBudget` nos handlers e negociação `toolContract`, com o v1 intacto.
+2. `describe_target`, `summarize_results`, `get_results` com `fields` e erros com `hint`/`candidates`.
+3. `validate_query` e `mongo_reference` sobre o lexer, o parser e o catálogo de linguagem do autocomplete.
+4. `read_file`, `propose_file_edit` com `target` padrão e `validate`, e `list_names`/`find_fields`.
+5. Protocolo: várias chamadas por passo, tolerância normalizada, spike de geração restrita e compactação do histórico.
+6. Fixtures v2, geração do dataset e bake-off do Ocean 2.0.
+
+## Questões em aberto
+
+- Idioma das descrições v3. A proposta é pt-BR, numa fonte única para todos os providers, alinhada ao prompt e às respostas. O v1 local usa inglês, e o Copilot usa pt-BR.
+- Expor nomes de conexão ao modelo (em vez de UUIDs) exige confirmar que nomes de perfis não carregam dados sensíveis no uso real. A alternativa é aliases gerados por turno (`conn1`, `conn2`).
+- `summarize_results` com `examples:true` precisa de uma decisão de privacidade: se o padrão fica desligado e se o opt-in é por turno ou por conexão.
+- Disponibilidade de geração guiada no ONNX Runtime GenAI com DirectML (spike).
+- EJSON canônico ou relaxado sem perda no `data`. O canônico custa de 1% a 26% a mais em JSON compacto, mas é exato e já é o que o Studio captura.
+- Limiar de linhas para TOON, `MaxToolResultTokens` do Ocean 2.0 e margem de não inferioridade do bake-off por formato.

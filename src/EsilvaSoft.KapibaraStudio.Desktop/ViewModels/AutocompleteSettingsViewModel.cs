@@ -167,6 +167,7 @@ public sealed partial class AutocompleteSettingsViewModel(IAutocompleteService s
             LoadBudgetSettings(settings);
             LoadAgentProfile(settings);
             RefreshDewDevices(settings.DewDevice);
+            RefreshToolResultFormats(settings.AgentToolResultFormat);
         }
         finally { _loading = false; }
         BeginEditing();
@@ -206,6 +207,7 @@ public sealed partial class AutocompleteSettingsViewModel(IAutocompleteService s
             ContextTokens = ContextTokens, MaximumCompletionTokens = MaximumTokens,
             ModelIdleTimeoutMinutes = (int)ModelIdleTimeoutMinutes,
             AgentModelIdleTimeoutMinutes = (int)AgentModelIdleTimeoutMinutes, AgentProfile = SelectedAgentProfile?.Id ?? "", DewDevice = SelectedDewDevice?.Key ?? "",
+            AgentToolResultFormat = SelectedToolResultFormat?.Value ?? AgentToolResultFormat.Automatic,
             HardwareProfilesJson = SnapshotHardwareProfiles(),
             SelectedHardwareProfile = _hardwareProfileLocked ? SelectedHardwareProfile?.Name ?? "" : "",
             DelayMilliseconds = DelayMilliseconds, ExecutionProvider = _executionProvider,
@@ -370,7 +372,7 @@ public sealed partial class AutocompleteSettingsViewModel(IAutocompleteService s
         External = SelectedModelOption?.IsExternal, ChatEnabled, ChatModel, ContextTokensText, MaximumTokensText,
         ModelIdleTimeoutMinutes, AgentModelIdleTimeoutMinutes, DelayMilliseconds, UseDictionary,
         UseInputPanelContext, UseResultPanelContext, UseEditorContext, IncrementalTab, CompletionAutoOpenOnTrigger,
-        CompletionEnterAccepts, Profile = SelectedAgentProfile?.Id, DewDevice = SelectedDewDevice?.Key, Profiles = SnapshotHardwareProfiles(),
+        CompletionEnterAccepts, Profile = SelectedAgentProfile?.Id, DewDevice = SelectedDewDevice?.Key, ToolResultFormat = SelectedToolResultFormat?.Value, Profiles = SnapshotHardwareProfiles(),
         Hardware = _hardwareProfileLocked ? SelectedHardwareProfile?.Name : null
     };
 
@@ -496,6 +498,21 @@ public sealed partial class AutocompleteSettingsViewModel(IAutocompleteService s
     public string DewStatus => service.Status.DewRoute is { } route
         ? $"{route.Name} · {route.ContextTokens} tokens" + (route.Reason is null ? "" : " · " + T(route.Reason)) : "";
 
+    [ObservableProperty] private ToolResultFormatOption? _selectedToolResultFormat;
+    [ObservableProperty] private IReadOnlyList<ToolResultFormatOption> _toolResultFormats = [];
+
+    private void RefreshToolResultFormats(AgentToolResultFormat value)
+    {
+        ToolResultFormatOption[] options =
+        [
+            new(AgentToolResultFormat.Automatic, T("agentToolResultFormatAutomatic")),
+            new(AgentToolResultFormat.Json, T("agentToolResultFormatJson")),
+            new(AgentToolResultFormat.Toon, T("agentToolResultFormatToon")),
+        ];
+        ToolResultFormats = options;
+        SelectedToolResultFormat = options.First(option => option.Value == value);
+    }
+
     private void RefreshDewDevices(string key)
     {
         var options = new List<DewDeviceOption> { new("", T("agentProfileAutomatic")) };
@@ -546,6 +563,7 @@ public sealed partial class AutocompleteSettingsViewModel(IAutocompleteService s
     private void RefreshAgentProfileLanguage()
     {
         RefreshDewDevices(SelectedDewDevice?.Key ?? "");
+        RefreshToolResultFormats(SelectedToolResultFormat?.Value ?? AgentToolResultFormat.Automatic);
         foreach (var option in AgentProfiles) AgentProfileCatalog.Localize(option);
         OnSelectedAgentProfileChanged(SelectedAgentProfile);
     }

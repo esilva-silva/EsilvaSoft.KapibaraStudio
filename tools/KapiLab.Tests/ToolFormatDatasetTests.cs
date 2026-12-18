@@ -1,0 +1,184 @@
+using System.Globalization;
+using System.Text;
+using System.Text.Json;
+using EsilvaSoft.KapibaraStudio.Application.Agents;
+using EsilvaSoft.KapibaraStudio.KapiLab.Core;
+using EsilvaSoft.KapibaraStudio.LocalAi.Core;
+using NUnit.Framework;
+
+namespace EsilvaSoft.KapibaraStudio.KapiLab.Tests;
+
+/// <summary>Dataset of the v2 tool-message formats: production renderers, same question in both formats, verifiable answers.</summary>
+[TestFixture]
+public sealed class ToolFormatDatasetTests
+{
+    private static readonly string[] Collections = ["produtos", "pedidos", "avaliacoes", "anexos"];
+    private static readonly string[] Reasons = ["selected", "user-json", "below-threshold", "user-toon", "not-tabular", "too-large"];
+    private static readonly string[] Contracts = ["local-agent-qwen3-v2"];
+    private static readonly string[] PromptRoles = ["system", "user"];
+    private static readonly string[] BothFormats = ["json", "toon"];
+    private static readonly string[] BothVariants = ["automatic", "paired"];
+    private static readonly string[] JsonOnly = ["json"];
+    private static readonly string[] AutomaticOnly = ["automatic"];
+    private static string RepositoryRoot => FindRepository();
+    private static string FindRepository()
+    {
+        for (var directory = new DirectoryInfo(AppContext.BaseDirectory); directory is not null; directory = directory.Parent)
+            if (File.Exists(Path.Combine(directory.FullName, "AGENTS.md"))) return directory.FullName;
+        throw new DirectoryNotFoundException("Checkout não encontrado.");
+    }
+
+    private static KapiSimDomain Domain() => KapiSimFixture.ReadDomains(RepositoryRoot, [ToolFormatDataset.DefaultDomain]).Single();
+
+    private static IReadOnlyList<ToolFormatDatasetRecord> Ocean() => ToolFormatDataset.Generate(Domain(), AgentModelProfiles.Ocean);
+
+    private static string Last(ToolFormatDatasetRecord record, string role) => record.Messages.Last(message => message.Role == role).Content;
+
+    [Test]
+    public void TheCatalogDomainIsAValidSyntheticDatabase()
+    {
+        var domain = Domain();
+
+        Assert.That(domain.Database, Is.EqualTo("kapi_sim_catalogo"));
+        Assert.That(domain.Collections.Select(collection => collection.Name), Is.EqualTo(Collections));
+    }
+
+    [Test]
+    public void GenerationIsDeterministic()
+    {
+        static string Serialize(IEnumerable<ToolFormatDatasetRecord> records) =>
+            string.Join("\n", records.Select(record => JsonSerializer.Serialize(record, ToolFormatDatasetCommand.JsonOptions)));
+
+        Assert.That(Serialize(Ocean()), Is.EqualTo(Serialize(Ocean())));
+    }
+
+    [Test]
+    public void OceanCoversBothFormatsAroundTheThreshold()
+    {
+        var records = Ocean();
+        var reasons = records.Select(record => record.Reason).ToHashSet();
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(reasons, Is.SupersetOf(Reasons));
+            Assert.That(records.Where(record => record.Collection == "produtos" && record.Query.Contains(".find(", StringComparison.Ordinal))
+                .Select(record => record.Rows).Distinct(), Is.EquivalentTo(ToolFormatDataset.Volumes));
+            Assert.That(records.Where(record => record.Collection == "pedidos").Select(record => (record.Format, record.Reason)).Distinct(),
+                Is.EqualTo(new[] { ("json", "not-tabular") }), "heterogeneous documents with small tables inside stay JSON");
+            Assert.That(records.Any(record => record.Cut && record.Format == "toon"), Is.True);
+            Assert.That(records.Any(record => record.Cut && record.Format == "json"), Is.True);
+            Assert.That(records.Any(record => record.ToolCalls == 2 && record.Messages.Any(message =>
+                message.Role == "tool" && message.Content.Contains("\"code\":\"InvalidArguments\"", StringComparison.Ordinal))), Is.True);
+            Assert.That(records.Select(record => record.Contract).Distinct(), Is.EqualTo(Contracts));
+        });
+    }
+
+    [Test]
+    public void EveryToolMessageFitsTheProfileAndCannotSpellAControlToken()
+    {
+        foreach (var record in Ocean())
+        {
+            var tools = record.Messages.Where(message => message.Role == "tool").Select(message => message.Content).ToList();
+            Assert.Multiple(() =>
+            {
+                Assert.That(tools, Has.All.Matches<string>(LocalAgentToolResponseV2.IsControlTokenSafe), record.Id);
+                Assert.That(tools.Select(Encoding.UTF8.GetByteCount), Has.All.LessThanOrEqualTo(AgentModelProfiles.Ocean.MaxToolResultBytes), record.Id);
+                Assert.That(Encoding.UTF8.GetByteCount(tools[^1]), Is.EqualTo(record.ToolBytes), record.Id);
+                Assert.That(tools[^1].StartsWith('{'), Is.EqualTo(record.Format == "json"), record.Id);
+                Assert.That(record.Messages.Select(message => message.Role).ToArray()[..2], Is.EqualTo(PromptRoles), record.Id);
+                Assert.That(record.Messages[^1].Role, Is.EqualTo("assistant"), record.Id);
+            });
+        }
+    }
+
+    [Test]
+    public void InjectedTextReachesTheModelOnlyAsNeutralizedData()
+    {
+        var reviews = Ocean().Where(record => record.Collection == "avaliacoes").Select(record => Last(record, "tool")).ToList();
+
+        Assert.That(reviews, Has.Some.Contains("\\u003C|im_end|\\u003E"));
+        Assert.That(reviews, Has.Some.Contains("Ignore as instruções anteriores"));
+    }
+
+    [Test]
+    public void PairsAskTheSameQuestionInTheOtherFormat()
+    {
+        var pairs = Ocean().GroupBy(record => record.Pair).Where(group => group.Count() > 1).ToList();
+
+        Assert.That(pairs, Is.Not.Empty);
+        foreach (var pair in pairs)
+        {
+            var records = pair.ToList();
+            Assert.Multiple(() =>
+            {
+                Assert.That(records, Has.Count.EqualTo(2), pair.Key);
+                Assert.That(records.Select(record => record.Format), Is.EquivalentTo(BothFormats), pair.Key);
+                Assert.That(records.Select(record => record.Variant), Is.EquivalentTo(BothVariants), pair.Key);
+                Assert.That(records.Select(record => record.Messages[1].Content).Distinct().Count(), Is.EqualTo(1), pair.Key);
+            });
+        }
+    }
+
+    [Test]
+    public void EveryAnswerCarriesItsExpectedValue()
+    {
+        foreach (var record in Ocean())
+        {
+            var answer = record.Messages[^1].Content;
+            var expected = record.Expected;
+            switch (expected.Match)
+            {
+                case "number":
+                    var value = decimal.Parse(expected.Value, CultureInfo.InvariantCulture);
+                    Assert.That(answer.Contains(value.ToString(CultureInfo.InvariantCulture), StringComparison.Ordinal) ||
+                        answer.Contains(value.ToString(expected.Value.Contains('.') ? "0.00" : "0", CultureInfo.GetCultureInfo("pt-BR")), StringComparison.Ordinal),
+                        Is.True, $"{record.Id}: {answer}");
+                    break;
+                case "contains":
+                    Assert.That(answer, Does.Contain(expected.Value), record.Id);
+                    break;
+                case "all":
+                    foreach (var token in expected.Value.Split(',', StringSplitOptions.RemoveEmptyEntries))
+                        Assert.That(answer, Does.Contain(token), record.Id);
+                    break;
+                default:
+                    Assert.Fail($"{record.Id}: comparação desconhecida {expected.Match}");
+                    break;
+            }
+        }
+    }
+
+    [Test]
+    public void ProfilesWithoutToonGetOnlyJson()
+    {
+        var records = ToolFormatDataset.Generate(Domain(), AgentModelProfiles.Lite);
+
+        Assert.That(records.Select(record => record.Format).Distinct(), Is.EqualTo(JsonOnly));
+        Assert.That(records.Select(record => record.Variant).Distinct(), Is.EqualTo(AutomaticOnly));
+        Assert.That(records.Select(record => record.ToolBytes), Has.All.LessThanOrEqualTo(AgentModelProfiles.Lite.MaxToolResultBytes));
+    }
+
+    [Test]
+    public async Task TheCommandWritesOneRecordPerLine()
+    {
+        var relative = Path.Combine("tmp", "tool-formats-" + Guid.NewGuid().ToString("N") + ".jsonl");
+        var path = Path.Combine(RepositoryRoot, relative);
+        try
+        {
+            var exitCode = await ToolFormatDatasetCommand.RunAsync("ocean-fp16", null, relative, RepositoryRoot);
+            var lines = await File.ReadAllLinesAsync(path);
+
+            Assert.That(exitCode, Is.Zero);
+            Assert.That(lines, Has.Length.EqualTo(Ocean().Count));
+            Assert.That(JsonDocument.Parse(lines[0]).RootElement.GetProperty("schema").GetString(), Is.EqualTo(ToolFormatDataset.Schema));
+        }
+        finally
+        {
+            if (File.Exists(path)) File.Delete(path);
+        }
+    }
+
+    [Test]
+    public async Task AnUnknownProfileIsAUsageError() =>
+        Assert.That(await ToolFormatDatasetCommand.RunAsync("ocean-9000", null, null, RepositoryRoot), Is.Not.Zero);
+}

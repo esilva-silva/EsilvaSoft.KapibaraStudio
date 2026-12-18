@@ -265,6 +265,12 @@ internal sealed class AgentToolCatalog
             ? WithSchemaIdentity(descriptor, "input", CatalogInputSchemaJson(descriptor.Name))
             : null;
 
+    /// <summary>Input schema as the in-process catalog exposes it, without the availability gate (KapiLab datasets).</summary>
+    internal static string? InProcessInputSchemaJson(string name) =>
+        Descriptors.FirstOrDefault(descriptor => string.Equals(name, descriptor.Name, StringComparison.Ordinal)) is { } descriptor
+            ? WithSchemaIdentity(descriptor, "input", CatalogInputSchemaJson(descriptor.Name))
+            : null;
+
     internal string? GetInProcessOutputSchemaJson(string providerId, string? name) =>
         FindInProcessDescriptor(providerId, name) is { } descriptor
             ? WithSchemaIdentity(descriptor, "output", CatalogOutputSchemaJson(descriptor.Name))

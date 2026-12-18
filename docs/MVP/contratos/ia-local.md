@@ -40,9 +40,11 @@ Pacotes novos declaram `agentContract: "local-agent-qwen3-v1"` separadamente de 
 
 Famílias de prompt (KS-US11, 07/12/2026): o par `agent.promptFormat` / `agentContract` escolhe a família do pacote em `AgentPromptFamilies`.
 
+Contrato `local-agent-qwen3-v2` (17/12/2026): mesmo prompt do v1, com as mensagens `tool` no envelope v2 (JSON compacto ou TOON), descrito em [tools-agentes-v2.md](tools-agentes-v2.md#envelope-da-mensagem-tool). Pacotes v1 e pacotes sem o campo continuam recebendo exatamente as mensagens v1.
+
 | Família | Formato | Contrato | `model.type` |
 | --- | --- | --- | --- |
-| Qwen3 | `qwen3-chatml-tools-v1` | `local-agent-qwen3-v1` | `qwen3` |
+| Qwen3 | `qwen3-chatml-tools-v1` | `local-agent-qwen3-v1` ou `local-agent-qwen3-v2` | `qwen3` |
 | DeepSeek-R1 sobre Qwen3 | `deepseek-r1-qwen3-tools-v1` | `local-agent-r1q3-v1` | `qwen3` |
 | Qwen3.5 | `qwen35-chatml-tools-v1` | `local-agent-qwen35-v1` | `qwen3_5` |
 

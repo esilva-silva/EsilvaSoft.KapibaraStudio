@@ -13,7 +13,7 @@
 ## Contratos e validação
 
 - [Arquitetura e invariantes](MVP/03-arquitetura-e-invariantes.md): contexto, execução, dados, persistência e composição.
-- [Ferramentas de agentes](MVP/contratos/tools-agentes.md): catálogo, argumentos, limites, consentimentos e recusa de consultas/escritas MongoDB.
+- [Ferramentas de agentes](MVP/contratos/tools-agentes.md): catálogo, argumentos, limites, consentimentos e recusa de consultas/escritas MongoDB. A [proposta v2](MVP/contratos/tools-agentes-v2.md) (Studio 0.16.0 + Kapi Ocean 2.0) ainda não está implementada. O [estudo de formatos](Melhorias/estudo-formato-respostas-tools.md) fundamenta o formato das respostas.
 - [Criação de arquivos](MVP/contratos/arquivos-agentes.md): opt-in, confirmação exata, publicação exclusiva, erros e recuperação.
 - [IA local](MVP/contratos/ia-local.md): prompt, contexto, EOS, cancelamento, cache experimental e avaliação.
 - [Design system](MVP/04-design-system.md) e [guia de uso](MVP/05-guia-de-uso.md): interface, atalhos, BSON, sessão e fluxos de trabalho.

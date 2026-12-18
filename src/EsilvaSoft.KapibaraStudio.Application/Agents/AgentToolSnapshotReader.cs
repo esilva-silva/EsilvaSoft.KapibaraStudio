@@ -23,7 +23,19 @@ internal sealed class AgentToolSnapshotReader(AgentSessionToolPorts? sessionTool
                 workspace, cancellationToken).ConfigureAwait(false) is { } denial)
             return denial;
 
-        var execution = workspace.QueryExecution;
+        var json = SnapshotJson(name, workspace.QueryExecution, resultIndex, skip, limit, out var failure, cancellationToken);
+        if (json is null) return AgentToolInvocationResult.Failure(failure!);
+        return AgentToolInvocationResult.SuccessWorkspaceContext(json, workspace);
+    }
+
+    /// <summary>
+    /// Data of get_query_results/get_query_diagnostics over a captured execution, after the gates; null with the error code
+    /// when the arguments or the size refuse it. Also used by KapiLab to build datasets from the same handler output.
+    /// </summary>
+    internal static string? SnapshotJson(string name, AgentQueryExecutionSnapshot? execution, int resultIndex, int skip, int limit,
+        out string? failure, CancellationToken cancellationToken = default)
+    {
+        failure = null;
         string json;
         if (name == GetQueryDiagnosticsToolName)
         {
@@ -42,7 +54,7 @@ internal sealed class AgentToolSnapshotReader(AgentSessionToolPorts? sessionTool
         {
             if (execution is not null && resultIndex >= execution.Results.Count &&
                 (execution.Results.Count != 0 || resultIndex != 0))
-                return AgentToolInvocationResult.Failure(InvalidArguments);
+                { failure = InvalidArguments; return null; }
             var set = execution?.Results.ElementAtOrDefault(resultIndex);
             var selected = new List<string>();
             var truncated = false;
@@ -54,7 +66,7 @@ internal sealed class AgentToolSnapshotReader(AgentSessionToolPorts? sessionTool
                 if (JsonSerializer.SerializeToUtf8Bytes(value).Length > MaximumOutputBytes - 4096 ||
                     JsonSerializer.SerializeToUtf8Bytes(selected.Append(value)).Length > MaximumOutputBytes - 4096)
                 {
-                    if (selected.Count == 0) return AgentToolInvocationResult.Failure(ResultTooLarge);
+                    if (selected.Count == 0) { failure = ResultTooLarge; return null; }
                     truncated = true;
                     break;
                 }
@@ -68,8 +80,8 @@ internal sealed class AgentToolSnapshotReader(AgentSessionToolPorts? sessionTool
                 truncated, sourceTruncated = set?.IsTruncated ?? false
             }, SerializerOptions);
         }
-        if (Utf8ByteCount(json) > MaximumOutputBytes) return AgentToolInvocationResult.Failure(ResultTooLarge);
-        return AgentToolInvocationResult.SuccessWorkspaceContext(json, workspace);
+        if (Utf8ByteCount(json) > MaximumOutputBytes) { failure = ResultTooLarge; return null; }
+        return json;
     }
 
     private static bool TryParseQuerySnapshotArguments(string name, string? json, out int resultIndex,

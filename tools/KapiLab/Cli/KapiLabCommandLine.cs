@@ -172,6 +172,18 @@ internal static class KapiLabCommandLine
         generate.SetAction(parseResult => ExecuteAsync("samples.generate", () => SamplesGenerateCommand.RunAsync(
             parseResult.GetValue(seed), parseResult.GetValue(count), parseResult.GetValue(index), parseResult.GetValue(output), parseResult.GetValue(workspace))));
         samples.Subcommands.Add(generate);
+
+        var toolFormats = new Command("tool-formats",
+            "Gera o dataset de formatos das mensagens de tool v2 (JSON compacto e TOON) sobre um domínio kapi-sim, sem MongoDB.");
+        var profile = new Option<string>("--profile") { Description = "Perfil do agente (AgentModelProfiles).", DefaultValueFactory = _ => "ocean-fp16" };
+        var domain = new Option<string?>("--domain") { Description = "Domínio kapilab-kapi-sim-domain-v1; padrão " + ToolFormatDataset.DefaultDomain + "." };
+        var toolFormatsOutput = new Option<string?>("--out") { Description = "Arquivo JSONL em data/lab, reports/lab ou tmp; padrão stdout." };
+        toolFormats.Options.Add(profile);
+        toolFormats.Options.Add(domain);
+        toolFormats.Options.Add(toolFormatsOutput);
+        toolFormats.SetAction(parseResult => ExecuteAsync("samples.tool-formats", () => ToolFormatDatasetCommand.RunAsync(
+            parseResult.GetValue(profile)!, parseResult.GetValue(domain), parseResult.GetValue(toolFormatsOutput), parseResult.GetValue(workspace))));
+        samples.Subcommands.Add(toolFormats);
         return samples;
     }
 
