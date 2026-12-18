@@ -54,16 +54,16 @@ internal static partial class ToolFormatEval
 
     /// <summary>
     /// Cases to run, in dataset order. Under v1 there is no TOON, so only the automatic member of each pair runs (the paired
-    /// one would repeat the same question with the same message), and no v2 catalog, so the metadata examples do not run.
+    /// one would repeat the same question with the same message). Every example runs there with the v1 catalog: the model
+    /// calls get_query_results or the metadata tools directly, answered from the same synthetic capture and tab.
     /// </summary>
     internal static IReadOnlyList<ToolFormatCase> Select(IReadOnlyList<ToolFormatCase> cases, bool toolResultsV2, string? task,
         string? variant, int? limit)
     {
         ArgumentNullException.ThrowIfNull(cases);
         IEnumerable<ToolFormatCase> selected = cases;
-        // v1 messages have neither TOON nor the kapibara-tools-v2 catalog (it rides on v2 messages).
-        if (!toolResultsV2)
-            selected = selected.Where(item => item.Record.Variant == "automatic" && item.Record.ToolContract == AgentToolContracts.V1);
+        // v1 messages have no TOON; the same questions run with the v1 catalog (the bake-off compares the same cases).
+        if (!toolResultsV2) selected = selected.Where(item => item.Record.Variant == "automatic");
         if (!string.IsNullOrEmpty(task)) selected = selected.Where(item => item.Record.Task == task);
         if (!string.IsNullOrEmpty(variant) && variant != "all") selected = selected.Where(item => item.Record.Variant == variant);
         if (limit is { } maximum) selected = selected.Take(maximum);
@@ -117,7 +117,7 @@ internal static partial class ToolFormatEval
         JsonObject? offered = null;
         diagnostics.Clear();
         // The catalog of the example; a v2 metadata call is recorded from the answer the session composed for it.
-        var toolsV2 = item.Record.ToolContract == AgentToolContracts.V2;
+        var toolsV2 = toolResultsV2 && item.Record.ToolContract == AgentToolContracts.V2;
         void Composed(string tool, string? arguments, LocalAgentToolResponse rendered)
         {
             bool? followed = offered is null ? null : SameJson(arguments, offered);
@@ -148,9 +148,9 @@ internal static partial class ToolFormatEval
                     case AgentEventKind.MessageDelta when evt.Text is not null:
                         answer.Append(evt.Text);
                         break;
-                    case AgentEventKind.ToolRequested when evt.ToolName is not null && evt.ToolCallId is { } callId &&
-                        toolsV2 && evt.ToolName is not (Results or Diagnostics):
-                        // A v1 read of a composed v2 call (an unannounced name is never dispatched): answered, not scored.
+                    case AgentEventKind.ToolRequested when evt.ToolName is not null && evt.ToolCallId is { } callId && toolsV2:
+                        // Under the v2 catalog every tool of these plans is composed: a dispatched name is a v1 read of a v2
+                        // call (an unannounced name is never dispatched). It is answered, not scored.
                         await session.SubmitToolResultAsync(ToolFormatDataset.Simulate(turn, callId, evt.ToolName, evt.ArgumentsJson,
                             item.Execution, item.Metadata), deadline.Token).ConfigureAwait(false);
                         break;

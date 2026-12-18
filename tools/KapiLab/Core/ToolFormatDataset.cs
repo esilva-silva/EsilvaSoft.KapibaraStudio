@@ -83,7 +83,8 @@ internal static partial class ToolFormatDataset
     /// </summary>
     private sealed record Call(string Arguments, string? Tool = null);
 
-    private sealed record Visible(bool Available, bool Cut, string? ErrorCode, IReadOnlyList<BsonDocument> Documents, JsonObject? Next = null)
+    private sealed record Visible(bool Available, bool Cut, string? ErrorCode, IReadOnlyList<BsonDocument> Documents, JsonObject? Next = null,
+        JsonObject? Data = null)
     {
         public int Count => Documents.Count;
 
@@ -103,8 +104,9 @@ internal static partial class ToolFormatDataset
     {
         public KapiSimDomain Domain { get; } = domain;
         public AgentModelProfile Profile { get; } = profile;
-        public string SystemPrompt { get; } = BuildSystemPrompt(QueryPlan);
-        public JsonElement Tools { get; } = BuildTools();
+        public IReadOnlyList<string> Announced { get; } = AgentToolCatalogV2.Announced([.. QueryPlan], AgentToolCatalogV2.Implemented.Contains);
+        public string SystemPrompt => SystemPromptFor(QueryPlan, Announced);
+        public JsonElement Tools => MetadataTools(Announced);
         public List<ToolFormatDatasetRecord> Records { get; } = [];
         public List<ToolFormatCase> Cases { get; } = [];
 
@@ -152,6 +154,7 @@ internal static partial class ToolFormatDataset
         Pagination(context);
         InvalidArgument(context);
         InventedTool(context);
+        ResultsV2(context);
         Metadata(context);
         return context;
     }
@@ -411,25 +414,25 @@ internal static partial class ToolFormatDataset
             new("tool-inexistente", "Quais SKUs vieram?", visible => visible.Count == documents.Count
                 ? new($"{Join([.. documents.Select(document => document["sku"].AsString)])}.", All([.. documents.Select(document => document["sku"].AsString)]))
                 : null),
-            documents, [new("{}", Tool: "get_results"), new("{}")]);
+            documents, [new("{}", Tool: "read_results"), new("{}")]);
     }
 
     // Builds the automatic example and, for tabular data on a TOON profile, the same question in the other format.
     private static void Example(Context context, string collection, string query, Task task, IReadOnlyList<BsonDocument>? documents,
-        IReadOnlyList<Call> calls)
+        IReadOnlyList<Call> calls, string tool = Results)
     {
         var execution = documents is null ? null : new AgentQueryExecutionSnapshot(Id(collection + query), "kapi-sim-tab", CapturedAt,
             "Succeeded", null, "", "", TimeSpan.FromMilliseconds(12), [Origin(context, collection)],
             [new AgentQueryResultSnapshot(Origin(context, collection), documents.Select(document => document.ToJson(CapturedJson)), false)]);
         var rows = documents?.Count ?? 0;
-        var automatic = Run(context, collection, query, Results, task, execution, calls, rows);
+        var automatic = Run(context, collection, query, tool, task, execution, calls, rows);
         var other = automatic?.Reason switch
         {
             "selected" => AgentToolResultFormat.Json,
             "below-threshold" => AgentToolResultFormat.Toon,
             _ => (AgentToolResultFormat?)null,
         };
-        if (other is { } preference) Run(context, collection, query, Results, task, execution, calls, rows, preference);
+        if (other is { } preference) Run(context, collection, query, tool, task, execution, calls, rows, preference);
     }
 
     private static ToolFormatDatasetRecord? Run(Context context, string collection, string query, string tool, Task task,
@@ -440,6 +443,9 @@ internal static partial class ToolFormatDataset
         var user = query.Length == 0 ? task.Question : $"Rodei {query}. {task.Question}";
         var content = LocalAgentPromptBuilder.BuildUserContent(user, "", []) ?? throw new InvalidDataException("Pergunta inválida.");
         var messages = new List<ToolFormatDatasetMessage> { new("system", context.SystemPrompt), new("user", content) };
+        // The v2 tool that replaced the v1 one: the call is composed over reads of the captured execution, as in the session.
+        var v2Tool = tool switch { Diagnostics => AgentToolCatalogV2.GetDiagnostics, Results => AgentToolCatalogV2.GetResults, _ => tool };
+        var request = MetadataRequest(QueryPlan, null, user);
         LocalAgentToolResponse? response = null;
         Visible? visible = null;
         var seen = new List<BsonDocument>();
@@ -448,23 +454,26 @@ internal static partial class ToolFormatDataset
         while (pending.TryDequeue(out var call))
         {
             made++;
-            var name = call.Tool ?? tool;
+            var name = call.Tool ?? v2Tool;
             messages.Add(new("assistant", "<tool_call>{\"name\":" + JsonSerializer.Serialize(name) + ",\"arguments\":" + call.Arguments + "}</tool_call>"));
-            if (name != tool)
+            if (!context.Announced.Contains(name))
             {
-                // The session's correction for an invented name: never dispatched, the plan tools as candidates.
-                if (AgentToolCatalog.IsCatalogName(name)) throw new InvalidDataException("Só nomes inventados recebem a correção.");
-                messages.Add(new("tool", LocalAgentToolResponseV2.UnknownTool(name, [Results, Diagnostics], options.MaximumBytes)));
+                // The session's correction for an invented name: never dispatched, the announced tools as candidates.
+                if (AgentToolCatalog.IsCatalogName(name) || AgentToolCatalogV2.Find(name) is not null)
+                    throw new InvalidDataException("Só nomes inventados recebem a correção.");
+                messages.Add(new("tool", LocalAgentToolResponseV2.UnknownTool(name, context.Announced, options.MaximumBytes)));
                 continue;
             }
-            var result = Simulate(AgentTurnId.New(), AgentToolCallId.New(), tool, call.Arguments, execution);
-            response = LocalAgentToolResponseV2.Build(tool, call.Arguments, result, options);
+            var run = LocalAgentToolV2Run.Start(name, call.Arguments, LocalAgentToolV2Scope.From(request, QueryPlan, canEditBuffer: false, options.MaximumBytes));
+            foreach (var read in run.Reads)
+                run.Last = Simulate(AgentTurnId.New(), AgentToolCallId.New(), read.Name, read.ArgumentsJson, execution);
+            response = LocalAgentToolResponseV2.BuildComposed(name, call.Arguments, run.Outcome!, options);
             messages.Add(new("tool", response.Text));
             var page = Read(response);
             seen.AddRange(page.Documents);
             visible = page with { Documents = [.. seen] };
             if (pending.Count == 0 && page.Next is { } next && made < MaximumCalls && task.NeedsMore?.Invoke(visible) == true)
-                pending.Enqueue(FromNext(next));
+                pending.Enqueue(FromNext(next) with { Tool = name });
         }
         if (visible is null || task.Solve(visible) is not { } answer) return null;
         // As LocalAgentPromptBuilder.BuildMessages: after a tool message the step prompt ends with the user request again.
@@ -473,8 +482,8 @@ internal static partial class ToolFormatDataset
         var format = response!.Format == LocalAgentToolResultFormat.Toon ? "toon" : "json";
         var variant = preference == AgentToolResultFormat.Automatic ? "automatic" : "paired";
         var pair = $"{collection}-{task.Name}-r{rows}";
-        var record = new ToolFormatDatasetRecord(Schema, $"{pair}-{format}", pair, true, ContractId, AgentToolContracts.V1, context.Profile.Id,
-            context.Domain.Database, collection, query, task.Name, tool, rows, visible!.Count, format, response.Reason, variant,
+        var record = new ToolFormatDatasetRecord(Schema, $"{pair}-{format}", pair, true, ContractId, AgentToolContracts.V2, context.Profile.Id,
+            context.Domain.Database, collection, query, task.Name, v2Tool, rows, visible!.Count, format, response.Reason, variant,
             response.Cut, response.Bytes, response.JsonBytes, made, false, answer.Expected, context.Tools, messages);
         context.Records.Add(record);
         context.Cases.Add(new(record, user, execution, preference));
@@ -485,15 +494,16 @@ internal static partial class ToolFormatDataset
     {
         if (response.Message is not { } message)
         {
+            // An error: only a missing capture means there is nothing to read; other codes leave the capture available.
             var parsed = JsonNode.Parse(response.Text)!.AsObject();
-            return new(false, parsed["cut"]!.GetValue<bool>(), parsed["error"]?["code"]?.GetValue<string>(), []);
+            var code = parsed["error"]?["code"]?.GetValue<string>();
+            return new(code != LocalAgentToolsV2.NoCapturedExecution, parsed["cut"]!.GetValue<bool>(), code, []);
         }
         var data = message["data"]!.AsObject();
         var documents = data["results"] is JsonArray results
             ? results.Select(item => BsonDocument.Parse(item!.ToJsonString())).ToList()
             : [];
-        return new(data["available"]?.GetValue<bool>() ?? true, message["cut"]!.GetValue<bool>(), null, documents,
-            message["next"]?.DeepClone().AsObject());
+        return new(true, message["cut"]!.GetValue<bool>(), null, documents, message["next"]?.DeepClone().AsObject(), data.DeepClone().AsObject());
     }
 
     // The next call is exactly the next the message offered: the model does not compute skip.
@@ -505,24 +515,9 @@ internal static partial class ToolFormatDataset
     internal static AgentTurnPlan Plan(IReadOnlyList<string> tools) =>
         new(AgentOperationMode.Agent, [], [], [], tools, AgentProposalHandling.Disabled, false, AgentConfirmationCategories.None);
 
-    private static string BuildSystemPrompt(IReadOnlyList<string> tools)
-    {
-        var plan = Plan(tools);
-        var request = new AgentTurnRequest(AgentTurnId.New(), "", "kapi-sim-tab", 1)
-        {
-            Plan = plan,
-            SystemPrompt = AgentSystemPromptBuilder.Build(new AgentSystemPromptContext(plan)),
-        };
-        return LocalAgentPromptBuilder.BuildSystemPrompt(LocalAgentPromptBuilder.TurnInstructions(request, canEditBuffer: false));
-    }
-
-    private static JsonElement BuildTools()
-    {
-        var definitions = new[] { Results, Diagnostics }.Select(name => new LocalAgentToolDefinition(name, AgentToolDescriptions.Get(name),
-            AgentToolCatalog.InProcessInputSchemaJson(name) ?? throw new InvalidDataException("Schema de tool ausente."))).ToList();
-        var json = LocalAgentPromptBuilder.BuildToolsJson(definitions) ?? throw new InvalidDataException("Schema de tool inválido.");
-        return JsonDocument.Parse(json).RootElement.Clone();
-    }
+    /// <summary>The system prompt the session builds for a plan under a v2 package: the v2 view of its tools.</summary>
+    internal static string SystemPromptFor(IReadOnlyList<string> plan, IReadOnlyList<string> announced) =>
+        LocalAgentPromptBuilder.BuildSystemPrompt(LocalAgentPromptBuilder.TurnInstructions(MetadataRequest(plan, null, "-"), canEditBuffer: false, announced));
 
     private static AgentQueryOrigin Origin(Context context, string collection) =>
         new(Id("kapi-sim-connection"), null, context.Domain.Database, collection);

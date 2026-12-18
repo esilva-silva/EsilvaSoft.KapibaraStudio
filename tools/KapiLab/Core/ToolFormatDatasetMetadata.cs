@@ -95,7 +95,7 @@ internal static partial class ToolFormatDataset
         var options = new LocalAgentToolResponseOptions(context.Profile.MaxToolResultBytes, context.Profile.AllowsToonToolResults,
             AgentToolResultFormat.Automatic);
         var content = LocalAgentPromptBuilder.BuildUserContent(task.Question, "", []) ?? throw new InvalidDataException("Pergunta inválida.");
-        var system = LocalAgentPromptBuilder.BuildSystemPrompt(LocalAgentPromptBuilder.TurnInstructions(request, canEditBuffer: false, announced));
+        var system = SystemPromptFor(plan, announced);
         var messages = new List<ToolFormatDatasetMessage> { new("system", system), new("user", content) };
         var seen = new List<JsonObject>();
         var pending = new Queue<MetadataCall>(task.Calls);
@@ -131,7 +131,7 @@ internal static partial class ToolFormatDataset
     }
 
     /// <summary>The turn request of a metadata example, also replayed by the evaluation: the tab and the default permissions.</summary>
-    internal static AgentTurnRequest MetadataRequest(IReadOnlyList<string> plan, ToolFormatMetadata metadata, string question)
+    internal static AgentTurnRequest MetadataRequest(IReadOnlyList<string> plan, ToolFormatMetadata? metadata, string question)
     {
         var turnPlan = Plan(plan);
         return new AgentTurnRequest(AgentTurnId.New(), question, "kapi-sim-tab", 1)
@@ -139,7 +139,7 @@ internal static partial class ToolFormatDataset
             Plan = turnPlan,
             SystemPrompt = AgentSystemPromptBuilder.Build(new AgentSystemPromptContext(turnPlan)),
             Permissions = new AgentProviderPermissions { ProviderId = LocalAgentProvider.Id },
-            WorkspaceContext = metadata.Tab,
+            WorkspaceContext = metadata?.Tab,
         };
     }
 

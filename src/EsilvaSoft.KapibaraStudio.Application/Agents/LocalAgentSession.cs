@@ -493,7 +493,7 @@ internal sealed class LocalAgentSession(ILocalAiModelService models, IAutocomple
                     // A v2 metadata tool is composed here over reads of its v1 sources in the plan: each read goes through the
                     // runtime as its own v1 call (gates, quota, audit), and the model sees one v2 answer. The connection
                     // comes from the tab and never reaches the model.
-                    var composed = toolsV2 && implementedV2.Contains(requestedName) && LocalAgentToolsV2.Metadata.Contains(requestedName)
+                    var composed = toolsV2 && implementedV2.Contains(requestedName) && LocalAgentToolsV2.Composed.Contains(requestedName)
                         ? LocalAgentToolV2Run.Start(requestedName, parser.ArgumentsJson, LocalAgentToolV2Scope.From(request,
                             allowedTools.Select(static tool => tool.Name), canEditBuffer, resultLimit))
                         : null;

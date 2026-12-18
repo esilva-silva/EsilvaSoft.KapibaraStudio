@@ -103,6 +103,45 @@ public sealed class SchemaBuilder
         return this;
     }
 
+    /// <summary>
+    /// Canonical Extended JSON documents read as a sample: each one counts toward the occurrence of the fields it holds, as a
+    /// $sample of the same documents would (the result summary of the agent tools). Values are never kept.
+    /// </summary>
+    public SchemaBuilder AddDocumentsAsSample(IEnumerable<string> documents)
+    {
+        ArgumentNullException.ThrowIfNull(documents);
+        var sampled = new List<SampledDocument>();
+        foreach (var document in documents)
+        {
+            try
+            {
+                using var json = JsonDocument.Parse(document);
+                if (json.RootElement.ValueKind == JsonValueKind.Object) sampled.Add(new(SampledFields(json.RootElement)));
+            }
+            catch (JsonException)
+            {
+                // A document that cannot be read never prevents inference from the others.
+            }
+        }
+        return AddSample(sampled);
+    }
+
+    private static SampledField[] SampledFields(JsonElement document) =>
+        [.. document.EnumerateObject().Select(static property => SampledFieldOf(property.Name, property.Value))];
+
+    private static SampledField SampledFieldOf(string name, JsonElement value)
+    {
+        var type = TypeOf(value);
+        return new(name, type, type == "object" ? SampledFields(value) : [],
+            type == "array" ? [.. value.EnumerateArray().Select(SampledElementOf)] : []);
+    }
+
+    private static SampledElement SampledElementOf(JsonElement item)
+    {
+        var type = TypeOf(item);
+        return new(type, type == "object" ? SampledFields(item) : []);
+    }
+
     public SchemaBuilder AddSchema(CollectionSchema schema)
     {
         ArgumentNullException.ThrowIfNull(schema);

@@ -130,7 +130,7 @@ internal static class AgentToolCatalogV2
     /// (get_indexes, propose_file_edit, create_workspace_file) with another schema: the registry knowing the name does not
     /// mean the v2 handler exists. Each implementation package adds its names here.
     /// </summary>
-    public static IReadOnlySet<string> Implemented { get; } = new HashSet<string>(LocalAgentToolsV2.Metadata, StringComparer.Ordinal);
+    public static IReadOnlySet<string> Implemented { get; } = new HashSet<string>(LocalAgentToolsV2.Composed, StringComparer.Ordinal);
 
     /// <summary>The twelve tools of the catalog, in the order they are announced.</summary>
     public static IReadOnlyList<AgentToolV2> Tools => All;

@@ -1,6 +1,7 @@
 using System.Globalization;
 using System.Text;
 using System.Text.Json;
+using System.Text.Json.Nodes;
 using EsilvaSoft.KapibaraStudio.Application.Agents;
 using EsilvaSoft.KapibaraStudio.Core.Agents;
 using EsilvaSoft.KapibaraStudio.KapiLab.Core;
@@ -14,8 +15,9 @@ namespace EsilvaSoft.KapibaraStudio.KapiLab.Tests;
 public sealed class ToolFormatDatasetTests
 {
     private static readonly string[] Collections = ["produtos", "pedidos", "avaliacoes", "anexos"];
-    private static readonly string[] Reasons = ["selected", "user-json", "below-threshold", "user-toon", "not-tabular", "too-large"];
+    private static readonly string[] Reasons = ["selected", "user-json", "below-threshold", "user-toon", "not-tabular", "error"];
     private static readonly string[] Contracts = ["local-agent-qwen3-v2"];
+    private static readonly string[] V2Only = [AgentToolContracts.V2];
     private static readonly string[] PromptRoles = ["system", "user"];
     private static readonly string[] BothFormats = ["json", "toon"];
     private static readonly string[] BothVariants = ["automatic", "paired"];
@@ -25,10 +27,10 @@ public sealed class ToolFormatDatasetTests
     private static readonly string[] FollowedTasks = ["ultimo-sku", "preco", "colecoes-prefixo"];
     private static readonly string[] MetadataTools =
         ["describe_target", "find_fields", "list_names", "get_indexes"];
-    private static readonly string[] AnnouncedV2 =
-        [AgentProductToolNames.GetQueryResults, AgentProductToolNames.GetQueryDiagnostics, .. MetadataTools];
+    private static readonly string[] ResultTools = ["summarize_results", "get_results", "get_diagnostics"];
+    private static readonly string[] AnnouncedV2 = [.. ResultTools, .. MetadataTools];
     private static readonly string[] ReplacedV1 =
-        [AgentProductToolNames.GetWorkspaceContext, AgentProductToolNames.ListDatabases, AgentProductToolNames.ListCollections,
+        [AgentProductToolNames.GetQueryResults, AgentProductToolNames.GetQueryDiagnostics, AgentProductToolNames.GetWorkspaceContext, AgentProductToolNames.ListDatabases, AgentProductToolNames.ListCollections,
          AgentProductToolNames.GetCachedSchema, AgentProductToolNames.GetSearchIndexes];
     private static readonly string[] ProductFields = ["_id:objectid", "preco:decimal128", "vendidos:int64", "estoque:int32", "obs:string|null"];
     private static readonly string[] OrderFields = ["itens:array", "itens[].sku:string", "cupom:string?"];
@@ -82,8 +84,8 @@ public sealed class ToolFormatDatasetTests
             Assert.That(records.Any(record => record.ToolCalls == 2 && record.Messages.Any(message =>
                 message.Role == "tool" && message.Content.Contains("\"code\":\"InvalidArguments\"", StringComparison.Ordinal))), Is.True);
             Assert.That(records.Select(record => record.Contract).Distinct(), Is.EqualTo(Contracts));
-            Assert.That(records.Where(record => record.ToolContract == AgentToolContracts.V1).Select(record => record.Tool).Distinct(),
-                Is.EquivalentTo(new[] { AgentProductToolNames.GetQueryResults, AgentProductToolNames.GetQueryDiagnostics }), "query examples keep the v1 catalog until get_results lands");
+            Assert.That(records.Select(record => record.ToolContract).Distinct(), Is.EqualTo(V2Only), "todo exemplo fala o catálogo v2");
+            Assert.That(records.Where(record => !MetadataTools.Contains(record.Tool)).Select(record => record.Tool).Distinct(), Is.EquivalentTo(ResultTools));
         });
     }
 
@@ -109,8 +111,8 @@ public sealed class ToolFormatDatasetTests
     [Test]
     public void PagesAreFollowedWithExactlyTheNextTheMessageOffered()
     {
-        var followed = Ocean().Where(record => record.Format == "json" && record.ToolCalls > 1 &&
-            record.Messages.Any(message => message.Role == "tool" && message.Content.Contains("\"next\":{", StringComparison.Ordinal))).ToList();
+        var followed = Ocean().Where(record => record.ToolCalls > 1 &&
+            record.Messages.Any(message => message.Role == "tool" && Next(message.Content) is not null)).ToList();
 
         Assert.That(followed.Select(record => record.Task), Is.SupersetOf(FollowedTasks));
         foreach (var record in followed)
@@ -119,16 +121,32 @@ public sealed class ToolFormatDatasetTests
             var steps = record.Messages.Skip(2).SkipLast(2).ToList();
             for (var index = 1; index + 1 < steps.Count; index += 2)
             {
-                var next = JsonDocument.Parse(steps[index].Content).RootElement.GetProperty("next");
-                if (next.ValueKind == JsonValueKind.Null) continue;
+                if (Next(steps[index].Content) is not { } next) continue;
                 var call = steps[index + 1].Content;
-                var arguments = JsonDocument.Parse(call["<tool_call>".Length..^"</tool_call>".Length]).RootElement.GetProperty("arguments");
-                Assert.That(arguments.GetRawText(), Is.EqualTo(next.GetRawText()), record.Id);
+                var arguments = JsonNode.Parse(call["<tool_call>".Length..^"</tool_call>".Length])!["arguments"];
+                Assert.That(JsonNode.DeepEquals(arguments, next), Is.True, record.Id);
             }
             // A lookup stops on the page that has the item; reading to the end stops only when there is no next page.
             if (record.Task == "ultimo-sku")
-                Assert.That(JsonDocument.Parse(steps[^1].Content).RootElement.GetProperty("next").ValueKind, Is.EqualTo(JsonValueKind.Null), record.Id);
+                Assert.That(Next(steps[^1].Content), Is.Null, record.Id);
         }
+    }
+
+    // The next of a tool message in either format. A TOON next of these examples only has integer scalars (resultIndex,
+    // skip, limit); a JSON next is read as is.
+    private static JsonObject? Next(string tool)
+    {
+        if (tool.StartsWith('{')) return JsonNode.Parse(tool)!["next"] as JsonObject;
+        var lines = tool.Split('\n');
+        var start = Array.IndexOf(lines, "next:");
+        if (start < 0) return null;
+        var next = new JsonObject();
+        foreach (var line in lines.Skip(start + 1).TakeWhile(line => line.StartsWith("  ", StringComparison.Ordinal)))
+        {
+            var separator = line.IndexOf(": ", StringComparison.Ordinal);
+            next[line[2..separator]] = int.Parse(line[(separator + 2)..], CultureInfo.InvariantCulture);
+        }
+        return next;
     }
 
     [Test]
@@ -146,7 +164,7 @@ public sealed class ToolFormatDatasetTests
             Assert.That(invalid.GetProperty("field").GetString(), Is.EqualTo("page"));
             Assert.That(invalid.GetProperty("candidates").EnumerateArray().Select(item => item.GetString()), Does.Contain("skip"));
             Assert.That(unknown.GetProperty("code").GetString(), Is.EqualTo("UnknownTool"));
-            Assert.That(unknown.GetProperty("candidates")[0].GetString(), Is.EqualTo(AgentProductToolNames.GetQueryResults));
+            Assert.That(unknown.GetProperty("candidates")[0].GetString(), Is.EqualTo("get_results"));
             Assert.That(wrongSet.GetProperty("hint").GetString(), Does.StartWith("resultIndex"));
             Assert.That(records.Where(record => record.Messages.Any(message => message.Role == "tool" && message.Content.StartsWith("{\"ok\":false", StringComparison.Ordinal)))
                 .SelectMany(record => record.Messages.Where(message => message.Role == "tool" && message.Content.StartsWith("{\"ok\":false", StringComparison.Ordinal)))
@@ -259,7 +277,7 @@ public sealed class ToolFormatDatasetTests
     [Test]
     public void MetadataExamplesSpeakTheV2CatalogOnly()
     {
-        var metadata = Ocean().Where(record => record.ToolContract == AgentToolContracts.V2).ToList();
+        var metadata = Ocean().Where(record => MetadataTools.Contains(record.Tool)).ToList();
 
         Assert.That(metadata.Select(record => record.Tool).Distinct(), Is.EquivalentTo(MetadataTools));
         foreach (var record in metadata)
@@ -280,6 +298,36 @@ public sealed class ToolFormatDatasetTests
                     Has.None.Contains("connectionId").And.None.Contains(ToolFormatMetadata.ConnectionId.ToString("D")), record.Id);
             });
         }
+    }
+
+    [Test]
+    public void QueryExamplesReadTheCaptureThroughTheV2ResultTools()
+    {
+        var records = Ocean().Where(record => ResultTools.Contains(record.Tool)).ToList();
+        string Tool(string id) => records.Single(record => record.Id == id).Messages.First(message => message.Role == "tool").Content;
+
+        foreach (var record in records)
+        {
+            var announced = Names(record.Tools);
+            Assert.Multiple(() =>
+            {
+                Assert.That(announced, Is.EquivalentTo(ResultTools), record.Id + ": o plano das consultas só tem as fontes dos resultados");
+                Assert.That(record.Messages[0].Content, Does.Contain("summarize_results").And.Not.Contain(AgentProductToolNames.GetQueryResults), record.Id);
+            });
+        }
+        var summary = JsonNode.Parse(Tool("pedidos-resumo-opcionais-r10-json"))!["data"]!;
+        var wrongField = JsonNode.Parse(Tool("produtos-fields-errado-r5-json"))!["error"]!;
+        Assert.Multiple(() =>
+        {
+            Assert.That(summary["docs"]!.GetValue<int>(), Is.EqualTo(10));
+            Assert.That(summary["fields"]!.AsArray().Select(item => item!.GetValue<string>()), Does.Contain("cupom:string? 40%"));
+            Assert.That(summary.ToJsonString(), Does.Not.Contain("PRIMEIRA"), "o resumo não traz valores");
+            Assert.That((wrongField["code"]!.GetValue<string>(), wrongField["candidates"]![0]!.GetValue<string>()), Is.EqualTo(("UnknownField", "preco")));
+            Assert.That(Tool("produtos-estoque-total-fields-r50-json"), Does.StartWith("{\"ok\":true,\"cut\":false,\"next\":null"),
+                "fields faz os 50 produtos caberem numa mensagem");
+            Assert.That(JsonNode.Parse(Tool("produtos-diagnostico-lote-r0-json"))!["data"]!["tail"]!.AsArray()[^1]!.GetValue<string>(),
+                Is.EqualTo("lote 41: falhou"));
+        });
     }
 
     [Test]

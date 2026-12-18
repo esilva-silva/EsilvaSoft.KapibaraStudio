@@ -895,37 +895,35 @@ public sealed class LocalAgentProviderToolLoopTests
         });
     }
 
-    private static readonly string[] GetResultsOnly = ["get_results"];
+    private static readonly string[] ResultsV2 = ["summarize_results", "get_results"];
 
     private static LocalModelDefinition WithToolContract(LocalModelDefinition model, string toolContract) =>
         model with { Metadata = model.Metadata! with { Agent = model.Metadata.Agent! with { ToolContract = toolContract } } };
 
     [Test]
-    public async Task AToolsV2PackageGetsTheV2ToolsWhoseHandlersExistAndAsksForABudget()
+    public async Task AV2ResultsCallIsComposedOverAGetQueryResultsReadWithoutBudget()
     {
         var runtime = new ScriptedRuntime().Then(Text(Call("get_results"))).Then(Text("Pronto."));
         await using var harness = new LocalAgentProviderToolLoopTestHarness(runtime,
             WithToolContract(AgentModel("local-agent-qwen3-v2", maxResultBytes: 1024), AgentToolContracts.V2), AgentProductToolNames.GetQueryResults);
-        // Until package 3 lands get_results has no handler; the override plays that part.
-        var provider = new LocalAgentProvider(harness.Models, harness.Autocomplete, harness.Registry)
-        {
-            ToolResultOverride = new(ImplementedToolsV2: new HashSet<string>(["get_results"], StringComparer.Ordinal)),
-        };
-        await harness.Autocomplete.ConfigureAsync(Selected);
-        await using var session = await provider.CreateSessionAsync(new(LocalAgentProvider.Id), CancellationToken.None);
+        await using var session = await harness.StartAsync();
         var request = Turn("o que veio?", AgentProductToolNames.GetQueryResults);
 
-        var events = await RunAsync(session, request, call => Result(request, call, "{\"results\":[]}"));
+        var events = await RunAsync(session, request, call => Result(request, call,
+            "{\"available\":true,\"resultSetCount\":1,\"results\":[\"{\\\"sku\\\":\\\"A-1\\\"}\"],\"hasMore\":false}"));
 
         var tools = JsonNode.Parse(runtime.Requests[0].ChatPrompt!.ToolsJson!)!.AsArray();
         var requested = events.Single(item => item.Kind == AgentEventKind.ToolRequested);
+        var tool = Messages(runtime.Requests[1]).Single(message => message.Role == "tool").Content;
         Assert.Multiple(() =>
         {
-            Assert.That(tools.Select(tool => tool!["function"]!["name"]!.GetValue<string>()), Is.EqualTo(GetResultsOnly),
-                "get_results substitui get_query_results no que o modelo vê");
-            Assert.That(tools[0]!["function"]!["description"]!.GetValue<string>(), Is.EqualTo(AgentToolCatalogV2.Find("get_results")!.Description));
-            Assert.That(requested.ToolName, Is.EqualTo("get_results"));
-            Assert.That(requested.ToolResultBudgetBytes, Is.EqualTo(1024));
+            Assert.That(tools.Select(item => item!["function"]!["name"]!.GetValue<string>()), Is.EqualTo(ResultsV2),
+                "summarize_results e get_results substituem get_query_results no que o modelo vê");
+            Assert.That(tools[1]!["function"]!["description"]!.GetValue<string>(), Is.EqualTo(AgentToolCatalogV2.Find("get_results")!.Description));
+            Assert.That(requested.ToolName, Is.EqualTo(AgentProductToolNames.GetQueryResults), "o runtime só vê a leitura v1");
+            Assert.That(requested.ArgumentsJson, Is.EqualTo("{\"resultIndex\":0,\"skip\":0,\"limit\":100}"));
+            Assert.That(requested.ToolResultBudgetBytes, Is.Null, "a tool composta mede o próprio orçamento");
+            Assert.That(tool, Is.EqualTo("{\"ok\":true,\"cut\":false,\"next\":null,\"data\":{\"results\":[{\"sku\":\"A-1\"}]}}"));
             Assert.That(events[^1].Kind, Is.EqualTo(AgentEventKind.MessageCompleted));
         });
     }

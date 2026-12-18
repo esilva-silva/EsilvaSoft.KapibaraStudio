@@ -46,6 +46,7 @@ internal static class LocalAgentToolsV2
     public const string UnknownCollection = "UnknownCollection";
     public const string UnknownDatabase = "UnknownDatabase";
     public const string UnknownField = "UnknownField";
+    public const string NoCapturedExecution = "NoCapturedExecution";
     public const string CancelledCode = "Cancelled";
 
     /// <summary>The tools of package 2: the target's metadata, composed over the v1 metadata reads.</summary>
@@ -53,6 +54,15 @@ internal static class LocalAgentToolsV2
     {
         AgentToolCatalogV2.DescribeTarget, AgentToolCatalogV2.FindFields, AgentToolCatalogV2.ListNames, AgentToolCatalogV2.GetIndexesV2,
     };
+
+    /// <summary>The tools of package 3: the captured execution, composed over get_query_results and get_query_diagnostics.</summary>
+    public static readonly IReadOnlySet<string> Results = new HashSet<string>(StringComparer.Ordinal)
+    {
+        AgentToolCatalogV2.SummarizeResults, AgentToolCatalogV2.GetResults, AgentToolCatalogV2.GetDiagnostics,
+    };
+
+    /// <summary>Every v2 tool the session composes over v1 reads.</summary>
+    public static readonly IReadOnlySet<string> Composed = new HashSet<string>(Metadata.Concat(Results), StringComparer.Ordinal);
 
     /// <summary>Bytes of <c>{"ok":true,"cut":true,"next":null,"data":}</c> plus slack: what the data leaves to the envelope.</summary>
     internal const int EnvelopeBytes = 48;
@@ -65,7 +75,7 @@ internal static class LocalAgentToolsV2
 /// plan are read, so a v2 call never reaches more than the plan allows. The answer is built for the byte budget: the
 /// least frequent fields go first, then indexes, and lists are cut at whole names with <c>next</c> pointing after them.
 /// </summary>
-internal sealed class LocalAgentToolV2Run
+internal sealed partial class LocalAgentToolV2Run
 {
     private static readonly JsonSerializerOptions Compact = new() { Encoder = System.Text.Encodings.Web.JavaScriptEncoder.UnsafeRelaxedJsonEscaping };
     private readonly string _tool;
@@ -87,7 +97,7 @@ internal sealed class LocalAgentToolV2Run
     {
         ArgumentNullException.ThrowIfNull(tool);
         ArgumentNullException.ThrowIfNull(scope);
-        if (!LocalAgentToolsV2.Metadata.Contains(tool)) throw new ArgumentException("Tool v2 sem composição.", nameof(tool));
+        if (!LocalAgentToolsV2.Composed.Contains(tool)) throw new ArgumentException("Tool v2 sem composição.", nameof(tool));
         return new(tool, argumentsJson, scope);
     }
 
@@ -110,7 +120,10 @@ internal sealed class LocalAgentToolV2Run
             AgentToolCatalogV2.DescribeTarget => DescribeTarget(),
             AgentToolCatalogV2.FindFields => FindFields(),
             AgentToolCatalogV2.ListNames => ListNames(),
-            _ => IndexesOfTarget(),
+            AgentToolCatalogV2.GetIndexesV2 => IndexesOfTarget(),
+            AgentToolCatalogV2.SummarizeResults => SummarizeResults(),
+            AgentToolCatalogV2.GetResults => GetResults(),
+            _ => GetDiagnostics(),
         };
         foreach (var read in steps) yield return read;
         Outcome ??= Fail("ExecutionFailed");
@@ -457,23 +470,38 @@ internal sealed class LocalAgentToolV2Run
         if (cached["sampleSize"] is JsonValue sample && sample.TryGetValue<int>(out var size)) header["sample"] = size;
         var raw = items.OfType<JsonObject>()
             .Select(static item => (Path: StringOf(item["path"]), Primary: StringOf(item["primaryType"]), Item: item))
-            .Where(static item => item.Path is not null && item.Primary is not null).ToList();
-        var arrays = raw.Where(static item => AutocompleteTargetField.ContractType(item.Primary!) == "array")
-            .Select(static item => item.Path!).ToHashSet(StringComparer.Ordinal);
+            .Where(static item => item.Path is not null && item.Primary is not null)
+            .Select(static item => new ObservedField(item.Path!, item.Primary!,
+                item.Item["types"] is JsonArray observed
+                    ? [.. observed.OfType<JsonObject>().Select(static type => (StringOf(type["type"]),
+                        type["count"] is JsonValue count && count.TryGetValue<long>(out var n) ? n : 0)).Where(static type => type.Item1 is not null)
+                        .Select(static type => (type.Item1!, type.Item2))]
+                    : [],
+                item.Item["occurrence"] is JsonValue value && value.TryGetValue<double>(out var share) ? share : 1));
+        return (CompactFields(raw), null, IsTrue(cached["truncated"]));
+    }
+
+    /// <summary>A field as the schema sources report it: path, main type, observed types with counts and occurrence.</summary>
+    internal sealed record ObservedField(string Path, string Primary, IReadOnlyList<(string Type, long Count)> Types, double Occurrence);
+
+    /// <summary>
+    /// Fields in the compact format of <c>editor-context-v2</c>: <c>caminho:tipo</c>, <c>[]</c> after an array, the observed
+    /// types joined by <c>|</c> (main first) and <c>?</c> below 100% occurrence; most frequent first, then by path.
+    /// </summary>
+    internal static List<SchemaField> CompactFields(IEnumerable<ObservedField> observed)
+    {
+        var raw = observed.ToList();
+        var arrays = raw.Where(static item => AutocompleteTargetField.ContractType(item.Primary) == "array")
+            .Select(static item => item.Path).ToHashSet(StringComparer.Ordinal);
         var fields = new List<SchemaField>(raw.Count);
-        foreach (var (path, primary, item) in raw)
+        foreach (var item in raw)
         {
-            var types = new List<string> { AutocompleteTargetField.ContractType(primary!) };
-            if (item["types"] is JsonArray observed)
-                foreach (var type in observed.OfType<JsonObject>()
-                             .OrderByDescending(static type => type["count"] is JsonValue count && count.TryGetValue<long>(out var n) ? n : 0)
-                             .Select(static type => StringOf(type["type"])).OfType<string>())
-                    if (!types.Contains(AutocompleteTargetField.ContractType(type))) types.Add(AutocompleteTargetField.ContractType(type));
-            var occurrence = item["occurrence"] is JsonValue value && value.TryGetValue<double>(out var share) ? share : 1;
-            fields.Add(new(path!, ArrayPath(path!, arrays) + ":" + string.Join('|', types) + (occurrence < 1 ? "?" : ""), occurrence));
+            var types = new List<string> { AutocompleteTargetField.ContractType(item.Primary) };
+            foreach (var type in item.Types.OrderByDescending(static type => type.Count).Select(static type => AutocompleteTargetField.ContractType(type.Type)))
+                if (!types.Contains(type)) types.Add(type);
+            fields.Add(new(item.Path, ArrayPath(item.Path, arrays) + ":" + string.Join('|', types) + (item.Occurrence < 1 ? "?" : ""), item.Occurrence));
         }
-        var ordered = fields.OrderByDescending(static field => field.Occurrence).ThenBy(static field => field.Path, StringComparer.Ordinal).ToList();
-        return (ordered, null, IsTrue(cached["truncated"]));
+        return [.. fields.OrderByDescending(static field => field.Occurrence).ThenBy(static field => field.Path, StringComparer.Ordinal)];
     }
 
     // "itens.sku" under the array "itens" reads "itens[].sku".

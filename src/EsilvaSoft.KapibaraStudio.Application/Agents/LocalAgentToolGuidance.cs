@@ -134,16 +134,25 @@ internal static class LocalAgentToolGuidance
         LocalAgentToolsV2.NoTarget => "Sem banco ou coleção na aba. Pergunte o alvo ao usuário ou use list_names para ver os nomes.",
         LocalAgentToolsV2.UnknownCollection => "Coleção não encontrada nesse banco. Use um nome de candidates ou veja as coleções com list_names.",
         LocalAgentToolsV2.UnknownDatabase => "Banco não encontrado na conexão da aba. Use um nome de candidates ou list_names com kind=databases.",
-        LocalAgentToolsV2.UnknownField => "Nenhum campo do schema contém esse texto. Tente um caminho de candidates ou describe_target.",
+        LocalAgentToolsV2.UnknownField => toolName == AgentToolCatalogV2.GetResults
+            ? "Um caminho de fields não aparece nos documentos. Use um caminho de candidates ou summarize_results."
+            : "Nenhum campo do schema contém esse texto. Tente um caminho de candidates ou describe_target.",
+        LocalAgentToolsV2.NoCapturedExecution => "Não há execução capturada na aba. Peça ao usuário que execute a consulta e tente de novo.",
         AgentToolValidation.PermissionDenied => toolName switch
         {
+            AgentToolCatalogV2.GetResults or AgentToolCatalogV2.SummarizeResults or AgentToolCatalogV2.GetDiagnostics =>
+                "Envio de resultados de consultas desligado. Responda sem os dados ou peça ao usuário para habilitá-lo em Permissões.",
             AgentToolCatalogV2.DescribeTarget => "Envio de metadados da aba desligado. Pergunte o alvo ao usuário ou peça para habilitá-lo em Permissões.",
             AgentToolCatalogV2.FindFields => "Envio de schema desligado. Responda sem ele ou peça ao usuário para habilitá-lo em Permissões.",
             _ => "Banco ou coleção fora do escopo do turno, ou leitura desligada em Permissões. Use list_names para ver os nomes autorizados.",
         },
-        AgentToolValidation.ResultTooLarge => toolName is AgentToolCatalogV2.DescribeTarget or AgentToolCatalogV2.FindFields
-            ? "A resposta passa do limite. Use find_fields para buscar só os campos necessários."
-            : "A resposta passa do limite. Use prefix em list_names ou restrinja a coleção.",
+        AgentToolValidation.ResultTooLarge => toolName switch
+        {
+            AgentToolCatalogV2.DescribeTarget or AgentToolCatalogV2.FindFields => "A resposta passa do limite. Use find_fields para buscar só os campos necessários.",
+            AgentToolCatalogV2.GetResults => "Um documento sozinho passa do limite. Use fields com os caminhos necessários ou summarize_results.",
+            AgentToolCatalogV2.SummarizeResults or AgentToolCatalogV2.GetDiagnostics => "A resposta passa do limite. Responda com o que já tem.",
+            _ => "A resposta passa do limite. Use prefix em list_names ou restrinja a coleção.",
+        },
         _ => null,
     };
 
@@ -251,7 +260,16 @@ internal static class LocalAgentToolGuidance
             case "boolean":
                 return kind is JsonValueKind.True or JsonValueKind.False ? null : "true ou false";
             case "array":
-                return kind == JsonValueKind.Array ? null : "lista";
+                var minimumItems = property["minItems"]?.GetValue<int>() ?? 0;
+                var maximumItems = property["maxItems"]?.GetValue<int>() ?? int.MaxValue;
+                var items = property["items"] as JsonObject;
+                var noun = items?["type"] is JsonValue itemType && itemType.TryGetValue<string>(out var itemKind) && itemKind == "string" ? "textos" : "itens";
+                var shape = maximumItems == int.MaxValue ? $"lista de {noun}"
+                    : string.Create(CultureInfo.InvariantCulture, $"lista de {Math.Max(1, minimumItems)} a {maximumItems} {noun}");
+                if (kind != JsonValueKind.Array) return shape;
+                var list = value!.AsArray();
+                if (list.Count < minimumItems || list.Count > maximumItems) return shape;
+                return items is not null && list.Any(item => Violation(items, item) is not null) ? shape : null;
             case "object":
                 return kind == JsonValueKind.Object ? null : "objeto";
             default:

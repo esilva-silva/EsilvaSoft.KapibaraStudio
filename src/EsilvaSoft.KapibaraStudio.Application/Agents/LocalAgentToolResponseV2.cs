@@ -132,6 +132,13 @@ public static class LocalAgentToolResponseV2
         return Fitted(envelope, Math.Clamp(maximumBytes, 1, 65_536)) ?? "{\"ok\":false}";
     }
 
+    /// <summary>Bytes of the successful JSON message for <paramref name="data"/>: what a composed tool measures its fit with.</summary>
+    internal static int MessageBytes(JsonObject data, bool cut, JsonObject? next) =>
+        Bytes(Json(Envelope(true, cut, data.DeepClone(), next?.DeepClone().AsObject())));
+
+    /// <summary>A captured document (canonical Extended JSON string) as the object the model reads; null when it is not one.</summary>
+    internal static JsonObject? Document(string? ejson) => Parse(ejson);
+
     private sealed record Call(string ToolName, string? ArgumentsJson)
     {
         /// <summary>A v2 call composed by the session: v2 schema and hints, and the <c>next</c> the tool decided.</summary>

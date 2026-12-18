@@ -1,6 +1,6 @@
 # Especificação das tools v2 do agente local (Studio 0.16.0 + Kapi Ocean 2.0)
 
-> **Estado: catálogo fechado para a 0.16.0 em 18/12/2026 ([decisões](#decisões-da-0160)), com o envelope e o formato das respostas implementados (17/12/2026).** Já valem a redução estrutural de respostas do catálogo v1 ([Orçamento e redução](#orçamento-e-redução)) e, para pacotes que declaram `agentContract: "local-agent-qwen3-v2"`, o envelope e o formato descritos em [Envelope da mensagem `tool`](#envelope-da-mensagem-tool) e [Formato do `data`](#formato-do-data). Do catálogo v2 estão implementados a base (pacote 1) e a leitura do alvo (pacote 2); as tools de resultado, validação, arquivos, o protocolo e o orçamento em tokens ainda não ([ordem](#ordem-de-implementação)). O catálogo vigente continua em [tools-agentes.md](tools-agentes.md). Esta especificação é a referência para implementar o catálogo v2 e para gerar o dataset de treino do Kapi Ocean 2.0.
+> **Estado: catálogo fechado para a 0.16.0 em 18/12/2026 ([decisões](#decisões-da-0160)), com o envelope e o formato das respostas implementados (17/12/2026).** Já valem a redução estrutural de respostas do catálogo v1 ([Orçamento e redução](#orçamento-e-redução)) e, para pacotes que declaram `agentContract: "local-agent-qwen3-v2"`, o envelope e o formato descritos em [Envelope da mensagem `tool`](#envelope-da-mensagem-tool) e [Formato do `data`](#formato-do-data). Do catálogo v2 estão implementados a base (pacote 1), a leitura do alvo (pacote 2) e os resultados (pacote 3); validação, arquivos, o protocolo e o orçamento em tokens ainda não ([ordem](#ordem-de-implementação)). O catálogo vigente continua em [tools-agentes.md](tools-agentes.md). Esta especificação é a referência para implementar o catálogo v2 e para gerar o dataset de treino do Kapi Ocean 2.0.
 
 ## Objetivo
 
@@ -147,6 +147,14 @@ Decididas em 18/12/2026. Elas definem o que o Kapi Ocean 2.0 aprende; mudar qual
 - **Uma chamada por passo**, como no v1. O Studio executa só o primeiro bloco `<tool_call>` do passo. `describe_target` cobre o caso que antes exigia várias chamadas.
 - **Conexão só da aba capturada.** Nenhuma tool v2 recebe conexão, e nenhum nome ou UUID de perfil vai para o modelo. `list_names` lista bancos e coleções da conexão da aba. Trocar de conexão continua sendo uma ação do usuário.
 - **`summarize_results` sem exemplos de valores:** só caminhos, tipos e frequências. Quando o modelo precisa de valores, usa `get_results`, com as permissões de resultados.
+**Já implementado (18/12/2026): pacote 3, resultados.** `get_results`, `summarize_results` e `get_diagnostics` entram em `AgentToolCatalogV2.Implemented`, compostas como as do pacote 2 sobre leituras de `get_query_results` e `get_query_diagnostics`. Com elas, um pacote `kapibara-tools-v2` não vê mais nenhuma tool v1 de consulta: `get_query_results` e `get_query_diagnostics` saem do catálogo.
+
+- **Orçamento.** Cada tool mede a mensagem inteira, com o envelope e o `next`, contra o `MaxToolResultBytes` do turno. Por isso a chamada composta não envia `ToolResultBudgetBytes` às leituras v1: elas trazem páginas de até 100 documentos, e a tool decide quanto cabe.
+- **`get_results`.** Faz uma leitura por chamada. `fields` projeta em memória, como uma projeção de inclusão do MongoDB, atravessando arrays e mantendo os valores EJSON inteiros. Um caminho que não aparece em nenhum documento de uma leitura completa (`skip` 0 e sem página seguinte) dá `UnknownField`, com os caminhos mais parecidos em `candidates`. Numa página parcial, um caminho ausente não é erro. Um documento que sozinho passa do orçamento dá `ResultTooLarge`, com a dica de usar `fields` ou `summarize_results`. O `next` repete `limit` e `fields`.
+- **`summarize_results`.** Lê até 5 páginas de 100 documentos e infere o schema com o `SchemaBuilder` do autocomplete, contando cada documento uma vez (`AddDocumentsAsSample`). Páginas não lidas, campos omitidos pelo orçamento ou schema truncado marcam `cut`. A frequência é arredondada para baixo, e 100% só aparece quando todos os documentos têm o campo.
+- **`get_diagnostics`.** Uma leitura. `error` é a primeira linha não vazia do erro, com até 500 caracteres. `tail` guarda as últimas linhas do log que cabem, informa as omitidas em `tailOmitted` e, se nem a última linha couber, mantém o fim dela com "…" no início.
+- **Erros.** Sem execução capturada, as três respondem `NoCapturedExecution`. Um `resultIndex` fora dos conjuntos mantém o `InvalidArguments` do handler, com a dica de chamar com `{}`. Os prompts de sistema e de turno citam `summarize_results` para descobrir campos e `get_results` para os documentos.
+
 - **Descrições v3 em pt-BR**, numa fonte única, alinhadas ao prompt e às respostas.
 - **EJSON canônico** no `data`, como o Studio captura.
 - **Orçamento em bytes** (`MaxToolResultBytes` do perfil). `MaxToolResultTokens` fica fora da 0.16.0; o KapiLab mede os tokens de cada exemplo com o tokenizer do pacote e descarta o que não cabe na janela.
@@ -179,7 +187,7 @@ Resume a execução humana capturada sem mandar os documentos:
 
 ```json
 {"ok":true,"cut":false,"next":null,"data":{"docs":37,"sourceCut":false,
- "fields":["status:string 100%","total:decimal 100%","cupom:string? 12%"]}}
+ "fields":["status:string 100%","total:decimal128 100%","cupom:string? 12%"]}}
 ```
 
 - Atende ao objetivo real da instrução atual ("descobrir os caminhos exatos") com muito menos bytes que `get_results`.
@@ -299,7 +307,7 @@ Com `next` e `hint`/`candidates` implementados (18/12/2026), o lote do Ocean pas
 - nome de tool inventado (`get_results`), com `UnknownTool` e `candidates`, seguido da tool certa;
 - `resultIndex` fora dos conjuntos, com o `hint`, seguido de `{}`.
 
-Com o pacote 2 (18/12/2026), o lote do Ocean passou a 189 exemplos: os 167 de consulta, ainda no catálogo v1 (`toolContract` `kapibara-tools-v1`), e 22 de metadados no catálogo v2 (`kapibara-tools-v2`). Cada chamada v2 passa pela composição do produto (`LocalAgentToolV2Run`), com as leituras v1 respondidas sobre o domínio sintético: o schema sai do inferidor do próprio produto, e um segundo banco (`kapi_sim_legado`, 240 coleções) força a paginação de `list_names`. Os exemplos cobrem:
+Com o pacote 3 (18/12/2026), todos os 196 exemplos do lote do Ocean usam o catálogo v2 (`toolContract` `kapibara-tools-v2`): 174 de resultados e 22 de metadados. Os de consulta passaram de `get_query_results` e `get_query_diagnostics` a `get_results` e `get_diagnostics`, e ganharam sete exemplos novos: dois de `summarize_results` (campos opcionais e tipo de um campo), `fields` que faz 50 produtos caberem numa mensagem, um caminho errado em `fields` refeito com o candidato e o fim do log de um script que falhou no meio. O `ResultTooLarge` de um anexo grande passou a ser um erro com dica, e não mais um corte. Cada chamada v2 passa pela composição do produto (`LocalAgentToolV2Run`), com as leituras v1 respondidas sobre o domínio sintético: o schema sai do inferidor do próprio produto, e um segundo banco (`kapi_sim_legado`, 240 coleções) força a paginação de `list_names`. Os exemplos cobrem:
 
 - campos e tipos (`describe_target`) e índices (`get_indexes`) de cada coleção, tipo de um campo, campos array;
 - `find_fields` com acento e caixa trocados e campo inexistente (`UnknownField`);
@@ -307,7 +315,7 @@ Com o pacote 2 (18/12/2026), o lote do Ocean passou a 189 exemplos: os 167 de co
 - coleção e banco errados (`UnknownCollection`, `UnknownDatabase`), refeitos com o primeiro candidato;
 - aba sem alvo (`NoTarget`, a resposta pede o alvo ao usuário) e schema sem consentimento (`SchemaConsentOff`, a resposta usa só os índices e pede um exemplo).
 
-Ainda dependem dos handlers v2: várias chamadas num passo, o ciclo `validate_query` → `propose_file_edit`, a falta de consentimento nas tools de resultado, os `candidates` de conexão e o trecho mais parecido em `EditNotApplicable`.
+Ainda dependem dos handlers v2: várias chamadas num passo, o ciclo `validate_query` → `propose_file_edit`, os `candidates` de conexão e o trecho mais parecido em `EditNotApplicable`. Sem a permissão de resultados, as tools de resultado nem são anunciadas; falta um exemplo em que o modelo responde sem elas.
 
 Métricas do bake-off, sempre comparadas ao Ocean 1.x no catálogo v1 com o mesmo conjunto de casos:
 
@@ -320,7 +328,7 @@ Métricas do bake-off, sempre comparadas ao Ocean 1.x no catálogo v1 com o mesm
 
 Os limiares de aceite são definidos antes da rodada, com pacote, equipamento e orçamento fixados ([fases](../fases/README.md)).
 
-**Já implementado (18/12/2026): avaliação no KapiLab.** `kapilab agent formats` ([KapiLab](../../../tools/KapiLab/README.md#avaliação-dos-formatos-de-tool-agent-formats)) roda os exemplos do dataset contra um pacote real, pelo loop de agente do produto, com as tools de consulta simuladas sobre a execução sintética. Mede acerto por formato e por tarefa, pares JSON/TOON, `next` seguido, recuperação de erros, chamadas por caso e tempo. `--contract v1` dá a linha de base do Ocean 1.x no catálogo v1 com os mesmos casos. O dataset também passou a reanexar o pedido do usuário depois da última mensagem de tool, como a sessão faz; um teste confere que cada passo de cada exemplo é exatamente o prompt que a sessão monta. Primeira linha de base (18/12/2026): Ocean 1.2 no v1 acertou 50 dos 91 casos `automatic` (55%), com 18 estouros de prazo; condições e erros mais comuns no [KapiLab](../../../tools/KapiLab/README.md#avaliação-dos-formatos-de-tool-agent-formats). O Ocean 1.2 ainda não foi medido no v2. Cada caso roda com o catálogo do seu exemplo; uma chamada v2 é pontuada como a chamada que o modelo fez, e não como as leituras v1 que a compõem. No v1 os exemplos de metadados não rodam.
+**Já implementado (18/12/2026): avaliação no KapiLab.** `kapilab agent formats` ([KapiLab](../../../tools/KapiLab/README.md#avaliação-dos-formatos-de-tool-agent-formats)) roda os exemplos do dataset contra um pacote real, pelo loop de agente do produto, com as tools de consulta simuladas sobre a execução sintética. Mede acerto por formato e por tarefa, pares JSON/TOON, `next` seguido, recuperação de erros, chamadas por caso e tempo. `--contract v1` dá a linha de base do Ocean 1.x no catálogo v1 com os mesmos casos. O dataset também passou a reanexar o pedido do usuário depois da última mensagem de tool, como a sessão faz; um teste confere que cada passo de cada exemplo é exatamente o prompt que a sessão monta. Primeira linha de base (18/12/2026): Ocean 1.2 no v1 acertou 50 dos 91 casos `automatic` (55%), com 18 estouros de prazo; condições e erros mais comuns no [KapiLab](../../../tools/KapiLab/README.md#avaliação-dos-formatos-de-tool-agent-formats). O Ocean 1.2 ainda não foi medido no v2. Essa linha de base é anterior ao pacote 3, quando os casos de consulta ainda eram v1. Com `--contract v1` todos os exemplos rodam com o catálogo v1, inclusive os de metadados e os de `summarize_results`: o modelo chama as tools v1, respondidas sobre a mesma execução e a mesma aba sintéticas. No v2, uma chamada é pontuada como a chamada que o modelo fez, e não como as leituras v1 que a compõem.
 
 ## Ordem de implementação
 
@@ -328,7 +336,7 @@ Cada pacote fecha com handlers, testes, fixtures v2 e exemplos no dataset do Kap
 
 1. **Base:** negociação `toolContract: "kapibara-tools-v2"`, `ToolBudget` nos handlers, descrições v3 em pt-BR e permissões v2 derivadas do plano v1. O v1 continua intacto. Feito em 18/12/2026; veja [Versionamento e negociação](#versionamento-e-negociação).
 2. **Leitura do alvo:** `describe_target`, `get_indexes`, `list_names` e `find_fields`, com escopo implícito e `NoTarget`/`UnknownCollection`/`UnknownDatabase` com candidatos. Feito em 18/12/2026; veja [Versionamento e negociação](#versionamento-e-negociação).
-3. **Resultados:** `get_results` com `fields`, `summarize_results` e `get_diagnostics` com `tail`, e `NoCapturedExecution`.
+3. **Resultados:** `get_results` com `fields`, `summarize_results` e `get_diagnostics` com `tail`, e `NoCapturedExecution`. Feito em 18/12/2026; veja [Versionamento e negociação](#versionamento-e-negociação).
 4. **Consulta:** `validate_query` e `mongo_reference` sobre o lexer, o parser e o catálogo de linguagem do autocomplete.
 5. **Arquivos:** `read_file`, `propose_file_edit` com `target` padrão, `validate` e o trecho mais próximo em `EditNotApplicable`, e `create_workspace_file`.
 6. **Protocolo:** tolerância normalizada, resposta de formato inválido com exemplo e compactação do histórico.

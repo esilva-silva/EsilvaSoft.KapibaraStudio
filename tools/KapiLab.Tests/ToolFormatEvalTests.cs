@@ -20,6 +20,8 @@ public sealed class ToolFormatEvalTests
     private static readonly TimeSpan Timeout = TimeSpan.FromSeconds(10);
     private static readonly string[] AutomaticOnly = ["automatic"];
     private static readonly string[] TwoFindFields = ["find_fields", "find_fields"];
+    private static readonly string[] SummaryOnly = ["summarize_results"];
+    private const string V1ResultsCall = "<tool_call>{\"name\":\"get_query_results\",\"arguments\":{}}</tool_call>";
 
     private static string RepositoryRoot
     {
@@ -121,7 +123,9 @@ public sealed class ToolFormatEvalTests
     {
         var cases = ToolFormatEval.Select(OceanCases(), toolResultsV2: false, task: null, variant: null, limit: null);
         var item = cases.First(candidate => candidate.Record.Task == "contagem" && candidate.Record.Rows == 3);
-        var harness = Create(false, Replay(item.Record));
+        // The record speaks v2 (get_results); under v1 the model calls get_query_results, and the same question is scored.
+        var answer = item.Record.Messages[^1].Content;
+        var harness = Create(false, index => [new(index == 0 ? V1ResultsCall : answer, 1, true)]);
 
         var result = await Run(harness, item, toolResultsV2: false);
 
@@ -165,9 +169,34 @@ public sealed class ToolFormatEvalTests
     }
 
     [Test]
-    public void UnderV1TheMetadataExamplesDoNotRun() =>
-        Assert.That(ToolFormatEval.Select(OceanCases(), toolResultsV2: false, task: null, variant: null, limit: null)
-            .Select(item => item.Record.ToolContract).Distinct(), Is.EqualTo(new[] { AgentToolContracts.V1 }));
+    public void UnderV1EveryExampleRunsOnceWithTheV1Catalog()
+    {
+        var cases = ToolFormatEval.Select(OceanCases(), toolResultsV2: false, task: null, variant: null, limit: null);
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(cases.Select(item => item.Record.Task), Does.Contain("colecao-errada").And.Contain("resumo-opcionais"));
+            Assert.That(cases.Select(item => item.Record.Pair), Is.Unique);
+        });
+    }
+
+    [Test]
+    public async Task AV2SummaryCallIsComposedOverTheCapturedPagesAndScored()
+    {
+        var item = OceanCases().First(candidate => candidate.Record.Task == "resumo-opcionais");
+        var harness = Create(true, Replay(item.Record));
+
+        var result = await Run(harness, item);
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(result.Passed, Is.True, result.Answer);
+            Assert.That(result.ToolCalls.Select(call => call.Tool), Is.EqualTo(SummaryOnly));
+            Assert.That(harness.Model.Captured[1].Messages.Single(message => message.Role == "tool").Content,
+                Is.EqualTo(item.Record.Messages.Single(message => message.Role == "tool").Content), "a avaliação manda a mensagem do dataset");
+            Assert.That(harness.Model.Captured[0].ToolsJson, Does.Contain("\"summarize_results\"").And.Not.Contain("\"get_query_results\""));
+        });
+    }
 
     [Test]
     public async Task ACaseCutByTheDeadlineIsATimeoutNotAnAnswer()

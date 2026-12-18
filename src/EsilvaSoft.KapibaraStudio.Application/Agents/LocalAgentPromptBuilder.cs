@@ -43,7 +43,13 @@ public static class LocalAgentPromptBuilder
         var text = new StringBuilder();
         text.Append("\nResponda em pt-BR, sem narrar decisões. Escreva consultas MongoDB (inclusive aggregate) sem executá-las.");
         var tools = request.Plan!.ProductTools;
-        if (tools.Contains(AgentProductToolNames.GetQueryResults))
+        // Under v2 the captured execution is read by summarize_results/get_results, when they replaced get_query_results.
+        var summary = announcedV2?.Contains(AgentToolCatalogV2.SummarizeResults) == true;
+        var readsResults = summary || tools.Contains(AgentProductToolNames.GetQueryResults) &&
+            announcedV2?.Contains(AgentProductToolNames.GetQueryResults) != false;
+        if (summary)
+            text.Append(" Para descobrir campos, use summarize_results na execução humana capturada; get_results traz os documentos.");
+        else if (readsResults)
             text.Append(" Para descobrir campos, use get_query_results com {} na execução humana capturada.");
         if (announcedV2 is not null)
         {
@@ -60,9 +66,10 @@ public static class LocalAgentPromptBuilder
             text.Append("\nAo pedir uma consulta, proponha o código na aba ActiveFile anexada para revisão. " +
                 "Use propose_file_edit com {\"target\":\"active_buffer\",\"new_content\":\"código completo\"}, sem path. " +
                 "Preserve textos alheios ao pedido. Para explicação ou resposta só no chat, não edite.");
-            if (tools.Contains(AgentProductToolNames.GetQueryResults))
+            if (readsResults)
                 text.Append("\nPara gerar uma consulta com campos desconhecidos, faça uma chamada por vez. " +
-                    "Primeiro chame get_query_results com {}. Depois use os caminhos exatos do resultado em propose_file_edit. " +
+                    (summary ? "Primeiro chame summarize_results. " : "Primeiro chame get_query_results com {}. ") +
+                    "Depois use os caminhos exatos do resultado em propose_file_edit. " +
                     "Com a proposta registrada, peça revisão e encerre.");
         }
         else if (tools.Contains(AgentProductToolNames.ProposeFileEdit))
