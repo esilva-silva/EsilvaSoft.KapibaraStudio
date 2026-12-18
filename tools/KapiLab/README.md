@@ -261,6 +261,9 @@ do handler. Não há MongoDB, grants nem dados do usuário.
   `cut`, se havia `next` e se a chamada seguinte usou exatamente esse `next`), as correções de tool inventada e o tempo. O resumo traz
   a taxa de acerto geral, por formato e por tarefa; os pares JSON/TOON (os dois certos, só um, nenhum); `next` oferecido e seguido;
   recuperação depois de erro; turnos com erro; chamadas por caso contra a referência; e o tempo médio.
+- Cada caso termina em `--case-timeout` (180 s por padrão); um caso cortado pelo prazo sai com `LabCaseTimeout` e reprovado, mesmo
+  com texto parcial. Com `--out`, cada caso terminado também é anexado a `<out>.cases.jsonl`, e o log mostra `n/total`: uma rodada
+  interrompida guarda o que já mediu.
 - Saída 0 sempre que a rodada termina: é medição, não gate. Os limiares do bake-off são fixados antes da rodada.
 - O teste `ToolFormatEvalTests` reproduz a trajetória de referência de cada exemplo pela sessão real com um modelo roteirizado e
   confere que o prompt de cada passo é exatamente o do dataset.

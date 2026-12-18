@@ -89,6 +89,9 @@ internal static partial class ToolFormatEval
         };
     }
 
+    /// <summary>Error code of a case that did not end before <c>--case-timeout</c>.</summary>
+    internal const string TimeoutCode = "LabCaseTimeout";
+
     /// <summary>Runs one case in a fresh session and scores the final answer against the example's expected value.</summary>
     internal static async Task<ToolFormatEvalCaseResult> RunCaseAsync(LocalAgentProvider provider, ToolFormatEvalSettings settings,
         FormatDiagnostics diagnostics, ToolFormatCase item, bool toolResultsV2, AgentModelProfile profile, int? seed, bool? thinking,
@@ -152,9 +155,11 @@ internal static partial class ToolFormatEval
         }
         catch (OperationCanceledException) when (!cancellationToken.IsCancellationRequested)
         {
-            errorCode ??= "LabCaseTimeout";
+            errorCode ??= TimeoutCode;
         }
         watch.Stop();
+        // The session ends a cancelled turn quietly instead of throwing; a case cut by the deadline is a timeout, not an answer.
+        if (deadline.IsCancellationRequested && !cancellationToken.IsCancellationRequested) errorCode ??= TimeoutCode;
         var text = answer.ToString().Trim();
         var matched = errorCode is null && Matches(item.Record.Expected, text);
         var record = item.Record;

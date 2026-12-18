@@ -100,13 +100,24 @@ internal static class ToolFormatEvalCommand
                 Console.Error.WriteLine($"error agente local indisponível para o pacote: {availability.Reason}.");
                 return (int)ExitCode.PackageInvalid;
             }
-            foreach (var item in cases)
+            // Each finished case is appended to <out>.cases.jsonl, so a run that is stopped keeps what it measured.
+            var progressPath = outputPath is null ? null : outputPath + ".cases.jsonl";
+            if (progressPath is not null)
+            {
+                Directory.CreateDirectory(Path.GetDirectoryName(progressPath)!);
+                File.Delete(progressPath);
+            }
+            foreach (var (item, index) in cases.Select((item, index) => (item, index)))
             {
                 var result = await ToolFormatEval.RunCaseAsync(local, evalSettings, diagnostics, item, toolResultsV2, profile, seed, reasoning,
                     timeout, cancellationToken).ConfigureAwait(false);
                 results.Add(result);
-                Console.Error.WriteLine($"info agent.formats case={result.Id} passed={result.Passed} tools={result.ToolCalls.Count}/{result.ReferenceToolCalls} " +
-                    $"error={result.ErrorCode ?? "-"} ms={result.DurationMs.ToString("0", CultureInfo.InvariantCulture)}");
+                if (progressPath is not null)
+                    await File.AppendAllTextAsync(progressPath, JsonSerializer.Serialize(result, ToolFormatDatasetCommand.JsonOptions) + "\n",
+                        cancellationToken).ConfigureAwait(false);
+                Console.Error.WriteLine($"info agent.formats {index + 1}/{cases.Count} case={result.Id} passed={result.Passed} " +
+                    $"tools={result.ToolCalls.Count}/{result.ReferenceToolCalls} error={result.ErrorCode ?? "-"} " +
+                    $"ms={result.DurationMs.ToString("0", CultureInfo.InvariantCulture)}");
             }
             (provider, backend) = (models.Status.Provider, models.Status.Backend?.ToString());
         }

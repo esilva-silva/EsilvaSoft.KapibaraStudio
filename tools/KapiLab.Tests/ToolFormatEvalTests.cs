@@ -133,6 +133,24 @@ public sealed class ToolFormatEvalTests
         });
     }
 
+    [Test]
+    public async Task ACaseCutByTheDeadlineIsATimeoutNotAnAnswer()
+    {
+        var item = OceanCases().First(candidate => candidate.Record.Id == "produtos-contagem-r3-json");
+        var harness = Create(true, Replay(item.Record));
+        harness.Model.BeforeStream = (index, token) => index == 0 ? Task.CompletedTask : Task.Delay(System.Threading.Timeout.Infinite, token);
+
+        var result = await ToolFormatEval.RunCaseAsync(harness.Provider, harness.Settings, harness.Diagnostics, item, true,
+            AgentModelProfiles.Ocean, seed: null, thinking: null, TimeSpan.FromMilliseconds(500), CancellationToken.None);
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(result.ErrorCode, Is.EqualTo(ToolFormatEval.TimeoutCode));
+            Assert.That(result.Passed, Is.False);
+            Assert.That(result.ToolCalls, Has.Count.EqualTo(1));
+        });
+    }
+
     [TestCase("number", "23.90", "O SKU-1025 custa R$ 23,90.", true)]
     [TestCase("number", "1234.5", "Total de 1.234,50 unidades.", true)]
     [TestCase("number", "14", "Vieram 14 documentos.", true)]
