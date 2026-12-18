@@ -264,6 +264,9 @@ do handler. Não há MongoDB, grants nem dados do usuário.
 - Cada caso termina em `--case-timeout` (180 s por padrão); um caso cortado pelo prazo sai com `LabCaseTimeout` e reprovado, mesmo
   com texto parcial. Com `--out`, cada caso terminado também é anexado a `<out>.cases.jsonl`, e o log mostra `n/total`: uma rodada
   interrompida guarda o que já mediu.
+- O modelo é descarregado e carregado de novo entre os casos, fora do tempo medido. Na primeira rodada completa do Ocean 1.2 (DirectML,
+  fp16) o processo crescia de 2,5 a 5 GB por caso até 48 GB, e os casos ficavam cada vez mais lentos até estourar o prazo: o runtime
+  ONNX/DirectML retém memória entre gerações de tamanhos diferentes. Com a recarga, o processo volta a cerca de 11 GB depois de cada caso.
 - Saída 0 sempre que a rodada termina: é medição, não gate. Os limiares do bake-off são fixados antes da rodada.
 - O teste `ToolFormatEvalTests` reproduz a trajetória de referência de cada exemplo pela sessão real com um modelo roteirizado e
   confere que o prompt de cada passo é exatamente o do dataset.

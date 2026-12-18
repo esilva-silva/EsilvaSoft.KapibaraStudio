@@ -107,11 +107,17 @@ internal static class ToolFormatEvalCommand
                 Directory.CreateDirectory(Path.GetDirectoryName(progressPath)!);
                 File.Delete(progressPath);
             }
+            await models.LoadModelAsync(LocalModelRole.Chat, settings, cancellationToken).ConfigureAwait(false);
             foreach (var (item, index) in cases.Select((item, index) => (item, index)))
             {
                 var result = await ToolFormatEval.RunCaseAsync(local, evalSettings, diagnostics, item, toolResultsV2, profile, seed, reasoning,
                     timeout, cancellationToken).ConfigureAwait(false);
                 results.Add(result);
+                // The ONNX/DirectML runtime keeps memory between generations of different lengths: in the first full round of
+                // Ocean 1.2 the process grew 2.5-5 GB per case up to 48 GB, and the cases slowed down until they timed out.
+                // Reloading the model between cases keeps every case on the same footing; the load is not part of DurationMs.
+                await models.UnloadModelAsync(cancellationToken).ConfigureAwait(false);
+                if (index + 1 < cases.Count) await models.LoadModelAsync(LocalModelRole.Chat, settings, cancellationToken).ConfigureAwait(false);
                 if (progressPath is not null)
                     await File.AppendAllTextAsync(progressPath, JsonSerializer.Serialize(result, ToolFormatDatasetCommand.JsonOptions) + "\n",
                         cancellationToken).ConfigureAwait(false);
