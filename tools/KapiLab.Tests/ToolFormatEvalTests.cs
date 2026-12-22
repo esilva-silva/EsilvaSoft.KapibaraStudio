@@ -34,8 +34,11 @@ public sealed class ToolFormatEvalTests
         }
     }
 
-    private static IReadOnlyList<ToolFormatCase> OceanCases() => ToolFormatDataset.Cases(
-        KapiSimFixture.ReadDomains(RepositoryRoot, [ToolFormatDataset.DefaultDomain]).Single(), AgentModelProfiles.Ocean);
+    private static IReadOnlyList<ToolFormatCase> OceanCases()
+    {
+        var (main, extra) = ToolFormatDataset.ReadDomains(RepositoryRoot, null);
+        return ToolFormatDataset.Cases(main, AgentModelProfiles.Ocean, extra);
+    }
 
     private static LocalModelDefinition Model() => new("fixture", "fixture", Path.GetFullPath("tmp/synthetic-formats-model"), "Qwen3")
     {
@@ -91,6 +94,13 @@ public sealed class ToolFormatEvalTests
                     .Select(message => new ToolFormatDatasetMessage(message.Role, message.Content))];
                 var actual = harness.Model.Captured[step].Messages.Select(message => new ToolFormatDatasetMessage(message.Role, message.Content)).ToList();
                 Assert.That(actual, Is.EqualTo(expected), $"{record.Id} passo {step}");
+            }
+            // The export trains on exactly these prompts.
+            foreach (var exported in ToolFormatExport.Steps(record, out _))
+            {
+                Assert.That(exported.Prompt, Is.EqualTo(harness.Model.Captured[exported.Step - 1].Messages
+                    .Select(message => new ToolFormatDatasetMessage(message.Role, message.Content))), exported.Id);
+                Assert.That(exported.Completion.Single(), Is.EqualTo(record.Messages.Where(message => message.Role == "assistant").ElementAt(exported.Step - 1)), exported.Id);
             }
             Assert.That(JsonNode.DeepEquals(JsonNode.Parse(harness.Model.Captured[0].ToolsJson!), JsonNode.Parse(record.Tools.GetRawText())), Is.True, record.Id);
             Assert.Multiple(() =>
@@ -366,9 +376,9 @@ public sealed class ToolFormatEvalTests
     [Test]
     public async Task TheCommandRefusesUnknownOptionsBeforeLoadingAnything()
     {
-        Assert.That(await ToolFormatEvalCommand.RunAsync("missing", "ocean-fp16", "v9", null, null, null, null, null, null, "auto", false, false,
+        Assert.That(await ToolFormatEvalCommand.RunAsync("missing", "ocean-fp16", "v9", null, null, null, null, null, null, null, "auto", false, false,
             null, null, null, RepositoryRoot), Is.EqualTo((int)ExitCode.Usage));
-        Assert.That(await ToolFormatEvalCommand.RunAsync("missing", "nope", "package", null, null, null, null, null, null, "auto", false, false,
+        Assert.That(await ToolFormatEvalCommand.RunAsync("missing", "nope", "package", null, null, null, null, null, null, null, "auto", false, false,
             null, null, null, RepositoryRoot), Is.EqualTo((int)ExitCode.Usage));
     }
 }

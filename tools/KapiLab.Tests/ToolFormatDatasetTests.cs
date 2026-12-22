@@ -51,7 +51,12 @@ public sealed class ToolFormatDatasetTests
 
     private static KapiSimDomain Domain() => KapiSimFixture.ReadDomains(RepositoryRoot, [ToolFormatDataset.DefaultDomain]).Single();
 
-    private static IReadOnlyList<ToolFormatDatasetRecord> Ocean() => ToolFormatDataset.Generate(Domain(), AgentModelProfiles.Ocean);
+    // The whole Ocean dataset: the catalog domain and the generic ones.
+    private static IReadOnlyList<ToolFormatDatasetRecord> Ocean()
+    {
+        var (main, extra) = ToolFormatDataset.ReadDomains(RepositoryRoot, null);
+        return ToolFormatDataset.Generate(main, AgentModelProfiles.Ocean, extra);
+    }
 
     private static string Last(ToolFormatDatasetRecord record, string role) => record.Messages.Last(message => message.Role == role).Content;
 
@@ -343,6 +348,62 @@ public sealed class ToolFormatDatasetTests
         // Past 1600 bytes (IDE prompt plus turn instructions) the session drops the IDE prompt for a short one, which has no
         // tool list, workspace or active file.
         Assert.That(Ocean().Select(record => record.Messages[0].Content), Has.All.Contains("Ferramentas: "));
+
+    [Test]
+    public void TheEvaluationSplitCoversEveryToolAndSharesNoPairWithTheTraining()
+    {
+        var records = Ocean();
+        var train = records.Where(record => record.Split == ToolFormatDataset.TrainSplit).ToList();
+        var eval = records.Where(record => record.Split == ToolFormatDataset.EvalSplit).ToList();
+        var tools = ResultTools.Concat(MetadataTools).Concat(QueryTools).Concat(FileTools).ToList();
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(train.Count + eval.Count, Is.EqualTo(records.Count));
+            Assert.That(records.Select(record => record.Id), Is.Unique);
+            Assert.That(eval.Select(record => record.Pair).Intersect(train.Select(record => record.Pair)), Is.Empty);
+            Assert.That(train.Select(record => record.Tool).Distinct(), Is.EquivalentTo(tools));
+            Assert.That(eval.Select(record => record.Tool).Distinct(), Is.EquivalentTo(tools));
+            Assert.That(train.Select(record => record.Database), Has.None.EqualTo(ToolFormatDataset.HeldOutDomain));
+            Assert.That(train.Select(record => record.Database).Distinct().Count(), Is.EqualTo(3));
+            Assert.That(train.SelectMany(record => record.Messages).Select(message => message.Content), Has.None.Contains("kapi_sim_iot"));
+            Assert.That(Ocean().Select(record => (record.Id, record.Split)), Is.EqualTo(records.Select(record => (record.Id, record.Split))), "estável");
+        });
+    }
+
+    [Test]
+    public void TheSameTaskIsAskedInMoreThanOneWay()
+    {
+        var counts = Ocean().Where(record => record is { Task: "contagem", Collection: "produtos" })
+            .Select(record => JsonNode.Parse(record.Messages[1].Content)!["message"]!.GetValue<string>()).ToList();
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(counts.Select(text => text[(text.LastIndexOf(". ", StringComparison.Ordinal) + 2)..]).Distinct().Count(), Is.GreaterThan(1));
+            Assert.That(counts.Select(text => text[..text.IndexOf(" db.", StringComparison.Ordinal)]).Distinct().Count(), Is.GreaterThan(1));
+        });
+    }
+
+    [Test]
+    public void ACorrectedMistakeIsContextAndNeverATrainingTarget()
+    {
+        var records = Ocean();
+        var invented = records.First(record => record.Task == "tool-inexistente");
+        var typo = records.First(record => record.Task == "validar-corrigir-campo");
+        var refused = records.Single(record => record.Task == "arquivo-excluido");
+
+        var steps = ToolFormatExport.Steps(invented, out var skipped);
+        ToolFormatExport.Steps(typo, out var skippedTypo);
+        var kept = ToolFormatExport.Steps(refused, out var skippedRefusal);
+
+        Assert.Multiple(() =>
+        {
+            Assert.That((skipped, skippedTypo, skippedRefusal), Is.EqualTo((1, 1, 0)));
+            Assert.That(steps.SelectMany(step => step.Completion).Select(message => message.Content), Has.None.Contains("read_results"));
+            Assert.That(steps[0].Prompt.Select(message => message.Content), Has.Some.Contains("read_results"), "a correção vê o erro");
+            Assert.That(kept, Has.Count.EqualTo(2), "sem correção, a chamada recusada era a certa");
+        });
+    }
 
     [Test]
     public void OnlyTheFinalAnswerOfALongTrajectorySeesAnElidedResult()

@@ -26,8 +26,8 @@ internal static class ToolFormatDatasetCommand
             Console.Error.WriteLine("error perfil desconhecido; use um id de AgentModelProfiles, por exemplo ocean-fp16.");
             return (int)ExitCode.Usage;
         }
-        var domain = KapiSimFixture.ReadDomains(root, [domainPath ?? ToolFormatDataset.DefaultDomain]).Single();
-        var records = ToolFormatDataset.Generate(domain, profile);
+        var (domain, extra) = ToolFormatDataset.ReadDomains(root, domainPath);
+        var records = ToolFormatDataset.Generate(domain, profile, extra);
         var lines = records.Select(record => JsonSerializer.Serialize(record, JsonOptions)).ToList();
         if (string.IsNullOrWhiteSpace(output) || output == "-")
             await Console.Out.WriteAsync(string.Concat(lines.Select(line => line + "\n"))).ConfigureAwait(false);

@@ -47,6 +47,9 @@ internal sealed record ToolFormatDatasetRecord(
     int ToolBytes, int JsonBytes, int ToolCalls, bool ReasoningEnabled, ToolFormatDatasetExpected Expected, JsonElement Tools,
     IReadOnlyList<ToolFormatDatasetMessage> Messages)
 {
+    /// <summary><c>train</c> or <c>eval</c>; an <c>eval</c> example is never exported for training.</summary>
+    public string Split { get; init; } = ToolFormatDataset.TrainSplit;
+
     /// <summary>
     /// The tool messages the session elides from the prompt of the final answer (package 6: only the last two stay whole),
     /// with the text that prompt carries instead. <see cref="Messages"/> keeps every result whole, as each call saw it.
@@ -120,26 +123,34 @@ internal static partial class ToolFormatDataset
     /// </summary>
     private sealed record Task(string Name, string Question, Func<Visible, Answer?> Solve, Func<Visible, bool>? NeedsMore = null);
 
-    private sealed class Context(KapiSimDomain domain, AgentModelProfile profile)
+    private sealed class Context(KapiSimDomain domain, AgentModelProfile profile, string prefix = "",
+        List<ToolFormatDatasetRecord>? records = null, List<ToolFormatCase>? cases = null)
     {
         public KapiSimDomain Domain { get; } = domain;
         public AgentModelProfile Profile { get; } = profile;
+        /// <summary>Prefix of every pair of an extra domain ("store-"), so pairs stay unique across domains.</summary>
+        public string Prefix { get; } = prefix;
         public IReadOnlyList<string> Announced { get; } = AgentToolCatalogV2.Announced([.. QueryPlan], AgentToolCatalogV2.Implemented.Contains);
         public string SystemPrompt => SystemPromptFor(QueryPlan, Announced);
         public JsonElement Tools => MetadataTools(Announced);
-        public List<ToolFormatDatasetRecord> Records { get; } = [];
-        public List<ToolFormatCase> Cases { get; } = [];
+        public List<ToolFormatDatasetRecord> Records { get; } = records ?? [];
+        public List<ToolFormatCase> Cases { get; } = cases ?? [];
+
+        /// <summary>The same lists, for the examples of another domain.</summary>
+        public Context For(KapiSimDomain other, string otherPrefix) => new(other, Profile, otherPrefix, Records, Cases);
 
         public IReadOnlyList<BsonDocument> Documents(string collection) =>
             [.. Domain.Collections.Single(item => item.Name == collection).Documents.Select(document => BsonDocument.Parse(document.GetRawText()))];
     }
 
     /// <summary>Builds every example for the profile; the order and the content are stable for the same domain.</summary>
-    internal static IReadOnlyList<ToolFormatDatasetRecord> Generate(KapiSimDomain domain, AgentModelProfile profile) =>
-        Build(domain, profile).Records;
+    /// <paramref name="extra"/> are the generic domains (<see cref="ExtraDomains"/>) whose examples follow the main ones.
+    internal static IReadOnlyList<ToolFormatDatasetRecord> Generate(KapiSimDomain domain, AgentModelProfile profile,
+        IReadOnlyList<KapiSimDomain>? extra = null) => Build(domain, profile, extra).Records;
 
     /// <summary>The same examples, in the same order, with the execution and preference to replay each one.</summary>
-    internal static IReadOnlyList<ToolFormatCase> Cases(KapiSimDomain domain, AgentModelProfile profile) => Build(domain, profile).Cases;
+    internal static IReadOnlyList<ToolFormatCase> Cases(KapiSimDomain domain, AgentModelProfile profile,
+        IReadOnlyList<KapiSimDomain>? extra = null) => Build(domain, profile, extra).Cases;
 
     /// <summary>
     /// The tool over a captured execution, as the handler answers after its gates: the handler's argument check, then the
@@ -158,7 +169,7 @@ internal static partial class ToolFormatDataset
             : new(default, turn, call, AgentToolResultStatus.Failed, ErrorCode: failure);
     }
 
-    private static Context Build(KapiSimDomain domain, AgentModelProfile profile)
+    private static Context Build(KapiSimDomain domain, AgentModelProfile profile, IReadOnlyList<KapiSimDomain>? extra)
     {
         ArgumentNullException.ThrowIfNull(domain);
         ArgumentNullException.ThrowIfNull(profile);
@@ -178,6 +189,8 @@ internal static partial class ToolFormatDataset
         Metadata(context);
         Query(context);
         Files(context);
+        foreach (var other in extra ?? []) Generic(context.For(other, DomainPrefix(other)));
+        AssignSplits(context, domain.Database);
         return context;
     }
 
@@ -462,7 +475,9 @@ internal static partial class ToolFormatDataset
         AgentToolResultFormat preference = AgentToolResultFormat.Automatic)
     {
         var options = new LocalAgentToolResponseOptions(context.Profile.MaxToolResultBytes, context.Profile.AllowsToonToolResults, preference);
-        var user = query.Length == 0 ? task.Question : $"Rodei {query}. {task.Question}";
+        var pair = $"{context.Prefix}{collection}-{task.Name}-r{rows}";
+        var question = Phrase(pair, task.Question);
+        var user = query.Length == 0 ? question : $"{Lead(pair)} {query}. {question}";
         var content = LocalAgentPromptBuilder.BuildUserContent(user, "", []) ?? throw new InvalidDataException("Pergunta inválida.");
         var messages = new List<ToolFormatDatasetMessage> { new("system", context.SystemPrompt), new("user", content) };
         // The v2 tool that replaced the v1 one: the call is composed over reads of the captured execution, as in the session.
@@ -503,7 +518,6 @@ internal static partial class ToolFormatDataset
         messages.Add(new("assistant", answer.Text));
         var format = response!.Format == LocalAgentToolResultFormat.Toon ? "toon" : "json";
         var variant = preference == AgentToolResultFormat.Automatic ? "automatic" : "paired";
-        var pair = $"{collection}-{task.Name}-r{rows}";
         var record = new ToolFormatDatasetRecord(Schema, $"{pair}-{format}", pair, true, ContractId, AgentToolContracts.V2, context.Profile.Id,
             context.Domain.Database, collection, query, task.Name, v2Tool, rows, visible!.Count, format, response.Reason, variant,
             response.Cut, response.Bytes, response.JsonBytes, made, false, answer.Expected, context.Tools, messages);

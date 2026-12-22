@@ -97,6 +97,7 @@ internal static class KapiLabCommandLine
         var domain = new Option<string?>("--domain") { Description = "Domínio kapilab-kapi-sim-domain-v1; padrão " + ToolFormatDataset.DefaultDomain + "." };
         var task = new Option<string?>("--task") { Description = "Só os casos desta tarefa do dataset (por exemplo preco ou ultimo-sku)." };
         var variant = new Option<string?>("--variant") { Description = "all, automatic ou paired; no v1 só automatic roda." };
+        var split = new Option<string?>("--split") { Description = "all, train ou eval; o bake-off usa eval, que nunca vai para o treino." };
         var limit = new Option<int?>("--limit") { Description = "Máximo de casos (1 a 1000), na ordem do dataset." };
         var seed = new Option<int?>("--seed") { Description = "Semente de amostragem de todos os casos." };
         var thinking = new Option<string?>("--thinking") { Description = "Raciocínio: default (pacote), on ou off." };
@@ -106,12 +107,12 @@ internal static class KapiLabCommandLine
         var contextTokens = new Option<int?>("--context-tokens") { Description = "Janela por chamada; padrão: janela do pacote." };
         var caseTimeout = new Option<int?>("--case-timeout") { Description = "Tempo limite de cada caso em segundos (10 a 3600); padrão 180." };
         var output = new Option<string?>("--out") { Description = "Relatório em data/lab, reports/lab ou tmp; padrão stdout." };
-        foreach (var option in new Option[] { package, profile, contract, domain, task, variant, limit, seed, thinking, device, viaQueue,
+        foreach (var option in new Option[] { package, profile, contract, domain, task, variant, split, limit, seed, thinking, device, viaQueue,
                      standaloneGpu, contextTokens, caseTimeout, output })
             formats.Options.Add(option);
         formats.SetAction(parseResult => ExecuteAsync("agent.formats", () => ToolFormatEvalCommand.RunAsync(
             parseResult.GetValue(package) ?? "", parseResult.GetValue(profile)!, parseResult.GetValue(contract)!, parseResult.GetValue(domain),
-            parseResult.GetValue(task), parseResult.GetValue(variant), parseResult.GetValue(limit), parseResult.GetValue(seed),
+            parseResult.GetValue(task), parseResult.GetValue(variant), parseResult.GetValue(split), parseResult.GetValue(limit), parseResult.GetValue(seed),
             parseResult.GetValue(thinking), parseResult.GetValue(device) ?? "auto", parseResult.GetValue(viaQueue),
             parseResult.GetValue(standaloneGpu), parseResult.GetValue(contextTokens), parseResult.GetValue(caseTimeout),
             parseResult.GetValue(output), parseResult.GetValue(workspace))));
@@ -230,6 +231,17 @@ internal static class KapiLabCommandLine
         toolFormats.SetAction(parseResult => ExecuteAsync("samples.tool-formats", () => ToolFormatDatasetCommand.RunAsync(
             parseResult.GetValue(profile)!, parseResult.GetValue(domain), parseResult.GetValue(toolFormatsOutput), parseResult.GetValue(workspace))));
         samples.Subcommands.Add(toolFormats);
+
+        var export = new Command("tool-formats-export",
+            "Exporta o dataset de formatos para o treino: train.jsonl e eval.jsonl com um par prompt/completion por passo, e manifest.json.");
+        var exportProfile = new Option<string>("--profile") { Description = "Perfil do agente (AgentModelProfiles).", DefaultValueFactory = _ => "ocean-fp16" };
+        var tokenizerPackage = new Option<string?>("--tokenizer-package") { Description = "Pacote Qwen3 cujo tokenizer e template contam os tokens; sem ele, sem contagem." };
+        var exportDirectory = new Option<string>("--out-dir") { Description = "Pasta em data/lab, reports/lab ou tmp.", Required = true };
+        foreach (var option in new Option[] { exportProfile, tokenizerPackage, exportDirectory }) export.Options.Add(option);
+        export.SetAction(parseResult => ExecuteAsync("samples.tool-formats-export", () => ToolFormatExport.RunAsync(
+            parseResult.GetValue(exportProfile)!, parseResult.GetValue(tokenizerPackage), parseResult.GetValue(exportDirectory)!,
+            parseResult.GetValue(workspace))));
+        samples.Subcommands.Add(export);
         return samples;
     }
 

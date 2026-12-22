@@ -99,11 +99,13 @@ internal static partial class ToolFormatDataset
     {
         var plan = task.Plan ?? (task.Schema ? MetadataPlan : MetadataPlanWithoutSchema);
         var metadata = new ToolFormatMetadata(context.Domain, task.Collection) { Workspace = task.Workspace };
-        var request = MetadataRequest(plan, metadata, task.Question);
+        var pair = $"{context.Prefix}{(task.Workspace is null ? "meta" : "arq")}-{task.Collection ?? "sem-aba"}-{task.Name}";
+        var question = Phrase(pair, task.Question);
+        var request = MetadataRequest(plan, metadata, question);
         var announced = AgentToolCatalogV2.Announced([.. plan], AgentToolCatalogV2.Implemented.Contains);
         var options = new LocalAgentToolResponseOptions(context.Profile.MaxToolResultBytes, context.Profile.AllowsToonToolResults,
             AgentToolResultFormat.Automatic);
-        var content = LocalAgentPromptBuilder.BuildUserContent(task.Question, "", request.Attachments) ?? throw new InvalidDataException("Pergunta inválida.");
+        var content = LocalAgentPromptBuilder.BuildUserContent(question, "", request.Attachments) ?? throw new InvalidDataException("Pergunta inválida.");
         var canEdit = CanEditBuffer(request, announced);
         var system = SystemPromptFor(request, canEdit, announced);
         var messages = new List<ToolFormatDatasetMessage> { new("system", system), new("user", content) };
@@ -132,12 +134,11 @@ internal static partial class ToolFormatDataset
         messages.Add(new("user", content));
         messages.Add(new("assistant", answer.Text));
         var format = response.Format == LocalAgentToolResultFormat.Toon ? "toon" : "json";
-        var pair = $"{(task.Workspace is null ? "meta" : "arq")}-{task.Collection ?? "sem-aba"}-{task.Name}";
         var record = new ToolFormatDatasetRecord(Schema, $"{pair}-{format}", pair, true, ContractId, AgentToolContracts.V2, context.Profile.Id,
             context.Domain.Database, task.Collection ?? "", "", task.Name, task.Calls[0].Tool, 0, 0, format, response.Reason, "automatic",
             response.Cut, response.Bytes, response.JsonBytes, made, false, answer.Expected, MetadataTools(announced), messages);
         context.Records.Add(record);
-        context.Cases.Add(new(record, task.Question, null, AgentToolResultFormat.Automatic) { PlanTools = plan, Metadata = metadata });
+        context.Cases.Add(new(record, question, null, AgentToolResultFormat.Automatic) { PlanTools = plan, Metadata = metadata });
     }
 
     /// <summary>The turn request of a metadata example, also replayed by the evaluation: the tab and the default permissions.</summary>

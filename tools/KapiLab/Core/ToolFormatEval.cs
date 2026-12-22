@@ -72,7 +72,7 @@ internal static partial class ToolFormatEval
     /// calls get_query_results or the metadata tools directly, answered from the same synthetic capture and tab.
     /// </summary>
     internal static IReadOnlyList<ToolFormatCase> Select(IReadOnlyList<ToolFormatCase> cases, bool toolResultsV2, string? task,
-        string? variant, int? limit)
+        string? variant, int? limit, string? split = null)
     {
         ArgumentNullException.ThrowIfNull(cases);
         IEnumerable<ToolFormatCase> selected = cases;
@@ -80,6 +80,7 @@ internal static partial class ToolFormatEval
         if (!toolResultsV2) selected = selected.Where(item => item.Record.Variant == "automatic");
         if (!string.IsNullOrEmpty(task)) selected = selected.Where(item => item.Record.Task == task);
         if (!string.IsNullOrEmpty(variant) && variant != "all") selected = selected.Where(item => item.Record.Variant == variant);
+        if (!string.IsNullOrEmpty(split) && split != "all") selected = selected.Where(item => item.Record.Split == split);
         if (limit is { } maximum) selected = selected.Take(maximum);
         return [.. selected];
     }
