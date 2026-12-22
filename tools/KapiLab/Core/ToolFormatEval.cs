@@ -1,4 +1,3 @@
-using System.Collections.Concurrent;
 using System.Diagnostics;
 using System.Globalization;
 using System.Text;
@@ -7,45 +6,11 @@ using System.Text.Json.Nodes;
 using System.Text.RegularExpressions;
 using EsilvaSoft.KapibaraStudio.Application;
 using EsilvaSoft.KapibaraStudio.Application.Agents;
-using EsilvaSoft.KapibaraStudio.Autocomplete.Core;
 using EsilvaSoft.KapibaraStudio.Core;
 using EsilvaSoft.KapibaraStudio.Core.Agents;
 using EsilvaSoft.KapibaraStudio.LocalAi.Core;
 
 namespace EsilvaSoft.KapibaraStudio.KapiLab.Core;
-
-/// <summary>One tool call the model made during an evaluated case, with what the v2 message offered and whether it was followed.</summary>
-internal sealed record ToolFormatEvalCall(string Tool, string? Arguments, string Status, string? ErrorCode, string Format, string? Reason,
-    bool Cut, bool OfferedNext, bool? FollowedNext);
-
-/// <summary>Result of one dataset example replayed against a real model.</summary>
-internal sealed record ToolFormatEvalCaseResult(string Id, string Pair, string Task, string Variant, string Format, string Preference,
-    bool Passed, bool AnswerMatched, string? ErrorCode, string? Rejection, string Answer, ToolFormatDatasetExpected Expected,
-    IReadOnlyList<ToolFormatEvalCall> ToolCalls, int UnknownToolCorrections, int ReferenceToolCalls, double DurationMs)
-{
-    /// <summary>Envelope slips the session normalized (package 6), one per slip.</summary>
-    public int Normalizations { get; init; }
-
-    /// <summary>Steps whose call could not be read and got the invalid-call answer with an example.</summary>
-    public int InvalidFormatCorrections { get; init; }
-}
-
-internal sealed record ToolFormatEvalGroup(int Cases, int Passed, double PassRate);
-
-/// <summary>Pairs (same question, JSON and TOON) where both members ran: which formats answered right.</summary>
-internal sealed record ToolFormatEvalPairs(int Evaluated, int Both, int OnlyJson, int OnlyToon, int Neither);
-
-internal sealed record ToolFormatEvalSummary(int Cases, int Passed, double PassRate, IReadOnlyDictionary<string, ToolFormatEvalGroup> ByFormat,
-    IReadOnlyDictionary<string, ToolFormatEvalGroup> ByTask, ToolFormatEvalPairs Pairs, int NextOffered, int NextFollowed,
-    int ErrorRecoveriesAttempted, int ErrorRecoveries, int UnknownToolCorrections, int FailedTurns, double MeanToolCalls,
-    double MeanReferenceToolCalls, double MeanDurationMs)
-{
-    /// <summary>Envelope slips normalized in all cases.</summary>
-    public int Normalizations { get; init; }
-
-    /// <summary>Invalid calls answered with an example in all cases.</summary>
-    public int InvalidFormatCorrections { get; init; }
-}
 
 /// <summary>
 /// Replays the v2 tool-format dataset against a real local model through the product's own agent loop
@@ -63,7 +28,7 @@ internal static partial class ToolFormatEval
     internal const string ReportSchema = "kapilab-tool-format-eval-v1";
     private const string Results = AgentProductToolNames.GetQueryResults;
     private const string Diagnostics = AgentProductToolNames.GetQueryDiagnostics;
-    private static readonly IReadOnlyList<string> RegistryTools = [.. ToolFormatDataset.MetadataPlan, .. ToolFormatDataset.FileSources];
+    internal static readonly IReadOnlyList<string> RegistryTools = [.. ToolFormatDatasetMetadata.MetadataPlan, .. ToolFormatDatasetFiles.FileSources];
     private static readonly CultureInfo PtBr = CultureInfo.GetCultureInfo("pt-BR");
 
     /// <summary>
@@ -99,7 +64,7 @@ internal static partial class ToolFormatEval
     /// <summary>The product's local agent provider, with the evaluation's tool-message policy and an announce-only registry.</summary>
     internal static LocalAgentProvider Provider(ILocalAiModelService models, IAutocompleteService settings, bool toolResultsV2,
         AgentModelProfile profile, IAutocompleteDiagnostics diagnostics) =>
-        new(models, settings, new AnnounceOnlyRegistry(), diagnostics: diagnostics)
+        new(models, settings, new ToolFormatAnnounceOnlyRegistry(), diagnostics: diagnostics)
         {
             ToolResultOverride = new(toolResultsV2, toolResultsV2 && profile.AllowsToonToolResults, profile.MaxToolResultBytes),
         };
@@ -109,7 +74,7 @@ internal static partial class ToolFormatEval
     {
         ArgumentNullException.ThrowIfNull(item);
         // The very request the dataset was rendered with (plan, permissions, tab and attachment), for this turn.
-        return ToolFormatDataset.MetadataRequest(item.PlanTools, item.Metadata, item.UserMessage) with
+        return ToolFormatDatasetMetadata.MetadataRequest(item.PlanTools, item.Metadata, item.UserMessage) with
         {
             TurnId = turn,
             Reasoning = thinking is { } enabled ? new AgentReasoningOptions(enabled) : null,
@@ -123,7 +88,7 @@ internal static partial class ToolFormatEval
 
     /// <summary>Runs one case in a fresh session and scores the final answer against the example's expected value.</summary>
     internal static async Task<ToolFormatEvalCaseResult> RunCaseAsync(LocalAgentProvider provider, ToolFormatEvalSettings settings,
-        FormatDiagnostics diagnostics, ToolFormatCase item, bool toolResultsV2, AgentModelProfile profile, int? seed, bool? thinking,
+        ToolFormatEvalDiagnostics diagnostics, ToolFormatCase item, bool toolResultsV2, AgentModelProfile profile, int? seed, bool? thinking,
         TimeSpan timeout, CancellationToken cancellationToken)
     {
         ArgumentNullException.ThrowIfNull(provider);
@@ -319,69 +284,4 @@ internal static partial class ToolFormatEval
 
     [GeneratedRegex(@"-?\d{1,3}(?:\.\d{3})+(?:,\d+)?|-?\d+(?:[.,]\d+)?")]
     private static partial Regex NumberPattern();
-
-    /// <summary>Settings of the evaluation; the format preference changes per case, like the user's choice in the Studio.</summary>
-    internal sealed class ToolFormatEvalSettings(AutocompleteSettings settings) : IAutocompleteService
-    {
-        public AutocompleteSettings Base { get; } = settings;
-        public AutocompleteSettings Settings { get; set; } = settings;
-        public LocalModelStatus Status => new(LocalModelState.Ready, "");
-        public event EventHandler? SettingsChanged { add { } remove { } }
-        public Task ConfigureAsync(AutocompleteSettings settings, CancellationToken cancellationToken = default) =>
-            throw new NotSupportedException("Settings fixas no laboratório.");
-        public Task<AutocompleteResult?> GetCompletionAsync(AutocompleteRequest request, CancellationToken cancellationToken = default) =>
-            Task.FromResult<AutocompleteResult?>(null);
-        public Task<LocalModelStatus> TestModelAsync(CancellationToken cancellationToken = default) => Task.FromResult(Status);
-    }
-
-    /// <summary>
-    /// Counts what the session records about tool messages and calls (never content): the invented-name corrections, the
-    /// envelope slips it normalized and the invalid calls it answered with an example.
-    /// </summary>
-    internal sealed class FormatDiagnostics : IAutocompleteDiagnostics
-    {
-        private readonly ConcurrentQueue<string> _events = new();
-        private readonly ConcurrentQueue<string> _calls = new();
-
-        public int UnknownToolCorrections => _events.Count(item => item.StartsWith("unknown-tool", StringComparison.Ordinal));
-
-        public int Normalizations => _calls.Where(item => item.StartsWith("normalized | ", StringComparison.Ordinal))
-            .Sum(item => item["normalized | ".Length..].Split(',').Length);
-
-        public int InvalidFormatCorrections => _calls.Count(item => item.StartsWith("invalid-format", StringComparison.Ordinal));
-
-        public void Record(string eventName, string? detail = null, TimeSpan? duration = null)
-        {
-            if (detail is null) return;
-            if (eventName == "agent.tool.format") _events.Enqueue(detail);
-            else if (eventName == "agent.tool.call") _calls.Enqueue(detail);
-        }
-
-        public void Clear()
-        {
-            _events.Clear();
-            _calls.Clear();
-        }
-    }
-
-    /// <summary>
-    /// Announces the query tools and the metadata sources with the product's descriptors and schemas (each case's plan picks
-    /// its own); the provider never invokes handlers.
-    /// </summary>
-    private sealed class AnnounceOnlyRegistry : IAgentToolRegistry
-    {
-        private readonly AgentToolDescriptor[] _tools = [.. RegistryTools.Select(name =>
-            AgentToolCatalog.InProcessDescriptor(name) ?? throw new InvalidDataException("Descritor de tool ausente: " + name))];
-
-        public IReadOnlyList<AgentToolDescriptor> GetDescriptors() => _tools;
-        public IReadOnlyList<AgentToolDescriptor> GetInProcessDescriptors(string providerId) => providerId == LocalAgentProvider.Id ? _tools : [];
-        public AgentToolDescriptor? FindDescriptor(string? name) => _tools.FirstOrDefault(tool => tool.Name == name);
-        public string? GetInputSchemaJson(string? name) => name is null || FindDescriptor(name) is null ? null : AgentToolCatalog.InProcessInputSchemaJson(name);
-        public string? GetInProcessInputSchemaJson(string providerId, string? name) => providerId == LocalAgentProvider.Id ? GetInputSchemaJson(name) : null;
-        public string? GetOutputSchemaJson(string? name) => null;
-        public Task<AgentToolInvocationResult> InvokeAsync(AgentPrincipal? principal, AgentInvocationContext? invocationContext,
-            AgentOutputDestination? destination, AgentOutputDataScope? outputDataScope, string? name, string? argumentsJson,
-            CancellationToken cancellationToken = default) =>
-            throw new NotSupportedException("A avaliação responde às tools pela execução sintética do caso.");
-    }
 }

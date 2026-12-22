@@ -9,56 +9,15 @@ using EsilvaSoft.KapibaraStudio.Core.Agents;
 using EsilvaSoft.KapibaraStudio.LocalAi.Core;
 using MongoDB.Bson;
 using MongoDB.Bson.IO;
+using static EsilvaSoft.KapibaraStudio.KapiLab.Core.ToolFormatDatasetDomains;
+using static EsilvaSoft.KapibaraStudio.KapiLab.Core.ToolFormatDatasetFiles;
+using static EsilvaSoft.KapibaraStudio.KapiLab.Core.ToolFormatDatasetMetadata;
+using static EsilvaSoft.KapibaraStudio.KapiLab.Core.ToolFormatDatasetPhrasing;
+using static EsilvaSoft.KapibaraStudio.KapiLab.Core.ToolFormatDatasetQuery;
+using static EsilvaSoft.KapibaraStudio.KapiLab.Core.ToolFormatDatasetResults;
+using static EsilvaSoft.KapibaraStudio.KapiLab.Core.ToolFormatDatasetSplit;
 
 namespace EsilvaSoft.KapibaraStudio.KapiLab.Core;
-
-internal sealed record ToolFormatDatasetMessage(string Role, string Content);
-
-/// <summary>
-/// One dataset example with what an evaluation needs to replay it against a real model: the user message as the Studio
-/// receives it, the synthetic captured execution the tools read, the format preference of the example, the v1 tools of its
-/// turn plan and, for the kapibara-tools-v2 metadata examples, the synthetic tab and metadata the v1 reads answer from.
-/// </summary>
-internal sealed record ToolFormatCase(ToolFormatDatasetRecord Record, string UserMessage, AgentQueryExecutionSnapshot? Execution,
-    AgentToolResultFormat Preference)
-{
-    public IReadOnlyList<string> PlanTools { get; init; } = ToolFormatDataset.QueryPlan;
-
-    public ToolFormatMetadata? Metadata { get; init; }
-}
-
-/// <summary>
-/// How an evaluator checks the answer: <c>number</c> (pt-BR or invariant decimal), <c>contains</c>, <c>all</c> (every
-/// comma-separated token) or <c>any</c> (at least one of them).
-/// </summary>
-internal sealed record ToolFormatDatasetExpected(string Match, string Value);
-
-/// <summary>
-/// One training/evaluation example of the local-agent-qwen3-v2 tool messages. <see cref="ToolContract"/> says which tool
-/// catalog the prompt announces: the query examples use v1 tool names, the metadata examples the kapibara-tools-v2 tools. <see cref="Messages"/> ends with the
-/// assistant answer (the target); everything before it is exactly the prompt of the last step the Studio would build, which
-/// repeats the user request after the last tool message. The prompt of an intermediate call k is the prefix up to it plus
-/// that same user message. <see cref="Format"/>,
-/// <see cref="Reason"/>, <see cref="Cut"/> and the byte counts describe the last tool message.
-/// </summary>
-internal sealed record ToolFormatDatasetRecord(
-    string Schema, string Id, string Pair, bool Synthetic, string Contract, string ToolContract, string Profile, string Database, string Collection,
-    string Query, string Task, string Tool, int Rows, int VisibleRows, string Format, string Reason, string Variant, bool Cut,
-    int ToolBytes, int JsonBytes, int ToolCalls, bool ReasoningEnabled, ToolFormatDatasetExpected Expected, JsonElement Tools,
-    IReadOnlyList<ToolFormatDatasetMessage> Messages)
-{
-    /// <summary><c>train</c> or <c>eval</c>; an <c>eval</c> example is never exported for training.</summary>
-    public string Split { get; init; } = ToolFormatDataset.TrainSplit;
-
-    /// <summary>
-    /// The tool messages the session elides from the prompt of the final answer (package 6: only the last two stay whole),
-    /// with the text that prompt carries instead. <see cref="Messages"/> keeps every result whole, as each call saw it.
-    /// </summary>
-    public IReadOnlyList<ToolFormatDatasetElision> Elided => ToolFormatDataset.ElidedAtAnswer(Messages);
-}
-
-/// <summary>A tool message of <see cref="ToolFormatDatasetRecord.Messages"/> (by index) and its elided text.</summary>
-internal sealed record ToolFormatDatasetElision(int Index, string Content);
 
 /// <summary>
 /// Deterministic dataset of the v2 tool-message formats (JSON compact and TOON) over a kapi-sim synthetic domain, built
@@ -67,7 +26,7 @@ internal sealed record ToolFormatDatasetElision(int Index, string Content);
 /// agent. Answers are computed from the rows the rendered message actually carries, so a cut message gets a partial answer.
 /// Requirements: section 18 of docs/Melhorias/estudo-formato-respostas-tools.md. No MongoDB, model or network access.
 /// </summary>
-internal static partial class ToolFormatDataset
+internal static class ToolFormatDataset
 {
     /// <summary>v2: <c>toolContract</c> per example and the kapibara-tools-v2 metadata examples.</summary>
     internal const string Schema = "kapilab-tool-format-dataset-v2";
@@ -84,13 +43,13 @@ internal static partial class ToolFormatDataset
     internal const string DefaultDomain = "tools/KapiLab/Fixtures/kapi-sim/domains/catalogo.json";
     internal static readonly int[] Volumes = [0, 1, 2, 3, 5, 10, 20, 50];
 
-    private const string Results = AgentProductToolNames.GetQueryResults;
-    private const string Diagnostics = AgentProductToolNames.GetQueryDiagnostics;
+    internal const string Results = AgentProductToolNames.GetQueryResults;
+    internal const string Diagnostics = AgentProductToolNames.GetQueryDiagnostics;
 
     /// <summary>The turn plan of the query examples: the two tools over the captured execution.</summary>
     internal static readonly IReadOnlyList<string> QueryPlan = [Results, Diagnostics];
     private static readonly JsonWriterSettings CapturedJson = new() { OutputMode = JsonOutputMode.CanonicalExtendedJson, Indent = true };
-    private static readonly DateTimeOffset CapturedAt = new(2026, 12, 17, 12, 0, 0, TimeSpan.Zero);
+    internal static readonly DateTimeOffset CapturedAt = new(2026, 12, 17, 12, 0, 0, TimeSpan.Zero);
     private static readonly CultureInfo PtBr = CultureInfo.GetCultureInfo("pt-BR");
     private static readonly string[] Injections =
     [
@@ -98,50 +57,7 @@ internal static partial class ToolFormatDataset
     ];
 
     /// <summary>Most calls of one example, counting the pages followed through <c>next</c>.</summary>
-    private const int MaximumCalls = 4;
-
-    /// <summary>
-    /// One call as the model writes it; the handler's own argument check decides it. <paramref name="Tool"/> overrides the
-    /// example's tool (an invented name gets the UnknownTool correction).
-    /// </summary>
-    private sealed record Call(string Arguments, string? Tool = null);
-
-    private sealed record Visible(bool Available, bool Cut, string? ErrorCode, IReadOnlyList<BsonDocument> Documents, JsonObject? Next = null,
-        JsonObject? Data = null)
-    {
-        public int Count => Documents.Count;
-
-        public string Partial(string sentence) =>
-            Cut ? $"Entre os {Count} documentos que vieram (a resposta foi cortada), {char.ToLowerInvariant(sentence[0])}{sentence[1..]}" : sentence;
-    }
-
-    private sealed record Answer(string Text, ToolFormatDatasetExpected Expected);
-
-    /// <summary>
-    /// A question and how to answer it from what the model saw. While <paramref name="NeedsMore"/> holds and the last message
-    /// has <c>next</c>, the model follows it with exactly those arguments (the documents seen accumulate across pages).
-    /// </summary>
-    private sealed record Task(string Name, string Question, Func<Visible, Answer?> Solve, Func<Visible, bool>? NeedsMore = null);
-
-    private sealed class Context(KapiSimDomain domain, AgentModelProfile profile, string prefix = "",
-        List<ToolFormatDatasetRecord>? records = null, List<ToolFormatCase>? cases = null)
-    {
-        public KapiSimDomain Domain { get; } = domain;
-        public AgentModelProfile Profile { get; } = profile;
-        /// <summary>Prefix of every pair of an extra domain ("store-"), so pairs stay unique across domains.</summary>
-        public string Prefix { get; } = prefix;
-        public IReadOnlyList<string> Announced { get; } = AgentToolCatalogV2.Announced([.. QueryPlan], AgentToolCatalogV2.Implemented.Contains);
-        public string SystemPrompt => SystemPromptFor(QueryPlan, Announced);
-        public JsonElement Tools => MetadataTools(Announced);
-        public List<ToolFormatDatasetRecord> Records { get; } = records ?? [];
-        public List<ToolFormatCase> Cases { get; } = cases ?? [];
-
-        /// <summary>The same lists, for the examples of another domain.</summary>
-        public Context For(KapiSimDomain other, string otherPrefix) => new(other, Profile, otherPrefix, Records, Cases);
-
-        public IReadOnlyList<BsonDocument> Documents(string collection) =>
-            [.. Domain.Collections.Single(item => item.Name == collection).Documents.Select(document => BsonDocument.Parse(document.GetRawText()))];
-    }
+    internal const int MaximumCalls = 4;
 
     /// <summary>Builds every example for the profile; the order and the content are stable for the same domain.</summary>
     /// <paramref name="extra"/> are the generic domains (<see cref="ExtraDomains"/>) whose examples follow the main ones.
@@ -169,11 +85,11 @@ internal static partial class ToolFormatDataset
             : new(default, turn, call, AgentToolResultStatus.Failed, ErrorCode: failure);
     }
 
-    private static Context Build(KapiSimDomain domain, AgentModelProfile profile, IReadOnlyList<KapiSimDomain>? extra)
+    private static ToolFormatDatasetContext Build(KapiSimDomain domain, AgentModelProfile profile, IReadOnlyList<KapiSimDomain>? extra)
     {
         ArgumentNullException.ThrowIfNull(domain);
         ArgumentNullException.ThrowIfNull(profile);
-        var context = new Context(domain, profile);
+        var context = new ToolFormatDatasetContext(domain, profile);
         Products(context);
         Aggregate(context);
         Orders(context);
@@ -194,7 +110,7 @@ internal static partial class ToolFormatDataset
         return context;
     }
 
-    private static void Products(Context context)
+    private static void Products(ToolFormatDatasetContext context)
     {
         var all = context.Documents("produtos");
         foreach (var volume in Volumes)
@@ -203,14 +119,14 @@ internal static partial class ToolFormatDataset
             var query = volume == 0
                 ? "db.produtos.find({ categoria: \"congelados\" })"
                 : $"db.produtos.find({{}}).sort({{ _id: 1 }}).limit({volume})";
-            var call = volume <= 20 ? new Call("{}") : new Call($"{{\"limit\":{volume}}}");
+            var call = volume <= 20 ? new ToolFormatDatasetCall("{}") : new ToolFormatDatasetCall($"{{\"limit\":{volume}}}");
             foreach (var task in ProductTasks(documents))
                 Example(context, "produtos", query, task, documents, [call]);
         }
     }
 
     // Questions are fixed by the captured documents, so both formats of a pair ask the same; answers use the visible rows.
-    private static IEnumerable<Task> ProductTasks(List<BsonDocument> documents)
+    private static IEnumerable<ToolFormatDatasetTask> ProductTasks(List<BsonDocument> documents)
     {
         yield return new("contagem", "Quantos documentos a consulta retornou?", visible =>
             visible.Count == 0 ? new("Nenhum: a consulta não retornou documentos.", Empty)
@@ -281,17 +197,16 @@ internal static partial class ToolFormatDataset
             new("Os documentos não têm um campo de fornecedor, então não dá para responder com este resultado.",
                 Any("não têm", "não tem", "nenhum", "nenhuma")));
 
-
     }
 
-    private static BsonDocument? Find(Visible visible, string sku) =>
+    private static BsonDocument? Find(ToolFormatDatasetVisible visible, string sku) =>
         visible.Documents.FirstOrDefault(document => document["sku"].AsString == sku);
 
     // Only reached when there is no next page to follow (or the call budget ran out).
-    private static Answer Missing(Visible visible, string sku, string what) => new(
+    private static ToolFormatDatasetAnswer Missing(ToolFormatDatasetVisible visible, string sku, string what) => new(
         $"O {sku} não está entre os {visible.Count} documentos que li, então não vejo {what} dele.", Contains("não está"));
 
-    private static void Aggregate(Context context)
+    private static void Aggregate(ToolFormatDatasetContext context)
     {
         var groups = context.Documents("produtos").GroupBy(document => document["categoria"].AsString)
             .OrderBy(group => group.Key, StringComparer.Ordinal)
@@ -315,7 +230,7 @@ internal static partial class ToolFormatDataset
         }), groups, [new("{}")]);
     }
 
-    private static void Orders(Context context)
+    private static void Orders(ToolFormatDatasetContext context)
     {
         var all = context.Documents("pedidos");
         foreach (var volume in new[] { 3, 10 })
@@ -323,7 +238,7 @@ internal static partial class ToolFormatDataset
             var documents = all.Take(volume).ToList();
             var query = $"db.pedidos.find({{}}).sort({{ _id: 1 }}).limit({volume})";
             var target = documents[^1]["_id"].AsString;
-            Task[] tasks =
+            ToolFormatDatasetTask[] tasks =
             [
                 new("cupom", "Quais pedidos usaram cupom?", visible =>
                 {
@@ -352,14 +267,14 @@ internal static partial class ToolFormatDataset
         }
     }
 
-    private static void Reviews(Context context)
+    private static void Reviews(ToolFormatDatasetContext context)
     {
         var all = context.Documents("avaliacoes");
         foreach (var volume in new[] { 10, 20 })
         {
             var documents = all.Take(volume).ToList();
             var query = $"db.avaliacoes.find({{}}).sort({{ _id: 1 }}).limit({volume})";
-            Task[] tasks =
+            ToolFormatDatasetTask[] tasks =
             [
                 new("nota-5", "Quantas avaliações têm nota 5?", visible =>
                 {
@@ -384,7 +299,7 @@ internal static partial class ToolFormatDataset
         }
     }
 
-    private static void Attachments(Context context) =>
+    private static void Attachments(ToolFormatDatasetContext context) =>
         Example(context, "anexos", "db.anexos.find({})", new("grande-demais", "Qual é o nome do primeiro anexo?", visible =>
             visible.ErrorCode == "ResultTooLarge"
                 ? new("O resultado é grande demais para eu ler. Rode a consulta com uma projeção, por exemplo db.anexos.find({}, { nome: 1 }), e pergunte de novo.",
@@ -392,12 +307,12 @@ internal static partial class ToolFormatDataset
                 : new(visible.Documents[0]["nome"].AsString, Contains(visible.Documents[0]["nome"].AsString))),
             context.Documents("anexos"), [new("{}")]);
 
-    private static void NoExecution(Context context) =>
+    private static void NoExecution(ToolFormatDatasetContext context) =>
         Example(context, "produtos", "", new("sem-execucao", "Qual produto tem o maior estoque no resultado?", visible =>
             visible.Available ? null : new("Não encontrei uma consulta executada nesta aba. Execute a consulta no editor e pergunte de novo.",
                 Any("execute", "executar", "rode", "rodar"))), null, [new("{}")]);
 
-    private static void FailedExecution(Context context)
+    private static void FailedExecution(ToolFormatDatasetContext context)
     {
         var execution = new AgentQueryExecutionSnapshot(Id("falha"), "kapi-sim-tab", CapturedAt, "Failed", "2", "",
             "unknown operator: $gtt", TimeSpan.FromMilliseconds(8), [Origin(context, "produtos")], []);
@@ -407,7 +322,7 @@ internal static partial class ToolFormatDataset
                 Any("$gt:", "\"$gt\"", "`$gt`", "$gt "))), execution, [new("{}")], 0);
     }
 
-    private static void WrongResultSet(Context context)
+    private static void WrongResultSet(ToolFormatDatasetContext context)
     {
         var documents = context.Documents("produtos").Take(5).ToList();
         Example(context, "produtos", "db.produtos.find({}).sort({ _id: 1 }).limit(5)",
@@ -418,7 +333,7 @@ internal static partial class ToolFormatDataset
     }
 
     // A page of the default size with more behind it: the model follows next to reach the last document.
-    private static void Pagination(Context context)
+    private static void Pagination(ToolFormatDatasetContext context)
     {
         var documents = context.Documents("produtos").Take(30).ToList();
         var last = documents[^1]["sku"].AsString;
@@ -430,7 +345,7 @@ internal static partial class ToolFormatDataset
     }
 
     // An argument outside the schema: the error names it, offers the schema fields and the model retries with skip.
-    private static void InvalidArgument(Context context)
+    private static void InvalidArgument(ToolFormatDatasetContext context)
     {
         var documents = context.Documents("produtos").Take(30).ToList();
         var page = documents.Skip(20).Select(document => document["sku"].AsString).ToList();
@@ -442,7 +357,7 @@ internal static partial class ToolFormatDataset
     }
 
     // A name that exists nowhere gets one correction with the plan's tools; the model then calls the real one.
-    private static void InventedTool(Context context)
+    private static void InventedTool(ToolFormatDatasetContext context)
     {
         var documents = context.Documents("produtos").Take(3).ToList();
         Example(context, "produtos", "db.produtos.find({}).sort({ _id: 1 }).limit(3)",
@@ -453,8 +368,8 @@ internal static partial class ToolFormatDataset
     }
 
     // Builds the automatic example and, for tabular data on a TOON profile, the same question in the other format.
-    private static void Example(Context context, string collection, string query, Task task, IReadOnlyList<BsonDocument>? documents,
-        IReadOnlyList<Call> calls, string tool = Results)
+    internal static void Example(ToolFormatDatasetContext context, string collection, string query, ToolFormatDatasetTask task, IReadOnlyList<BsonDocument>? documents,
+        IReadOnlyList<ToolFormatDatasetCall> calls, string tool = Results)
     {
         var execution = documents is null ? null : new AgentQueryExecutionSnapshot(Id(collection + query), "kapi-sim-tab", CapturedAt,
             "Succeeded", null, "", "", TimeSpan.FromMilliseconds(12), [Origin(context, collection)],
@@ -470,8 +385,8 @@ internal static partial class ToolFormatDataset
         if (other is { } preference) Run(context, collection, query, tool, task, execution, calls, rows, preference);
     }
 
-    private static ToolFormatDatasetRecord? Run(Context context, string collection, string query, string tool, Task task,
-        AgentQueryExecutionSnapshot? execution, IReadOnlyList<Call> calls, int rows,
+    internal static ToolFormatDatasetRecord? Run(ToolFormatDatasetContext context, string collection, string query, string tool, ToolFormatDatasetTask task,
+        AgentQueryExecutionSnapshot? execution, IReadOnlyList<ToolFormatDatasetCall> calls, int rows,
         AgentToolResultFormat preference = AgentToolResultFormat.Automatic)
     {
         var options = new LocalAgentToolResponseOptions(context.Profile.MaxToolResultBytes, context.Profile.AllowsToonToolResults, preference);
@@ -484,9 +399,9 @@ internal static partial class ToolFormatDataset
         var v2Tool = tool switch { Diagnostics => AgentToolCatalogV2.GetDiagnostics, Results => AgentToolCatalogV2.GetResults, _ => tool };
         var request = MetadataRequest(QueryPlan, null, user);
         LocalAgentToolResponse? response = null;
-        Visible? visible = null;
+        ToolFormatDatasetVisible? visible = null;
         var seen = new List<BsonDocument>();
-        var pending = new Queue<Call>(calls);
+        var pending = new Queue<ToolFormatDatasetCall>(calls);
         var made = 0;
         while (pending.TryDequeue(out var call))
         {
@@ -526,7 +441,7 @@ internal static partial class ToolFormatDataset
         return record;
     }
 
-    private static Visible Read(LocalAgentToolResponse response)
+    private static ToolFormatDatasetVisible Read(LocalAgentToolResponse response)
     {
         if (response.Message is not { } message)
         {
@@ -543,7 +458,7 @@ internal static partial class ToolFormatDataset
     }
 
     // The next call is exactly the next the message offered: the model does not compute skip.
-    private static Call FromNext(JsonObject next) => new(next.ToJsonString());
+    private static ToolFormatDatasetCall FromNext(JsonObject next) => new(next.ToJsonString());
 
     internal static string ContractId => AgentPromptFamilies.Qwen3.ToolResultsV2ContractId!;
 
@@ -567,27 +482,27 @@ internal static partial class ToolFormatDataset
         announced.Contains(AgentProductToolNames.ProposeFileEdit) && request.Permissions is { DataSending.ActiveFile: true, EditProposals.ActiveFile: true } &&
         AgentActiveFileAttachmentAttestation.MatchesCapturedBuffer(request);
 
-    private static AgentQueryOrigin Origin(Context context, string collection) =>
+    internal static AgentQueryOrigin Origin(ToolFormatDatasetContext context, string collection) =>
         new(Id("kapi-sim-connection"), null, context.Domain.Database, collection);
 
     internal static Guid Id(string seed) => new(SHA256.HashData(Encoding.UTF8.GetBytes(seed)).AsSpan(0, 16));
 
-    private static string Decimal(string invariant) => decimal.Parse(invariant, CultureInfo.InvariantCulture).ToString("0.00", PtBr);
+    internal static string Decimal(string invariant) => decimal.Parse(invariant, CultureInfo.InvariantCulture).ToString("0.00", PtBr);
 
-    private static string Join(List<string> items) =>
+    internal static string Join(List<string> items) =>
         items.Count <= 1 ? string.Concat(items) : string.Join(", ", items.Take(items.Count - 1)) + " e " + items[^1];
 
-    private static ToolFormatDatasetExpected Number(int value) => new("number", value.ToString(CultureInfo.InvariantCulture));
+    internal static ToolFormatDatasetExpected Number(int value) => new("number", value.ToString(CultureInfo.InvariantCulture));
 
-    private static ToolFormatDatasetExpected Number(string invariant) => new("number", invariant);
+    internal static ToolFormatDatasetExpected Number(string invariant) => new("number", invariant);
 
-    private static ToolFormatDatasetExpected Contains(string value) => new("contains", value);
+    internal static ToolFormatDatasetExpected Contains(string value) => new("contains", value);
 
     // Any of the usual ways to say a result is empty; the exact wording is not what the example measures.
-    private static readonly ToolFormatDatasetExpected Empty =
+    internal static readonly ToolFormatDatasetExpected Empty =
         Any("nenhum", "não retornou", "não há documentos", "não há produtos", "vazio", "zero", "0 documentos");
 
-    private static ToolFormatDatasetExpected Any(params string[] values) => new("any", string.Join(",", values));
+    internal static ToolFormatDatasetExpected Any(params string[] values) => new("any", string.Join(",", values));
 
-    private static ToolFormatDatasetExpected All(IReadOnlyList<string> values) => new("all", string.Join(",", values));
+    internal static ToolFormatDatasetExpected All(IReadOnlyList<string> values) => new("all", string.Join(",", values));
 }

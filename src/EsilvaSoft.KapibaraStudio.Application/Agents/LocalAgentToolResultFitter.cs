@@ -17,51 +17,39 @@ internal static class LocalAgentToolResultFitter
     internal const string ResultTooLargeCode = "ResultTooLarge";
 
     // Free text already sanitized and capped by get_query_diagnostics; identifiers are never cut.
-    private static readonly string[] TextProperties = ["messages", "errors"];
+    internal static readonly string[] TextProperties = ["messages", "errors"];
 
-    internal enum Outcome
-    {
-        /// <summary>The data fits the budget and is returned unchanged.</summary>
-        Unchanged,
-        /// <summary>Whole items or diagnostic text were removed; the JSON stays valid and flags the cut.</summary>
-        Reduced,
-        /// <summary>The data is a JSON object that cannot be reduced into the budget without misleading the model.</summary>
-        TooLarge,
-        /// <summary>The data is not a JSON object; the caller bounds it as plain text.</summary>
-        NotJsonObject,
-    }
-
-    internal static Outcome Fit(string data, int maximumBytes, out string fitted)
+    internal static LocalAgentToolResultFit Fit(string data, int maximumBytes, out string fitted)
     {
         fitted = data;
-        if (Encoding.UTF8.GetByteCount(data) <= maximumBytes) return Outcome.Unchanged;
-        if (data.Length == 0 || data[0] != '{') return Outcome.NotJsonObject;
+        if (Encoding.UTF8.GetByteCount(data) <= maximumBytes) return LocalAgentToolResultFit.Unchanged;
+        if (data.Length == 0 || data[0] != '{') return LocalAgentToolResultFit.NotJsonObject;
         try
         {
             using var document = JsonDocument.Parse(data);
-            if (document.RootElement.ValueKind != JsonValueKind.Object) return Outcome.NotJsonObject;
+            if (document.RootElement.ValueKind != JsonValueKind.Object) return LocalAgentToolResultFit.NotJsonObject;
             return FitObject(document.RootElement, maximumBytes, out fitted);
         }
         catch (JsonException)
         {
-            return Outcome.NotJsonObject;
+            return LocalAgentToolResultFit.NotJsonObject;
         }
     }
 
-    private static Outcome FitObject(JsonElement root, int maximumBytes, out string fitted)
+    private static LocalAgentToolResultFit FitObject(JsonElement root, int maximumBytes, out string fitted)
     {
         fitted = "";
-        var members = root.EnumerateObject().Select(static property => new Member(property)).ToArray();
+        var members = root.EnumerateObject().Select(static property => new LocalAgentToolResultMember(property)).ToArray();
         // Without its own truncation flag a result cannot say that it was cut: reject instead of hiding data.
         if (!members.Any(static member => member.Name == "truncated" && member.Value.ValueKind is JsonValueKind.True or JsonValueKind.False))
-            return Outcome.TooLarge;
+            return LocalAgentToolResultFit.TooLarge;
 
         foreach (var member in members)
         {
             member.Kept = 0;
             member.Text = member.IsText ? "" : null;
         }
-        if (Size(members) > maximumBytes) return Outcome.TooLarge;
+        if (Size(members) > maximumBytes) return LocalAgentToolResultFit.TooLarge;
 
         // Arrays first, in property order: keep the longest prefix of whole items that fits.
         foreach (var member in members.Where(static member => member.Items is not null))
@@ -75,7 +63,7 @@ internal static class LocalAgentToolResultFitter
                 member.Kept++;
             }
             // An empty list would read as "nothing exists" and an empty page invites the same call again.
-            if (member.Kept == 0 && member.Items!.Length > 0) return Outcome.TooLarge;
+            if (member.Kept == 0 && member.Items!.Length > 0) return LocalAgentToolResultFit.TooLarge;
         }
 
         // Then diagnostic text, cut at a rune boundary with the encoder that produced it.
@@ -94,7 +82,7 @@ internal static class LocalAgentToolResultFitter
         }
 
         fitted = Compose(members);
-        return Encoding.UTF8.GetByteCount(fitted) <= maximumBytes ? Outcome.Reduced : Outcome.TooLarge;
+        return Encoding.UTF8.GetByteCount(fitted) <= maximumBytes ? LocalAgentToolResultFit.Reduced : LocalAgentToolResultFit.TooLarge;
     }
 
     private static string Prefix(Rune[] runes, int count)
@@ -104,9 +92,9 @@ internal static class LocalAgentToolResultFitter
         return text.ToString();
     }
 
-    private static int Size(Member[] members) => Encoding.UTF8.GetByteCount(Compose(members));
+    private static int Size(LocalAgentToolResultMember[] members) => Encoding.UTF8.GetByteCount(Compose(members));
 
-    private static string Compose(Member[] members)
+    private static string Compose(LocalAgentToolResultMember[] members)
     {
         var droppedItems = members.Any(static member => member.Items is not null && member.Kept < member.Items.Length);
         var json = new StringBuilder("{");
@@ -126,22 +114,5 @@ internal static class LocalAgentToolResultFitter
                 json.Append(member.Value.GetRawText());
         }
         return json.Append('}').ToString();
-    }
-
-    private sealed class Member(JsonProperty property)
-    {
-        public string Name { get; } = property.Name;
-        public JsonElement Value { get; } = property.Value;
-
-        /// <summary>Raw text of each item of a top-level array, or <see langword="null"/>.</summary>
-        public string[]? Items { get; } = property.Value.ValueKind == JsonValueKind.Array
-            ? property.Value.EnumerateArray().Select(static item => item.GetRawText()).ToArray()
-            : null;
-
-        public bool IsText { get; } = property.Value.ValueKind == JsonValueKind.String &&
-            TextProperties.Contains(property.Name, StringComparer.Ordinal);
-
-        public int Kept { get; set; }
-        public string? Text { get; set; }
     }
 }

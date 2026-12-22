@@ -1,6 +1,5 @@
 using System.Text.Json;
 using EsilvaSoft.KapibaraStudio.Application.Agents;
-using EsilvaSoft.KapibaraStudio.Core;
 using EsilvaSoft.KapibaraStudio.Core.Agents;
 
 namespace EsilvaSoft.KapibaraStudio.UnitTests;
@@ -12,8 +11,8 @@ namespace EsilvaSoft.KapibaraStudio.UnitTests;
 [TestFixture]
 public sealed class AgentReadWorkspaceFileTests
 {
-    private const string Read = AgentToolRegistry.ReadWorkspaceFileToolName;
-    private const string Local = LocalAgentProvider.Id;
+    internal const string Read = AgentToolRegistry.ReadWorkspaceFileToolName;
+    internal const string Local = LocalAgentProvider.Id;
     private static readonly string[] ThirdLine = ["db.pedidos.find({})"];
     private static readonly string[] BufferLines = ["db.a.find()", "db.b.find()"];
 
@@ -52,7 +51,7 @@ public sealed class AgentReadWorkspaceFileTests
     [Test]
     public async Task ReadsAWindowOfTheRedactedFile()
     {
-        using var test = new Turn();
+        using var test = new AgentReadWorkspaceFileTurn();
         test.Rig.WriteFile("scripts/relatorio.js",
             "// relatório\nconst uri = \"mongodb://svc:SENHA-CANARIO@db:27017\";\ndb.pedidos.find({})\n.limit(10)\n");
 
@@ -83,7 +82,7 @@ public sealed class AgentReadWorkspaceFileTests
     [TestCase("binario.dat", "NotText")]
     public async Task RefusesWhatAProposalWouldRefuse(string path, string expected)
     {
-        using var test = new Turn();
+        using var test = new AgentReadWorkspaceFileTurn();
         test.Rig.WriteFile(".env", "TOKEN=1\n");
         test.Rig.Files.Set(Path.Combine(test.Rig.WorkspaceFolder, "binario.dat"), [0x41, 0x00, 0x42]);
         test.Rig.Files.Set(Path.Combine(Path.GetDirectoryName(test.Rig.WorkspaceFolder)!, "fora.txt"), "x\n"u8.ToArray());
@@ -100,7 +99,7 @@ public sealed class AgentReadWorkspaceFileTests
     [TestCase("""{"path":"a.txt","extra":1}""")]
     public async Task RejectsMalformedArguments(string arguments)
     {
-        using var test = new Turn();
+        using var test = new AgentReadWorkspaceFileTurn();
         test.Rig.WriteFile("a.txt", "x\n");
 
         Assert.That((await test.Invoke(arguments)).ErrorCode, Is.EqualTo(AgentToolValidation.InvalidArguments));
@@ -109,8 +108,8 @@ public sealed class AgentReadWorkspaceFileTests
     [Test]
     public async Task TheActiveFileIsItsUnsavedBufferAndNeedsTheTurnAttachment()
     {
-        using var test = new Turn(buffer: "db.a.find()\r\ndb.b.find()\r\n", attached: true);
-        using var removed = new Turn(buffer: "db.a.find()\r\n", attached: false);
+        using var test = new AgentReadWorkspaceFileTurn(buffer: "db.a.find()\r\ndb.b.find()\r\n", attached: true);
+        using var removed = new AgentReadWorkspaceFileTurn(buffer: "db.a.find()\r\n", attached: false);
 
         var read = await test.Invoke("""{"path":"app.js"}""");
         var refused = await removed.Invoke("""{"path":"app.js"}""");
@@ -129,7 +128,7 @@ public sealed class AgentReadWorkspaceFileTests
     [Test]
     public async Task AnotherProviderCannotCallTheReadEvenIfItsPlanNamesIt()
     {
-        using var test = new Turn(provider: AgentProviderIds.GitHubCopilotSubscription);
+        using var test = new AgentReadWorkspaceFileTurn(provider: AgentProviderIds.GitHubCopilotSubscription);
         test.Rig.WriteFile("a.txt", "x\n");
 
         Assert.That((await test.Invoke("""{"path":"a.txt"}""")).ErrorCode, Is.EqualTo(AgentToolValidation.UnknownTool),
@@ -139,14 +138,14 @@ public sealed class AgentReadWorkspaceFileTests
     [Test]
     public async Task WithoutTheSendPermissionOfWorkspaceFilesTheReadIsDenied()
     {
-        using var test = new Turn(workspaceFiles: false);
+        using var test = new AgentReadWorkspaceFileTurn(workspaceFiles: false);
         test.Rig.WriteFile("a.txt", "x\n");
 
         Assert.That((await test.Invoke("""{"path":"a.txt"}""")).ErrorCode, Is.EqualTo(AgentToolValidation.UnknownTool),
             "o turno nem expõe a leitura");
     }
 
-    private static AgentProviderPermissions Permissions(string provider, bool workspaceFiles) =>
+    internal static AgentProviderPermissions Permissions(string provider, bool workspaceFiles) =>
         AgentProviderPermissions.Default(provider) with
         {
             ExternalDestinationConsentAt = DateTimeOffset.UtcNow,
@@ -154,40 +153,4 @@ public sealed class AgentReadWorkspaceFileTests
             DataSending = new AgentDataSendingPermissions { ActiveFile = true, WorkspaceFiles = workspaceFiles },
             EditProposals = new AgentEditProposalPermissions { ActiveFile = true, OtherWorkspaceFiles = true },
         };
-
-    /// <summary>A native chat turn of a provider whose plan names the read.</summary>
-    private sealed class Turn : IDisposable
-    {
-        private readonly AgentPrincipal _principal = new(Guid.NewGuid(), AgentPrincipalOrigin.Internal, 1);
-        private readonly Guid _session = Guid.NewGuid();
-        private readonly Guid _turn = Guid.NewGuid();
-        private readonly string _provider;
-
-        public Turn(string provider = Local, bool workspaceFiles = true, string? buffer = null, bool? attached = null)
-        {
-            _provider = provider;
-            Rig = new AgentSessionToolsTestRig();
-            var active = buffer is null ? null : Rig.WriteFile("app.js", "disco\n");
-            var permissions = Permissions(provider, workspaceFiles);
-            var context = new AgentWorkspaceContext(DateTimeOffset.UtcNow, Rig.WorkspaceFolder, active, active is null ? null : "app.js",
-                active is null ? null : "tab-1", 1, buffer);
-            var plan = AgentModePolicy.Plan(AgentOperationMode.Agent, Permissions(Local, true),
-                new AgentPlatformFacts(HasWorkspaceFolder: true, ProductToolsAvailable: true, NativeToolsAvailable: false));
-            Rig.NativeChatScopes.Register(new AgentNativeChatTurnScope(_session, _turn, provider, plan, permissions, context)
-            {
-                ConversationId = Rig.ConversationId,
-                ActiveFileAttachmentResolved = attached ?? false,
-                ActiveFileAttachmentMatchesSnapshot = attached ?? false,
-            });
-        }
-
-        public AgentSessionToolsTestRig Rig { get; }
-
-        public Task<AgentToolInvocationResult> Invoke(string arguments) => Rig.Registry.InvokeAsync(_principal,
-            new AgentInvocationContext(_provider, null, _session, _turn),
-            _provider == Local ? AgentOutputDestination.Local() : AgentOutputDestination.ProviderExternal(_provider),
-            AgentToolOutputScopes.For(Read), Read, arguments);
-
-        public void Dispose() => Rig.Dispose();
-    }
 }

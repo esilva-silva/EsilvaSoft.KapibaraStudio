@@ -54,7 +54,7 @@ public sealed class ToolFormatDatasetTests
     // The whole Ocean dataset: the catalog domain and the generic ones.
     private static IReadOnlyList<ToolFormatDatasetRecord> Ocean()
     {
-        var (main, extra) = ToolFormatDataset.ReadDomains(RepositoryRoot, null);
+        var (main, extra) = ToolFormatDatasetDomains.ReadDomains(RepositoryRoot, null);
         return ToolFormatDataset.Generate(main, AgentModelProfiles.Ocean, extra);
     }
 
@@ -353,8 +353,8 @@ public sealed class ToolFormatDatasetTests
     public void TheEvaluationSplitCoversEveryToolAndSharesNoPairWithTheTraining()
     {
         var records = Ocean();
-        var train = records.Where(record => record.Split == ToolFormatDataset.TrainSplit).ToList();
-        var eval = records.Where(record => record.Split == ToolFormatDataset.EvalSplit).ToList();
+        var train = records.Where(record => record.Split == ToolFormatDatasetSplit.TrainSplit).ToList();
+        var eval = records.Where(record => record.Split == ToolFormatDatasetSplit.EvalSplit).ToList();
         var tools = ResultTools.Concat(MetadataTools).Concat(QueryTools).Concat(FileTools).ToList();
 
         Assert.Multiple(() =>
@@ -364,7 +364,7 @@ public sealed class ToolFormatDatasetTests
             Assert.That(eval.Select(record => record.Pair).Intersect(train.Select(record => record.Pair)), Is.Empty);
             Assert.That(train.Select(record => record.Tool).Distinct(), Is.EquivalentTo(tools));
             Assert.That(eval.Select(record => record.Tool).Distinct(), Is.EquivalentTo(tools));
-            Assert.That(train.Select(record => record.Database), Has.None.EqualTo(ToolFormatDataset.HeldOutDomain));
+            Assert.That(train.Select(record => record.Database), Has.None.EqualTo(ToolFormatDatasetDomains.HeldOutDomain));
             Assert.That(train.Select(record => record.Database).Distinct().Count(), Is.EqualTo(3));
             Assert.That(train.SelectMany(record => record.Messages).Select(message => message.Content), Has.None.Contains("kapi_sim_iot"));
             Assert.That(Ocean().Select(record => (record.Id, record.Split)), Is.EqualTo(records.Select(record => (record.Id, record.Split))), "estável");

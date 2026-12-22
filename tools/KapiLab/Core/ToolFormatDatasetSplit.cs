@@ -1,10 +1,13 @@
+using static EsilvaSoft.KapibaraStudio.KapiLab.Core.ToolFormatDatasetDomains;
+using static EsilvaSoft.KapibaraStudio.KapiLab.Core.ToolFormatDatasetPhrasing;
+
 namespace EsilvaSoft.KapibaraStudio.KapiLab.Core;
 
 /// <summary>
 /// The training/evaluation split. The held-out domain is evaluation only; in the catalog domain one pair in five of each
 /// task with five pairs or more is held out too, chosen by a hash. Both formats of a pair always stay on the same side.
 /// </summary>
-internal static partial class ToolFormatDataset
+internal static class ToolFormatDatasetSplit
 {
     internal const string TrainSplit = "train";
     internal const string EvalSplit = "eval";
@@ -12,7 +15,7 @@ internal static partial class ToolFormatDataset
     /// <summary>One pair in this many is held out of a catalog task.</summary>
     private const int HoldOutEvery = 5;
 
-    private static void AssignSplits(Context context, string mainDatabase)
+    internal static void AssignSplits(ToolFormatDatasetContext context, string mainDatabase)
     {
         var heldOut = context.Records.Where(record => record.Database == mainDatabase)
             .GroupBy(record => record.Task, StringComparer.Ordinal)

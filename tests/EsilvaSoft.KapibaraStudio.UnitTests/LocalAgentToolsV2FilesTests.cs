@@ -245,7 +245,7 @@ public sealed class LocalAgentToolsV2FilesTests
     [Test]
     public void AnAmbiguousOldTextAsksForANeighbouringLine()
     {
-        var passage = LocalAgentToolV2Run.Passage("a\nb\na\n", [("a", "c")]);
+        var passage = LocalAgentEditPassage.Passage("a\nb\na\n", [("a", "c")]);
 
         Assert.Multiple(() =>
         {
@@ -259,8 +259,8 @@ public sealed class LocalAgentToolsV2FilesTests
     {
         Assert.Multiple(() =>
         {
-            Assert.That(LocalAgentToolV2Run.Passage("um\ndois\n", [("um", "1"), ("1\ndois", "x")]), Is.Null, "todas aplicam");
-            Assert.That(LocalAgentToolV2Run.Passage("um\ndois\n", [("zzzzzzzz", "x")])!.Value.Text, Is.Null, "nada parecido");
+            Assert.That(LocalAgentEditPassage.Passage("um\ndois\n", [("um", "1"), ("1\ndois", "x")]), Is.Null, "todas aplicam");
+            Assert.That(LocalAgentEditPassage.Passage("um\ndois\n", [("zzzzzzzz", "x")])!.Value.Text, Is.Null, "nada parecido");
         });
     }
 

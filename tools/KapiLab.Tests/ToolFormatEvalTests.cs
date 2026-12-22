@@ -1,7 +1,6 @@
 using System.Text.Json;
 using System.Text.Json.Nodes;
 using EsilvaSoft.KapibaraStudio.Application.Agents;
-using EsilvaSoft.KapibaraStudio.Autocomplete.Core;
 using EsilvaSoft.KapibaraStudio.Core;
 using EsilvaSoft.KapibaraStudio.KapiLab.Cli;
 using EsilvaSoft.KapibaraStudio.KapiLab.Core;
@@ -36,7 +35,7 @@ public sealed class ToolFormatEvalTests
 
     private static IReadOnlyList<ToolFormatCase> OceanCases()
     {
-        var (main, extra) = ToolFormatDataset.ReadDomains(RepositoryRoot, null);
+        var (main, extra) = ToolFormatDatasetDomains.ReadDomains(RepositoryRoot, null);
         return ToolFormatDataset.Cases(main, AgentModelProfiles.Ocean, extra);
     }
 
@@ -50,19 +49,16 @@ public sealed class ToolFormatEvalTests
         },
     };
 
-    private sealed record Harness(LocalAgentPromptCaptureTestsRecordingModelService Model, LocalAgentProvider Provider,
-        ToolFormatEval.ToolFormatEvalSettings Settings, ToolFormatEval.FormatDiagnostics Diagnostics);
-
-    private static Harness Create(bool toolResultsV2, Func<int, IEnumerable<GeneratedChunk>> chunks)
+    private static ToolFormatEvalHarness Create(bool toolResultsV2, Func<int, IEnumerable<GeneratedChunk>> chunks)
     {
         var model = Model();
         var recorder = new LocalAgentPromptCaptureTestsRecordingModelService(model) { Chunks = chunks };
-        var settings = new ToolFormatEval.ToolFormatEvalSettings(new() { ModelPath = model.Path, Mode = AutocompleteMode.Ai, ChatEnabled = true });
-        var diagnostics = new ToolFormatEval.FormatDiagnostics();
+        var settings = new ToolFormatEvalSettings(new() { ModelPath = model.Path, Mode = AutocompleteMode.Ai, ChatEnabled = true });
+        var diagnostics = new ToolFormatEvalDiagnostics();
         return new(recorder, ToolFormatEval.Provider(recorder, settings, toolResultsV2, AgentModelProfiles.Ocean, diagnostics), settings, diagnostics);
     }
 
-    private static Task<ToolFormatEvalCaseResult> Run(Harness harness, ToolFormatCase item, bool toolResultsV2 = true) =>
+    private static Task<ToolFormatEvalCaseResult> Run(ToolFormatEvalHarness harness, ToolFormatCase item, bool toolResultsV2 = true) =>
         ToolFormatEval.RunCaseAsync(harness.Provider, harness.Settings, harness.Diagnostics, item, toolResultsV2, AgentModelProfiles.Ocean,
             seed: null, thinking: null, Timeout, CancellationToken.None);
 
@@ -376,14 +372,14 @@ public sealed class ToolFormatEvalTests
     [Test]
     public void AResumedRoundRunsOnlyTheCasesItHasNotMeasured()
     {
-        var cases = ToolFormatEval.Select(OceanCases(), toolResultsV2: false, null, null, null, ToolFormatDataset.EvalSplit);
+        var cases = ToolFormatEval.Select(OceanCases(), toolResultsV2: false, null, null, null, ToolFormatDatasetSplit.EvalSplit);
         ToolFormatEvalCaseResult Done(string id) => new(id, "", "", "automatic", "v1", "automatic", true, true, null, null, "", new("any", ""), [], 0, 1, 1);
 
         var pending = ToolFormatEval.Pending(cases, [Done(cases[0].Record.Id), Done(cases[2].Record.Id)]);
 
         Assert.Multiple(() =>
         {
-            Assert.That(cases.Select(item => item.Record.Split).Distinct(), Is.EqualTo(new[] { ToolFormatDataset.EvalSplit }));
+            Assert.That(cases.Select(item => item.Record.Split).Distinct(), Is.EqualTo(new[] { ToolFormatDatasetSplit.EvalSplit }));
             Assert.That(pending.Select(item => item.Record.Id), Is.EqualTo(cases.Where((_, index) => index is not (0 or 2)).Select(item => item.Record.Id)));
             Assert.That(() => ToolFormatEval.Pending(cases, [Done("outro-dataset")]), Throws.InstanceOf<InvalidDataException>());
         });

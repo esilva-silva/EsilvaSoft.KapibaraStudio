@@ -241,13 +241,11 @@ internal sealed class AgentToolFileProposal(AgentSessionToolPorts? sessionTools,
             window.Add(all[index]);
         }
         var display = Path.GetRelativePath(workspace, fullPath).Replace('\\', '/');
-        var json = JsonSerializer.Serialize(new FileWindow(display, startLine, window, all.Count, isActive), SerializerOptions);
+        var json = JsonSerializer.Serialize(new AgentToolFileWindow(display, startLine, window, all.Count, isActive), SerializerOptions);
         return Utf8ByteCount(json) > MaximumOutputBytes
             ? Refuse(ProposalErrors.FileTooLarge)
             : AgentToolInvocationResult.Success(json);
     }
-
-    private sealed record FileWindow(string Path, int StartLine, IReadOnlyList<string> Lines, int TotalLines, bool Active);
 
     private const int MaximumReadLines = 2000;
 

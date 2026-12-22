@@ -8,10 +8,6 @@ using EsilvaSoft.KapibaraStudio.LocalAi.Core;
 
 namespace EsilvaSoft.KapibaraStudio.KapiLab.Core;
 
-internal sealed record ToolFormatEvalReport(string Schema, string Package, string Model, string Contract, string Profile, string? Provider,
-    string? Backend, string Thinking, int? Seed, string DomainSha256, ToolFormatEvalSummary Summary,
-    IReadOnlyList<ToolFormatEvalCaseResult> Cases, string IdeCommit, string GenAi);
-
 /// <summary>
 /// <c>agent formats</c>: evaluates a real local Qwen3 agent package on the v2 tool-format dataset (<see cref="ToolFormatEval"/>).
 /// Manual measurement, never part of CI: it loads the model, but reads no MongoDB, grant or user data, and writes only the report.
@@ -42,7 +38,7 @@ internal static class ToolFormatEvalCommand
         if (AgentModelProfiles.FindById(profileId) is not { } profile) return Usage("perfil desconhecido; use um id de AgentModelProfiles, por exemplo ocean-fp16.");
         if (contract is not ("package" or "v1" or "v2")) return Usage("--contract aceita package, v1 ou v2.");
         if (variant is not (null or "all" or "automatic" or "paired")) return Usage("--variant aceita all, automatic ou paired.");
-        if (split is not (null or "all" or ToolFormatDataset.TrainSplit or ToolFormatDataset.EvalSplit)) return Usage("--split aceita all, train ou eval.");
+        if (split is not (null or "all" or ToolFormatDatasetSplit.TrainSplit or ToolFormatDatasetSplit.EvalSplit)) return Usage("--split aceita all, train ou eval.");
         if (limit is < 1 or > 1000) return Usage("--limit deve estar entre 1 e 1000.");
         if (caseTimeoutSeconds is < 10 or > 3600) return Usage("--case-timeout deve estar entre 10 e 3600 segundos.");
         bool? reasoning;
@@ -73,7 +69,7 @@ internal static class ToolFormatEvalCommand
         TryContract(contract, model, out var toolResultsV2);
 
         var domainRelative = domainPath ?? ToolFormatDataset.DefaultDomain;
-        var (domain, extra) = ToolFormatDataset.ReadDomains(root, domainPath);
+        var (domain, extra) = ToolFormatDatasetDomains.ReadDomains(root, domainPath);
         if (outputPath is not null) LabWorkspace.RefuseInputOverwrite(root, outputPath, [ReadArtifactPath(domainRelative, root)]);
         var cases = ToolFormatEval.Select(ToolFormatDataset.Cases(domain, profile, extra), toolResultsV2, task, variant, limit, split);
         if (cases.Count == 0) return Usage("nenhum caso do dataset corresponde aos filtros.");
@@ -87,8 +83,8 @@ internal static class ToolFormatEvalCommand
             AiTimeoutMilliseconds = 60_000,
         }.Validate();
         var timeout = TimeSpan.FromSeconds(caseTimeoutSeconds ?? DefaultCaseTimeoutSeconds);
-        var diagnostics = new ToolFormatEval.FormatDiagnostics();
-        var evalSettings = new ToolFormatEval.ToolFormatEvalSettings(settings);
+        var diagnostics = new ToolFormatEvalDiagnostics();
+        var evalSettings = new ToolFormatEvalSettings(settings);
         // Each finished case is appended to <out>.cases.jsonl, so a run that is stopped keeps what it measured.
         var progressPath = outputPath is null ? null : outputPath + ".cases.jsonl";
         var results = new List<ToolFormatEvalCaseResult>();
@@ -176,7 +172,7 @@ internal static class ToolFormatEvalCommand
         if (AgentModelProfiles.FindById(previous.Profile) is not { } profile) return Usage("o relatório cita um perfil desconhecido.");
         var outputPath = output is null ? null : LabWorkspace.ResolveOutput(root, output);
         var domainRelative = domainPath ?? ToolFormatDataset.DefaultDomain;
-        var (domain, extra) = ToolFormatDataset.ReadDomains(root, domainPath);
+        var (domain, extra) = ToolFormatDatasetDomains.ReadDomains(root, domainPath);
         if (outputPath is not null) LabWorkspace.RefuseInputOverwrite(root, outputPath, [inputPath, ReadArtifactPath(domainRelative, root)]);
         var domainHash = KapiSimFixture.Hash(JsonSerializer.Serialize(domain, KapiSimFixture.JsonOptions));
         if (domainHash != previous.DomainSha256) Console.Error.WriteLine("warning o domínio mudou desde a rodada; os casos são casados pelo id.");

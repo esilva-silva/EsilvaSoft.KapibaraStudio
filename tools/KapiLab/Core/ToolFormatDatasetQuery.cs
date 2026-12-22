@@ -2,6 +2,8 @@ using System.Text.Encodings.Web;
 using System.Text.Json;
 using System.Text.Json.Nodes;
 using EsilvaSoft.KapibaraStudio.Application.Agents;
+using static EsilvaSoft.KapibaraStudio.KapiLab.Core.ToolFormatDataset;
+using static EsilvaSoft.KapibaraStudio.KapiLab.Core.ToolFormatDatasetMetadata;
 
 namespace EsilvaSoft.KapibaraStudio.KapiLab.Core;
 
@@ -11,7 +13,7 @@ namespace EsilvaSoft.KapibaraStudio.KapiLab.Core;
 /// and mongo_reference by name, by description and with a wrong name recovered from its candidates. They run through
 /// the same composition as the metadata examples.
 /// </summary>
-internal static partial class ToolFormatDataset
+internal static class ToolFormatDatasetQuery
 {
     private const string WrongGroup = """db.pedidos.aggregate([{ $group: { _id: "$entrega.cidde", total: { $sum: "$total" } } }, { $sort: { total: -1 } }])""";
     private const string RightGroup = """db.pedidos.aggregate([{ $group: { _id: "$entrega.cidade", total: { $sum: "$total" } } }, { $sort: { total: -1 } }])""";
@@ -20,7 +22,7 @@ internal static partial class ToolFormatDataset
     private const string LowStock = """db.produtos.find({ ativo: true, estoque: { $lt: 10 } })""";
     private const string Unchecked = """db.produtos.find({ categria: "bebidas" })""";
 
-    private static void Query(Context context)
+    internal static void Query(ToolFormatDatasetContext context)
     {
         Metadata(context, new("validar-corrigir-campo", "pedidos", "Monte uma consulta com o total vendido por cidade de entrega.",
             [new(AgentToolCatalogV2.ValidateQuery, Code(WrongGroup)), new(AgentToolCatalogV2.ValidateQuery, Code(RightGroup))],
@@ -54,21 +56,21 @@ internal static partial class ToolFormatDataset
     }
 
     // As a model writes the call: quotes escaped as \" and accents as they are, never \u0022.
-    private static string Code(string code) => new JsonObject { ["code"] = code }.ToJsonString(Relaxed);
+    internal static string Code(string code) => new JsonObject { ["code"] = code }.ToJsonString(Relaxed);
 
-    private static readonly JsonSerializerOptions Relaxed = new() { Encoder = JavaScriptEncoder.UnsafeRelaxedJsonEscaping };
+    internal static readonly JsonSerializerOptions Relaxed = new() { Encoder = JavaScriptEncoder.UnsafeRelaxedJsonEscaping };
 
     private static bool Valid(JsonObject message) => Data(message)?["valid"]?.GetValue<bool>() == true;
 
     // The first check finds the mistake and its fix; the second, with the fix applied, finds nothing.
-    private static Answer? Fixed(IReadOnlyList<JsonObject> messages, string wrong, string fix, string code)
+    internal static ToolFormatDatasetAnswer? Fixed(IReadOnlyList<JsonObject> messages, string wrong, string fix, string code)
     {
         var issue = (Data(messages[0])?["issues"] as JsonArray)?.OfType<JsonObject>().FirstOrDefault();
         if (issue?["msg"]?.GetValue<string>() != wrong || issue["fix"]?.GetValue<string>() != fix || !Valid(messages[^1])) return null;
         return new($"```js\n{code}\n```\nCorrigi {wrong} para {fix}; a consulta passou no validate_query.", Contains(fix));
     }
 
-    private static Answer? Reference(IReadOnlyList<JsonObject> messages)
+    private static ToolFormatDatasetAnswer? Reference(IReadOnlyList<JsonObject> messages)
     {
         if (Data(messages[^1]) is not { } data || data["entries"]?[0] is not JsonObject entry) return null;
         var keys = Strings(entry["keys"]);

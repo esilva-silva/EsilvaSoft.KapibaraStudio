@@ -2,7 +2,7 @@ using System.Globalization;
 using System.Text.Json.Nodes;
 using EsilvaSoft.KapibaraStudio.Application.Agents;
 using EsilvaSoft.KapibaraStudio.Core.Agents;
-using MongoDB.Bson;
+using static EsilvaSoft.KapibaraStudio.KapiLab.Core.ToolFormatDataset;
 
 namespace EsilvaSoft.KapibaraStudio.KapiLab.Core;
 
@@ -11,9 +11,9 @@ namespace EsilvaSoft.KapibaraStudio.KapiLab.Core;
 /// captured execution, get_results with fields (and a wrong path recovered from its candidates) and get_diagnostics with
 /// the log tail. They run through the same composition as the other query examples (<see cref="Run"/>).
 /// </summary>
-internal static partial class ToolFormatDataset
+internal static class ToolFormatDatasetResults
 {
-    private static void ResultsV2(Context context)
+    internal static void ResultsV2(ToolFormatDatasetContext context)
     {
         Summary(context);
         Projection(context);
@@ -21,7 +21,7 @@ internal static partial class ToolFormatDataset
     }
 
     // The fields that only part of the documents have, read from the summary (paths, types and frequencies, no values).
-    private static void Summary(Context context)
+    private static void Summary(ToolFormatDatasetContext context)
     {
         var documents = context.Documents("pedidos").Take(10).ToList();
         Example(context, "pedidos", "db.pedidos.find({}).sort({ _id: 1 }).limit(10)",
@@ -52,7 +52,7 @@ internal static partial class ToolFormatDataset
     }
 
     // fields keeps only the paths asked for, so the 50 products fit in one message; a wrong path comes back with candidates.
-    private static void Projection(Context context)
+    private static void Projection(ToolFormatDatasetContext context)
     {
         var documents = context.Documents("produtos").Take(50).ToList();
         const string query = "db.produtos.find({}).sort({ _id: 1 }).limit(50)";
@@ -75,7 +75,7 @@ internal static partial class ToolFormatDataset
     }
 
     // A script that failed halfway: the first error line and the last log lines say where it stopped.
-    private static void LogTail(Context context)
+    private static void LogTail(ToolFormatDatasetContext context)
     {
         var messages = string.Join('\n', Enumerable.Range(1, 40).Select(batch =>
             string.Create(CultureInfo.InvariantCulture, $"lote {batch}: 25 produtos atualizados")));

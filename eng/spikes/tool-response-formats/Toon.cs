@@ -12,7 +12,6 @@ namespace ToolResponseFormatSpike;
 /// </summary>
 internal static partial class Toon
 {
-    private sealed record Column(string Key, List<Column>? Children);
 
     // ---------------------------------------------------------------- encoder
 
@@ -113,18 +112,18 @@ internal static partial class Toon
         }
     }
 
-    private static List<Column>? KeyedColumns(JsonObject obj) =>
+    private static List<ToonColumn>? KeyedColumns(JsonObject obj) =>
         obj.Count >= 2 && obj.All(static entry => entry.Value is JsonObject { Count: > 0 })
             ? TabularColumns([.. obj.Select(static entry => entry.Value!.AsObject())])
             : null;
 
-    private static List<Column>? TabularColumns(IReadOnlyList<JsonObject> rows)
+    private static List<ToonColumn>? TabularColumns(IReadOnlyList<JsonObject> rows)
     {
         if (rows.Count == 0 || rows.Any(static row => row.Count == 0)) return null;
         var keys = rows[0].Select(static entry => entry.Key).ToList();
         var keySet = keys.ToHashSet(StringComparer.Ordinal);
         if (rows.Any(row => row.Count != keys.Count || !row.All(entry => keySet.Contains(entry.Key)))) return null;
-        var columns = new List<Column>();
+        var columns = new List<ToonColumn>();
         foreach (var key in keys)
         {
             var values = rows.Select(row => row[key]).ToList();
@@ -137,11 +136,11 @@ internal static partial class Toon
         return columns;
     }
 
-    private static string Fields(List<Column> columns, char delimiter) =>
+    private static string Fields(List<ToonColumn> columns, char delimiter) =>
         string.Join(delimiter, columns.Select(column =>
             Key(column.Key) + (column.Children is { } children ? "{" + Fields(children, delimiter) + "}" : "")));
 
-    private static IEnumerable<string> Cells(JsonObject row, List<Column> columns, char delimiter)
+    private static IEnumerable<string> Cells(JsonObject row, List<ToonColumn> columns, char delimiter)
     {
         foreach (var column in columns)
         {
@@ -221,14 +220,10 @@ internal static partial class Toon
         return shortest[..exponentAt] + "e" + (exponent < 0 ? "-" : "+") + Math.Abs(exponent).ToString(CultureInfo.InvariantCulture);
     }
 
-    // ---------------------------------------------------------------- decoder
-
-    private sealed record Line(int Depth, string Text);
-
     internal static JsonNode? Decode(string text)
     {
         var lines = text.Split('\n').Where(static line => line.Length > 0)
-            .Select(static line => new Line((line.Length - line.TrimStart(' ').Length) / 2, line.TrimStart(' '))).ToList();
+            .Select(static line => new ToonLine((line.Length - line.TrimStart(' ').Length) / 2, line.TrimStart(' '))).ToList();
         if (lines.Count == 0) return new JsonObject();
         var index = 0;
         if (lines[0].Text.StartsWith('['))
@@ -241,7 +236,7 @@ internal static partial class Toon
         return ParseObject(0, lines, ref index);
     }
 
-    private static JsonObject ParseObject(int depth, List<Line> lines, ref int index)
+    private static JsonObject ParseObject(int depth, List<ToonLine> lines, ref int index)
     {
         var obj = new JsonObject();
         while (index < lines.Count && lines[index].Depth == depth)
@@ -253,7 +248,7 @@ internal static partial class Toon
         return obj;
     }
 
-    private static void ParseEntryInto(JsonObject obj, string text, int depth, List<Line> lines, ref int index)
+    private static void ParseEntryInto(JsonObject obj, string text, int depth, List<ToonLine> lines, ref int index)
     {
         var (key, rest) = SplitKey(text);
         if (rest.StartsWith('['))
@@ -270,7 +265,7 @@ internal static partial class Toon
     }
 
     // `header` starts at '['; content rows/items are at depth + 1.
-    private static JsonNode ParseHeaderValue(string header, int depth, List<Line> lines, ref int index)
+    private static JsonNode ParseHeaderValue(string header, int depth, List<ToonLine> lines, ref int index)
     {
         var close = header.IndexOf(']', StringComparison.Ordinal);
         var inside = header[1..close];
@@ -280,7 +275,7 @@ internal static partial class Toon
         if (inside.EndsWith(':')) { keyed = true; inside = inside[..^1]; }
         var count = int.Parse(inside, CultureInfo.InvariantCulture);
         var rest = header[(close + 1)..];
-        List<Column>? columns = null;
+        List<ToonColumn>? columns = null;
         if (rest.StartsWith('{'))
         {
             var position = 0;
@@ -314,7 +309,7 @@ internal static partial class Toon
         return array;
     }
 
-    private static JsonNode? ParseListItem(int depth, List<Line> lines, ref int index)
+    private static JsonNode? ParseListItem(int depth, List<ToonLine> lines, ref int index)
     {
         var text = lines[index++].Text;
         if (text == "-") return new JsonObject();
@@ -331,11 +326,11 @@ internal static partial class Toon
         return obj;
     }
 
-    private static List<Column> ParseFields(string text, ref int position, char delimiter)
+    private static List<ToonColumn> ParseFields(string text, ref int position, char delimiter)
     {
         // text[position] == '{'
         position++;
-        var columns = new List<Column>();
+        var columns = new List<ToonColumn>();
         while (text[position] != '}')
         {
             string key;
@@ -351,7 +346,7 @@ internal static partial class Toon
                 while (text[position] != '{' && text[position] != '}' && text[position] != delimiter) position++;
                 key = text[start..position];
             }
-            List<Column>? children = null;
+            List<ToonColumn>? children = null;
             if (text[position] == '{') children = ParseFields(text, ref position, delimiter);
             columns.Add(new(key, children));
             if (text[position] == delimiter) position++;
@@ -360,12 +355,12 @@ internal static partial class Toon
         return columns;
     }
 
-    private static JsonObject Unflatten(List<string> cells, List<Column> columns)
+    private static JsonObject Unflatten(List<string> cells, List<ToonColumn> columns)
     {
         var position = 0;
         return Build(columns);
 
-        JsonObject Build(List<Column> level)
+        JsonObject Build(List<ToonColumn> level)
         {
             var obj = new JsonObject();
             foreach (var column in level)

@@ -26,7 +26,7 @@ internal static class ToolFormatDatasetCommand
             Console.Error.WriteLine("error perfil desconhecido; use um id de AgentModelProfiles, por exemplo ocean-fp16.");
             return (int)ExitCode.Usage;
         }
-        var (domain, extra) = ToolFormatDataset.ReadDomains(root, domainPath);
+        var (domain, extra) = ToolFormatDatasetDomains.ReadDomains(root, domainPath);
         var records = ToolFormatDataset.Generate(domain, profile, extra);
         var lines = records.Select(record => JsonSerializer.Serialize(record, JsonOptions)).ToList();
         if (string.IsNullOrWhiteSpace(output) || output == "-")

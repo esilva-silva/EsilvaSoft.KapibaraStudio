@@ -1,6 +1,9 @@
 using System.Text.Json.Nodes;
 using EsilvaSoft.KapibaraStudio.Application.Agents;
 using static EsilvaSoft.KapibaraStudio.Application.Agents.AgentProductToolNames;
+using static EsilvaSoft.KapibaraStudio.KapiLab.Core.ToolFormatDataset;
+using static EsilvaSoft.KapibaraStudio.KapiLab.Core.ToolFormatDatasetMetadata;
+using static EsilvaSoft.KapibaraStudio.KapiLab.Core.ToolFormatDatasetQuery;
 
 namespace EsilvaSoft.KapibaraStudio.KapiLab.Core;
 
@@ -11,7 +14,7 @@ namespace EsilvaSoft.KapibaraStudio.KapiLab.Core;
 /// fall back to a proposal when the file exists, and an excluded file. They run through the same composition as the
 /// metadata examples, with the plan of a turn that may propose (review required).
 /// </summary>
-internal static partial class ToolFormatDataset
+internal static class ToolFormatDatasetFiles
 {
     /// <summary>The v1 tools behind the file tools: the proposal, its runtime read and the file creation.</summary>
     internal static readonly IReadOnlyList<string> FileSources = [ProposeFileEdit, ReadWorkspaceFile, CreateWorkspaceFile];
@@ -30,7 +33,7 @@ internal static partial class ToolFormatDataset
     private static ToolFormatWorkspace Workspace(string? buffer = null) =>
         new(new Dictionary<string, string>(StringComparer.Ordinal) { [ReportPath] = Report, [".env"] = "MONGO_URI=mongodb://app:segredo@db:27017\n" }, buffer);
 
-    private static void Files(Context context)
+    internal static void Files(ToolFormatDatasetContext context)
     {
         File(context, new("ler-e-editar", "pedidos", $"No {ReportPath}, troque o limite para 20.",
             [new(AgentToolCatalogV2.ReadFile, Path(ReportPath)),
@@ -78,15 +81,15 @@ internal static partial class ToolFormatDataset
                 : null), Workspace());
     }
 
-    private static void File(Context context, MetadataTask task, ToolFormatWorkspace workspace) =>
+    internal static void File(ToolFormatDatasetContext context, ToolFormatMetadataTask task, ToolFormatWorkspace workspace) =>
         Metadata(context, task with { Plan = FilesPlan, Workspace = workspace });
 
-    private static string Path(string path) => new JsonObject { ["path"] = path }.ToJsonString(Relaxed);
+    internal static string Path(string path) => new JsonObject { ["path"] = path }.ToJsonString(Relaxed);
 
     private static string Content(string content) => new JsonObject { ["new_content"] = content }.ToJsonString(Relaxed);
 
     // Without path the edit goes to the attached tab: the v2 target default.
-    private static string Edit(string? path, string oldText, string newText)
+    internal static string Edit(string? path, string oldText, string newText)
     {
         var call = new JsonObject();
         if (path is not null) call["path"] = path;
@@ -94,7 +97,7 @@ internal static partial class ToolFormatDataset
         return call.ToJsonString(Relaxed);
     }
 
-    private static List<string> Lines(JsonObject message) => Strings(Data(message)?["lines"]);
+    internal static List<string> Lines(JsonObject message) => Strings(Data(message)?["lines"]);
 
-    private static bool Registered(JsonObject message) => Data(message)?["status"]?.GetValue<string>() == "registered";
+    internal static bool Registered(JsonObject message) => Data(message)?["status"]?.GetValue<string>() == "registered";
 }

@@ -1,7 +1,6 @@
 using System.Globalization;
 using System.Text.Json;
 using System.Text.Json.Nodes;
-using EsilvaSoft.KapibaraStudio.Core.Agents;
 using static EsilvaSoft.KapibaraStudio.Application.Agents.AgentToolRegistry;
 
 namespace EsilvaSoft.KapibaraStudio.Application.Agents;
@@ -66,7 +65,7 @@ internal static class LocalAgentToolGuidance
         bool catalogV2 = false, IReadOnlyList<string>? candidates = null)
     {
         var error = new JsonObject { ["code"] = code };
-        ArgumentIssue? issue = null;
+        LocalAgentToolArgumentIssue? issue = null;
         var schemaJson = catalogV2 ? AgentToolCatalogV2.Find(toolName)?.InputSchemaJson : AgentToolCatalog.InProcessInputSchemaJson(toolName);
         try { if (code == AgentToolValidation.InvalidArguments) issue = CheckArguments(schemaJson, argumentsJson); }
         // Duplicate keys or an unexpected schema shape: the hint table still applies, only the argument details are lost.
@@ -99,7 +98,7 @@ internal static class LocalAgentToolGuidance
         return error;
     }
 
-    private static string? Hint(string toolName, string code, ArgumentIssue? issue) => code switch
+    private static string? Hint(string toolName, string code, LocalAgentToolArgumentIssue? issue) => code switch
     {
         AgentToolValidation.InvalidArguments => issue?.Hint ?? SemanticArgumentsHint(toolName),
         AgentToolValidation.PermissionDenied => PermissionHint(toolName),
@@ -128,7 +127,7 @@ internal static class LocalAgentToolGuidance
     };
 
     // kapibara-tools-v2: the connection is the tab's and never an argument, so no hint points at list_connections or ids.
-    private static string? HintV2(string toolName, string code, ArgumentIssue? issue) => code switch
+    private static string? HintV2(string toolName, string code, LocalAgentToolArgumentIssue? issue) => code switch
     {
         AgentToolValidation.InvalidArguments => issue?.Hint ?? "Argumentos fora do que a tool aceita. Revise-os pelo schema da tool.",
         LocalAgentToolsV2.NoTarget => "Sem banco ou coleção na aba. Pergunte o alvo ao usuário ou use list_names para ver os nomes.",
@@ -206,13 +205,11 @@ internal static class LocalAgentToolGuidance
         _ => "A resposta passa do limite do modelo. Restrinja o alvo ou peça ao usuário só o trecho necessário.",
     };
 
-    private sealed record ArgumentIssue(string? Field, string? Expected, IReadOnlyList<string>? Candidates, string Hint);
-
     /// <summary>
     /// First problem of the arguments against the tool's input schema (closed object of simple properties). Null when the
     /// schema is unknown or accepts them: the handler refused a value only it can judge (e.g. a result index out of range).
     /// </summary>
-    private static ArgumentIssue? CheckArguments(string? schemaJson, string? argumentsJson)
+    private static LocalAgentToolArgumentIssue? CheckArguments(string? schemaJson, string? argumentsJson)
     {
         // Without the call (a caller that does not pass it) there is nothing to point at.
         if (argumentsJson is null || schemaJson is null || ParseObject(schemaJson) is not { } schema)

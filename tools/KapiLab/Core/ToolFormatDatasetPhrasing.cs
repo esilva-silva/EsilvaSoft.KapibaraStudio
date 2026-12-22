@@ -9,7 +9,7 @@ namespace EsilvaSoft.KapibaraStudio.KapiLab.Core;
 /// query. The choice is a hash of the pair, so both formats of a pair ask exactly the same and the dataset stays stable.
 /// The answer and its expected value never depend on the phrasing.
 /// </summary>
-internal static partial class ToolFormatDataset
+internal static class ToolFormatDatasetPhrasing
 {
     private static readonly string[] Leads = ["Rodei", "Executei", "Acabei de rodar"];
 
@@ -57,6 +57,6 @@ internal static partial class ToolFormatDataset
     /// <summary>How the user says they ran the query in <paramref name="pair"/>.</summary>
     internal static string Lead(string pair) => Leads[Choose(pair, "lead", Leads.Length)];
 
-    private static int Choose(string pair, string salt, int count) =>
+    internal static int Choose(string pair, string salt, int count) =>
         (int)(BitConverter.ToUInt32(SHA256.HashData(Encoding.UTF8.GetBytes(salt + ":" + pair)), 0) % (uint)count);
 }

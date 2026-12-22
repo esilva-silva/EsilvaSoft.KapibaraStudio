@@ -4,6 +4,10 @@ using EsilvaSoft.KapibaraStudio.Application.Agents;
 using EsilvaSoft.KapibaraStudio.Core.Agents;
 using MongoDB.Bson;
 using static EsilvaSoft.KapibaraStudio.Application.Agents.AgentProductToolNames;
+using static EsilvaSoft.KapibaraStudio.KapiLab.Core.ToolFormatDataset;
+using static EsilvaSoft.KapibaraStudio.KapiLab.Core.ToolFormatDatasetFiles;
+using static EsilvaSoft.KapibaraStudio.KapiLab.Core.ToolFormatDatasetMetadata;
+using static EsilvaSoft.KapibaraStudio.KapiLab.Core.ToolFormatDatasetQuery;
 
 namespace EsilvaSoft.KapibaraStudio.KapiLab.Core;
 
@@ -13,7 +17,7 @@ namespace EsilvaSoft.KapibaraStudio.KapiLab.Core;
 /// so the model does not tie the tools to the catalog domain. The held-out domain (<see cref="HeldOutDomain"/>) goes whole
 /// to the evaluation split.
 /// </summary>
-internal static partial class ToolFormatDataset
+internal static class ToolFormatDatasetDomains
 {
     /// <summary>The generic domains, in the order their examples are generated.</summary>
     internal static readonly IReadOnlyList<string> ExtraDomains =
@@ -34,7 +38,7 @@ internal static partial class ToolFormatDataset
         return (main, extra);
     }
 
-    private static string DomainPrefix(KapiSimDomain domain) => domain.Database.Replace("kapi_sim_", "", StringComparison.Ordinal) + "-";
+    internal static string DomainPrefix(KapiSimDomain domain) => domain.Database.Replace("kapi_sim_", "", StringComparison.Ordinal) + "-";
 
     // What one document of the domain is called in the questions.
     private static string Noun(KapiSimDomain domain) => domain.Database switch
@@ -46,7 +50,7 @@ internal static partial class ToolFormatDataset
 
     private static string Plural(string noun) => noun switch { "item" => "itens", "sensor" => "sensores", _ => noun + "s" };
 
-    private static void Generic(Context context)
+    internal static void Generic(ToolFormatDatasetContext context)
     {
         foreach (var collection in context.Domain.Collections.Select(item => item.Name)) GenericResults(context, collection);
         GenericMetadata(context);
@@ -55,13 +59,7 @@ internal static partial class ToolFormatDataset
         GenericFiles(context);
     }
 
-    /// <summary>
-    /// The three fixtures hold the same values under other names, so each domain reads its rows in another order (and the
-    /// held-out one stops before the whole collection): otherwise the evaluation would repeat the numbers of the training.
-    /// </summary>
-    private sealed record Slice(string Sort, int Maximum, Func<IEnumerable<BsonDocument>, IOrderedEnumerable<BsonDocument>> Order);
-
-    private static Slice SliceOf(KapiSimDomain domain) => domain.Database switch
+    private static ToolFormatDatasetSlice SliceOf(KapiSimDomain domain) => domain.Database switch
     {
         HeldOutDomain => new("{ active: 1, _id: -1 }", 27, items => items.OrderBy(item => item["active"].AsBoolean)
             .ThenByDescending(item => item["_id"].ToInt32())),
@@ -71,7 +69,7 @@ internal static partial class ToolFormatDataset
             .ThenBy(item => item["_id"].ToInt32())),
     };
 
-    private static void GenericResults(Context context, string collection)
+    private static void GenericResults(ToolFormatDatasetContext context, string collection)
     {
         var noun = Noun(context.Domain);
         var slice = SliceOf(context.Domain);
@@ -82,13 +80,13 @@ internal static partial class ToolFormatDataset
             var query = volume == 0
                 ? $"db.{collection}.find({{ category: \"grupo-9\" }})"
                 : $"db.{collection}.find({{}}).sort({slice.Sort}).limit({volume})";
-            var call = volume <= 20 ? new Call("{}") : new Call($"{{\"limit\":{volume}}}");
+            var call = volume <= 20 ? new ToolFormatDatasetCall("{}") : new ToolFormatDatasetCall($"{{\"limit\":{volume}}}");
             foreach (var task in GenericTasks(documents, noun))
                 Example(context, collection, query, task, documents, [call]);
         }
     }
 
-    private static IEnumerable<Task> GenericTasks(List<BsonDocument> documents, string noun)
+    private static IEnumerable<ToolFormatDatasetTask> GenericTasks(List<BsonDocument> documents, string noun)
     {
         var plural = Plural(noun);
         yield return new("contagem", "Quantos documentos a consulta retornou?", visible =>
@@ -133,10 +131,10 @@ internal static partial class ToolFormatDataset
                 Any("não têm", "não tem", "nenhum", "nenhuma")));
     }
 
-    private static BsonDocument? FindCode(Visible visible, string code) =>
+    private static BsonDocument? FindCode(ToolFormatDatasetVisible visible, string code) =>
         visible.Documents.FirstOrDefault(document => document["code"].AsString == code);
 
-    private static void GenericMetadata(Context context)
+    private static void GenericMetadata(ToolFormatDatasetContext context)
     {
         var collection = context.Domain.Collections[0].Name;
         var noun = Noun(context.Domain);
@@ -161,7 +159,7 @@ internal static partial class ToolFormatDataset
                     : null));
     }
 
-    private static void GenericExecution(Context context)
+    private static void GenericExecution(ToolFormatDatasetContext context)
     {
         var collection = context.Domain.Collections[0].Name;
         var (wrong, right) = context.Domain.Database switch
@@ -187,7 +185,7 @@ internal static partial class ToolFormatDataset
             documents, [new("{}", AgentToolCatalogV2.SummarizeResults)], AgentToolCatalogV2.SummarizeResults);
     }
 
-    private static void GenericQuery(Context context)
+    private static void GenericQuery(ToolFormatDatasetContext context)
     {
         var collection = context.Domain.Collections[0].Name;
         var noun = Noun(context.Domain);
@@ -205,7 +203,7 @@ internal static partial class ToolFormatDataset
                     ? new($"{stage}: {detail.TrimEnd('.')}.", Contains(detail.Split(' ')[0])) : null));
     }
 
-    private static void GenericFiles(Context context)
+    private static void GenericFiles(ToolFormatDatasetContext context)
     {
         var collection = context.Domain.Collections[0].Name;
         var noun = Noun(context.Domain);

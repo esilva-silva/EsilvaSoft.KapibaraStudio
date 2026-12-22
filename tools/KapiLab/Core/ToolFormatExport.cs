@@ -2,7 +2,6 @@ using System.Security.Cryptography;
 using System.Text;
 using System.Text.Json;
 using EsilvaSoft.KapibaraStudio.Application.Agents;
-using EsilvaSoft.KapibaraStudio.Core;
 using EsilvaSoft.KapibaraStudio.Infrastructure.LocalAi;
 using EsilvaSoft.KapibaraStudio.KapiLab.Cli;
 using EsilvaSoft.KapibaraStudio.LocalAi.Core;
@@ -10,27 +9,6 @@ using Microsoft.ML.OnnxRuntime;
 using Microsoft.ML.OnnxRuntimeGenAI;
 
 namespace EsilvaSoft.KapibaraStudio.KapiLab.Core;
-
-/// <summary>Tokens of one exported step: the rendered prompt and the completion with its end-of-turn token.</summary>
-internal sealed record ToolFormatStepTokens(int Prompt, int Completion);
-
-/// <summary>
-/// One training sample: the exact prompt of one step of the session and what the model must write there. Only the completion
-/// is a target. <c>reasoning</c> is always false: the prompt ends with the closed empty think block.
-/// </summary>
-internal sealed record ToolFormatExportStep(string Schema, string Id, string Example, int Step, string Split, string Task, string Tool, string Format,
-    IReadOnlyList<ToolFormatDatasetMessage> Prompt, IReadOnlyList<ToolFormatDatasetMessage> Completion, JsonElement Tools, bool Reasoning)
-{
-    /// <summary>Null when the export ran without a tokenizer package.</summary>
-    public ToolFormatStepTokens? Tokens { get; init; }
-}
-
-internal sealed record ToolFormatExportFile(string File, string Sha256, int Examples, int Steps, long? PromptTokens, long? CompletionTokens, int? MaximumStepTokens);
-
-internal sealed record ToolFormatExportTokenizer(string Package, string TokenizerSha256, string ChatTemplateSha256, int LargestCatalogTools, int LargestCatalogTokens);
-
-internal sealed record ToolFormatExportManifest(string Schema, string DatasetSchema, string Contract, string ToolContract, string Profile, string HeldOutDomain,
-    int SkippedSteps, IReadOnlyList<ToolFormatExportFile> Files, ToolFormatExportTokenizer? Tokenizer);
 
 /// <summary>
 /// Turns the dataset into prompt/completion samples, one per model step. A whole conversation would not do: the session
@@ -84,7 +62,7 @@ internal static class ToolFormatExport
         // Every path is checked before the tokenizer loads.
         string Output(string file) => LabWorkspace.ResolveOutput(root, Path.Combine(outputDirectory, file));
         var paths = OutputFiles.ToDictionary(file => file, Output, StringComparer.Ordinal);
-        var (domain, extra) = ToolFormatDataset.ReadDomains(root, null);
+        var (domain, extra) = ToolFormatDatasetDomains.ReadDomains(root, null);
         var records = ToolFormatDataset.Generate(domain, profile, extra);
         var skipped = 0;
         var steps = records.SelectMany(record =>
@@ -103,7 +81,7 @@ internal static class ToolFormatExport
 
         Directory.CreateDirectory(Path.GetDirectoryName(paths["manifest.json"])!);
         var files = new List<ToolFormatExportFile>();
-        foreach (var split in new[] { ToolFormatDataset.TrainSplit, ToolFormatDataset.EvalSplit })
+        foreach (var split in new[] { ToolFormatDatasetSplit.TrainSplit, ToolFormatDatasetSplit.EvalSplit })
         {
             var selected = steps.Where(step => step.Split == split).ToList();
             var bytes = Encoding.UTF8.GetBytes(string.Concat(selected.Select(step => JsonSerializer.Serialize(step, ToolFormatDatasetCommand.JsonOptions) + "\n")));
@@ -114,7 +92,7 @@ internal static class ToolFormatExport
                 tokenizer is null ? null : selected.Max(step => step.Tokens!.Prompt + step.Tokens.Completion)));
         }
         var manifest = new ToolFormatExportManifest(ManifestSchema, ToolFormatDataset.Schema, records[0].Contract, records[0].ToolContract, profile.Id,
-            ToolFormatDataset.HeldOutDomain, skipped, files, tokenizer);
+            ToolFormatDatasetDomains.HeldOutDomain, skipped, files, tokenizer);
         // The manifest goes last: without it, the export did not finish.
         await ReplaceAsync(paths["manifest.json"], JsonSerializer.SerializeToUtf8Bytes(manifest, ToolFormatDatasetCommand.JsonOptions), cancellationToken).ConfigureAwait(false);
         Console.Error.WriteLine($"info samples.tool-formats-export profile={profile.Id} skipped={skipped} " +

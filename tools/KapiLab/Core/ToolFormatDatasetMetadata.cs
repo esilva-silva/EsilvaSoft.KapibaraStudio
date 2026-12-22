@@ -7,6 +7,8 @@ using EsilvaSoft.KapibaraStudio.Core;
 using EsilvaSoft.KapibaraStudio.Core.Agents;
 using EsilvaSoft.KapibaraStudio.LocalAi.Core;
 using static EsilvaSoft.KapibaraStudio.Application.Agents.AgentProductToolNames;
+using static EsilvaSoft.KapibaraStudio.KapiLab.Core.ToolFormatDataset;
+using static EsilvaSoft.KapibaraStudio.KapiLab.Core.ToolFormatDatasetPhrasing;
 
 namespace EsilvaSoft.KapibaraStudio.KapiLab.Core;
 
@@ -17,7 +19,7 @@ namespace EsilvaSoft.KapibaraStudio.KapiLab.Core;
 /// so the tool message is the one the session would send. The prompt is the session's under that package: the v2 view of
 /// the plan (<see cref="AgentToolCatalogV2.Announced"/>) and the v2 turn instructions.
 /// </summary>
-internal static partial class ToolFormatDataset
+internal static class ToolFormatDatasetMetadata
 {
     private static readonly string[] MetadataSources =
         [GetWorkspaceContext, ListDatabases, ListCollections, GetCachedSchema, GetIndexes, GetSearchIndexes];
@@ -28,24 +30,7 @@ internal static partial class ToolFormatDataset
     /// <summary>The same plan without the schema consent (no get_cached_schema): describe_target says why it has no fields.</summary>
     internal static readonly IReadOnlyList<string> MetadataPlanWithoutSchema = [.. MetadataPlan.Where(tool => tool != GetCachedSchema)];
 
-    private sealed record MetadataCall(string Tool, string Arguments);
-
-    /// <summary>
-    /// A metadata question: the calls the model makes (a failed call is followed by its correction), whether pages are
-    /// followed through <c>next</c>, and the answer from the messages the model saw. <paramref name="Collection"/> is the
-    /// tab's collection (null: a tab without a target).
-    /// </summary>
-    private sealed record MetadataTask(string Name, string? Collection, string Question, IReadOnlyList<MetadataCall> Calls,
-        Func<IReadOnlyList<JsonObject>, Answer?> Solve, bool Schema = true, bool FollowNext = false)
-    {
-        /// <summary>The plan of a file example; null for the metadata plans.</summary>
-        public IReadOnlyList<string>? Plan { get; init; }
-
-        /// <summary>The synthetic workspace a file example reads and proposes in.</summary>
-        public ToolFormatWorkspace? Workspace { get; init; }
-    }
-
-    private static void Metadata(Context context)
+    internal static void Metadata(ToolFormatDatasetContext context)
     {
         foreach (var collection in context.Domain.Collections.Select(item => item.Name))
         {
@@ -95,7 +80,7 @@ internal static partial class ToolFormatDataset
             [new(AgentToolCatalogV2.GetIndexesV2, "{\"collection\":\"pedidos\"}")], messages => IndexOn(messages, "status")));
     }
 
-    private static void Metadata(Context context, MetadataTask task)
+    internal static void Metadata(ToolFormatDatasetContext context, ToolFormatMetadataTask task)
     {
         var plan = task.Plan ?? (task.Schema ? MetadataPlan : MetadataPlanWithoutSchema);
         var metadata = new ToolFormatMetadata(context.Domain, task.Collection) { Workspace = task.Workspace };
@@ -110,7 +95,7 @@ internal static partial class ToolFormatDataset
         var system = SystemPromptFor(request, canEdit, announced);
         var messages = new List<ToolFormatDatasetMessage> { new("system", system), new("user", content) };
         var seen = new List<JsonObject>();
-        var pending = new Queue<MetadataCall>(task.Calls);
+        var pending = new Queue<ToolFormatMetadataCall>(task.Calls);
         LocalAgentToolResponse? response = null;
         var made = 0;
         while (pending.TryDequeue(out var call))
@@ -171,7 +156,7 @@ internal static partial class ToolFormatDataset
     }
 
     // As the session describes the announced tools of a v2 package: a v2 tool by its compact schema, the rest as in v1.
-    private static JsonElement MetadataTools(IReadOnlyList<string> announced)
+    internal static JsonElement MetadataTools(IReadOnlyList<string> announced)
     {
         var definitions = announced.Select(name => AgentToolCatalogV2.Implemented.Contains(name) && AgentToolCatalogV2.Find(name) is { } v2
             ? new LocalAgentToolDefinition(v2.Name, v2.Description, v2.PromptSchemaJson)
@@ -181,13 +166,13 @@ internal static partial class ToolFormatDataset
         return JsonDocument.Parse(json).RootElement.Clone();
     }
 
-    private static JsonObject? Data(JsonObject message) => message["data"] as JsonObject;
+    internal static JsonObject? Data(JsonObject message) => message["data"] as JsonObject;
 
-    private static string? Error(IReadOnlyList<JsonObject> messages) => Error(messages[^1]);
+    internal static string? Error(IReadOnlyList<JsonObject> messages) => Error(messages[^1]);
 
-    private static string? Error(JsonObject message) => message["error"]?["code"]?.GetValue<string>();
+    internal static string? Error(JsonObject message) => message["error"]?["code"]?.GetValue<string>();
 
-    private static List<string> Strings(JsonNode? node) =>
+    internal static List<string> Strings(JsonNode? node) =>
         node is JsonArray array ? [.. array.Select(item => item!.GetValue<string>())] : [];
 
     // "path:type" of the compact format; the type keeps its [] and |, and the trailing ? of a field missing in some documents.
@@ -205,7 +190,7 @@ internal static partial class ToolFormatDataset
         return $"{path} ({type}{(optional ? ", nem sempre presente" : "")})";
     }
 
-    private static Answer? Fields(IReadOnlyList<JsonObject> messages)
+    internal static ToolFormatDatasetAnswer? Fields(IReadOnlyList<JsonObject> messages)
     {
         if (Data(messages[^1]) is not { } data || data["fields"] is not JsonArray) return null;
         var fields = Strings(data["fields"]);
@@ -215,7 +200,7 @@ internal static partial class ToolFormatDataset
         return new(text, All([.. fields.Take(3).Select(field => Split(field).Path)]));
     }
 
-    private static Answer? TypesOf(IReadOnlyList<JsonObject> messages, params string[] paths)
+    internal static ToolFormatDatasetAnswer? TypesOf(IReadOnlyList<JsonObject> messages, params string[] paths)
     {
         if (Data(messages[^1]) is not { } data) return null;
         var fields = Strings(data["fields"]).ToDictionary(field => Split(field).Path, StringComparer.Ordinal);
@@ -225,7 +210,7 @@ internal static partial class ToolFormatDataset
             All(types.Distinct().ToList()));
     }
 
-    private static Answer? ArrayFields(IReadOnlyList<JsonObject> messages)
+    private static ToolFormatDatasetAnswer? ArrayFields(IReadOnlyList<JsonObject> messages)
     {
         if (Data(messages[^1]) is not { } data) return null;
         var fields = Strings(data["fields"]);
@@ -236,7 +221,7 @@ internal static partial class ToolFormatDataset
         return new($"Só {arrays[0]} é lista; cada item tem {Join(items)}.", All(arrays));
     }
 
-    private static Answer? WithoutSchema(IReadOnlyList<JsonObject> messages)
+    private static ToolFormatDatasetAnswer? WithoutSchema(IReadOnlyList<JsonObject> messages)
     {
         if (Data(messages[^1]) is not { } data || data["fieldsReason"]?.GetValue<string>() != "SchemaConsentOff") return null;
         var indexes = Strings(data["indexes"]).Select(index => index[..index.IndexOf(':')]).ToList();
@@ -244,26 +229,26 @@ internal static partial class ToolFormatDataset
             $"Os índices são {Join(indexes)}.", All(indexes));
     }
 
-    private static Answer? Found(IReadOnlyList<JsonObject> messages, string path, string lead = "Sim: ")
+    internal static ToolFormatDatasetAnswer? Found(IReadOnlyList<JsonObject> messages, string path, string lead = "Sim: ")
     {
         if (Data(messages[^1]) is not { } data) return null;
         var field = Strings(data["fields"]).FirstOrDefault(item => Split(item).Path == path);
         return field is null ? null : new($"{lead}{Describe(field)}.", Contains(path));
     }
 
-    private static Answer? NoSuchField(IReadOnlyList<JsonObject> messages)
+    private static ToolFormatDatasetAnswer? NoSuchField(IReadOnlyList<JsonObject> messages)
     {
         if (Error(messages) != LocalAgentToolsV2.UnknownField) return null;
         return new("Não há campo de desconto em pedidos: nenhum caminho do schema contém esse nome.", Any("não há", "não existe", "nenhum"));
     }
 
-    private static Answer? Names(IReadOnlyList<JsonObject> messages, string sentence)
+    internal static ToolFormatDatasetAnswer? Names(IReadOnlyList<JsonObject> messages, string sentence)
     {
         var names = messages.Select(Data).OfType<JsonObject>().SelectMany(data => Strings(data["names"])).ToList();
         return names.Count == 0 || messages[^1]["next"] is JsonObject ? null : new($"{sentence}: {Join(names)}.", All(names));
     }
 
-    private static Answer? Indexes(IReadOnlyList<JsonObject> messages)
+    internal static ToolFormatDatasetAnswer? Indexes(IReadOnlyList<JsonObject> messages)
     {
         if (Data(messages[^1]) is not { } data) return null;
         var indexes = Strings(data["indexes"]);
@@ -273,13 +258,13 @@ internal static partial class ToolFormatDataset
             : $"{names.Count} índices: {string.Join("; ", indexes.Select(Humanize))}.", All(names));
     }
 
-    private static Answer? Unique(IReadOnlyList<JsonObject> messages)
+    private static ToolFormatDatasetAnswer? Unique(IReadOnlyList<JsonObject> messages)
     {
         var unique = Data(messages[^1]) is { } data ? Strings(data["indexes"]).FirstOrDefault(index => index.Contains(" unique", StringComparison.Ordinal)) : null;
         return unique is null ? null : new($"O índice {Humanize(unique)}: ele impede SKU repetido.", Contains(IndexName(unique)));
     }
 
-    private static Answer? IndexOn(IReadOnlyList<JsonObject> messages, string field)
+    private static ToolFormatDatasetAnswer? IndexOn(IReadOnlyList<JsonObject> messages, string field)
     {
         var index = Data(messages[^1]) is { } data
             ? Strings(data["indexes"]).FirstOrDefault(item => item.Contains("{" + field + ":", StringComparison.Ordinal))
@@ -288,10 +273,10 @@ internal static partial class ToolFormatDataset
             Contains(IndexName(index)));
     }
 
-    private static string IndexName(string index) => index[..index.IndexOf(':')];
+    internal static string IndexName(string index) => index[..index.IndexOf(':')];
 
     // "name:{k:1,k2:-1} unique sparse hidden ttl=N partial(a,b)" said in pt-BR.
-    private static string Humanize(string index)
+    internal static string Humanize(string index)
     {
         var name = IndexName(index);
         var rest = index[(name.Length + 1)..];

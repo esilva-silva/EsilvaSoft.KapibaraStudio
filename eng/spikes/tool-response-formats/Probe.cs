@@ -16,7 +16,6 @@ namespace ToolResponseFormatSpike;
 /// </summary>
 internal static partial class Probe
 {
-    private sealed record Question(string Dataset, string Text, string Expected);
 
     internal static readonly string[] Formats_ = ["v1-local", "json-compact", "toon", "csv"];
 
@@ -66,9 +65,9 @@ internal static partial class Probe
         return 0;
     }
 
-    private static List<Question> Questions(List<BsonDocument> products, List<BsonDocument> aggregate)
+    private static List<ProbeQuestion> Questions(List<BsonDocument> products, List<BsonDocument> aggregate)
     {
-        var list = new List<Question>();
+        var list = new List<ProbeQuestion>();
         foreach (var index in new[] { 1, 4 })
         {
             var product = products[index];

@@ -5,9 +5,6 @@ using EsilvaSoft.KapibaraStudio.Autocomplete.Core.Text;
 
 namespace EsilvaSoft.KapibaraStudio.Application.Agents;
 
-/// <summary>One problem found in a query: where (UTF-16 offset), what kind, the name it is about and, when one is clear, a fix.</summary>
-internal sealed record LocalAgentQueryIssue(int Position, string Kind, string Message, string? Fix = null);
-
 /// <summary>
 /// Local, deterministic check of a query for <c>validate_query</c>, without running anything: no Jint, driver or explain.
 /// It reuses the autocomplete's own reading of the code, so the agent and the editor agree on what a position means:
@@ -22,7 +19,7 @@ internal static class LocalAgentQueryValidator
     /// <summary>Keys and field references checked per call; past it the rest is not checked.</summary>
     internal const int MaximumChecks = 2_000;
 
-    private const SymbolKinds OperatorKinds = SymbolKinds.QueryOperator | SymbolKinds.ProjectionOperator | SymbolKinds.UpdateOperator |
+    internal const SymbolKinds OperatorKinds = SymbolKinds.QueryOperator | SymbolKinds.ProjectionOperator | SymbolKinds.UpdateOperator |
         SymbolKinds.AggregationStage | SymbolKinds.ExpressionOperator | SymbolKinds.Accumulator | SymbolKinds.WindowOperator |
         SymbolKinds.SearchOperator | SymbolKinds.SearchOption;
 
@@ -43,23 +40,7 @@ internal static class LocalAgentQueryValidator
         ["$regularExpression"] = "/padrão/",
     };
 
-    private static readonly Lazy<Catalog> Known = new(static () => new(LanguageDefinition.Default));
-
-    private sealed class Catalog
-    {
-        public Catalog(LanguageDefinition definition)
-        {
-            Definition = definition;
-            Operators = definition.OfKinds(OperatorKinds).GroupBy(static symbol => symbol.Name, StringComparer.Ordinal)
-                .ToDictionary(static group => group.Key, static group => group.Aggregate(SymbolKinds.None, static (all, symbol) => all | symbol.Kind.ToFlag()),
-                    StringComparer.Ordinal);
-        }
-
-        public LanguageDefinition Definition { get; }
-        public Dictionary<string, SymbolKinds> Operators { get; }
-
-        public IEnumerable<string> Named(SymbolKinds kinds) => Operators.Where(item => (item.Value & kinds) != 0).Select(static item => item.Key);
-    }
+    private static readonly Lazy<LocalAgentQueryCatalog> Known = new(static () => new(LanguageDefinition.Default));
 
     /// <summary>
     /// The database and collection the code names (<c>db.pedidos</c>, <c>db.getCollection("pedidos")</c>,
@@ -147,7 +128,7 @@ internal static class LocalAgentQueryValidator
         return $"{line}:{position - start + 1}";
     }
 
-    private static void Operator(List<LocalAgentQueryIssue> issues, Catalog catalog, int position, string name, ShapeWalkResult walk)
+    private static void Operator(List<LocalAgentQueryIssue> issues, LocalAgentQueryCatalog catalog, int position, string name, ShapeWalkResult walk)
     {
         if (ExtendedJson.TryGetValue(name, out var constructor))
         {

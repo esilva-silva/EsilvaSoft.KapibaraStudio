@@ -240,13 +240,13 @@ public static class LocalAgentPromptBuilder
         // flags would make a small model read partial values as complete.
         switch (LocalAgentToolResultFitter.Fit(data, limit, out var fitted))
         {
-            case LocalAgentToolResultFitter.Outcome.Unchanged:
+            case LocalAgentToolResultFit.Unchanged:
                 (bounded, truncated) = (data, false);
                 break;
-            case LocalAgentToolResultFitter.Outcome.Reduced:
+            case LocalAgentToolResultFit.Reduced:
                 (bounded, truncated) = (fitted, true);
                 break;
-            case LocalAgentToolResultFitter.Outcome.TooLarge:
+            case LocalAgentToolResultFit.TooLarge:
                 (bounded, truncated) = ("", true);
                 if (status == AgentToolResultStatus.Succeeded)
                     (status, error) = (AgentToolResultStatus.Failed, LocalAgentToolResultFitter.ResultTooLargeCode);

@@ -136,7 +136,7 @@ public sealed class LocalAgentToolsV2ResultsTests
     {
         var document = JsonNode.Parse(Orders[0])!.AsObject();
 
-        var projected = LocalAgentToolV2Run.Project(document, ProjectedPaths);
+        var projected = LocalAgentResultProjection.Project(document, ProjectedPaths);
 
         Assert.That(projected.ToJsonString(), Is.EqualTo(
             """{"_id":{"$oid":"6650a0000000000000000001"},"itens":[{"qtd":{"$numberInt":"1"}},{"qtd":{"$numberInt":"2"}}]}"""));

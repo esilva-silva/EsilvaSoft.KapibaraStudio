@@ -16,8 +16,6 @@ internal static partial class LocalAgentToonEncoder
 {
     private const char Delimiter = ',';
 
-    internal sealed record Column(string Key, IReadOnlyList<Column>? Children);
-
     public static string Encode(JsonObject root)
     {
         var lines = new List<string>();
@@ -26,13 +24,13 @@ internal static partial class LocalAgentToonEncoder
     }
 
     /// <summary>Columns of a uniform array of objects with primitive leaves (or uniform nested objects); null otherwise.</summary>
-    internal static IReadOnlyList<Column>? TabularColumns(IReadOnlyList<JsonObject> rows)
+    internal static IReadOnlyList<LocalAgentToonColumn>? TabularColumns(IReadOnlyList<JsonObject> rows)
     {
         if (rows.Count == 0 || rows.Any(static row => row.Count == 0)) return null;
         var keys = rows[0].Select(static entry => entry.Key).ToList();
         var keySet = keys.ToHashSet(StringComparer.Ordinal);
         if (rows.Any(row => row.Count != keys.Count || !row.All(entry => keySet.Contains(entry.Key)))) return null;
-        var columns = new List<Column>(keys.Count);
+        var columns = new List<LocalAgentToonColumn>(keys.Count);
         foreach (var key in keys)
         {
             var values = rows.Select(row => row[key]).ToList();
@@ -125,16 +123,16 @@ internal static partial class LocalAgentToonEncoder
         }
     }
 
-    private static IReadOnlyList<Column>? KeyedColumns(JsonObject obj) =>
+    private static IReadOnlyList<LocalAgentToonColumn>? KeyedColumns(JsonObject obj) =>
         obj.Count >= 2 && obj.All(static entry => entry.Value is JsonObject { Count: > 0 })
             ? TabularColumns([.. obj.Select(static entry => entry.Value!.AsObject())])
             : null;
 
-    private static string Fields(IReadOnlyList<Column> columns) =>
+    private static string Fields(IReadOnlyList<LocalAgentToonColumn> columns) =>
         string.Join(Delimiter, columns.Select(column =>
             Key(column.Key) + (column.Children is { } children ? "{" + Fields(children) + "}" : "")));
 
-    private static IEnumerable<string> Cells(JsonObject row, IReadOnlyList<Column> columns)
+    private static IEnumerable<string> Cells(JsonObject row, IReadOnlyList<LocalAgentToonColumn> columns)
     {
         foreach (var column in columns)
         {

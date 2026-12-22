@@ -7,29 +7,6 @@ using EsilvaSoft.KapibaraStudio.Core.Agents;
 
 namespace EsilvaSoft.KapibaraStudio.Application.Agents;
 
-/// <summary>Format chosen for one v2 tool response.</summary>
-public enum LocalAgentToolResultFormat { Json, Toon }
-
-/// <summary>Inputs of a v2 tool response: byte ceiling, whether the profile accepts TOON and the user's preference.</summary>
-public sealed record LocalAgentToolResponseOptions(int MaximumBytes, bool AllowsToon, AgentToolResultFormat Preference)
-{
-    /// <summary>Smallest tabular array that makes TOON worth it in Automatic (study of 17/12/2026: break-even of 2–3 rows).</summary>
-    public int ToonMinimumRows { get; init; } = 3;
-}
-
-/// <summary>
-/// One rendered v2 tool message plus what the diagnostics may record about it (never its content).
-/// <see cref="Reason"/> is one of: <c>error</c>, <c>user-json</c>, <c>not-allowed</c>, <c>not-tabular</c>,
-/// <c>below-threshold</c>, <c>no-savings</c>, <c>selected</c>, <c>user-toon</c>, <c>too-large</c> or <c>fallback:&lt;type&gt;</c>.
-/// </summary>
-public sealed record LocalAgentToolResponse(string Text, LocalAgentToolResultFormat Format, string Reason, bool Cut, int JsonBytes)
-{
-    public int Bytes => Encoding.UTF8.GetByteCount(Text);
-
-    /// <summary>The message as a JSON tree, whatever the text format; set when the tool succeeded with object data (KapiLab datasets).</summary>
-    internal JsonObject? Message { get; init; }
-}
-
 /// <summary>
 /// Tool messages of the <c>local-agent-qwen3-v2</c> contract (see <c>docs/MVP/contratos/tools-agentes-v2.md</c>):
 /// control fields first (<c>ok</c>, <c>cut</c>, <c>next</c>), then <c>data</c> or <c>error</c>; compact JSON by default and
@@ -63,7 +40,7 @@ public static class LocalAgentToolResponseV2
         ArgumentNullException.ThrowIfNull(result);
         ArgumentNullException.ThrowIfNull(options);
         var limit = Math.Clamp(options.MaximumBytes, 1, 65_536);
-        var call = new Call(toolName, argumentsJson);
+        var call = new LocalAgentToolResponseCall(toolName, argumentsJson);
         if (result.Status != AgentToolResultStatus.Succeeded) return Failure(call, result, limit);
         if (Parse(result.Data) is not { } data)
         {
@@ -80,7 +57,7 @@ public static class LocalAgentToolResponseV2
         if (full.Bytes <= limit) return full;
         if (ReduceArrays(call, data, result.Truncated, options, limit) is { } reduced) return reduced;
         // Diagnostics text (messages/errors) and other shapes: the v1 structural fitter on the original data.
-        if (LocalAgentToolResultFitter.Fit(result.Data!, limit, out var fitted) == LocalAgentToolResultFitter.Outcome.Reduced &&
+        if (LocalAgentToolResultFitter.Fit(result.Data!, limit, out var fitted) == LocalAgentToolResultFit.Reduced &&
             Parse(fitted) is { } fittedData)
         {
             ExpandDocuments(toolName, fittedData);
@@ -102,7 +79,7 @@ public static class LocalAgentToolResponseV2
         ArgumentNullException.ThrowIfNull(outcome);
         ArgumentNullException.ThrowIfNull(options);
         var limit = Math.Clamp(options.MaximumBytes, 1, 65_536);
-        var call = new Call(toolName, argumentsJson) { Composed = true, ComposedNext = outcome.Next };
+        var call = new LocalAgentToolResponseCall(toolName, argumentsJson) { Composed = true, ComposedNext = outcome.Next };
         if (outcome.ErrorCode is { } code || outcome.Data is null)
         {
             var envelope = Envelope(false, outcome.Cut, null);
@@ -185,18 +162,10 @@ public static class LocalAgentToolResponseV2
     /// <summary>A captured document (canonical Extended JSON string) as the object the model reads; null when it is not one.</summary>
     internal static JsonObject? Document(string? ejson) => Parse(ejson);
 
-    private sealed record Call(string ToolName, string? ArgumentsJson)
-    {
-        /// <summary>A v2 call composed by the session: v2 schema and hints, and the <c>next</c> the tool decided.</summary>
-        public bool Composed { get; init; }
-
-        public JsonObject? ComposedNext { get; init; }
-    }
-
     /// <summary>True when the text cannot form a chat control token of the Qwen3 tokenizer.</summary>
     public static bool IsControlTokenSafe(string text) => !text.Contains('<') && !text.Contains('>');
 
-    private static LocalAgentToolResponse Render(Call call, JsonObject data, bool cut, LocalAgentToolResponseOptions options)
+    private static LocalAgentToolResponse Render(LocalAgentToolResponseCall call, JsonObject data, bool cut, LocalAgentToolResponseOptions options)
     {
         // next is derived from what this very page shows, so a reduced page points right after its last item.
         var next = call.Composed ? call.ComposedNext?.DeepClone().AsObject() : LocalAgentToolGuidance.Next(call.ToolName, call.ArgumentsJson, data);
@@ -247,7 +216,7 @@ public static class LocalAgentToolResponseV2
     };
 
     // Drops trailing whole items of the top-level arrays, largest first, keeping at least one item of each.
-    private static LocalAgentToolResponse? ReduceArrays(Call call, JsonObject data, bool cut, LocalAgentToolResponseOptions options, int limit)
+    private static LocalAgentToolResponse? ReduceArrays(LocalAgentToolResponseCall call, JsonObject data, bool cut, LocalAgentToolResponseOptions options, int limit)
     {
         var arrays = data.Where(static entry => entry.Value is JsonArray { Count: > 1 })
             .OrderByDescending(static entry => entry.Value!.AsArray().Count).Select(static entry => entry.Key).ToList();
@@ -297,7 +266,7 @@ public static class LocalAgentToolResponseV2
         data[property] = new JsonArray([.. documents]);
     }
 
-    private static LocalAgentToolResponse Failure(Call call, AgentToolResult result, int limit)
+    private static LocalAgentToolResponse Failure(LocalAgentToolResponseCall call, AgentToolResult result, int limit)
     {
         var code = result.ErrorCode ?? result.Status.ToString();
         var envelope = Envelope(false, result.Truncated, null);
@@ -308,7 +277,7 @@ public static class LocalAgentToolResponseV2
             : TooLarge(call, limit);
     }
 
-    private static LocalAgentToolResponse TooLarge(Call call, int limit)
+    private static LocalAgentToolResponse TooLarge(LocalAgentToolResponseCall call, int limit)
     {
         var envelope = Envelope(false, true, null);
         envelope["error"] = LocalAgentToolGuidance.Error(call.ToolName, LocalAgentToolResultFitter.ResultTooLargeCode, null, null,
