@@ -1,6 +1,6 @@
 # Especificação das tools v2 do agente local (Studio 0.16.0 + Kapi Ocean 2.0)
 
-> **Estado: catálogo fechado para a 0.16.0 em 18/12/2026 ([decisões](#decisões-da-0160)), com o envelope e o formato das respostas implementados (17/12/2026).** Já valem a redução estrutural de respostas do catálogo v1 ([Orçamento e redução](#orçamento-e-redução)) e, para pacotes que declaram `agentContract: "local-agent-qwen3-v2"`, o envelope e o formato descritos em [Envelope da mensagem `tool`](#envelope-da-mensagem-tool) e [Formato do `data`](#formato-do-data). Do catálogo v2 estão implementados a base (pacote 1), a leitura do alvo (pacote 2), os resultados (pacote 3), a consulta (pacote 4), os arquivos (pacote 5) e o protocolo (pacote 6); os dados de treino e o orçamento em tokens ainda não ([ordem](#ordem-de-implementação)). O catálogo vigente continua em [tools-agentes.md](tools-agentes.md). Esta especificação é a referência para implementar o catálogo v2 e para gerar o dataset de treino do Kapi Ocean 2.0.
+> **Estado: catálogo fechado para a 0.16.0 em 18/12/2026 ([decisões](#decisões-da-0160)), com o envelope e o formato das respostas implementados (17/12/2026).** Já valem a redução estrutural de respostas do catálogo v1 ([Orçamento e redução](#orçamento-e-redução)) e, para pacotes que declaram `agentContract: "local-agent-qwen3-v2"`, o envelope e o formato descritos em [Envelope da mensagem `tool`](#envelope-da-mensagem-tool) e [Formato do `data`](#formato-do-data). Do catálogo v2 estão implementados a base (pacote 1), a leitura do alvo (pacote 2), os resultados (pacote 3), a consulta (pacote 4), os arquivos (pacote 5) e o protocolo (pacote 6) e os dados de treino (pacote 7); faltam aprovar os [limiares do bake-off](#limiares-do-bake-off-proposta) e o orçamento em tokens ([ordem](#ordem-de-implementação)). O catálogo vigente continua em [tools-agentes.md](tools-agentes.md). Esta especificação é a referência para implementar o catálogo v2 e para gerar o dataset de treino do Kapi Ocean 2.0.
 
 ## Objetivo
 
@@ -365,7 +365,23 @@ Métricas do bake-off, sempre comparadas ao Ocean 1.x no catálogo v1 com o mesm
 
 Os limiares de aceite são definidos antes da rodada, com pacote, equipamento e orçamento fixados ([fases](../fases/README.md)).
 
-**Já implementado (18/12/2026): avaliação no KapiLab.** `kapilab agent formats` ([KapiLab](../../../tools/KapiLab/README.md#avaliação-dos-formatos-de-tool-agent-formats)) roda os exemplos do dataset contra um pacote real, pelo loop de agente do produto, com as tools de consulta simuladas sobre a execução sintética. Mede acerto por formato e por tarefa, pares JSON/TOON, `next` seguido, recuperação de erros, chamadas por caso e tempo. `--contract v1` dá a linha de base do Ocean 1.x no catálogo v1 com os mesmos casos. O dataset também passou a reanexar o pedido do usuário depois da última mensagem de tool, como a sessão faz; um teste confere que cada passo de cada exemplo é exatamente o prompt que a sessão monta. Primeira linha de base (18/12/2026): Ocean 1.2 no v1 acertou 50 dos 91 casos `automatic` (55%), com 18 estouros de prazo; condições e erros mais comuns no [KapiLab](../../../tools/KapiLab/README.md#avaliação-dos-formatos-de-tool-agent-formats). O Ocean 1.2 ainda não foi medido no v2. Essa linha de base é anterior ao pacote 3, quando os casos de consulta ainda eram v1. Com `--contract v1` todos os exemplos rodam com o catálogo v1, inclusive os de metadados e os de `summarize_results`: o modelo chama as tools v1, respondidas sobre a mesma execução e a mesma aba sintéticas. No v2, uma chamada é pontuada como a chamada que o modelo fez, e não como as leituras v1 que a compõem.
+**Já implementado (18/12/2026): avaliação no KapiLab.** `kapilab agent formats` ([KapiLab](../../../tools/KapiLab/README.md#avaliação-dos-formatos-de-tool-agent-formats)) roda os exemplos do dataset contra um pacote real, pelo loop de agente do produto, com as tools de consulta simuladas sobre a execução sintética. Mede acerto por formato e por tarefa, pares JSON/TOON, `next` seguido, recuperação de erros, chamadas por caso e tempo. `--contract v1` dá a linha de base do Ocean 1.x no catálogo v1 com os mesmos casos. O dataset também passou a reanexar o pedido do usuário depois da última mensagem de tool, como a sessão faz; um teste confere que cada passo de cada exemplo é exatamente o prompt que a sessão monta. Primeira linha de base (18/12/2026): Ocean 1.2 no v1 acertou 50 dos 91 casos `automatic` (55%), com 18 estouros de prazo; condições e erros mais comuns no [KapiLab](../../../tools/KapiLab/README.md#avaliação-dos-formatos-de-tool-agent-formats). A linha de base que vale para o bake-off é a de 22/12/2026, nos exemplos `eval`: 35 de 65 no v1, 38 dos mesmos 65 no v2 e 54 de 112 no v2 completo. A de 18/12 é anterior ao pacote 3, quando os casos de consulta ainda eram v1. Com `--contract v1` todos os exemplos rodam com o catálogo v1, inclusive os de metadados e os de `summarize_results`: o modelo chama as tools v1, respondidas sobre a mesma execução e a mesma aba sintéticas. No v2, uma chamada é pontuada como a chamada que o modelo fez, e não como as leituras v1 que a compõem.
+
+### Limiares do bake-off (proposta)
+
+**Proposta de 22/12/2026, ainda não aprovada.** Os valores precisam ser aprovados antes do treino e não mudam depois. São julgamentos sobre a linha de base do Ocean 1.2, não resultados medidos. Condições: `agent formats --contract v2 --split eval`, 112 casos, três rodadas (sementes 7, 11 e 23), DirectML, contexto 8192, 180 s por caso, no equipamento da linha de base. Vale a média das três rodadas, porque uma só variou 7 pontos com a mesma semente.
+
+| Critério | Ocean 1.2 no v2 (uma rodada) | Limiar proposto para o Ocean 2.0 |
+|---|---|---|
+| Acerto geral | 48% (54 de 112) | pelo menos 75%, e nenhuma rodada abaixo de 70% |
+| Leitura de resultados (`get_results`) | 41% (40 de 97) | pelo menos 70% |
+| Demais tarefas | 14 de 15 | pelo menos 13 de 15 em cada rodada |
+| TOON contra JSON, nos 47 pares | TOON 21, JSON 16 | TOON no máximo 5 pontos abaixo do JSON; senão, o pacote sai só com JSON |
+| Turnos com erro ou estouro de prazo | 0% | no máximo 1% |
+| Chamadas em formato inválido | 0 | no máximo 1% dos casos |
+| Tempo p95 por caso | 39 s | no máximo 45 s |
+
+O acerto geral e o de leitura ficam bem acima do v1 (54% em 65 casos), então cumpri-los também cumpre a exigência de não ser pior que o Ocean 1.x. `next` seguido e recuperação de erro são só reportados: há poucos casos na avaliação para um limiar.
 
 ## Ordem de implementação
 
@@ -377,7 +393,7 @@ Cada pacote fecha com handlers, testes, fixtures v2 e exemplos no dataset do Kap
 4. **Consulta:** `validate_query` e `mongo_reference` sobre o lexer, o parser e o catálogo de linguagem do autocomplete. Feito em 18/12/2026; veja [Versionamento e negociação](#versionamento-e-negociação).
 5. **Arquivos:** `read_file`, `propose_file_edit` com `target` padrão, `validate` e o trecho mais próximo em `EditNotApplicable`, e `create_workspace_file`. Feito em 18/12/2026; veja [Versionamento e negociação](#versionamento-e-negociação).
 6. **Protocolo:** tolerância normalizada, resposta de formato inválido com exemplo e compactação do histórico. Feito em 18/12/2026; veja [Versionamento e negociação](#versionamento-e-negociação).
-7. **Dados:** dataset com todas as tools, variação de frases, mais de um domínio, divisão treino/avaliação, contagem de tokens e exportação para o treino; linha de base do Ocean 1.2 no v2 e limiares do bake-off fixados antes do treino.
+7. **Dados:** dataset com todas as tools, variação de frases, mais de um domínio, divisão treino/avaliação, contagem de tokens e exportação para o treino; linha de base do Ocean 1.2 no v2 e limiares do bake-off fixados antes do treino. Feito em 22/12/2026, exceto a aprovação dos [limiares](#limiares-do-bake-off-proposta).
 
 ## Questões em aberto
 

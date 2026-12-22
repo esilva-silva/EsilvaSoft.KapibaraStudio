@@ -310,7 +310,23 @@ os exemplos rodam com o catálogo v1: o modelo chama as tools v1, respondidas so
 - `agent formats-rescore --in <relatório>` pontua de novo as respostas gravadas com as expectativas atuais do dataset, sem carregar
   modelo. Serve para corrigir uma expectativa estreita demais sem repetir horas de GPU. Turnos com erro continuam reprovados, e um caso
   que saiu do dataset mantém a pontuação.
-- Linha de base de 18/12/2026: Ocean 1.2 (`KapiCoder-Ocean-Mongo-ONNX-dml-fp16`), contrato v1, 91 casos `automatic`, semente 7,
+- Linha de base de 22/12/2026, a referência do bake-off: Ocean 1.2, `--split eval`, semente 7, DirectML, contexto 8192, 180 s por
+  caso, uma rodada por contrato. O v1 foi interrompido no caso 39 e retomado com `--resume`.
+
+  | | v1 (65 `automatic`) | v2 (os mesmos 65) | v2 (todos os 112) |
+  |---|---|---|---|
+  | Acertos | 35 (54%) | 38 (58%) | 54 (48%) |
+  | Leitura de resultados com `get_results` | 24 de 50 | 24 de 50 | 40 de 97 |
+  | Demais tarefas | 11 de 15 | 14 de 15 | 14 de 15 |
+  | Estouros de prazo | 9 | 0 | 0 |
+  | Tempo médio e p95 por caso | 74 s e 258 s | 21 s e 32 s | 23 s e 39 s |
+
+  - No v2, JSON acertou 33 de 65 e TOON 21 de 47. Nos 47 pares: 13 certos nos dois, 3 só em JSON, 8 só em TOON e 23 em nenhum.
+  - Pontos fracos no v2: maior quantidade (2 de 15), soma por categoria (1 de 10), contagem de ativos (1 de 12) e score (3 de 14). O
+    `next` foi oferecido 9 vezes e nunca seguido; nem todo caso precisava dele.
+  - Ruído: duas rodadas do v2 com a mesma semente deram 56 e 49 acertos nos 96 casos com a mesma pergunta, e 25 casos mudaram de
+    resultado. A diferença entre v1 e v2 em acertos (3 casos) está dentro disso; a de prazo e tempo, não.
+- Linha de base de 18/12/2026, anterior ao catálogo v2 e à divisão: Ocean 1.2 (`KapiCoder-Ocean-Mongo-ONNX-dml-fp16`), contrato v1, 91 casos `automatic`, semente 7,
   DirectML, contexto 8192, 180 s por caso, com a recarga entre casos.
   - Acertou 50 dos 91 (55%), depois de repontuar com as expectativas corrigidas; a pontuação original deu 36. As 14 diferenças eram
     respostas certas com outra redação ("Long" em vez de "Int64", "Nenhum documento tem o campo" em vez de "não têm").
