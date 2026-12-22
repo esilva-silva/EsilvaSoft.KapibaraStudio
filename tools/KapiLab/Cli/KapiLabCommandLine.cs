@@ -105,17 +105,18 @@ internal static class KapiLabCommandLine
         var viaQueue = new Option<bool>("--via-queue") { Description = "Autoriza GPU sob coordenação local da fila (exige KAPILAB_GPU_TOKEN)." };
         var standaloneGpu = new Option<bool>("--standalone-gpu") { Description = "Executa GPU standalone, respeitando tmp/gpu.pause." };
         var contextTokens = new Option<int?>("--context-tokens") { Description = "Janela por chamada; padrão: janela do pacote." };
+        var resume = new Option<bool>("--resume") { Description = "Continua a rodada interrompida de --out, com as mesmas opções; os casos já medidos não rodam de novo." };
         var caseTimeout = new Option<int?>("--case-timeout") { Description = "Tempo limite de cada caso em segundos (10 a 3600); padrão 180." };
         var output = new Option<string?>("--out") { Description = "Relatório em data/lab, reports/lab ou tmp; padrão stdout." };
         foreach (var option in new Option[] { package, profile, contract, domain, task, variant, split, limit, seed, thinking, device, viaQueue,
-                     standaloneGpu, contextTokens, caseTimeout, output })
+                     standaloneGpu, contextTokens, caseTimeout, resume, output })
             formats.Options.Add(option);
         formats.SetAction(parseResult => ExecuteAsync("agent.formats", () => ToolFormatEvalCommand.RunAsync(
             parseResult.GetValue(package) ?? "", parseResult.GetValue(profile)!, parseResult.GetValue(contract)!, parseResult.GetValue(domain),
             parseResult.GetValue(task), parseResult.GetValue(variant), parseResult.GetValue(split), parseResult.GetValue(limit), parseResult.GetValue(seed),
             parseResult.GetValue(thinking), parseResult.GetValue(device) ?? "auto", parseResult.GetValue(viaQueue),
             parseResult.GetValue(standaloneGpu), parseResult.GetValue(contextTokens), parseResult.GetValue(caseTimeout),
-            parseResult.GetValue(output), parseResult.GetValue(workspace))));
+            parseResult.GetValue(resume), parseResult.GetValue(output), parseResult.GetValue(workspace))));
         return formats;
     }
 

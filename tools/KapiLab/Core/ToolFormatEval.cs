@@ -85,6 +85,17 @@ internal static partial class ToolFormatEval
         return [.. selected];
     }
 
+    /// <summary>The cases an interrupted round has not measured yet, in order (<c>--resume</c>).</summary>
+    internal static IReadOnlyList<ToolFormatCase> Pending(IReadOnlyList<ToolFormatCase> cases, IReadOnlyList<ToolFormatEvalCaseResult> finished)
+    {
+        ArgumentNullException.ThrowIfNull(cases);
+        ArgumentNullException.ThrowIfNull(finished);
+        var done = finished.Select(result => result.Id).ToHashSet(StringComparer.Ordinal);
+        if (!done.IsSubsetOf(cases.Select(item => item.Record.Id)))
+            throw new InvalidDataException("Os casos gravados não são desta seleção; rode sem --resume.");
+        return [.. cases.Where(item => !done.Contains(item.Record.Id))];
+    }
+
     /// <summary>The product's local agent provider, with the evaluation's tool-message policy and an announce-only registry.</summary>
     internal static LocalAgentProvider Provider(ILocalAiModelService models, IAutocompleteService settings, bool toolResultsV2,
         AgentModelProfile profile, IAutocompleteDiagnostics diagnostics) =>
@@ -108,6 +119,7 @@ internal static partial class ToolFormatEval
 
     /// <summary>Error code of a case that did not end before <c>--case-timeout</c>.</summary>
     internal const string TimeoutCode = "LabCaseTimeout";
+    internal const string CaseExceptionPrefix = "LabCaseException:";
 
     /// <summary>Runs one case in a fresh session and scores the final answer against the example's expected value.</summary>
     internal static async Task<ToolFormatEvalCaseResult> RunCaseAsync(LocalAgentProvider provider, ToolFormatEvalSettings settings,
@@ -194,6 +206,12 @@ internal static partial class ToolFormatEval
         catch (OperationCanceledException) when (!cancellationToken.IsCancellationRequested)
         {
             errorCode ??= TimeoutCode;
+        }
+        catch (Exception exception) when (exception is InvalidDataException or JsonException or IOException or ArgumentException)
+        {
+            // One bad case must not cost the round (hours of GPU): it fails with the exception's type, or as a timeout when the
+            // deadline had passed, since the native generation can end long after it and leave the session's turn closed.
+            errorCode ??= deadline.IsCancellationRequested ? TimeoutCode : CaseExceptionPrefix + exception.GetType().Name;
         }
         watch.Stop();
         // The session ends a cancelled turn quietly instead of throwing; a case cut by the deadline is a timeout, not an answer.

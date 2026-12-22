@@ -35,7 +35,7 @@ internal static class ToolFormatEvalCommand
 
     internal static async Task<int> RunAsync(string package, string profileId, string contract, string? domainPath, string? task,
         string? variant, string? split, int? limit, int? seed, string? thinking, string device, bool viaQueue, bool standaloneGpu, int? contextTokens,
-        int? caseTimeoutSeconds, string? output, string? workspace, CancellationToken cancellationToken = default)
+        int? caseTimeoutSeconds, bool resume, string? output, string? workspace, CancellationToken cancellationToken = default)
     {
         var root = LabWorkspace.Resolve(workspace);
         if (root is null) return Usage("informe --workspace ou KAPILAB_WORKSPACE para selecionar o laboratório.");
@@ -57,6 +57,7 @@ internal static class ToolFormatEvalCommand
         if (!GpuExecutionCoordination.TryParseMode(viaQueue, standaloneGpu, out var gpuMode)) return Usage("escolha apenas um modo GPU.");
 
         var outputPath = output is null ? null : LabWorkspace.ResolveOutput(root, output);
+        if (resume && outputPath is null) return Usage("--resume exige --out: os casos já medidos vêm de <out>.cases.jsonl.");
         var packagePath = Path.GetFullPath(package);
         LabWorkspace.RefuseBlindInput(packagePath, root);
         var fileAccess = new KapiLabModelFileAccess();
@@ -88,7 +89,15 @@ internal static class ToolFormatEvalCommand
         var timeout = TimeSpan.FromSeconds(caseTimeoutSeconds ?? DefaultCaseTimeoutSeconds);
         var diagnostics = new ToolFormatEval.FormatDiagnostics();
         var evalSettings = new ToolFormatEval.ToolFormatEvalSettings(settings);
+        // Each finished case is appended to <out>.cases.jsonl, so a run that is stopped keeps what it measured.
+        var progressPath = outputPath is null ? null : outputPath + ".cases.jsonl";
         var results = new List<ToolFormatEvalCaseResult>();
+        if (resume && File.Exists(progressPath))
+            results.AddRange((await File.ReadAllLinesAsync(progressPath!, cancellationToken).ConfigureAwait(false)).Where(line => line.Length > 0)
+                .Select(line => JsonSerializer.Deserialize<ToolFormatEvalCaseResult>(line, ToolFormatDatasetCommand.JsonOptions)!));
+        var total = cases.Count;
+        cases = ToolFormatEval.Pending(cases, results);
+        if (cases.Count == 0) return Usage("todos os casos já foram medidos em " + Path.GetFileName(progressPath) + ".");
         string? provider;
         string? backend;
         try
@@ -101,12 +110,10 @@ internal static class ToolFormatEvalCommand
                 Console.Error.WriteLine($"error agente local indisponível para o pacote: {availability.Reason}.");
                 return (int)ExitCode.PackageInvalid;
             }
-            // Each finished case is appended to <out>.cases.jsonl, so a run that is stopped keeps what it measured.
-            var progressPath = outputPath is null ? null : outputPath + ".cases.jsonl";
             if (progressPath is not null)
             {
                 Directory.CreateDirectory(Path.GetDirectoryName(progressPath)!);
-                File.Delete(progressPath);
+                if (!resume) File.Delete(progressPath);
             }
             await models.LoadModelAsync(LocalModelRole.Chat, settings, cancellationToken).ConfigureAwait(false);
             foreach (var (item, index) in cases.Select((item, index) => (item, index)))
@@ -122,7 +129,7 @@ internal static class ToolFormatEvalCommand
                 if (progressPath is not null)
                     await File.AppendAllTextAsync(progressPath, JsonSerializer.Serialize(result, ToolFormatDatasetCommand.JsonOptions) + "\n",
                         cancellationToken).ConfigureAwait(false);
-                Console.Error.WriteLine($"info agent.formats {index + 1}/{cases.Count} case={result.Id} passed={result.Passed} " +
+                Console.Error.WriteLine($"info agent.formats {results.Count}/{total} case={result.Id} passed={result.Passed} " +
                     $"tools={result.ToolCalls.Count}/{result.ReferenceToolCalls} error={result.ErrorCode ?? "-"} " +
                     $"ms={result.DurationMs.ToString("0", CultureInfo.InvariantCulture)}");
             }

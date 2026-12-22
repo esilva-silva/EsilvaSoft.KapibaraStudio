@@ -374,11 +374,27 @@ public sealed class ToolFormatEvalTests
     }
 
     [Test]
+    public void AResumedRoundRunsOnlyTheCasesItHasNotMeasured()
+    {
+        var cases = ToolFormatEval.Select(OceanCases(), toolResultsV2: false, null, null, null, ToolFormatDataset.EvalSplit);
+        ToolFormatEvalCaseResult Done(string id) => new(id, "", "", "automatic", "v1", "automatic", true, true, null, null, "", new("any", ""), [], 0, 1, 1);
+
+        var pending = ToolFormatEval.Pending(cases, [Done(cases[0].Record.Id), Done(cases[2].Record.Id)]);
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(cases.Select(item => item.Record.Split).Distinct(), Is.EqualTo(new[] { ToolFormatDataset.EvalSplit }));
+            Assert.That(pending.Select(item => item.Record.Id), Is.EqualTo(cases.Where((_, index) => index is not (0 or 2)).Select(item => item.Record.Id)));
+            Assert.That(() => ToolFormatEval.Pending(cases, [Done("outro-dataset")]), Throws.InstanceOf<InvalidDataException>());
+        });
+    }
+
+    [Test]
     public async Task TheCommandRefusesUnknownOptionsBeforeLoadingAnything()
     {
         Assert.That(await ToolFormatEvalCommand.RunAsync("missing", "ocean-fp16", "v9", null, null, null, null, null, null, null, "auto", false, false,
-            null, null, null, RepositoryRoot), Is.EqualTo((int)ExitCode.Usage));
+            null, null, false, null, RepositoryRoot), Is.EqualTo((int)ExitCode.Usage));
         Assert.That(await ToolFormatEvalCommand.RunAsync("missing", "nope", "package", null, null, null, null, null, null, null, "auto", false, false,
-            null, null, null, RepositoryRoot), Is.EqualTo((int)ExitCode.Usage));
+            null, null, false, null, RepositoryRoot), Is.EqualTo((int)ExitCode.Usage));
     }
 }

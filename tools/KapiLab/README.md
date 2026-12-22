@@ -51,7 +51,7 @@ kapilab fixture seed --fixture <fixture.json>
 kapilab agent replay --in <replay-cases.json> [--out <report.json>]
 kapilab agent run --package <pacote-agente> --in <agent-tasks.json> [--out <report.json>] [--device auto|cpu|gpu|npu] [--standalone-gpu|--via-queue] [--context-tokens <n>] [--task-timeout <s>] [--session-mode] [--seeds <a,b,c>] [--thinking default|on|off] [--think-budget <n>]
 kapilab agent bench --allow-benchmark --package <pacote-agente> --in <agent-tasks.json> [--warmup <n>] [--iterations <n>] [mesmas opções de agent run]
-kapilab agent formats --package <pacote-agente> [--profile ocean-fp16] [--contract package|v1|v2] [--task <tarefa>] [--variant all|automatic|paired] [--split all|train|eval] [--limit <n>] [--seed <n>] [--thinking default|on|off] [--device auto|cpu|gpu|npu] [--standalone-gpu|--via-queue] [--context-tokens <n>] [--case-timeout <s>] [--out <report.json>]
+kapilab agent formats --package <pacote-agente> [--profile ocean-fp16] [--contract package|v1|v2] [--task <tarefa>] [--variant all|automatic|paired] [--split all|train|eval] [--limit <n>] [--seed <n>] [--thinking default|on|off] [--device auto|cpu|gpu|npu] [--standalone-gpu|--via-queue] [--context-tokens <n>] [--case-timeout <s>] [--resume] [--out <report.json>]
 kapilab agent formats-rescore --in <report.json> [--domain <dominio.json>] [--out <report.json>]
 kapilab matrix run --in <process-matrix.json> [--out <report.json>]
 kapilab report evaluate --gates <gates.json> --evidence <run-evidence.json> --out reports/lab/report.json
@@ -301,7 +301,8 @@ os exemplos rodam com o catálogo v1: o modelo chama as tools v1, respondidas so
   erro; turnos com erro; chamadas por caso contra a referência; o total de normalizações e de correções de formato; e o tempo médio.
 - Cada caso termina em `--case-timeout` (180 s por padrão); um caso cortado pelo prazo sai com `LabCaseTimeout` e reprovado, mesmo
   com texto parcial. Com `--out`, cada caso terminado também é anexado a `<out>.cases.jsonl`, e o log mostra `n/total`: uma rodada
-  interrompida guarda o que já mediu.
+  interrompida guarda o que já mediu, e `--resume` (com as mesmas opções) roda só o que falta. Um caso que lança exceção reprova com
+  `LabCaseException:<tipo>` e a rodada continua.
 - O modelo é descarregado e carregado de novo entre os casos, fora do tempo medido. Na primeira rodada completa do Ocean 1.2 (DirectML,
   fp16) o processo crescia de 2,5 a 5 GB por caso até 48 GB, e os casos ficavam cada vez mais lentos até estourar o prazo: o runtime
   ONNX/DirectML retém memória entre gerações de tamanhos diferentes. Com a recarga, o processo volta a cerca de 11 GB depois de cada caso.
