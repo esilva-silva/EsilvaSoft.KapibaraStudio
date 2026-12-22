@@ -449,7 +449,7 @@ Para as etapas 3 e 4, comparando o Ocean 2.0 com o Ocean 1.x no catálogo v1, so
 
 ## 18. Retreinamento do Ocean 2.0: requisitos do dataset
 
-O retreino não acontece nesta etapa. O dataset da próxima rodada deve atender aos itens abaixo. O gerador `kapilab samples tool-formats` ([o que já cobre](../MVP/contratos/tools-agentes-v2.md#dataset-e-avaliação-kapilab)) atende a todos, exceto o registro de tokens por exemplo. `next` e `hint`/`candidates` entraram em 18/12/2026, com trajetórias de paginação e de recuperação de erro:
+O retreino não acontece nesta etapa. O dataset da próxima rodada deve atender aos itens abaixo. O gerador `kapilab samples tool-formats` ([o que já cobre](../MVP/contratos/tools-agentes-v2.md#dataset-e-avaliação-kapilab)) atende a todos; os tokens saem por passo em `samples tool-formats-export --tokenizer-package` (22/12/2026). `next` e `hint`/`candidates` entraram em 18/12/2026, com trajetórias de paginação e de recuperação de erro:
 
 - Ser **gerado pelos renderizadores de produção** sobre os bancos sintéticos do `kapi-sim`, nunca escrito à mão.
 - Cobrir os dois formatos com a **mesma pergunta**, para medir o efeito do formato isolado. A proporção deve seguir o que o seletor produziria em produção.

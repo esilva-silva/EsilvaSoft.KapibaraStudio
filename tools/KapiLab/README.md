@@ -51,13 +51,14 @@ kapilab fixture seed --fixture <fixture.json>
 kapilab agent replay --in <replay-cases.json> [--out <report.json>]
 kapilab agent run --package <pacote-agente> --in <agent-tasks.json> [--out <report.json>] [--device auto|cpu|gpu|npu] [--standalone-gpu|--via-queue] [--context-tokens <n>] [--task-timeout <s>] [--session-mode] [--seeds <a,b,c>] [--thinking default|on|off] [--think-budget <n>]
 kapilab agent bench --allow-benchmark --package <pacote-agente> --in <agent-tasks.json> [--warmup <n>] [--iterations <n>] [mesmas opções de agent run]
-kapilab agent formats --package <pacote-agente> [--profile ocean-fp16] [--contract package|v1|v2] [--task <tarefa>] [--variant all|automatic|paired] [--limit <n>] [--seed <n>] [--thinking default|on|off] [--device auto|cpu|gpu|npu] [--standalone-gpu|--via-queue] [--context-tokens <n>] [--case-timeout <s>] [--out <report.json>]
+kapilab agent formats --package <pacote-agente> [--profile ocean-fp16] [--contract package|v1|v2] [--task <tarefa>] [--variant all|automatic|paired] [--split all|train|eval] [--limit <n>] [--seed <n>] [--thinking default|on|off] [--device auto|cpu|gpu|npu] [--standalone-gpu|--via-queue] [--context-tokens <n>] [--case-timeout <s>] [--out <report.json>]
 kapilab agent formats-rescore --in <report.json> [--domain <dominio.json>] [--out <report.json>]
 kapilab matrix run --in <process-matrix.json> [--out <report.json>]
 kapilab report evaluate --gates <gates.json> --evidence <run-evidence.json> --out reports/lab/report.json
 kapilab report merge <report.json> <report.json> [...] --out reports/lab/merged.json
 kapilab --workspace <workspace> samples generate --seed <inteiro> [--count 100] [--index <índice>] [--out data/lab/samples.jsonl]
 kapilab --workspace <workspace> samples tool-formats [--profile ocean-fp16] [--domain <domínio kapi-sim>] [--out tmp/tool-formats.jsonl]
+kapilab --workspace <workspace> samples tool-formats-export --out-dir <pasta> [--profile ocean-fp16] [--tokenizer-package <pacote>]
 ```
 
 `samples generate` constrói apenas exemplos sintéticos a partir de seed e índice; não aceita arquivo/dataset de entrada,
@@ -88,8 +89,30 @@ domínio, com o schema inferido pelo `SchemaBuilder` do produto e um banco `kapi
 de `list_names`. Cada linha `kapilab-tool-format-dataset-v2` traz `toolContract`, `messages` (a última é a resposta-alvo), `tools`,
 `format`, `reason`, `variant` (`automatic` é a escolha do seletor; `paired` é a mesma pergunta no outro formato), `pair`,
 `rows`, `visibleRows`, `cut`, `toolBytes`, `jsonBytes` e `expected` (`number`, `contains`, `all` ou `any`, que aceita uma das formas de dizer que o resultado veio vazio). Com `--profile lite` ou
-outro perfil sem TOON, tudo sai em JSON. A saída é determinística para o mesmo domínio. Tokens por exemplo ainda não são
-registrados: meça com o renderizador de chat e o tokenizer do pacote.
+outro perfil sem TOON, tudo sai em JSON. A saída é determinística para o mesmo domínio.
+
+Sem `--domain`, o dataset junta ao catálogo os domínios `kapi_sim_store`, `kapi_sim_logistics` e `kapi_sim_iot`, com perguntas em
+redações variadas, escolhidas por hash do par. `split` diz o lado de cada exemplo:
+
+- `eval`: todo o `kapi_sim_iot` e, no catálogo, um par em cada cinco das tarefas com cinco pares ou mais. Nunca vai para o treino.
+- `train`: o resto. Os dois formatos de um par ficam sempre do mesmo lado, e cada tool aparece nos dois lados.
+- Limite: os domínios têm a mesma forma e os mesmos tipos de pergunta. A avaliação mede leitura de dados e nomes novos, não tarefas
+  novas. Em 32 dos 78 exemplos de `get_results` com linhas do `kapi_sim_iot`, a resposta coincide com a de um exemplo de treino com a
+  mesma tarefa e o mesmo número de linhas (contagem e campo ausente, por exemplo, dependem só disso).
+
+`samples tool-formats-export --out-dir <pasta>` grava o dataset para o treino: `train.jsonl`, `eval.jsonl` e `manifest.json` (hashes,
+totais e tokenizer). Cada linha `kapilab-tool-format-step-v1` é um passo do modelo:
+
+- `prompt` é exatamente o que a sessão monta naquele passo, com o pedido repetido no fim e os resultados antigos compactados; um
+  teste compara os dois. Só `completion` é alvo: não calcule a perda sobre o prompt.
+- `reasoning` é `false`: o prompt termina com o bloco de raciocínio vazio e fechado (`<think>\n\n</think>\n\n`).
+- Uma chamada errada que o modelo corrige em seguida não vira alvo; fica só no prompt da correção. `skippedSteps` conta essas.
+- `--tokenizer-package <pacote>` conta os tokens de cada passo com o template e o tokenizer do pacote, sem inferência. Sem ele,
+  `tokens` fica nulo.
+
+Exportação de 22/12/2026 (perfil `ocean-fp16`, tokenizer do Ocean 1.2): treino com 383 exemplos e 776 passos (1.036.948 tokens de
+prompt e 14.271 de resposta); avaliação com 112 exemplos e 225 passos. O maior passo tem 6.161 tokens. O maior catálogo de tools do
+dataset, com 9 tools, custa 916 tokens. Se o Ocean 2.0 trocar de tokenizer ou template, exporte de novo.
 
 O schema de amostras publicado aqui é local e versionado como `kapilab-synthetic-samples-v1`: a especificação externa
 referenciada pela meta (§5.4) não está disponível neste checkout para verificar equivalência campo a campo.
@@ -263,6 +286,7 @@ os exemplos rodam com o catálogo v1: o modelo chama as tools v1, respondidas so
 
 - `--contract package` segue o que o pacote declara (`agentContract`); `v1` e `v2` fixam o contrato. Assim, o Ocean 1.x pode ser medido
   no v1 (a linha de base do bake-off) e também no v2 sem treino. No v1 só rodam os exemplos `automatic`, porque não há TOON.
+- `--split eval` roda só os exemplos que nunca vão para o treino. O bake-off do Ocean 2.0 usa sempre esse filtro.
 - `--profile` define o teto de bytes e se TOON é permitido. O plano de perfis do produto depende de pacotes instalados e de memória;
   aqui o contrato, o TOON e o teto são fixados pela avaliação (`LocalAgentToolResultOverride`, nunca usado pelo produto). A preferência
   de formato de cada exemplo (`automatic` ou o par forçado) vai nas configurações, como a escolha do usuário no Studio.
