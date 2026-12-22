@@ -385,6 +385,18 @@ public sealed class ToolFormatDatasetTests
     }
 
     [Test]
+    public void QuestionsAndAnswersAgreeInNumberAndAnswerWhatWasAsked()
+    {
+        foreach (var record in Ocean())
+        {
+            var question = JsonNode.Parse(record.Messages[1].Content)!["message"]!.GetValue<string>();
+            var answer = record.Messages[^1].Content;
+            Assert.That(question + " " + answer, Does.Not.Match(@"\bsensors\b|\d items\b|\bos items\b|\b1 (produtos|pacotes|itens|sensores)\b|\b1 \w+ ativos\b"), record.Id);
+            if (question.StartsWith("Qual ", StringComparison.Ordinal)) Assert.That(answer, Does.Not.StartWith("Sim"), record.Id);
+        }
+    }
+
+    [Test]
     public void ACorrectedMistakeIsContextAndNeverATrainingTarget()
     {
         var records = Ocean();

@@ -110,8 +110,8 @@ totais e tokenizer). Cada linha `kapilab-tool-format-step-v1` é um passo do mod
 - `--tokenizer-package <pacote>` conta os tokens de cada passo com o template e o tokenizer do pacote, sem inferência. Sem ele,
   `tokens` fica nulo.
 
-Exportação de 22/12/2026 (perfil `ocean-fp16`, tokenizer do Ocean 1.2): treino com 383 exemplos e 776 passos (1.036.948 tokens de
-prompt e 14.271 de resposta); avaliação com 112 exemplos e 225 passos. O maior passo tem 6.161 tokens. O maior catálogo de tools do
+Exportação de 22/12/2026 (perfil `ocean-fp16`, tokenizer do Ocean 1.2): treino com 383 exemplos e 776 passos (1.036.958 tokens de
+prompt e 14.278 de resposta); avaliação com 112 exemplos e 225 passos. O maior passo tem 6.161 tokens. O maior catálogo de tools do
 dataset, com 9 tools, custa 916 tokens. Se o Ocean 2.0 trocar de tokenizer ou template, exporte de novo.
 
 O schema de amostras publicado aqui é local e versionado como `kapilab-synthetic-samples-v1`: a especificação externa

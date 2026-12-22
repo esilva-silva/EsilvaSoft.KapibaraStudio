@@ -68,7 +68,7 @@ internal static partial class ToolFormatDataset
         Metadata(context, new("buscar-campo", "pedidos", "Tem algum campo de cidade?",
             [new(AgentToolCatalogV2.FindFields, "{\"query\":\"cidade\"}")], messages => Found(messages, "entrega.cidade")));
         Metadata(context, new("buscar-campo-acento", "produtos", "Qual campo guarda o código de barras?",
-            [new(AgentToolCatalogV2.FindFields, "{\"query\":\"código\"}")], messages => Found(messages, "codigoBarras")));
+            [new(AgentToolCatalogV2.FindFields, "{\"query\":\"código\"}")], messages => Found(messages, "codigoBarras", "É o campo ")));
         Metadata(context, new("campo-inexistente", "produtos", "Há algum campo de desconto em pedidos?",
             [new(AgentToolCatalogV2.FindFields, "{\"collection\":\"pedidos\",\"query\":\"desconto\"}")], NoSuchField));
         Metadata(context, new("colecao-errada", "produtos", "De que tipo é o status dos pedidos?",
@@ -244,11 +244,11 @@ internal static partial class ToolFormatDataset
             $"Os índices são {Join(indexes)}.", All(indexes));
     }
 
-    private static Answer? Found(IReadOnlyList<JsonObject> messages, string path)
+    private static Answer? Found(IReadOnlyList<JsonObject> messages, string path, string lead = "Sim: ")
     {
         if (Data(messages[^1]) is not { } data) return null;
         var field = Strings(data["fields"]).FirstOrDefault(item => Split(item).Path == path);
-        return field is null ? null : new($"Sim: {Describe(field)}.", Contains(path));
+        return field is null ? null : new($"{lead}{Describe(field)}.", Contains(path));
     }
 
     private static Answer? NoSuchField(IReadOnlyList<JsonObject> messages)

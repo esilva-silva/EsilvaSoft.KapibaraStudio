@@ -244,7 +244,7 @@ internal static partial class ToolFormatDataset
             {
                 var rows = visible.Documents.Where(document => document["categoria"].AsString == category).ToList();
                 var total = rows.Sum(document => document["estoque"].AsInt32);
-                return new(visible.Partial($"O estoque total de {category} é {total} unidades, em {rows.Count} produtos."), Number(total));
+                return new(visible.Partial($"O estoque total de {category} é {total} unidades, em {rows.Count} {(rows.Count == 1 ? "produto" : "produtos")}."), Number(total));
             });
         }
         if (documents.Count >= 1)

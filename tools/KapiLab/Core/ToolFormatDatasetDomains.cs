@@ -44,6 +44,8 @@ internal static partial class ToolFormatDataset
         _ => "item",
     };
 
+    private static string Plural(string noun) => noun switch { "item" => "itens", "sensor" => "sensores", _ => noun + "s" };
+
     private static void Generic(Context context)
     {
         foreach (var collection in context.Domain.Collections.Select(item => item.Name)) GenericResults(context, collection);
@@ -88,7 +90,7 @@ internal static partial class ToolFormatDataset
 
     private static IEnumerable<Task> GenericTasks(List<BsonDocument> documents, string noun)
     {
-        var plural = noun + "s";
+        var plural = Plural(noun);
         yield return new("contagem", "Quantos documentos a consulta retornou?", visible =>
             visible.Count == 0 ? new("Nenhum: a consulta não retornou documentos.", Empty)
             : visible.Cut ? new($"Vieram {visible.Count} documentos nesta resposta, mas ela foi cortada: há mais resultados.", Number(visible.Count))
@@ -104,7 +106,7 @@ internal static partial class ToolFormatDataset
         {
             if (visible.Count < 2) return null;
             var active = visible.Documents.Count(document => document["active"].AsBoolean);
-            return new(visible.Partial(active == 0 ? $"Nenhum {noun} está ativo." : $"{active} {(active == 1 ? noun : plural)} ativos."),
+            return new(visible.Partial(active == 0 ? $"Nenhum {noun} está ativo." : active == 1 ? $"1 {noun} ativo." : $"{active} {plural} ativos."),
                 active == 0 ? Any("nenhum", "zero") : Number(active));
         });
         if (documents.Count >= 3)
@@ -114,7 +116,7 @@ internal static partial class ToolFormatDataset
             {
                 var rows = visible.Documents.Where(document => document["category"].AsString == category).ToList();
                 var total = rows.Sum(document => document["quantity"].ToInt32());
-                return new(visible.Partial($"A quantidade total de {category} é {total}, em {rows.Count} {plural}."), Number(total));
+                return new(visible.Partial($"A quantidade total de {category} é {total}, em {rows.Count} {(rows.Count == 1 ? noun : plural)}."), Number(total));
             });
         }
         if (documents.Count >= 1)
@@ -138,14 +140,15 @@ internal static partial class ToolFormatDataset
     {
         var collection = context.Domain.Collections[0].Name;
         var noun = Noun(context.Domain);
+        var plural = Plural(noun);
         Metadata(context, new("campos", collection, "Quais campos esta coleção tem e de que tipo?",
             [new(AgentToolCatalogV2.DescribeTarget, "{}")], Fields));
         Metadata(context, new("indices", collection, "Que índices esta coleção tem?", [new(AgentToolCatalogV2.GetIndexesV2, "{}")], Indexes));
         Metadata(context, new("tipo-campo", collection, "De que tipo são quantity e details.score?",
             [new(AgentToolCatalogV2.DescribeTarget, "{}")], messages => TypesOf(messages, "quantity", "details.score")));
         Metadata(context, new("buscar-campo", collection, $"Qual campo guarda o rótulo do {noun}?",
-            [new(AgentToolCatalogV2.FindFields, "{\"query\":\"label\"}")], messages => Found(messages, "details.label")));
-        Metadata(context, new("campo-inexistente", collection, $"Há algum campo de preço nos {noun}s?",
+            [new(AgentToolCatalogV2.FindFields, "{\"query\":\"label\"}")], messages => Found(messages, "details.label", "É o campo ")));
+        Metadata(context, new("campo-inexistente", collection, $"Há algum campo de preço nos {plural}?",
             [new(AgentToolCatalogV2.FindFields, "{\"query\":\"preco\"}")], messages => Error(messages) == LocalAgentToolsV2.UnknownField
                 ? new($"Não há campo de preço em {collection}: nenhum caminho do schema contém esse nome.", Any("não há", "não existe", "nenhum"))
                 : null));
@@ -188,9 +191,10 @@ internal static partial class ToolFormatDataset
     {
         var collection = context.Domain.Collections[0].Name;
         var noun = Noun(context.Domain);
+        var plural = Plural(noun);
         var right = $"db.{collection}.find({{ active: true }}).sort({{ quantity: -1 }})";
         var wrong = right.Replace("quantity", "quantiy", StringComparison.Ordinal);
-        Metadata(context, new("validar-corrigir-campo", collection, $"Monte uma consulta com os {noun}s ativos, da maior para a menor quantidade.",
+        Metadata(context, new("validar-corrigir-campo", collection, $"Monte uma consulta com os {plural} ativos, da maior para a menor quantidade.",
             [new(AgentToolCatalogV2.ValidateQuery, Code(wrong)), new(AgentToolCatalogV2.ValidateQuery, Code(right))],
             messages => Fixed(messages, "quantiy", "quantity", right)));
         var stage = context.Domain.Database switch { HeldOutDomain => "$limit", "kapi_sim_logistics" => "$match", _ => "$sort" };
@@ -198,13 +202,14 @@ internal static partial class ToolFormatDataset
             [new(AgentToolCatalogV2.MongoReference, new JsonObject { ["name"] = stage }.ToJsonString(Relaxed))],
             messages => (Data(messages[^1])?["entries"] as JsonArray)?.OfType<JsonObject>()
                 .Select(entry => entry["detail"]?.GetValue<string>()).FirstOrDefault(detail => !string.IsNullOrEmpty(detail)) is { } detail
-                    ? new($"{stage}: {detail.TrimEnd('.')}.", Contains(detail.TrimEnd('.'))) : null));
+                    ? new($"{stage}: {detail.TrimEnd('.')}.", Contains(detail.Split(' ')[0])) : null));
     }
 
     private static void GenericFiles(Context context)
     {
         var collection = context.Domain.Collections[0].Name;
         var noun = Noun(context.Domain);
+        var plural = Plural(noun);
         var (path, from, to) = context.Domain.Database switch
         {
             HeldOutDomain => ("consultas/leituras.js", 40, 15),
@@ -212,7 +217,7 @@ internal static partial class ToolFormatDataset
             _ => ("scripts/vitrine.js", 12, 30),
         };
         var find = $"db.{collection}.find({{ active: true }})";
-        var script = $"// {noun}s ativos\n{find}\n  .sort({{ quantity: -1 }})\n  .limit({from})\n";
+        var script = $"// {plural} ativos\n{find}\n  .sort({{ quantity: -1 }})\n  .limit({from})\n";
         ToolFormatWorkspace Folder(string? buffer = null) =>
             new(new Dictionary<string, string>(StringComparer.Ordinal) { [path] = script }, buffer);
 
@@ -226,21 +231,21 @@ internal static partial class ToolFormatDataset
             messages => Registered(messages[^1])
                 ? new("Propus na aba a ordenação por quantity decrescente. Revise a proposta antes de aplicar.", Contains("quantity")) : null),
             Folder(find + "\n"));
-        File(context, new("trecho-errado", collection, $"Mostre só {to} {noun}s.",
+        File(context, new("trecho-errado", collection, $"Mostre só {to} {plural}.",
             [new(ProposeFileEdit, Edit(null, $".limit( {from} )", $".limit({to})")),
              new(ProposeFileEdit, Edit(null, $"  .limit({from})", $"  .limit({to})"))],
             messages => Error(messages[0]) == ProposalErrors.EditNotApplicable &&
                         Strings(messages[0]["error"]?["candidates"]) is [var candidate] && candidate == $"  .limit({from})" && Registered(messages[^1])
                 ? new($"Propus trocar .limit({from}) por .limit({to}). Revise a proposta antes de aplicar.", Contains($"limit({to})")) : null),
             Folder(script));
-        var created = $"scripts/{noun}s-por-categoria.js";
-        File(context, new("criar-arquivo", collection, $"Crie {created} com um aggregate que conte {noun}s por categoria.",
+        var created = $"scripts/{plural}-por-categoria.js";
+        File(context, new("criar-arquivo", collection, $"Crie {created} com um aggregate que conte {plural} por categoria.",
             [new(CreateWorkspaceFile, new JsonObject
             {
                 ["path"] = created,
                 ["content"] = $"db.{collection}.aggregate([{{ $group: {{ _id: \"$category\", total: {{ $sum: 1 }} }} }}])\n",
             }.ToJsonString(Relaxed))],
             messages => Data(messages[^1])?["status"]?.GetValue<string>() == "created"
-                ? new($"Criei {created} com o aggregate que agrupa por category e conta os {noun}s.", Contains(created)) : null), Folder());
+                ? new($"Criei {created} com o aggregate que agrupa por category e conta os {plural}.", Contains(created)) : null), Folder());
     }
 }
