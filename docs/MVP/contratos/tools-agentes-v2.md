@@ -29,11 +29,12 @@ O v2 muda formato e ergonomia, não autorização. Continuam valendo integralmen
 | --- | --- | --- |
 | Contrato de prompt | `local-agent-qwen3-v1` | `local-agent-qwen3-v2` (ou o equivalente da família do Ocean 2.0) |
 | Catálogo de tools | implícito no contrato | `toolContract: "kapibara-tools-v2"` no bloco `agent` do pacote |
-| Descrições | `kapibara-tool-descriptions-v2` | `kapibara-tool-descriptions-v3` |
+| Descrições | `kapibara-tool-descriptions-v2` | `kapibara-tool-descriptions-v4` |
 | Fixtures | `tools/KapiLab.Tests/Fixtures/local-agent-qwen3-v1` | `.../local-agent-qwen3-v2` |
 
 - O Studio escolhe o catálogo pelo pacote carregado. Um pacote sem `toolContract` usa o v1, e o River 1.3 e o Ocean 1.x continuam assim. Um `toolContract` desconhecido torna o pacote indisponível como agente, com motivo `AgentContractUnsupported`, como já acontece com `agentContract`.
 - `model validate --strict-kapi` exige `toolContract` conhecido nos pacotes com `agentContract` v2 (`metadata.agent.tool_contract_missing`). Também recusa `kapibara-tools-v2` com mensagens v1 e catálogos desconhecidos (`metadata.agent.tool_contract_unsupported`). O catálogo v2 exige o `agentContract` v2 da família; no produto, a combinação inválida também dá `AgentContractUnsupported`.
+- Descrições v4 (22/12/2026): só a de `read_file` mudou em relação à v3. Ela prometia "linhas numeradas", mas a resposta traz as linhas sem número, para `old_text` ser copiado delas. A linha de base do Ocean 1.2 no v2 foi medida com as descrições v3.
 - Copilot, Claude e o MCP externo permanecem no v1 no 0.16.0. Adotar o v2 nesses canais é uma decisão separada.
 - O catálogo v2 é uma *visão* sobre os mesmos handlers e portas: nenhuma fonte de dados nova é composta em DI.
 

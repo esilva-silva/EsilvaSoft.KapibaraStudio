@@ -54,7 +54,7 @@ public sealed class AgentToolCatalogV2Tests
             Assert.That(tool.Description.Length, Is.InRange(40, 130), tool.Name);
             Assert.That(tool.Description, Does.Not.Contain("Read ").And.Not.Contain("List "), tool.Name);
         }
-        Assert.That(AgentToolCatalogV2.DescriptionsVersion, Is.EqualTo("kapibara-tool-descriptions-v3"));
+        Assert.That(AgentToolCatalogV2.DescriptionsVersion, Is.EqualTo("kapibara-tool-descriptions-v4"));
     }
 
     [Test]

@@ -59,6 +59,7 @@ kapilab report merge <report.json> <report.json> [...] --out reports/lab/merged.
 kapilab --workspace <workspace> samples generate --seed <inteiro> [--count 100] [--index <índice>] [--out data/lab/samples.jsonl]
 kapilab --workspace <workspace> samples tool-formats [--profile ocean-fp16] [--domain <domínio kapi-sim>] [--out tmp/tool-formats.jsonl]
 kapilab --workspace <workspace> samples tool-formats-export --out-dir <pasta> [--profile ocean-fp16] [--tokenizer-package <pacote>]
+kapilab samples tools-bridge [--profile ocean-fp16]
 ```
 
 `samples generate` constrói apenas exemplos sintéticos a partir de seed e índice; não aceita arquivo/dataset de entrada,
@@ -99,6 +100,20 @@ redações variadas, escolhidas por hash do par. `split` diz o lado de cada exem
 - Limite: os domínios têm a mesma forma e os mesmos tipos de pergunta. A avaliação mede leitura de dados e nomes novos, não tarefas
   novas. Em 32 dos 78 exemplos de `get_results` com linhas do `kapi_sim_iot`, a resposta coincide com a de um exemplo de treino com a
   mesma tarefa e o mesmo número de linhas (contagem e campo ausente, por exemplo, dependem só disso).
+
+`samples tools-bridge` deixa um gerador externo (o professor do treino) conversar com as tools v2: uma requisição JSON por linha no
+stdin, uma resposta por linha no stdout. As tools rodam pela composição do produto (`LocalAgentToolV2Run`) sobre o domínio
+sintético enviado na requisição; nada consulta o MongoDB nem grava arquivos.
+
+- `{"op":"open","id","domain","collection?","message","tools?","buffer?","files?","execution?","schema?","format?"}` devolve
+  `messages` (o prompt do primeiro passo), `tools`, `announced` e `maxToolCalls`. `domain` usa `kapilab-kapi-sim-domain-v1` com um
+  banco `kapi_sim_*`; `tools` são as v2 desejadas (padrão: todas as que os dados permitem); `execution` é
+  `{status?,errorCode?,errors?,log?,collection?,documents?}`; `format` é `automatic`, `json` ou `toon`.
+- `{"op":"call","id","tool","arguments","text?"}` devolve a resposta da tool (`content`, `format`, `reason`, `cut`, `errorCode`),
+  `proposed` (o texto completo da proposta ou do arquivo aceito nesta chamada, só para conferência) e `messages`, o prompt do
+  passo seguinte. Um nome inventado recebe uma correção; na segunda vez, ou com um nome do v1, a resposta traz `refused`.
+- Os argumentos entram no histórico como foram escritos: envie JSON compacto e sem escapar acentos, como o modelo escreve.
+- `{"op":"close","id"}` descarta a conversa. Um erro de requisição volta como `{"id","error"}` e não encerra o processo.
 
 `samples tool-formats-export --out-dir <pasta>` grava o dataset para o treino: `train.jsonl`, `eval.jsonl` e `manifest.json` (hashes,
 totais e tokenizer). Cada linha `kapilab-tool-format-step-v1` é um passo do modelo:
