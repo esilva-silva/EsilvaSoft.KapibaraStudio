@@ -12,7 +12,7 @@ namespace EsilvaSoft.KapibaraStudio.Application.Agents;
 /// </summary>
 internal static class AgentToolCatalogV2
 {
-    public const string DescriptionsVersion = "kapibara-tool-descriptions-v3";
+    public const string DescriptionsVersion = "kapibara-tool-descriptions-v4";
 
     public const string DescribeTarget = "describe_target";
     public const string FindFields = "find_fields";
@@ -65,7 +65,7 @@ internal static class AgentToolCatalogV2
             """{"type":"object","additionalProperties":false,"properties":{"name":{"type":"string","minLength":1,"maxLength":64},"query":{"type":"string","minLength":1,"maxLength":128}}}""",
             [], [], []),
         new(ReadFile,
-            "Lê um arquivo de texto do workspace com linhas numeradas, a partir de startLine.",
+            "Lê linhas de um arquivo de texto do workspace, a partir de startLine; vêm como no arquivo, sem número.",
             """{"type":"object","additionalProperties":false,"required":["path"],"properties":{"path":{"type":"string","minLength":1,"maxLength":1024},"startLine":{"type":"integer","minimum":1,"maximum":1000000,"default":1},"lines":{"type":"integer","minimum":1,"maximum":2000}}}""",
             [AgentProductToolNames.ReadWorkspaceFile], [], [AgentPermission.ReadMetadata]),
         new(ProposeFileEdit,

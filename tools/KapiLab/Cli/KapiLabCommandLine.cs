@@ -243,6 +243,13 @@ internal static class KapiLabCommandLine
             parseResult.GetValue(exportProfile)!, parseResult.GetValue(tokenizerPackage), parseResult.GetValue(exportDirectory)!,
             parseResult.GetValue(workspace))));
         samples.Subcommands.Add(export);
+
+        var bridge = new Command("tools-bridge",
+            "Atende conversas com as tools v2 por JSONL (stdin/stdout), sobre dados sintéticos, para geradores de treino. Sem modelo, MongoDB ou rede.");
+        var bridgeProfile = new Option<string>("--profile") { Description = "Perfil do agente (AgentModelProfiles).", DefaultValueFactory = _ => "ocean-fp16" };
+        bridge.Options.Add(bridgeProfile);
+        bridge.SetAction(parseResult => ExecuteAsync("samples.tools-bridge", () => ToolBridgeCommand.RunAsync(parseResult.GetValue(bridgeProfile)!)));
+        samples.Subcommands.Add(bridge);
         return samples;
     }
 

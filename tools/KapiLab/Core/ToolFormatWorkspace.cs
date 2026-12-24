@@ -68,6 +68,7 @@ internal sealed class ToolFormatWorkspace(IReadOnlyDictionary<string, string> fi
         if (proposed is null || !LineDiff.TryCompute(original!, proposed, out var hunks) || hunks.Count == 0)
             return Failed(turn, call, ProposalErrors.EditNotApplicable);
         Proposals++;
+        LastText = proposed;
         return Succeeded(turn, call, JsonSerializer.Serialize(new
         {
             status = "registered", proposalId = ToolFormatDataset.Id("proposta-" + proposed), added = hunks.Sum(static hunk => hunk.AddedLineCount),
@@ -80,6 +81,7 @@ internal sealed class ToolFormatWorkspace(IReadOnlyDictionary<string, string> fi
         var path = Normalize(Text(arguments, "path"));
         if (AgentWorkspaceExclusions.IsExcluded(path, AgentWorkspacePermissions.DefaultExclusions)) return Failed(turn, call, "InvalidPath");
         if (files.ContainsKey(path)) return Failed(turn, call, "FileAlreadyExists");
+        LastText = Text(arguments, "content") ?? "";
         return Succeeded(turn, call, JsonSerializer.Serialize(new
         {
             status = "created", path, bytes = Encoding.UTF8.GetByteCount(Text(arguments, "content") ?? ""),
@@ -88,6 +90,11 @@ internal sealed class ToolFormatWorkspace(IReadOnlyDictionary<string, string> fi
 
     /// <summary>Proposals registered so far: the dataset checks that a proposal example registered one.</summary>
     public int Proposals { get; private set; }
+
+    /// <summary>The whole text of the last accepted proposal or created file: what a generator checks. Never sent to the model.</summary>
+    public string? LastText { get; private set; }
+
+    public void ClearLastText() => LastText = null;
 
     private (string? Text, string? Error, bool Active) Base(string path)
     {

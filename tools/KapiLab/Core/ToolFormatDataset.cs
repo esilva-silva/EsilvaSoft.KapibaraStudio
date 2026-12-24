@@ -482,6 +482,9 @@ internal static class ToolFormatDataset
         announced.Contains(AgentProductToolNames.ProposeFileEdit) && request.Permissions is { DataSending.ActiveFile: true, EditProposals.ActiveFile: true } &&
         AgentActiveFileAttachmentAttestation.MatchesCapturedBuffer(request);
 
+    /// <summary>One Extended JSON document as the Studio captures it from a result: canonical and indented.</summary>
+    internal static string Captured(JsonElement document) => BsonDocument.Parse(document.GetRawText()).ToJson(CapturedJson);
+
     internal static AgentQueryOrigin Origin(ToolFormatDatasetContext context, string collection) =>
         new(Id("kapi-sim-connection"), null, context.Domain.Database, collection);
 
